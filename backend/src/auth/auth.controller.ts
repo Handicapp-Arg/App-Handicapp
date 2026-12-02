@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Patch,
+  Delete,
   Query,
   Body,
   UseGuards,
@@ -26,6 +27,7 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { EstablishmentQueryDto } from './dto/establishment-query.dto';
 import { AdminQueryDto } from './dto/admin-query.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from './user.entity';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -81,6 +83,15 @@ export class AuthController {
   @UseGuards(AuthGuard('jwt'))
   async me(@GetUser() user: User) {
     return this.buildUserResponse(user);
+  }
+
+  /** Borra (anonimiza) la cuenta del propio usuario. Requerido por App Store. */
+  @Delete('me')
+  @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteMe(@Body(ValidationPipe) dto: DeleteAccountDto, @GetUser() user: User) {
+    return this.authService.deleteAccount(user, dto.password);
   }
 
   /** Shape único del usuario autenticado (lo consumen /me y PATCH /profile). */

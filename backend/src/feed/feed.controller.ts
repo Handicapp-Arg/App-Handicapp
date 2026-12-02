@@ -1,3 +1,4 @@
+import { PerfilPublicoInterceptor } from '../common/interceptors/perfil-publico.interceptor';
 import {
   Controller, Get, Post, Delete, Param, Query, Body,
   UseGuards, UseInterceptors, UploadedFiles, ValidationPipe,
@@ -14,6 +15,7 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
 @ApiTags('feed')
 @ApiBearerAuth()
+@UseInterceptors(PerfilPublicoInterceptor)
 @Controller('feed')
 @UseGuards(AuthGuard('jwt'))
 export class FeedController {

@@ -8,6 +8,7 @@ import { User } from '../auth/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
+import { assertRelacionComercial } from '../common/relacion-comercial';
 
 const MONTH_NAMES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
@@ -42,6 +43,9 @@ export class BillingService {
   async create(dto: CreateBillDto, user: User): Promise<Bill> {
     if (user.role !== 'establecimiento' && user.role !== 'admin') {
       throw new ForbiddenException('Solo los establecimientos pueden generar facturas');
+    }
+    if (user.role === 'establecimiento') {
+      await assertRelacionComercial(this.billRepository.manager, user.id, dto.owner_id, dto.horse_id);
     }
 
     const items: BillItem[] = dto.items.map((i) => ({

@@ -88,4 +88,40 @@ export class User {
 
   @UpdateDateColumn()
   updated_at: Date;
+
+  /**
+   * Un usuario llega a las respuestas por muchos caminos (autor de un post,
+   * quien cargó una vacuna, vendedor de un remate...). Estos campos son
+   * técnicos o privados y no deben salir NUNCA en un JSON, venga de donde venga.
+   * El usuario autenticado ve los suyos por /auth/me, que arma su propio shape.
+   */
+  toJSON() {
+    const {
+      password,
+      reset_token,
+      reset_token_expires,
+      push_token,
+      avatar_public_id,
+      cover_public_id,
+      vet_license_public_id,
+      vet_license_url,
+      whatsapp_opt_in,
+      plan_expires_at,
+      ...publico
+    } = this;
+    return publico;
+  }
+}
+
+/** Datos de un usuario que puede ver cualquier otro usuario logueado. */
+export function perfilPublico(u: User | null | undefined) {
+  if (!u) return null;
+  return {
+    id: u.id,
+    name: u.name,
+    role: u.role,
+    avatar_url: u.avatar_url ?? null,
+    avatar_color: u.avatar_color ?? null,
+    vet_license_status: u.vet_license_status,
+  };
 }

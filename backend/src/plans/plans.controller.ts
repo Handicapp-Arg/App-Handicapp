@@ -35,14 +35,6 @@ export class PlansController {
     return this.plansService.updatePlan(id, dto);
   }
 
-  @Post('activate-pro')
-  activatePro(
-    @GetUser() user: User,
-    @Body('months') months?: number,
-  ) {
-    return this.plansService.activatePro(user.id, months ?? 1);
-  }
-
   @Patch('admin/:userId')
   adminSetPlan(
     @Param('userId') userId: string,

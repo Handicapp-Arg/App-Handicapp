@@ -480,4 +480,59 @@ export class AuthService {
     fullUser.password = await bcrypt.hash(dto.newPassword, salt);
     await this.userRepository.save(fullUser);
   }
+
+  /**
+   * Borrado de cuenta pedido por el propio usuario (exigido por Apple 5.1.1(v)
+   * y prometido en /privacidad). Pide la contraseña para que no lo dispare un
+   * token robado. No borra filas: ANONIMIZA al usuario, porque sus registros
+   * (vacunas que cargó, facturas emitidas, firmas de contratos) son también
+   * historia de caballos y personas que siguen en la app.
+   *  - Sus caballos propios pasan a borrado lógico (deleted_at).
+   *  - Sale de todas las caballerizas y asignaciones; sus caballerizas quedan suspendidas.
+   *  - Se cierran sus sesiones y suscripciones.
+   */
+  async deleteAccount(user: User, password: string): Promise<void> {
+    const fullUser = await this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where('user.id = :id', { id: user.id })
+      .getOne();
+    if (!fullUser || !password || !(await bcrypt.compare(password, fullUser.password))) {
+      throw new UnauthorizedException('La contraseña es incorrecta');
+    }
+    if (fullUser.role === 'admin') {
+      throw new BadRequestException('Una cuenta de administrador no se puede borrar desde la app');
+    }
+
+    const imposible = await bcrypt.hash(randomBytes(32).toString('hex'), await bcrypt.genSalt());
+    await this.userRepository.manager.transaction(async (tx) => {
+      const id = fullUser.id;
+      await tx.query('UPDATE horses SET deleted_at = now() WHERE owner_id = $1 AND deleted_at IS NULL', [id]);
+      await tx.query('DELETE FROM horse_users WHERE user_id = $1', [id]);
+      await tx.query('DELETE FROM organization_members WHERE user_id = $1', [id]);
+      await tx.query("UPDATE organizations SET status = 'suspended' WHERE owner_id = $1", [id]);
+      await tx.query(
+        "UPDATE subscriptions SET status = 'cancelled' WHERE user_id = $1 AND status IN ('pending', 'authorized')",
+        [id],
+      );
+      await tx.query('DELETE FROM refresh_tokens WHERE user_id = $1', [id]);
+      await tx.query(
+        `UPDATE users SET
+           email = $2, name = 'Cuenta eliminada', password = $3, plan = 'free', plan_expires_at = NULL,
+           reset_token = NULL, reset_token_expires = NULL, push_token = NULL,
+           phone = NULL, whatsapp_opt_in = false,
+           avatar_url = NULL, avatar_public_id = NULL, avatar_color = NULL,
+           cover_url = NULL, cover_public_id = NULL,
+           vet_license_number = NULL, vet_province = NULL, vet_license_url = NULL,
+           vet_license_public_id = NULL, vet_license_status = 'none'
+         WHERE id = $1`,
+        [id, `eliminada-${id}@handicapp.invalid`, imposible],
+      );
+    });
+
+    // Fotos de perfil y matrícula: best-effort, la cuenta ya quedó anonimizada.
+    for (const publicId of [fullUser.avatar_public_id, fullUser.cover_public_id, fullUser.vet_license_public_id]) {
+      if (publicId) await this.cloudinaryService.delete(publicId).catch(() => undefined);
+    }
+  }
 }

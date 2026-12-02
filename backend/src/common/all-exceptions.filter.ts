@@ -23,15 +23,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = ctx.getResponse<Response>();
 
     const isHttp = exception instanceof HttpException;
-    const status = isHttp ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+    const pg = isHttp ? null : this.pgError(exception);
+    const status = isHttp
+      ? exception.getStatus()
+      : pg?.status ?? HttpStatus.INTERNAL_SERVER_ERROR;
     const payload = isHttp ? exception.getResponse() : null;
 
-    const message = this.extractMessage(payload, exception);
+    // Un 500 nunca muestra el error interno (SQL, stack, nombres de tablas) al
+    // cliente: va al log y a Sentry, y el usuario recibe un mensaje genérico.
+    const detalle = this.extractMessage(payload, exception);
+    const message = isHttp ? detalle : pg?.message ?? 'Ocurrió un error inesperado. Probá de nuevo.';
     const code = this.extractCode(payload, status);
 
     if (status >= 500) {
       this.logger.error(
-        `${req.method} ${req.url} → ${status} ${message}`,
+        `${req.method} ${req.url} → ${status} ${detalle}`,
         exception instanceof Error ? exception.stack : undefined,
       );
       Sentry.withScope((scope) => {
@@ -54,6 +60,24 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
       path: req.url,
     });
+  }
+
+  /** Errores de Postgres que son culpa del pedido, no del servidor. */
+  private pgError(exception: unknown): { status: number; message: string } | null {
+    const code = (exception as { driverError?: { code?: string }; code?: string })?.driverError?.code
+      ?? (exception as { code?: string })?.code;
+    switch (code) {
+      case '22P02': // invalid_text_representation: un id que no es UUID, un número mal escrito
+      case '22007': // invalid_datetime_format
+      case '22008': // datetime_field_overflow
+        return { status: HttpStatus.BAD_REQUEST, message: 'Algún dato del pedido tiene un formato inválido' };
+      case '23505': // unique_violation
+        return { status: HttpStatus.CONFLICT, message: 'Ya existe un registro con esos datos' };
+      case '23503': // foreign_key_violation
+        return { status: HttpStatus.BAD_REQUEST, message: 'El pedido hace referencia a algo que no existe' };
+      default:
+        return null;
+    }
   }
 
   private extractMessage(payload: unknown, exception: unknown): string {

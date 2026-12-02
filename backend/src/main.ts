@@ -5,6 +5,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { join } from 'path';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 
@@ -29,6 +30,11 @@ async function bootstrap() {
   }
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Detrás de nginx/Docker: sin esto el throttler ve la IP del proxy y el
+  // límite de logins por minuto se comparte entre TODOS los usuarios.
+  app.set('trust proxy', 1);
+  // crossOriginResourcePolicy apagado: las fotos de /uploads las carga la web desde otro origen.
+  app.use(helmet({ crossOriginResourcePolicy: false }));
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({

@@ -1,5 +1,7 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { IsStrongPassword } from './password.decorator';
+
+export const ROLES_DE_REGISTRO_PUBLICO = ['propietario', 'establecimiento', 'veterinario'];
 
 export class RegisterDto {
   @IsEmail()
@@ -11,8 +13,12 @@ export class RegisterDto {
   @IsNotEmpty()
   name: string;
 
-  @IsString()
-  @IsNotEmpty()
+  /**
+   * Solo los roles que una persona puede elegir al registrarse sola. Admin y los
+   * roles operativos (encargado, jinete, peón) llegan únicamente por invitación:
+   * en ese caso el rol sale de la invitación y este campo se ignora.
+   */
+  @IsIn(ROLES_DE_REGISTRO_PUBLICO, { message: 'Elegí propietario, establecimiento o veterinario' })
   role: string;
 
   // Si viene, el usuario se registra aceptando una invitación a una organización:

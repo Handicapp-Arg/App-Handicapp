@@ -1,3 +1,4 @@
+import { SkipThrottle } from '@nestjs/throttler';
 import { Controller, Post, Get, Body, UseGuards, HttpCode } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -20,6 +21,7 @@ export class PaymentsController {
 
   // Webhook de MercadoPago (PÚBLICO, sin auth). MP lo llama con las notificaciones.
   @Post('webhook')
+  @SkipThrottle()
   @HttpCode(200)
   async webhook(@Body() body: any) {
     await this.paymentsService.handleWebhook(body);

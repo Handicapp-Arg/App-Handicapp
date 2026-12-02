@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import {
   Controller, Get, Post, Param, Query, Body,
   UseGuards, Request, ParseUUIDPipe, ParseIntPipe,
@@ -31,8 +32,11 @@ export class HorseRecordsController {
   }
 
   // ─── Búsqueda EN VIVO en el Stud Book AR (importa y devuelve) ────────────
-  // Mismo nivel de auth y mismo shape que /search, para consumo idéntico.
+  // Pide login y está limitado: cada llamada sale a studbook.org.ar desde
+  // nuestro servidor, y abierta al público sirve para hacernos bloquear la IP.
   @Get('search-live')
+  @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   async searchLive(@Query('name') name: string) {
     const items = await this.scraping.searchLiveStudbookAR(name ?? '');
     return { items, total: items.length };

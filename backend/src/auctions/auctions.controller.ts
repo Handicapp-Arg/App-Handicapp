@@ -1,7 +1,8 @@
+import { PerfilPublicoInterceptor } from '../common/interceptors/perfil-publico.interceptor';
 import {
   Controller, Get, Post, Patch, Delete, Body, Param,
   Query, UseGuards, ParseUUIDPipe, HttpCode, HttpStatus,
-  ForbiddenException,
+  ForbiddenException, UseInterceptors,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { AuctionsService } from './auctions.service';
@@ -11,6 +12,7 @@ import { AuctionsQueryDto } from './dto/auctions-query.dto';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from '../auth/user.entity';
 
+@UseInterceptors(PerfilPublicoInterceptor)
 @Controller('auctions')
 export class AuctionsController {
   constructor(private readonly service: AuctionsService) {}

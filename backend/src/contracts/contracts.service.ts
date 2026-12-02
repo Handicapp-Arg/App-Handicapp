@@ -11,6 +11,7 @@ import { Contract } from './contract.entity';
 import { CreateContractDto } from './dto/create-contract.dto';
 import { User } from '../auth/user.entity';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
+import { assertRelacionComercial } from '../common/relacion-comercial';
 
 @Injectable()
 export class ContractsService {
@@ -28,6 +29,20 @@ export class ContractsService {
   async create(dto: CreateContractDto, user: User): Promise<Contract> {
     if (user.role !== 'establecimiento' && user.role !== 'admin') {
       throw new ForbiddenException('Solo los establecimientos pueden crear contratos');
+    }
+    if (user.role === 'establecimiento') {
+      if (dto.horse_id) {
+        await assertRelacionComercial(this.repo.manager, user.id, dto.owner_id, dto.horse_id);
+      } else {
+        // Contrato sin caballo: el propietario tiene que tener al menos uno en la caballeriza.
+        const [hay] = await this.repo.manager.query(
+          `SELECT 1 FROM horses h WHERE h.deleted_at IS NULL AND h.owner_id = $1
+             AND (h.establishment_id = $2 OR h.organization_id IN (SELECT id FROM organizations WHERE owner_id = $2))
+           LIMIT 1`,
+          [dto.owner_id, user.id],
+        );
+        if (!hay) throw new BadRequestException('Ese propietario no tiene caballos en tu caballeriza');
+      }
     }
     const contract = this.repo.create({
       establishment_id: user.id,

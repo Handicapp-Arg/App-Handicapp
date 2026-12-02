@@ -94,4 +94,19 @@ describe('AllExceptionsFilter', () => {
     filter.catch(new HttpException('Pago requerido', 402), host);
     expect(res.status).toHaveBeenCalledWith(402);
   });
+
+  it('un id que no es UUID (Postgres 22P02) responde 400, no 500', () => {
+    const { host, res } = buildHost({ method: 'GET', url: '/api/horses/abc' });
+    const err = Object.assign(new Error('invalid input syntax for type uuid: "abc"'), { driverError: { code: '22P02' } });
+    filter.catch(err, host);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+
+  it('un 500 no le muestra al cliente el mensaje interno', () => {
+    const { host, res } = buildHost({ method: 'GET', url: '/api/x' });
+    filter.catch(new Error('relation "secret_table" does not exist'), host);
+    expect(res.status).toHaveBeenCalledWith(500);
+    const body = res.json.mock.calls[0][0];
+    expect(body.message).not.toContain('secret_table');
+  });
 });

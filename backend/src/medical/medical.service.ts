@@ -332,6 +332,13 @@ export class MedicalService {
     const emitStr = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
     page.drawText(`Fecha de emisión: ${emitStr}`, { x: 52, y: vy, size: 9, font: regularFont, color: gray });
 
+    // Aclaración legal: este PDF es un registro de apoyo. Para tránsito y eventos
+    // SENASA exige la Libreta Sanitaria Equina / Pasaporte, el certificado AIE
+    // oficial (Res. 633/2024) y el DT-e.
+    page.drawText(
+      'Registro de apoyo. No reemplaza la Libreta Sanitaria Equina, el certificado oficial de AIE ni el DT-e de SENASA.',
+      { x: 40, y: 38, size: 7.5, font: regularFont, color: gray },
+    );
     page.drawText('Certificado generado con HandicApp', { x: 40, y: 24, size: 8, font: regularFont, color: rgb(0.75, 0.75, 0.75) });
 
     const pdfBytes = await pdfDoc.save();

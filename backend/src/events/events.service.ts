@@ -258,6 +258,8 @@ export class EventsService {
       qb.where('1 = 0');
     }
 
+    if (!puedeVerFinanzas(user)) qb.andWhere("event.type != 'gasto'");
+
     if (type) qb.andWhere('event.type = :type', { type });
     if (date_from) qb.andWhere('event.date >= :date_from', { date_from });
     if (date_to) qb.andWhere('event.date <= :date_to', { date_to });
@@ -292,7 +294,7 @@ export class EventsService {
       .orderBy('event.date', 'DESC');
 
     // Roles operativos (jinete/peon): no ven eventos financieros (gastos).
-    if (user.role === 'jinete' || user.role === 'peon') {
+    if (!puedeVerFinanzas(user)) {
       qb.andWhere("event.type != 'gasto'");
     }
 
@@ -310,6 +312,9 @@ export class EventsService {
     }
 
     await this.assertAccess(event.horse, user);
+    if (event.type === 'gasto' && !puedeVerFinanzas(user)) {
+      throw new NotFoundException('Evento no encontrado');
+    }
 
     return event;
   }
@@ -573,4 +578,9 @@ export class EventsService {
       throw new ForbiddenException('Esta organización está suspendida.');
     }
   }
+}
+
+/** Jinete y peón trabajan con los caballos pero no ven la plata (decisión de roles, jul-2026). */
+export function puedeVerFinanzas(user: Pick<User, 'role'>): boolean {
+  return user.role !== 'jinete' && user.role !== 'peon';
 }
