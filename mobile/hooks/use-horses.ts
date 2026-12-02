@@ -2,6 +2,24 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { Horse } from '../../packages/shared/src';
 
+/**
+ * Las tres opciones que acepta el backend para `sex`, con el rótulo que se
+ * muestra. Única fuente: el alta, la edición y el pedigrí la comparten, así el
+ * día que aparezca una cuarta opción se agrega acá y listo.
+ */
+export const SEXOS = [
+  { value: 'macho',    label: 'Macho' },
+  { value: 'hembra',   label: 'Hembra' },
+  { value: 'castrado', label: 'Castrado' },
+] as const;
+
+export type Sexo = (typeof SEXOS)[number]['value'];
+
+/** Rótulo de un sexo, derivado de la misma lista. `undefined` si no hay dato. */
+export function labelSexo(sex: string | null | undefined): string | undefined {
+  return SEXOS.find((x) => x.value === sex)?.label;
+}
+
 export function useHorses() {
   return useQuery<Horse[]>({
     queryKey: ['horses'],
@@ -49,7 +67,7 @@ export function useUpdateHorse() {
       microchip?: string | null;
       activity_id?: string | null;
       establishment_id?: string | null;
-      sex?: 'macho' | 'hembra' | 'castrado' | null;
+      sex?: Sexo | null;
       color?: string | null;
     }) => {
       const { data } = await api.patch(`/horses/${id}`, dto);
@@ -252,32 +270,6 @@ export function useRemoveMember(horseId: string) {
   return useMutation({
     mutationFn: (memberUserId: string) => api.delete(`/horses/${horseId}/assignees/${memberUserId}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['horses', horseId, 'assignees'] }),
-  });
-}
-
-/* ─── Catálogos y establecimientos (para editar la ficha) ─── */
-
-export interface CatalogOption { id: string; name: string }
-
-/**
- * Catálogo genérico (`type` = 'activity' | 'breed'). Lo sirve el backend desde
- * `catalog_items`, que se siembra solo, así que no se cachea por poco tiempo:
- * cambia una vez cada muerte de obispo.
- */
-export function useCatalogItems(type: string) {
-  return useQuery<CatalogOption[]>({
-    queryKey: ['catalog-items', type],
-    queryFn: async () => (await api.get('/catalog-items', { params: { type } })).data,
-    enabled: !!type,
-    staleTime: 60 * 60 * 1000,
-  });
-}
-
-/** Establecimientos donde puede estar parado un caballo. */
-export function useEstablecimientos() {
-  return useQuery<CatalogOption[]>({
-    queryKey: ['establecimientos'],
-    queryFn: async () => (await api.get('/auth/users?role=establecimiento')).data,
   });
 }
 

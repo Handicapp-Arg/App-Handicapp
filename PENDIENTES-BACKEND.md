@@ -10,38 +10,25 @@ Cada entrada dice qué falta, dónde se nota y qué habría que tocar.
 
 ## Agenda
 
-### Editar un turno
-Hoy solo se puede crear, marcar como completado y borrar. Para cambiarle la
-hora a un turno hay que borrarlo y crearlo de nuevo.
+Resuelto en la tanda del 22/09 (backend + móvil) y, el 23/09, también en web:
 
-- **Falta:** `UpdateAppointmentDto`, `AgendaService.update()`, `PATCH /agenda/:id`,
-  el hook `useUpdateAppointment` y la pantalla de edición en el móvil.
-- **Dónde:** `backend/src/agenda/` (el controller solo expone GET, GET por caballo,
-  POST, PATCH `:id/complete` y DELETE).
-
-### Elegir con cuánta anticipación avisar
-**El aviso ya existe**: `AgendaService.sendReminders()` corre cada hora y notifica
-los turnos de las próximas 24 h. Lo que no existe es poder elegir ese margen, y
-por eso el interruptor "avisame antes" no está en la pantalla de turno nuevo:
-mostrarlo sin poder cumplirlo sería mentir.
-
-- **Falta:** una columna tipo `remind_minutes_before` en `service_appointments`
-  y ajustar la ventana de 24 h, que hoy está fija en la consulta del cron.
-
-### Quién atiende el turno
-La maqueta muestra "Malbec · Dr. García". El turno guarda `created_by` (quién lo
-cargó), no quién lo atiende. Hoy la fila muestra solo el caballo.
-
-- **Falta:** un campo de profesional (texto libre o `user_id`).
+- **Editar un turno**: `UpdateAppointmentDto`, `AgendaService.update()`,
+  `PATCH /agenda/:id`, `useUpdateAppointment` y pantalla de edición en móvil y web.
+- **Anticipación del aviso**: columna `remind_hours_before`; el cron corre cada
+  10 minutos y avisa dentro de la ventana de cada turno (null = no avisar).
+- **Quién atiende**: campo `professional` (texto libre). La fila muestra
+  "Malbec · Dr. García".
 
 ---
 
 ## Lista de caballos
 
-### Semáforo sanitario en producción
-Ya está implementado: `GET /horses` adjunta el vencimiento más urgente de cada
-caballo en una sola consulta. **Falta subirlo al VPS** — hasta entonces el chip
-no aparece en el teléfono.
+### Semáforo sanitario
+Resuelto y unificado el 23/09: la lógica (enfermedades, vigencias, semáforo,
+"vencida" vs "nunca se cargó") vive en `packages/shared/src/sanidad.ts` y la
+usan móvil, web, listado, libreta, PDF y reportes. El backend tiene una copia
+literal en `backend/src/medical/health-status.ts` custodiada por un test.
+**Falta subirlo al VPS.**
 
 ---
 
@@ -80,8 +67,7 @@ no aparece en el teléfono.
 
 ## Caballo
 
-- **Editar disciplina, sexo y pelaje.** `useUpdateHorse` solo manda `name`,
-  `birth_date` y `microchip`, así que la pantalla de edición no los ofrece.
+- ~~Editar disciplina, sexo y pelaje~~: resuelto el 22/09 en móvil.
 - **Hora por tarea de la rutina**: solo existe `created_at` de la rutina entera.
 - **Foto del certificado sanitario**: el alta de registro médico no sube archivos.
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/lib/auth-context';
 import { useBills, useCreateBill, useSendBill, useApproveBill, useDisputeBill, useDeleteBill, STATUS_META, monthLabel } from '@/hooks/use-billing';
@@ -173,6 +173,15 @@ function CreateBillModal({ onClose }: { onClose: () => void }) {
 export default function FacturacionPage() {
   const { user } = useAuth();
   const { data: bills, isLoading } = useBills();
+
+  // Desde Hoy se llega con #factura-{id}. El navegador solo desplaza al cargar la página,
+  // y para entonces la lista todavía no existe: lo hacemos a mano cuando llegan los datos.
+  useEffect(() => {
+    if (!bills?.length || typeof window === 'undefined') return;
+    const hash = window.location.hash.slice(1);
+    if (!hash.startsWith('factura-')) return;
+    document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [bills]);
   const sendBill = useSendBill();
   const approveBill = useApproveBill();
   const disputeBill = useDisputeBill();
@@ -222,7 +231,7 @@ export default function FacturacionPage() {
             const meta = STATUS_META[bill.status];
             const billCurrency: Currency = (bill as { currency?: string }).currency === 'USD' ? 'USD' : 'ARS';
             return (
-              <div key={bill.id} className="rounded-xl border border-gray-200 bg-[var(--surface-card)] p-4 shadow-sm space-y-3">
+              <div key={bill.id} id={`factura-${bill.id}`} className="scroll-mt-24 rounded-xl border border-gray-200 bg-[var(--surface-card)] p-4 shadow-sm space-y-3">
                 {/* Header */}
                 <div className="flex items-start justify-between gap-2">
                   <div>

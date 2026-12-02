@@ -76,6 +76,9 @@ export class MedicalRemindersService {
         title,
         message,
         recipient_id: rec.owner_id,
+        horse_id: rec.horse_id,
+        // El registro médico que vence: la fila puede abrir la libreta en él.
+        ref_id: rec.id,
       }]);
 
       for (const n of notifications) {

@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,12 +12,25 @@ import { FormSheet } from '../../../components/FormSheet';
 import { ErrorState } from '../../../components/ErrorState';
 import { Skeleton } from '../../../components/Skeleton';
 import { PressableScale } from '../../../components/PressableScale';
+import { useToast } from '../../../components/Toast';
 import { haptic } from '../../../lib/haptics';
 import { colors } from '../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, touch, brandShadow } from '../../../styles/tokens';
 import { entradaFila } from '../../../styles/motion';
-import { useCommonStyles } from '../../../styles/common';
+
+/** Interlineado de párrafo (notas, motivo de observación). */
+const LINEA_PARRAFO = 22;
+/** Alto del área de motivo: cuatro líneas sin que la hoja crezca de más. */
+const ALTO_MOTIVO = 100;
+/** Cajita del ícono de cada ítem. */
+const CAJITA = 38;
+/** Punto de estado dentro del chip. */
+const PUNTO = 6;
+/** Ancho del botón secundario del pie ("Observar"): el primario ocupa el resto. */
+const ANCHO_SECUNDARIO = 130;
+/** Siluetas del esqueleto: la misma forma que el contenido real, sin saltos al cargar. */
+const ESQUELETO = { montoAlto: text.display + space[2], chipAncho: 120, chipAlto: space[7], totalAncho: 72 };
 
 // STATUS_META (hooks/use-billing.ts) trae hex fijos, no dark-safe. Remapeamos
 // acá a los semánticos del theme, igual que en la lista y en contratos.tsx.
@@ -29,8 +42,9 @@ const makeStatusColors = (c: ThemeColors): Record<string, { bg: string; text: st
 });
 
 function DisputeSheet({ visible, onClose, billId }: { visible: boolean; onClose: () => void; billId: string }) {
-  const { typography, button } = useCommonStyles();
   const { c } = useTheme();
+  const s = useMemo(() => makeDisputeStyles(c), [c]);
+  const toast = useToast();
   const dispute = useDisputeBill();
   const [reason, setReason] = useState('');
 
@@ -40,6 +54,19 @@ function DisputeSheet({ visible, onClose, billId }: { visible: boolean; onClose:
     setReason('');
   }, [visible]);
 
+  const enviar = async () => {
+    try {
+      await dispute.mutateAsync({ id: billId, reason });
+      haptic.success();
+      onClose();
+    } catch {
+      haptic.error();
+      toast.error('No se pudo enviar la observación. Intentá de nuevo.');
+    }
+  };
+
+  const bloqueado = !reason.trim() || dispute.isPending;
+
   return (
     <FormSheet
       visible={visible}
@@ -47,25 +74,23 @@ function DisputeSheet({ visible, onClose, billId }: { visible: boolean; onClose:
       title="Observar factura"
       footer={
         // Un solo CTA: la X de la hoja ya cancela.
-        <TouchableOpacity
-          style={[button.danger, { flex: 1, backgroundColor: c.danger }, (!reason.trim() || dispute.isPending) && { opacity: 0.6 }]}
-          disabled={!reason.trim() || dispute.isPending}
-          onPress={async () => {
-            await dispute.mutateAsync({ id: billId, reason });
-            haptic.success();
-            onClose();
-          }}
+        <PressableScale
+          style={[s.enviarBtn, bloqueado && s.enviarBtnOff]}
+          disabled={bloqueado}
+          onPress={() => { void enviar(); }}
+          accessibilityRole="button"
+          accessibilityLabel="Enviar la observación"
         >
           {dispute.isPending
             ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={button.primaryText}>Enviar la observación</Text>
+            : <Text style={s.enviarBtnText}>Enviar la observación</Text>
           }
-        </TouchableOpacity>
+        </PressableScale>
       }
     >
-      <Text style={typography.body}>Contá qué no cierra para que el establecimiento pueda revisarlo.</Text>
+      <Text style={s.ayuda}>Contá qué no cierra para que el establecimiento pueda revisarlo.</Text>
       <TextInput
-        style={{ borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], fontSize: text.md, color: c.text, backgroundColor: c.surfaceAlt, height: 100, textAlignVertical: 'top' }}
+        style={s.motivo}
         value={reason}
         onChangeText={setReason}
         multiline
@@ -76,6 +101,20 @@ function DisputeSheet({ visible, onClose, billId }: { visible: boolean; onClose:
     </FormSheet>
   );
 }
+
+const makeDisputeStyles = (c: ThemeColors) => StyleSheet.create({
+  ayuda: { fontSize: text.md, color: c.textMuted, lineHeight: LINEA_PARRAFO },
+  motivo: {
+    borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3],
+    fontSize: text.md, color: c.text, backgroundColor: c.surfaceAlt,
+    height: ALTO_MOTIVO, textAlignVertical: 'top',
+  },
+  // Destructivo pleno (no el rojo suave): observar una factura es una acción
+  // que el propietario tiene que hacer a conciencia.
+  enviarBtn: { flex: 1, height: touch.button, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center', backgroundColor: c.danger },
+  enviarBtnOff: { opacity: 0.45 },
+  enviarBtnText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
+});
 
 export default function FacturaDetalleScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -131,20 +170,20 @@ export default function FacturaDetalleScreen() {
       <View style={[s.root, { paddingTop: insets.top }]}>
         <ScreenHeader scrollable showBack title="Factura" />
         <View style={s.cuerpo}>
-          <Skeleton width="40%" height={14} />
+          <Skeleton width="40%" height={text.sm} />
           <View style={{ height: space[2] }} />
-          <Skeleton width="62%" height={40} />
+          <Skeleton width="62%" height={ESQUELETO.montoAlto} />
           <View style={{ height: space[3] }} />
-          <Skeleton width={120} height={27} borderRadius={radius.full} />
+          <Skeleton width={ESQUELETO.chipAncho} height={ESQUELETO.chipAlto} borderRadius={radius.full} />
           <View style={{ height: space[7] }} />
           {Array.from({ length: 3 }).map((_, i) => (
             <View key={i} style={[s.itemFila, i < 2 && s.itemDivisor]}>
-              <Skeleton width={38} height={38} borderRadius={radius.thumb} />
-              <View style={{ flex: 1, gap: 6 }}>
-                <Skeleton width="55%" height={15} />
-                <Skeleton width="35%" height={12} />
+              <Skeleton width={CAJITA} height={CAJITA} borderRadius={radius.thumb} />
+              <View style={{ flex: 1, gap: space[2] }}>
+                <Skeleton width="55%" height={text.base} />
+                <Skeleton width="35%" height={text.xs} />
               </View>
-              <Skeleton width={72} height={16} />
+              <Skeleton width={ESQUELETO.totalAncho} height={text.base} />
             </View>
           ))}
         </View>
@@ -259,31 +298,31 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
 
   heroRotulo: { fontSize: text.sm, color: c.textFaint },
   heroMonto: { fontSize: text.display, fontWeight: weight.bold, color: c.text, letterSpacing: -1.4, marginTop: space[1], fontVariant: ['tabular-nums'] },
-  chip: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1] + 2, marginTop: space[3] },
-  chipPunto: { width: 6, height: 6, borderRadius: 3 },
+  chip: { flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: space[2], borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1] + 2, marginTop: space[3] },
+  chipPunto: { width: PUNTO, height: PUNTO, borderRadius: radius.full },
   chipText: { fontSize: text.xs, fontWeight: weight.semibold },
 
   grupo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint, marginTop: space[7], marginBottom: space[1] },
 
   itemFila: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3] },
   itemDivisor: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  cajita: { width: 38, height: 38, borderRadius: radius.thumb, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  cajita: { width: CAJITA, height: CAJITA, borderRadius: radius.thumb, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   itemDesc: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  itemMeta: { fontSize: text.xs, color: c.textFaint, marginTop: 2, fontVariant: ['tabular-nums'] },
+  itemMeta: { fontSize: text.xs, color: c.textFaint, marginTop: space[1], fontVariant: ['tabular-nums'] },
   itemTotal: { fontSize: text.base, fontWeight: weight.bold, color: c.text, fontVariant: ['tabular-nums'] },
 
   totalFila: { flexDirection: 'row', alignItems: 'center', paddingTop: space[4] },
   totalRotulo: { flex: 1, fontSize: text.md, fontWeight: weight.semibold, color: c.text },
   totalMonto: { fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
 
-  disputeReason: { fontSize: text.base, color: c.danger, lineHeight: 22 },
-  notes: { fontSize: text.base, color: c.textMuted, lineHeight: 22 },
+  disputeReason: { fontSize: text.base, color: c.danger, lineHeight: LINEA_PARRAFO },
+  notes: { fontSize: text.base, color: c.textMuted, lineHeight: LINEA_PARRAFO },
 
   // Footer sin borde: solo aire, como eventos/nuevo.
-  footer: { flexDirection: 'row', gap: space[2] + 2, paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: c.bg },
+  footer: { flexDirection: 'row', gap: space[3], paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: c.bg },
   btn: { height: touch.button, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
   btnPrimario: { flex: 1, backgroundColor: c.brand, ...(c.isDark ? {} : brandShadow(c.brand)) },
-  btnPrimarioText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
-  btnSecundario: { width: 130, backgroundColor: c.surfaceAlt },
-  btnSecundarioText: { fontSize: text.base, fontWeight: weight.semibold, color: c.textMuted },
+  btnPrimarioText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
+  btnSecundario: { width: ANCHO_SECUNDARIO, backgroundColor: c.surfaceAlt },
+  btnSecundarioText: { fontSize: text.md, fontWeight: weight.semibold, color: c.textMuted, letterSpacing: -0.2 },
 });

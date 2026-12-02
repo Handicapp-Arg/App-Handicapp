@@ -1,10 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Platform, TextInput, ActivityIndicator,
+  View, Text, StyleSheet, ScrollView,
+  TextInput, ActivityIndicator,
   Alert, Share,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Share2, X, XCircle } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -22,12 +23,13 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { ListRowSkeleton } from '../components/Skeleton';
 import { FormSheet } from '../components/FormSheet';
+import { PressableScale } from '../components/PressableScale';
 import { haptic } from '../lib/haptics';
 import { colors } from '../lib/colors';
 import { Avatar } from '../components/Avatar';
 import { RoleBadge } from '../components/RoleBadge';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, radius, weight } from '../styles/tokens';
+import { space, text, radius, weight, touch } from '../styles/tokens';
 import { makeCard } from '../styles/common';
 import { fechaHumana } from '../lib/fechas';
 
@@ -53,6 +55,31 @@ const JOIN_ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
 function getInviteUrl(token: string): string {
   const base = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://app.handicapp.com').replace(/\/$/, '');
   return `${base}/invitacion/${token}`;
+}
+
+/**
+ * Selector de rol compartido por las dos hojas (invitar y aprobar ingreso).
+ * Se hunde apenas (0.98): es una fila que se elige, no un botón que se aprieta.
+ */
+function OpcionRol({ opt, activa, onPress, s }: { opt: { value: OrgRole; label: string; desc: string }; activa: boolean; onPress: () => void; s: Styles }) {
+  return (
+    <PressableScale
+      scaleTo={0.98}
+      style={[s.roleCard, activa && s.roleCardActive]}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected: activa }}
+      accessibilityLabel={opt.label}
+    >
+      <View style={[s.radio, activa && s.radioActive]}>
+        {activa && <View style={s.radioDot} />}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[s.roleCardTitle, activa && s.roleCardTitleActive]}>{opt.label}</Text>
+        <Text style={s.roleCardDesc}>{opt.desc}</Text>
+      </View>
+    </PressableScale>
+  );
 }
 
 function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgId: string; onClose: () => void; c: ThemeColors; s: Styles }) {
@@ -87,6 +114,8 @@ function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgI
     }
   };
 
+  const puedeEnviar = email.trim().length > 0 && !create.isPending;
+
   return (
     <FormSheet
       visible={visible}
@@ -94,14 +123,15 @@ function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgI
       title="Invitar miembro"
       footer={
         // Un solo CTA: la X de la hoja ya cancela.
-        <TouchableOpacity
-          style={[s.btn, s.btnPrimary, { flex: 1 }, (!email.trim() || create.isPending) && { opacity: 0.5 }]}
-          disabled={!email.trim() || create.isPending}
+        <PressableScale
+          style={[s.btn, s.btnPrimary, { flex: 1 }, !puedeEnviar && s.disabled]}
+          disabled={!puedeEnviar}
           onPress={handleSubmit}
-          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Generar invitación"
         >
           {create.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={s.btnPrimaryText}>Generar</Text>}
-        </TouchableOpacity>
+        </PressableScale>
       }
     >
       <TextInput
@@ -115,23 +145,16 @@ function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgI
         textContentType="emailAddress"
       />
 
-      <Text style={[s.fieldLabel, { marginTop: 12 }]}>Rol</Text>
-      <View style={{ gap: 8 }}>
+      <Text style={[s.fieldLabel, { marginTop: space[3] }]}>Rol</Text>
+      <View style={{ gap: space[2] }}>
         {ROLE_OPTIONS.map((opt) => (
-          <TouchableOpacity
+          <OpcionRol
             key={opt.value}
-            style={[s.roleCard, role === opt.value && s.roleCardActive]}
+            opt={opt}
+            activa={role === opt.value}
             onPress={() => { haptic.selection(); setRole(opt.value); }}
-            activeOpacity={0.75}
-          >
-            <View style={[s.radio, role === opt.value && s.radioActive]}>
-              {role === opt.value && <View style={s.radioDot} />}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.roleCardTitle, role === opt.value && s.roleCardTitleActive]}>{opt.label}</Text>
-              <Text style={s.roleCardDesc}>{opt.desc}</Text>
-            </View>
-          </TouchableOpacity>
+            s={s}
+          />
         ))}
       </View>
     </FormSheet>
@@ -159,35 +182,29 @@ function ApproveJoinModal({
       title="Aprobar ingreso"
       footer={
         // Un solo CTA: la X de la hoja ya cancela.
-        <TouchableOpacity
-          style={[s.btn, s.btnPrimary, { flex: 1 }, pending && { opacity: 0.5 }]}
+        <PressableScale
+          style={[s.btn, s.btnPrimary, { flex: 1 }, pending && s.disabled]}
           disabled={pending}
           onPress={() => onConfirm(role)}
-          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Aprobar ingreso"
         >
           {pending ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={s.btnPrimaryText}>Aprobar</Text>}
-        </TouchableOpacity>
+        </PressableScale>
       }
     >
-      <Text style={{ fontSize: text.sm, color: c.textMuted, marginBottom: 4 }}>
+      <Text style={{ fontSize: text.sm, color: c.textMuted, marginBottom: space[1] }}>
         Asigná un rol a <Text style={{ fontWeight: weight.bold, color: c.text }}>{displayRequest?.requester.name}</Text>
       </Text>
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: space[2] }}>
         {JOIN_ROLE_OPTIONS.map((opt) => (
-          <TouchableOpacity
+          <OpcionRol
             key={opt.value}
-            style={[s.roleCard, role === opt.value && s.roleCardActive]}
+            opt={opt}
+            activa={role === opt.value}
             onPress={() => { haptic.selection(); setRole(opt.value); }}
-            activeOpacity={0.75}
-          >
-            <View style={[s.radio, role === opt.value && s.radioActive]}>
-              {role === opt.value && <View style={s.radioDot} />}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.roleCardTitle, role === opt.value && s.roleCardTitleActive]}>{opt.label}</Text>
-              <Text style={s.roleCardDesc}>{opt.desc}</Text>
-            </View>
-          </TouchableOpacity>
+            s={s}
+          />
         ))}
       </View>
     </FormSheet>
@@ -196,6 +213,7 @@ function ApproveJoinModal({
 
 export default function OrganizacionScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { c } = useTheme();
   const toast = useToast();
@@ -258,7 +276,11 @@ export default function OrganizacionScreen() {
     <View style={s.root}>
       <ScreenHeader title="Caballeriza" showBack backTo={Routes.mas} />
 
-      <ScrollView contentContainerStyle={{ padding: space[4], paddingBottom: 40, gap: space[6] }} showsVerticalScrollIndicator={false}>
+      {/* Fuera de (tabs) no hay barra que reserve el pie: el inset va a mano. */}
+      <ScrollView
+        contentContainerStyle={{ padding: space[4], paddingBottom: insets.bottom + space[6], gap: space[6] }}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Info de la caballeriza — vive directo sobre el fondo, sin envoltorio */}
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], flexWrap: 'wrap' }}>
@@ -270,7 +292,7 @@ export default function OrganizacionScreen() {
             </View>
           </View>
           {horseLimit && (
-            <View style={{ marginTop: space[3], gap: 6 }}>
+            <View style={{ marginTop: space[3], gap: space[2] }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ fontSize: text.xs, color: c.textMuted }}>
                   {org.horse_count} de {horseLimit} caballos
@@ -295,17 +317,18 @@ export default function OrganizacionScreen() {
             <Text style={s.sectionLabel}>Código de invitación</Text>
             <View style={s.codeBlock}>
               <Text style={s.codeValue}>{org.join_code}</Text>
-              <TouchableOpacity
+              <PressableScale
                 style={s.codeBtn}
                 onPress={async () => {
                   haptic.light();
                   await Share.share({ message: `Unite a ${org.name} en HandicApp con el código: ${org.join_code}` });
                 }}
-                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Compartir código de invitación"
               >
                 <Share2 size={15} color={c.brand} strokeWidth={2.2} />
                 <Text style={s.codeBtnText}>Compartir</Text>
-              </TouchableOpacity>
+              </PressableScale>
             </View>
           </View>
         )}
@@ -326,7 +349,7 @@ export default function OrganizacionScreen() {
                     <Text style={s.invMeta} numberOfLines={1}>{ROLE_LABELS[inv.role_in_org]} · expira {fechaHumana(inv.expires_at)}</Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: space[1] }}>
-                    <TouchableOpacity
+                    <PressableScale
                       onPress={() => Share.share({ message: `Te invito a HandicApp: ${getInviteUrl(inv.token)}` })}
                       style={s.invBtn}
                       accessibilityRole="button"
@@ -334,9 +357,9 @@ export default function OrganizacionScreen() {
                       hitSlop={8}
                     >
                       <Share2 size={14} color={c.brand} strokeWidth={2} />
-                    </TouchableOpacity>
+                    </PressableScale>
                     {isAdmin && (
-                      <TouchableOpacity
+                      <PressableScale
                         onPress={() => cancelInv.mutate(inv.id)}
                         style={s.invBtn}
                         accessibilityRole="button"
@@ -344,7 +367,7 @@ export default function OrganizacionScreen() {
                         hitSlop={8}
                       >
                         <X size={16} color={c.danger} strokeWidth={2} />
-                      </TouchableOpacity>
+                      </PressableScale>
                     )}
                   </View>
                 </Animated.View>
@@ -372,31 +395,36 @@ export default function OrganizacionScreen() {
                     </View>
                   </View>
                   {req.message ? <Text style={s.joinMessage} numberOfLines={3}>“{req.message}”</Text> : null}
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                    <TouchableOpacity
-                      style={[s.btn, s.btnSecondary, { flex: 1, minHeight: 44, justifyContent: 'center' }]}
+                  <View style={{ flexDirection: 'row', gap: space[2], marginTop: space[1] }}>
+                    <PressableScale
+                      style={[s.btn, s.btnSecondary, { flex: 1 }]}
                       onPress={() => {
                         Alert.alert('Rechazar solicitud', `¿Rechazar el ingreso de ${req.requester.name}?`, [
                           { text: 'Cancelar', style: 'cancel' },
                           {
                             text: 'Rechazar', style: 'destructive', onPress: () => {
                               haptic.light();
-                              rejectJoin.mutate(req.id, { onSuccess: () => toast.info('Solicitud rechazada') });
+                              rejectJoin.mutate(req.id, {
+                                onSuccess: () => toast.info('Solicitud rechazada'),
+                                onError: () => toast.error('No se pudo rechazar'),
+                              });
                             },
                           },
                         ]);
                       }}
-                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Rechazar a ${req.requester.name}`}
                     >
                       <Text style={s.btnSecondaryText}>Rechazar</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[s.btn, s.btnPrimary, { flex: 1, minHeight: 44, justifyContent: 'center' }]}
+                    </PressableScale>
+                    <PressableScale
+                      style={[s.btn, s.btnPrimary, { flex: 1 }]}
                       onPress={() => { haptic.medium(); setApproveTarget(req); }}
-                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Aprobar a ${req.requester.name}`}
                     >
                       <Text style={s.btnPrimaryText}>Aprobar</Text>
-                    </TouchableOpacity>
+                    </PressableScale>
                   </View>
                 </Animated.View>
               ))}
@@ -409,13 +437,14 @@ export default function OrganizacionScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space[2] }}>
             <Text style={s.sectionLabel}>Miembros ({org.members.length})</Text>
             {isAdmin && (
-              <TouchableOpacity
+              <PressableScale
                 style={s.inviteBtn}
                 onPress={() => { haptic.medium(); setShowInvite(true); }}
-                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Invitar miembro"
               >
                 <Text style={s.inviteBtnText}>+ Invitar</Text>
-              </TouchableOpacity>
+              </PressableScale>
             )}
           </View>
 
@@ -432,7 +461,7 @@ export default function OrganizacionScreen() {
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={s.memberName} numberOfLines={1}>
                       {m.user.name}
-                      {m.user_id === user?.id && <Text style={{ color: c.textFaint, fontSize: 10 }}> (vos)</Text>}
+                      {m.user_id === user?.id && <Text style={s.vos}> (vos)</Text>}
                     </Text>
                     <Text style={s.memberEmail} numberOfLines={1}>{m.user.email}</Text>
                   </View>
@@ -444,19 +473,24 @@ export default function OrganizacionScreen() {
                     <RoleBadge role={m.role_in_org} size="sm" />
                   )}
                   {isAdmin && !isOrgOwner && m.user_id !== user?.id && (
-                    <TouchableOpacity
+                    <PressableScale
                       onPress={() => {
                         Alert.alert('Quitar miembro', `¿Quitar a ${m.user.name} de la caballeriza?`, [
                           { text: 'Cancelar', style: 'cancel' },
-                          { text: 'Quitar', style: 'destructive', onPress: () => removeMember.mutate(m.id) },
+                          {
+                            text: 'Quitar', style: 'destructive', onPress: () => {
+                              removeMember.mutate(m.id, { onError: () => toast.error('No se pudo quitar al miembro') });
+                            },
+                          },
                         ]);
                       }}
+                      style={s.invBtn}
                       accessibilityRole="button"
                       accessibilityLabel={`Quitar a ${m.user.name}`}
                       hitSlop={8}
                     >
                       <XCircle size={18} color={c.textFaint} strokeWidth={2} />
-                    </TouchableOpacity>
+                    </PressableScale>
                   )}
                 </Animated.View>
               );
@@ -493,18 +527,18 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  sectionLabel: { fontSize: 11, fontWeight: weight.bold, color: c.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
+  sectionLabel: { fontSize: text.xs, fontWeight: weight.bold, color: c.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
 
   orgName: { fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5 },
-  badge: { alignSelf: 'flex-start', borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 3 },
+  badge: { alignSelf: 'flex-start', borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1] },
   badgeGray: { backgroundColor: c.surfaceAlt },
   badgeGold: { backgroundColor: c.goldSoft, borderWidth: 1, borderColor: c.goldBorder },
-  badgeText: { fontSize: 11, fontWeight: weight.bold },
+  badgeText: { fontSize: text.xs, fontWeight: weight.bold },
   badgeTextGray: { color: c.textMuted },
   badgeTextGold: { color: c.goldText },
 
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 4 },
+  progressTrack: { height: space[2], borderRadius: radius.full, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: radius.full },
 
   // Código de invitación: único bloque que conserva superficie — es un dato
   // autónomo copiable ("hero de dato"), no una fila de menú.
@@ -512,48 +546,58 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     ...makeCard(c).padded,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3],
   },
-  codeValue: { fontSize: text.xl, fontWeight: weight.bold, color: c.brand, letterSpacing: 2, fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }) },
-  codeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.md, backgroundColor: c.brandSoft, paddingHorizontal: 12, paddingVertical: 8 },
-  codeBtnText: { fontSize: text.xs, fontWeight: weight.bold, color: c.brand },
+  // Sin monoespaciada: la familia la pone fuente-global. El espaciado ancho y
+  // los dígitos tabulares ya hacen que el código se lea como código.
+  codeValue: { fontSize: text.xl, fontWeight: weight.bold, color: c.brand, letterSpacing: 2, fontVariant: ['tabular-nums'] },
+  codeBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: touch.min,
+    borderRadius: radius.full, backgroundColor: c.brandSoft, paddingHorizontal: space[4],
+  },
+  codeBtnText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.brand },
 
-  joinRow: { gap: 8, paddingVertical: space[3] },
+  joinRow: { gap: space[2], paddingVertical: space[3] },
   joinMessage: { fontSize: text.sm, color: c.textMuted, fontStyle: 'italic' },
 
-  invRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: space[3] },
-  invEmail: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  invMeta: { fontSize: 11, color: c.textFaint, marginTop: 1 },
-  invBtn: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  invRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingVertical: space[3] },
+  invEmail: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
+  invMeta: { fontSize: text.sm, color: c.textFaint, marginTop: 2 },
+  // Botón de ícono al mínimo táctil de Apple; antes medía 28 y se erraba el toque.
+  invBtn: { width: touch.min, height: touch.min, borderRadius: radius.full, justifyContent: 'center', alignItems: 'center' },
 
   // Hairline separador DENTRO de una lista de filas (permitido por la regla de bordes).
-  rowDivider: { borderTopWidth: 1, borderTopColor: c.border },
+  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
 
-  inviteBtn: { borderRadius: radius.md, backgroundColor: c.brand, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center' },
-  inviteBtnText: { fontSize: 11, fontWeight: weight.bold, color: colors.white },
+  inviteBtn: { borderRadius: radius.full, backgroundColor: c.brand, paddingHorizontal: space[4], minHeight: touch.min, justifyContent: 'center' },
+  inviteBtnText: { fontSize: text.sm, fontWeight: weight.semibold, color: colors.white },
 
   memberRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3] },
-  memberName: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  memberEmail: { fontSize: 11, color: c.textFaint, marginTop: 1 },
-  roleBadge: { borderRadius: radius.full, backgroundColor: c.surfaceAlt, paddingHorizontal: 8, paddingVertical: 4 },
+  memberName: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
+  memberEmail: { fontSize: text.sm, color: c.textFaint, marginTop: 2 },
+  vos: { color: c.textFaint, fontSize: text.xs, fontWeight: weight.regular },
+  roleBadge: { borderRadius: radius.full, backgroundColor: c.surfaceAlt, paddingHorizontal: space[2], paddingVertical: space[1] },
   roleBadgeOwner: { backgroundColor: c.goldSoft, borderWidth: 1, borderColor: c.goldBorder },
-  roleBadgeText: { fontSize: 10, fontWeight: weight.semibold, color: c.textMuted },
+  roleBadgeText: { fontSize: text.xs, fontWeight: weight.semibold, color: c.textMuted },
   roleBadgeTextOwner: { color: c.goldText },
 
   fieldLabel: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  input: { borderRadius: radius.md, paddingHorizontal: space[4], paddingVertical: space[3], fontSize: text.sm, color: c.text, backgroundColor: c.surfaceAlt },
+  input: {
+    minHeight: touch.field, borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3],
+    fontSize: text.base, color: c.text, backgroundColor: c.surfaceAlt,
+  },
 
-  roleCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderRadius: radius.md, backgroundColor: c.surfaceAlt, padding: 12 },
+  roleCard: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3], borderRadius: radius.field, backgroundColor: c.surfaceAlt, padding: space[3] },
   roleCardActive: { backgroundColor: c.brandSoft },
-  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: c.borderStrong, marginTop: 2, justifyContent: 'center', alignItems: 'center' },
+  radio: { width: space[5], height: space[5], borderRadius: radius.full, borderWidth: 1.5, borderColor: c.borderStrong, marginTop: 2, justifyContent: 'center', alignItems: 'center' },
   radioActive: { borderColor: c.brand },
-  radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.brand },
-  roleCardTitle: { fontSize: text.sm, fontWeight: weight.bold, color: c.text },
+  radioDot: { width: space[2], height: space[2], borderRadius: radius.full, backgroundColor: c.brand },
+  roleCardTitle: { fontSize: text.base, fontWeight: weight.bold, color: c.text },
   roleCardTitleActive: { color: c.brand },
-  roleCardDesc: { fontSize: 11, color: c.textFaint, marginTop: 2, lineHeight: 16 },
+  roleCardDesc: { fontSize: text.sm, color: c.textFaint, marginTop: 2, lineHeight: 18 },
 
-
-  btn: { borderRadius: radius.md, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
+  btn: { height: touch.button, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
   btnPrimary: { backgroundColor: c.brand },
-  btnPrimaryText: { fontSize: text.sm, fontWeight: weight.bold, color: colors.white },
+  btnPrimaryText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white },
   btnSecondary: { backgroundColor: c.surfaceAlt },
-  btnSecondaryText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textMuted },
+  btnSecondaryText: { fontSize: text.md, fontWeight: weight.semibold, color: c.textMuted },
+  disabled: { opacity: 0.5 },
 });

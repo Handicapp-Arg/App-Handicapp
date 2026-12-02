@@ -89,6 +89,9 @@ export class HealthRemindersService {
           title: `Recordatorio de salud — ${horse.name}`,
           message,
           recipient_id: id,
+          horse_id: horse.id,
+          // No hay registro puntual que resolver: el aviso es "hace mucho que no hay nada".
+          ref_id: null,
         })),
       );
 

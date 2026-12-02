@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "node:path";
 
 // basePath opcional: sirve la app bajo un subpath (ej. /handicapp) cuando el
 // despliegue comparte dominio/IP con otro proyecto. En dev/producción normal
@@ -7,6 +8,11 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH || undefined;
 
 const nextConfig: NextConfig = {
   basePath,
+
+  // La web importa `packages/shared` (la libreta sanitaria, entre otras cosas)
+  // y Turbopack no resuelve nada fuera de su raíz. La raíz es el monorepo.
+  turbopack: { root: path.join(__dirname, "..") },
+  outputFileTracingRoot: path.join(__dirname, ".."),
 
   async headers() {
     return [

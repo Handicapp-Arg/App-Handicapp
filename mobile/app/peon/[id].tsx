@@ -13,10 +13,39 @@ import { haptic } from '../../lib/haptics';
 import { colors } from '../../lib/colors';
 import { PressableScale } from '../../components/PressableScale';
 import { useToast } from '../../components/Toast';
-import { space, weight, radius, shadow } from '../../styles/tokens';
-import { fontFamily } from '../../styles/fonts';
+import { space, text, weight, radius, shadow } from '../../styles/tokens';
 import { BottomSheet } from '../../components/BottomSheet';
 import { AppImage } from '../../components/AppImage';
+
+/**
+ * Medidas propias del modo de campo (ADR 0001): la pantalla se usa en el box,
+ * con guantes y sol de frente, así que botones y letras van más grandes que
+ * los tokens generales. Del rediseño toma solo la base; nada de esto se achica.
+ */
+/** Botón de volver: cuadrado grande, cerca de touch.field pero como estaba aprobado. */
+const BOTON_VOLVER = 52;
+/** Foto del caballo en el encabezado: se reconoce de lejos. */
+const FOTO_CABALLO = 110;
+/** Inicial dentro de la foto cuando no hay imagen. */
+const INICIAL_FOTO = 52;
+/** Nombre del caballo, entre text['2xl'] y text.display. */
+const TEXTO_NOMBRE = 32;
+/** Alto de cada botón de tarea de la grilla. */
+const ALTO_BOTON_TAREA = 118;
+/** Alto del botón ancho "Sacar foto". */
+const ALTO_BOTON_FOTO = 76;
+/** Texto de los botones de campo: legible con sol de frente. */
+const TEXTO_BOTON_FOTO = 21;
+const TEXTO_BOTON_TAREA = 19;
+/** Emoji del botón de tarea: es el ícono, tiene que verse desde lejos. */
+const EMOJI_TAREA = 42;
+/** Tilde de "hecho" en la esquina del botón. */
+const TILDE_HECHO = 30;
+/** Nota del peón: letra y alto mayores que un input común. */
+const TEXTO_NOTA = 20;
+const ALTO_NOTA = 130;
+/** Aire vertical del botón Guardar, un poco más que touch.button para el dedo con guante. */
+const RELLENO_BOTON_CAMPO = space[4] + 2;
 
 /** Campo de comida según la hora del día. */
 function feedFieldForNow(): 'morning_feed' | 'afternoon_feed' | 'evening_feed' {
@@ -236,20 +265,23 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   backBtn: {
     alignSelf: 'flex-start',
-    width: 52,
-    height: 52,
+    width: BOTON_VOLVER,
+    height: BOTON_VOLVER,
     borderRadius: radius.full,
     backgroundColor: c.surfaceAlt,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: space[3],
   },
-  photo: { width: 110, height: 110, borderRadius: radius.full, backgroundColor: c.surfaceAlt },
+  photo: { width: FOTO_CABALLO, height: FOTO_CABALLO, borderRadius: radius.full, backgroundColor: c.surfaceAlt },
   photoPlaceholder: { justifyContent: 'center', alignItems: 'center', backgroundColor: c.brand },
-  photoInitial: { fontSize: 52, fontFamily: fontFamily.extrabold, fontWeight: weight.semibold, color: colors.white },
+  // Blanco fijo: es texto SOBRE el verde de marca, que es igual de claro de día y de noche
+  // (mismo criterio que `button.primaryText` en styles/common). El theme no tiene un "onBrand".
+  // Lo mismo vale para todo `colors.white` de este archivo: siempre va sobre brand o success.
+  photoInitial: { fontSize: INICIAL_FOTO, fontWeight: weight.extrabold, color: colors.white },
   horseName: {
     marginTop: space[3],
-    fontSize: 32,
+    fontSize: TEXTO_NOMBRE,
     fontWeight: weight.extrabold,
     color: c.text,
   },
@@ -262,7 +294,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   btn: {
     width: '47.5%',
-    minHeight: 118,
+    minHeight: ALTO_BOTON_TAREA,
     borderRadius: radius.xl,
     backgroundColor: c.surfaceAlt,
     justifyContent: 'center',
@@ -274,8 +306,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     position: 'absolute',
     top: space[2],
     right: space[2],
-    width: 30,
-    height: 30,
+    width: TILDE_HECHO,
+    height: TILDE_HECHO,
     borderRadius: radius.full,
     backgroundColor: colors.white,
     justifyContent: 'center',
@@ -283,7 +315,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   photoBtn: {
     width: '100%',
-    minHeight: 76,
+    minHeight: ALTO_BOTON_FOTO,
     flexDirection: 'row',
     gap: space[3],
     borderRadius: radius.xl,
@@ -295,13 +327,13 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     ...shadow.md,
   },
   photoBtnText: {
-    fontSize: 21,
+    fontSize: TEXTO_BOTON_FOTO,
     fontWeight: weight.extrabold,
     color: colors.white,
   },
-  btnEmoji: { fontSize: 42, marginBottom: space[2] },
+  btnEmoji: { fontSize: EMOJI_TAREA, marginBottom: space[2] },
   btnLabel: {
-    fontSize: 19,
+    fontSize: TEXTO_BOTON_TAREA,
     fontWeight: weight.bold,
     color: c.text,
     textAlign: 'center',
@@ -313,22 +345,22 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     paddingHorizontal: space[4],
     alignItems: 'center',
   },
-  reasonText: { fontSize: 22, fontWeight: weight.bold, color: c.text },
+  reasonText: { fontSize: text.lg, fontWeight: weight.bold, color: c.text },
   noteInput: {
     backgroundColor: c.surfaceAlt,
     borderRadius: radius.lg,
     padding: space[4],
-    minHeight: 130,
-    fontSize: 20,
-    fontFamily: fontFamily.medium,
+    minHeight: ALTO_NOTA,
+    fontSize: TEXTO_NOTA,
+    fontWeight: weight.medium,
     color: c.text,
   },
   saveBtn: {
     backgroundColor: c.brand,
     borderRadius: radius.lg,
-    paddingVertical: space[4] + 2,
+    paddingVertical: RELLENO_BOTON_CAMPO,
     alignItems: 'center',
     marginTop: space[1],
   },
-  saveText: { fontSize: 22, fontWeight: weight.bold, color: colors.white },
+  saveText: { fontSize: text.lg, fontWeight: weight.bold, color: colors.white },
 });

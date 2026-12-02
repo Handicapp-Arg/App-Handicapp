@@ -12,7 +12,7 @@ import { Avatar } from '@/components/ui/avatar';
 const PAGE_TITLES: Record<string, string> = {
   panel: 'Panel', muro: 'Muro', caballos: 'Caballos', padron: 'Padrón',
   arbol: 'Árbol genealógico', eventos: 'Eventos', remates: 'Remates',
-  notificaciones: 'Notificaciones', 'notificaciones-config': 'Notificaciones',
+  notificaciones: 'Avisos', 'notificaciones-config': 'Notificaciones',
   agenda: 'Agenda', contratos: 'Contratos',
   facturacion: 'Facturación', directorio: 'Directorio', organizacion: 'Organización',
   solicitudes: 'Solicitudes', catalogo: 'Catálogo', perfil: 'Mi perfil',

@@ -26,6 +26,7 @@ import {
 } from '../../hooks/use-plan';
 import { FormSheet } from '../../components/FormSheet';
 import { vence } from '../../lib/fechas';
+import { usePieConBarra } from '../../lib/barra';
 
 /** Extrae un mensaje de error legible de una respuesta de axios. */
 function errMessage(err: unknown, fallback: string): string {
@@ -401,6 +402,7 @@ function CheckoutSheet({
 
 export default function MiPlanScreen() {
   const { user } = useAuth();
+  const pie = usePieConBarra();
   const { c } = useTheme();
   const { typography } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -436,7 +438,7 @@ export default function MiPlanScreen() {
   return (
     <View style={s.root}>
       <ScreenHeader title="Mi plan" showBack backTo={Routes.mas} />
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={[s.content, { paddingBottom: pie }]} showsVerticalScrollIndicator={false}>
 
         {/* Hero invertido: el dato hero es el nombre del plan, nada más.
             `c.text` de fondo y `c.bg` de tinta se dan vuelta solos en oscuro. */}
@@ -573,7 +575,7 @@ type Styles = ReturnType<typeof makeStyles>;
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   masBeneficios: { fontSize: text.sm, color: c.textFaint, marginTop: 2, marginLeft: 30 },
   root: { flex: 1, backgroundColor: c.bg },
-  content: { paddingHorizontal: space[5], paddingTop: space[3], paddingBottom: 140 },
+  content: { paddingHorizontal: space[5], paddingTop: space[3] },
 
   emptyText: { fontSize: text.sm, color: c.textFaint },
 

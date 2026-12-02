@@ -20,8 +20,9 @@ import { PLAN_LABELS } from '@/hooks/use-organizations';
 import { PageLoader, SkeletonStat } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { Container } from '@/components/ui/container';
+import { HoySection } from '@/components/hoy-section';
 import {
-  Check, AlertTriangle, Zap, Info, ArrowUpRight, Star, Syringe, Clock,
+  Check, AlertTriangle, Zap, Info, ArrowUpRight, Star, Syringe,
 } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { formatMoney } from '@/lib/currency';
@@ -947,10 +948,6 @@ function EstablecimientoDashboardView({ data }: { data: EstablecimientoDashboard
 /* ─── Dashboard Veterinario ─── */
 
 function VeterinarioDashboardView({ data }: { data: VeterinarioDashboard }) {
-  const MED_LABEL: Record<string, string> = {
-    vacuna: 'Vacuna', desparasitacion: 'Desparasitación', analisis: 'Análisis', tratamiento: 'Tratamiento',
-  };
-
   if (data.horses.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-gray-200 py-16 text-center">
@@ -977,46 +974,6 @@ function VeterinarioDashboardView({ data }: { data: VeterinarioDashboard }) {
           <p className={`mt-1 text-3xl font-bold ${data.upcoming_medical.length > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-gray-900'}`}>{data.upcoming_medical.length}</p>
         </div>
       </div>
-
-      {data.upcoming_medical.length > 0 && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 shadow-sm overflow-hidden dark:border-amber-500/25 dark:bg-amber-500/10">
-          <div className="px-5 py-3.5 border-b border-amber-100 dark:border-amber-500/15">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-amber-800 dark:text-amber-200">
-              <Clock size={16} /> Próximos vencimientos (30 días)
-            </h2>
-          </div>
-          <div className="divide-y divide-amber-100 dark:divide-amber-500/15">
-            {data.upcoming_medical.map((m) => {
-              const dueDate = new Date(m.next_due + 'T12:00:00');
-              const daysUntil = Math.round((dueDate.getTime() - new Date().setHours(0,0,0,0)) / 86_400_000);
-              const horse = data.horses.find((h) => h.id === m.horse_id);
-              return (
-                <Link key={m.id} href={`/caballos/${m.horse_id}`}
-                  className="flex items-center gap-3 px-5 py-3 hover:bg-amber-100/50 transition dark:hover:bg-amber-500/10"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-semibold text-amber-700 bg-white/70 rounded-full px-2 py-0.5">
-                        {MED_LABEL[m.type] ?? m.type}
-                      </span>
-                      <span className="text-sm font-medium text-amber-900 dark:text-amber-200">{m.name}</span>
-                    </div>
-                    {horse && <p className="text-xs text-amber-600 mt-0.5">{horse.name}</p>}
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xs font-bold text-amber-700 dark:text-amber-400">
-                      {daysUntil === 0 ? 'Hoy' : daysUntil === 1 ? 'Mañana' : `en ${daysUntil}d`}
-                    </p>
-                    <p className="text-[10px] text-amber-500">
-                      {dueDate.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' })}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       <div className="rounded-2xl border border-gray-100 bg-[var(--surface-card)] shadow-sm overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
@@ -1082,7 +1039,8 @@ export default function PanelPage() {
   const { data: dashboard, isLoading, isError, refetch } = useDashboard();
 
   const isAdmin = user?.role === 'admin';
-  const title = isAdmin ? 'Panel' : 'Inicio';
+  // La familia de gestión entra a Hoy (docs/adr/0001); el admin conserva su panel y ve Hoy como sección.
+  const title = isAdmin ? 'Panel' : 'Hoy';
 
   if (isLoading) {
     return (
@@ -1110,6 +1068,9 @@ export default function PanelPage() {
       <h1 className="text-[1.375rem] font-extrabold tracking-tight text-gray-900">{title}</h1>
 
       <PlanBanner />
+
+      {/* Hoy: los mismos tres bloques que el móvil, arriba de lo que ya mostraba el panel. */}
+      <Container width="content"><HoySection conTitulo={isAdmin} /></Container>
 
       {isAdmin && <AdminPanel />}
 

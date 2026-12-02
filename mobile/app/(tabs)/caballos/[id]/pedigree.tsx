@@ -2,14 +2,12 @@ import { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
-import { useHorse } from '../../../../hooks/use-horses';
+import { useHorse, labelSexo } from '../../../../hooks/use-horses';
 import { useAuth } from '../../../../lib/auth';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { PedigreeTab, PedigreeTreeSkeleton } from '../../../../components/PedigreeTab';
 import { PadronTabs } from '../../../padron/[id]/index';
-
-const SEXO_LABEL: Record<string, string> = { macho: 'macho', hembra: 'hembra', castrado: 'castrado' };
 
 export default function PedigreeScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -38,7 +36,7 @@ export default function PedigreeScreen() {
   // En minúscula porque es una descripción corrida, no una lista de rótulos.
   const vitales = [
     horse.birth_date ? horse.birth_date.slice(0, 4) : null,
-    horse.sex ? SEXO_LABEL[horse.sex] : null,
+    labelSexo(horse.sex)?.toLowerCase() ?? null,
     horse.breed?.name ? horse.breed.name.toLowerCase() : null,
   ].filter(Boolean).join(' · ');
 

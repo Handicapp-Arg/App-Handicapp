@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert,
+  View, Text, StyleSheet, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AlertTriangle } from 'lucide-react-native';
@@ -10,9 +10,52 @@ import { useInvitationByToken, useAcceptInvitation, ROLE_LABELS } from '../../ho
 import { haptic } from '../../lib/haptics';
 import { colors } from '../../lib/colors';
 import { useTheme, type ThemeColors } from '../../lib/theme';
-import { space, text, radius, weight, touch } from '../../styles/tokens';
+import { space, text, radius, weight, touch, brandShadow } from '../../styles/tokens';
 import { Routes, nav } from '../../lib/routes';
-import { AppImage } from '../../components/AppImage';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { PressableScale } from '../../components/PressableScale';
+import { useToast } from '../../components/Toast';
+
+/**
+ * Cascarón común de la pantalla: header scrolleable + cuerpo + footer con el
+ * CTA fijo abajo. Los cuatro estados (sin sesión, email distinto, inválida y
+ * aceptar) comparten el armado y solo cambian el contenido; así la pantalla no
+ * salta de forma cuando cambia de estado.
+ */
+function Cascaron({ subtitle, footer, s, insets, children }: {
+  subtitle?: string;
+  footer?: ReactNode;
+  s: Styles;
+  insets: { top: number; bottom: number };
+  children: ReactNode;
+}) {
+  return (
+    <View style={[s.root, { paddingTop: insets.top }]}>
+      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+        <ScreenHeader scrollable title="Invitación" subtitle={subtitle} showBack backTo={Routes.tabsHome} />
+        <View style={s.cuerpo}>{children}</View>
+      </ScrollView>
+      {footer && (
+        // Fuera de (tabs) no hay barra: el inset inferior va a mano para no
+        // quedar debajo del indicador de gestos del iPhone.
+        <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>{footer}</View>
+      )}
+    </View>
+  );
+}
+
+/** Aviso de que algo no cierra (link vencido, cuenta equivocada). */
+function Aviso({ titulo, mensaje, s, c }: { titulo: string; mensaje: string; s: Styles; c: ThemeColors }) {
+  return (
+    <View style={s.aviso}>
+      <View style={s.avisoIcono}>
+        <AlertTriangle size={32} color={c.warning} strokeWidth={2} />
+      </View>
+      <Text style={s.avisoTitulo}>{titulo}</Text>
+      <Text style={s.avisoTexto}>{mensaje}</Text>
+    </View>
+  );
+}
 
 export default function InvitationScreen() {
   const insets = useSafeAreaInsets();
@@ -23,79 +66,81 @@ export default function InvitationScreen() {
   const { data: invitation, isLoading, error } = useInvitationByToken(token);
   const accept = useAcceptInvitation();
   const { c } = useTheme();
+  const toast = useToast();
   const s = useMemo(() => makeStyles(c), [c]);
 
   if (authLoading || isLoading) {
     return (
-      <View style={[s.root, s.center, { paddingTop: insets.top }]}>
-        <ActivityIndicator color={c.brand} />
-      </View>
+      <Cascaron s={s} insets={insets}>
+        <View style={s.centro}>
+          <ActivityIndicator color={c.brand} />
+        </View>
+      </Cascaron>
     );
   }
 
   if (error || !invitation) {
     return (
-      <View style={[s.root, s.center, { paddingTop: insets.top, padding: space[5] }]}>
-        <View style={s.errorIcon}>
-          <AlertTriangle size={32} color={c.warning} strokeWidth={2} />
-        </View>
-        <Text style={s.errorTitle}>Invitación inválida</Text>
-        <Text style={s.errorMsg}>El link que abriste no es válido, ya fue usado o expiró.</Text>
-        <TouchableOpacity
-          style={[s.btn, s.btnPrimary, { marginTop: 16 }]}
-          onPress={() => { haptic.light(); nav.replace(router, Routes.tabsHome); }}
-        >
-          <Text style={s.btnPrimaryText}>Ir al inicio</Text>
-        </TouchableOpacity>
-      </View>
+      <Cascaron
+        s={s}
+        insets={insets}
+        footer={
+          <PressableScale
+            style={s.cta}
+            onPress={() => { haptic.light(); nav.replace(router, Routes.tabsHome); }}
+            accessibilityRole="button"
+            accessibilityLabel="Ir al inicio"
+          >
+            <Text style={s.ctaText}>Ir al inicio</Text>
+          </PressableScale>
+        }
+      >
+        <Aviso titulo="Invitación inválida" mensaje="El link que abriste no es válido, ya fue usado o expiró." s={s} c={c} />
+      </Cascaron>
     );
   }
+
+  const copy = (
+    <Text style={s.copy}>
+      <Text style={{ fontWeight: weight.bold }}>{invitation.inviter.name}</Text> te invita a unirte a{' '}
+      <Text style={{ fontWeight: weight.bold }}>{invitation.organization.name}</Text> como{' '}
+      <Text style={{ fontWeight: weight.bold, color: c.brand }}>{ROLE_LABELS[invitation.role_in_org]}</Text>.
+    </Text>
+  );
 
   // ─── Sin sesión: ofrecer crear cuenta (o iniciar sesión) para unirse ───
   if (!user) {
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <View style={s.heroBlock}>
-          <AppImage
-            source={{ uri: 'https://res.cloudinary.com/dh2m9ychv/image/upload/v1762370534/logo-full-white_suu2qt.png' }}
-            style={s.logo}
-            contentFit="contain"
-          />
-          <Text style={s.heroLabel}>Invitación</Text>
-          <Text style={s.heroOrgName}>{invitation.organization.name}</Text>
-        </View>
-
-        <View style={s.body}>
-          <Text style={s.copy}>
-            <Text style={{ fontWeight: weight.bold }}>{invitation.inviter.name}</Text> te invita a unirte a{' '}
-            <Text style={{ fontWeight: weight.bold }}>{invitation.organization.name}</Text> como{' '}
-            <Text style={{ fontWeight: weight.bold, color: c.brand }}>{ROLE_LABELS[invitation.role_in_org]}</Text>.
-          </Text>
-
-          <View style={s.note}>
-            <Text style={s.noteText}>
-              Creá tu cuenta con el email {invitation.email} y vas a sumarte automáticamente a la organización con tu rol asignado.
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            style={[s.btn, s.btnPrimary]}
-            onPress={() => { haptic.light(); nav.push(router, `${Routes.authRegistro}?invitation=${encodeURIComponent(token)}`); }}
-            activeOpacity={0.85}
-          >
-            <Text style={s.btnPrimaryText}>Crear cuenta y unirme</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={s.linkBtn}
-            onPress={() => { haptic.light(); nav.replace(router, Routes.authLogin); }}
-            accessibilityRole="button"
-            accessibilityLabel="Ya tengo cuenta"
-          >
-            <Text style={s.linkBtnText}>Ya tengo cuenta</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <Cascaron
+        s={s}
+        insets={insets}
+        subtitle={invitation.organization.name}
+        footer={
+          <>
+            <PressableScale
+              style={s.cta}
+              onPress={() => { haptic.light(); nav.push(router, `${Routes.authRegistro}?invitation=${encodeURIComponent(token)}`); }}
+              accessibilityRole="button"
+              accessibilityLabel="Crear cuenta y unirme"
+            >
+              <Text style={s.ctaText}>Crear cuenta y unirme</Text>
+            </PressableScale>
+            <PressableScale
+              style={s.linkBtn}
+              onPress={() => { haptic.light(); nav.replace(router, Routes.authLogin); }}
+              accessibilityRole="button"
+              accessibilityLabel="Ya tengo cuenta"
+            >
+              <Text style={s.linkBtnText}>Ya tengo cuenta</Text>
+            </PressableScale>
+          </>
+        }
+      >
+        {copy}
+        <Text style={s.nota}>
+          Creá tu cuenta con el email {invitation.email} y vas a sumarte automáticamente a la caballeriza con tu rol asignado.
+        </Text>
+      </Cascaron>
     );
   }
 
@@ -103,16 +148,14 @@ export default function InvitationScreen() {
 
   if (!emailMatch) {
     return (
-      <View style={[s.root, s.center, { paddingTop: insets.top, padding: space[5] }]}>
-        <View style={s.errorIcon}>
-          <AlertTriangle size={32} color={c.warning} strokeWidth={2} />
-        </View>
-        <Text style={s.errorTitle}>Email no coincide</Text>
-        <Text style={s.errorMsg}>
-          La invitación es para {invitation.email}, pero estás logueado como {user.email}.
-          Cerrá sesión y entrá con la cuenta correcta.
-        </Text>
-      </View>
+      <Cascaron s={s} insets={insets} subtitle={invitation.organization.name}>
+        <Aviso
+          titulo="Email no coincide"
+          mensaje={`La invitación es para ${invitation.email}, pero estás logueado como ${user.email}. Cerrá sesión y entrá con la cuenta correcta.`}
+          s={s}
+          c={c}
+        />
+      </Cascaron>
     );
   }
 
@@ -124,79 +167,75 @@ export default function InvitationScreen() {
       nav.replace(router, Routes.organizacion);
     } catch {
       haptic.error();
-      Alert.alert('Error', 'No se pudo aceptar la invitación. Intentá de nuevo.');
+      toast.error('No se pudo aceptar la invitación. Intentá de nuevo.');
     }
   };
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <View style={s.heroBlock}>
-        <AppImage
-          source={{ uri: 'https://res.cloudinary.com/dh2m9ychv/image/upload/v1762370534/logo-full-white_suu2qt.png' }}
-          style={s.logo}
-          contentFit="contain"
-        />
-        <Text style={s.heroLabel}>Invitación</Text>
-        <Text style={s.heroOrgName}>{invitation.organization.name}</Text>
-      </View>
-
-      <View style={s.body}>
-        <Text style={s.copy}>
-          <Text style={{ fontWeight: weight.bold }}>{invitation.inviter.name}</Text> te invita a unirte a{' '}
-          <Text style={{ fontWeight: weight.bold }}>{invitation.organization.name}</Text> como{' '}
-          <Text style={{ fontWeight: weight.bold, color: c.brand }}>{ROLE_LABELS[invitation.role_in_org]}</Text>.
-        </Text>
-
-        <View style={s.note}>
-          <Text style={s.noteText}>
-            Al aceptar vas a poder colaborar con la organización dentro de HandicApp según tu rol asignado.
-            Podés salir en cualquier momento.
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={[s.btn, s.btnPrimary, accept.isPending && { opacity: 0.5 }]}
-          onPress={handleAccept}
-          disabled={accept.isPending}
-          activeOpacity={0.85}
-        >
-          {accept.isPending ? <ActivityIndicator color={colors.white} /> : <Text style={s.btnPrimaryText}>Aceptar invitación</Text>}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={s.linkBtn}
-          onPress={() => { haptic.light(); nav.replace(router, Routes.tabsHome); }}
-          accessibilityRole="button"
-          accessibilityLabel="No gracias"
-        >
-          <Text style={s.linkBtnText}>No gracias</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    <Cascaron
+      s={s}
+      insets={insets}
+      subtitle={invitation.organization.name}
+      footer={
+        <>
+          <PressableScale
+            style={[s.cta, accept.isPending && s.disabled]}
+            onPress={handleAccept}
+            disabled={accept.isPending}
+            accessibilityRole="button"
+            accessibilityLabel="Aceptar invitación"
+          >
+            {accept.isPending
+              ? <ActivityIndicator color={colors.white} size="small" />
+              : <Text style={s.ctaText}>Aceptar invitación</Text>}
+          </PressableScale>
+          <PressableScale
+            style={s.linkBtn}
+            onPress={() => { haptic.light(); nav.replace(router, Routes.tabsHome); }}
+            accessibilityRole="button"
+            accessibilityLabel="No gracias"
+          >
+            <Text style={s.linkBtnText}>No gracias</Text>
+          </PressableScale>
+        </>
+      }
+    >
+      {copy}
+      <Text style={s.nota}>
+        Al aceptar vas a poder colaborar con la caballeriza dentro de HandicApp según tu rol asignado.
+        Podés salir en cualquier momento.
+      </Text>
+    </Cascaron>
   );
 }
 
+type Styles = ReturnType<typeof makeStyles>;
+
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  center: { justifyContent: 'center', alignItems: 'center' },
-  // Hero fijo oscuro a propósito (no sigue el tema claro/oscuro): igual que ScreenHeader "dark".
-  heroBlock: { backgroundColor: colors.primary, paddingHorizontal: space[5], paddingVertical: space[6], alignItems: 'center', gap: space[2] },
-  logo: { width: 140, height: 32, marginBottom: 12 },
-  heroLabel: { fontSize: text.xs, color: 'rgba(255,255,255,0.4)', fontWeight: weight.medium, textTransform: 'uppercase', letterSpacing: 0.8 },
-  heroOrgName: { fontSize: text.xl, fontWeight: weight.bold, color: colors.white, letterSpacing: -0.5 },
-  body: { padding: space[5], gap: space[4] },
-  copy: { fontSize: text.base, color: c.text, lineHeight: 23 },
-  note: { backgroundColor: c.surfaceAlt, borderRadius: radius.lg, padding: space[3] },
-  noteText: { fontSize: text.sm, color: c.textMuted, lineHeight: 19 },
+  content: { paddingBottom: space[10] },
+  cuerpo: { paddingHorizontal: space[4], paddingTop: space[2], gap: space[4] },
+  centro: { paddingVertical: space[16], alignItems: 'center' },
 
-  errorIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: c.warningSoft, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
-  errorTitle: { fontSize: text.base, fontWeight: weight.bold, color: c.text },
-  errorMsg: { fontSize: text.sm, color: c.textMuted, textAlign: 'center', marginTop: 6, lineHeight: 20 },
+  copy: { fontSize: text.md, color: c.text, lineHeight: 26 },
+  nota: { fontSize: text.sm, color: c.textFaint, lineHeight: 20 },
 
-  btn: { borderRadius: radius.lg, height: touch.button, alignItems: 'center', justifyContent: 'center' },
-  btnPrimary: { backgroundColor: c.brand },
-  btnPrimaryText: { fontSize: text.md, fontWeight: weight.bold, color: colors.white },
+  aviso: { alignItems: 'center', paddingTop: space[8] },
+  avisoIcono: {
+    width: space[16], height: space[16], borderRadius: radius.full, backgroundColor: c.warningSoft,
+    justifyContent: 'center', alignItems: 'center', marginBottom: space[4],
+  },
+  avisoTitulo: { fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5 },
+  avisoTexto: { fontSize: text.base, color: c.textMuted, textAlign: 'center', marginTop: space[2], lineHeight: 22 },
+
+  footer: { paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: c.bg, gap: space[1] },
+  cta: {
+    height: touch.button, borderRadius: radius.button, backgroundColor: c.brand,
+    alignItems: 'center', justifyContent: 'center', ...(c.isDark ? {} : brandShadow(c.brand)),
+  },
+  ctaText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
+  disabled: { opacity: 0.5 },
   // CTA secundario como link de texto: el primario tiene que quedar solo, sin competencia visual.
-  linkBtn: { alignItems: 'center', justifyContent: 'center', minHeight: touch.min, paddingVertical: space[2] },
+  linkBtn: { alignItems: 'center', justifyContent: 'center', minHeight: touch.min },
   linkBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: c.textMuted },
 });

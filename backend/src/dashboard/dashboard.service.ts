@@ -8,6 +8,90 @@ import { MedicalRecord } from '../medical/medical-record.entity';
 import { DailyRoutine } from '../routines/daily-routine.entity';
 import { ActivityPhoto } from '../activity-photos/activity-photo.entity';
 import { TrainingMetrics } from '../events/training-metrics.entity';
+import { diaEnZona, ZONA_AR } from '../common/fechas';
+import { ServiceAppointment } from '../agenda/service-appointment.entity';
+import { Bill, BillStatus } from '../billing/bill.entity';
+import { HorsesService } from '../horses/horses.service';
+
+// ─── Hoy: la primera pantalla de la familia de gestión (docs/adr/0001) ───────
+// Los tipos espejan `packages/shared/src/hoy.ts` (el build del backend no ve
+// `packages/`). Si cambia uno, cambia el otro.
+
+type HoyRol = 'admin' | 'propietario' | 'establecimiento' | 'veterinario' | 'encargado';
+
+interface HoyAtencionFila {
+  kind: 'vacuna' | 'factura';
+  id: string;
+  horse_id: string | null;
+  horse_name: string | null;
+  photo_url: string | null;
+  titulo: string;
+  detalle: string;
+  next_due: string | null;
+  bill_id: string | null;
+}
+
+interface HoyTurno {
+  id: string;
+  horse_id: string;
+  horse_name: string;
+  photo_url: string | null;
+  type: string;
+  title: string;
+  scheduled_at: string;
+  professional: string | null;
+  caballeriza: string | null;
+  completed: boolean;
+}
+
+type FeedItem = {
+  kind: 'rutina' | 'foto' | 'entrenamiento' | 'aviso';
+  horse_id: string;
+  horse_name: string;
+  author_name: string | null;
+  at: string;
+  title: string;
+  detail: string | null;
+  photo_url: string | null;
+  is_alert: boolean;
+};
+
+interface Supervision {
+  horses_total: number;
+  activity_today: number;
+  alerts_count: number;
+  feed: FeedItem[];
+}
+
+type HoyBloque =
+  | ({ tipo: 'supervision' } & Supervision)
+  | { tipo: 'vencimientos'; items: { horse_id: string; horse_name: string; photo_url: string | null; name: string; next_due: string }[] }
+  | null;
+
+export interface Hoy {
+  role: HoyRol;
+  dia: string;
+  atencion: { filas: HoyAtencionFila[]; mas: number; sin_cargar_caballos: number };
+  agenda_hoy: HoyTurno[];
+  bloque: HoyBloque;
+}
+
+/** Cuántas filas de Atención llevan nombre; el resto se cuenta. */
+const FILAS_CON_NOMBRE = 3;
+
+const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MES_LARGO = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** "12 sep" a partir de YYYY-MM-DD, sin pasar por Date (no hay zona que corra el día). */
+function diaCorto(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  return `${d} ${MES_CORTO[m - 1] ?? ''}`.trim();
+}
+
+function formatoMonto(total: number, currency: string): string {
+  const n = Math.round(Number(total) || 0).toLocaleString('es-AR');
+  return currency === 'USD' ? `US$ ${n}` : `$ ${n}`;
+}
 
 @Injectable()
 export class DashboardService {
@@ -26,7 +110,153 @@ export class DashboardService {
     private readonly photoRepository: Repository<ActivityPhoto>,
     @InjectRepository(TrainingMetrics)
     private readonly metricsRepository: Repository<TrainingMetrics>,
+    @InjectRepository(ServiceAppointment)
+    private readonly appointmentRepository: Repository<ServiceAppointment>,
+    @InjectRepository(Bill)
+    private readonly billRepository: Repository<Bill>,
+    private readonly horsesService: HorsesService,
   ) {}
+
+  /**
+   * Hoy (docs/adr/0001): tres bloques máximo.
+   *  1. Atención: vencidas y facturas sin pagar, hasta tres con nombre y el
+   *     resto contado; al final, los caballos con vacunas sin cargar (gris).
+   *  2. Hoy en agenda: TODOS los turnos del día, por hora, con quién atiende.
+   *  3. Bloque del rol: supervisión (encargado y establecimiento), vencimientos
+   *     próximos (veterinario), nada (propietario y admin).
+   *
+   * Los caballos y su semáforo salen de `HorsesService.findAll`, o sea del
+   * MISMO cálculo que el listado y la libreta: Hoy no puede contradecirlos.
+   */
+  async getHoy(user: User): Promise<Hoy> {
+    const role = (['admin', 'propietario', 'establecimiento', 'veterinario', 'encargado'] as const)
+      .find((r) => r === user.role) ?? 'propietario';
+    const ahora = new Date();
+    const dia = diaEnZona(ahora);
+
+    const horses = await this.horsesService.findAll(user);
+    const porId = new Map(horses.map((h) => [h.id, h]));
+    const horseIds = horses.map((h) => h.id);
+
+    // ── Atención ──
+    const vencidas: HoyAtencionFila[] = horses
+      .filter((h) => h.health?.status === 'rojo')
+      .sort((a, b) => (a.health!.next_due ?? '').localeCompare(b.health!.next_due ?? ''))
+      .map((h) => ({
+        kind: 'vacuna',
+        id: `vacuna-${h.id}`,
+        horse_id: h.id,
+        horse_name: h.name,
+        photo_url: h.image_url,
+        titulo: `${h.name}, ${h.health!.name ?? 'vacuna'} vencida`,
+        detalle: h.health!.next_due ? `venció el ${diaCorto(h.health!.next_due)}` : 'fecha ilegible',
+        next_due: h.health!.next_due,
+        bill_id: null,
+      }));
+
+    // Facturas enviadas y sin responder: al propietario le llegan, el
+    // establecimiento las emitió. Otros roles no facturan.
+    let facturas: HoyAtencionFila[] = [];
+    if (role === 'propietario' || role === 'establecimiento') {
+      const bills = await this.billRepository.find({
+        where: role === 'propietario'
+          ? { owner_id: user.id, status: BillStatus.SENT }
+          : { establishment_id: user.id, status: BillStatus.SENT },
+        relations: ['horse'],
+        order: { year: 'DESC', month: 'DESC' },
+      });
+      facturas = bills.map((b) => ({
+        kind: 'factura',
+        id: `factura-${b.id}`,
+        horse_id: b.horse_id ?? null,
+        horse_name: b.horse?.name ?? null,
+        photo_url: b.horse?.image_url ?? null,
+        titulo: `Factura de ${MES_LARGO[b.month - 1] ?? ''} ${b.year}`,
+        detalle: [b.horse?.name, formatoMonto(b.total, b.currency)].filter(Boolean).join(' · '),
+        next_due: null,
+        bill_id: b.id,
+      }));
+    }
+
+    const todas = [...vencidas, ...facturas];
+    const atencion = {
+      filas: todas.slice(0, FILAS_CON_NOMBRE),
+      mas: Math.max(0, todas.length - FILAS_CON_NOMBRE),
+      sin_cargar_caballos: horses.filter((h) => (h.health?.faltan ?? 0) > 0).length,
+    };
+
+    // ── Hoy en agenda ──
+    let agenda_hoy: HoyTurno[] = [];
+    if (horseIds.length) {
+      // Los límites del día en hora argentina, convertidos a instantes.
+      const [y, m, d] = dia.split('-').map(Number);
+      const desde = new Date(Date.UTC(y, m - 1, d, 0, 0, 0) + offsetMs(ahora));
+      const hasta = new Date(desde.getTime() + 86_400_000);
+      const turnos = await this.appointmentRepository
+        .createQueryBuilder('a')
+        .where('a.horse_id IN (:...ids)', { ids: horseIds })
+        .andWhere('a.scheduled_at >= :desde AND a.scheduled_at < :hasta', { desde, hasta })
+        .orderBy('a.scheduled_at', 'ASC')
+        .getMany();
+
+      // Nombre de la caballeriza: la organización del caballo o, si no tiene,
+      // el establecimiento (legacy). Una sola consulta para todos.
+      const orgIds = [...new Set(horses.map((h) => h.organization_id).filter((x): x is string => !!x))];
+      const orgNames = new Map<string, string>();
+      if (orgIds.length) {
+        const rows: { id: string; name: string }[] = await this.userRepository.query(
+          `SELECT id, name FROM organizations WHERE id = ANY($1::uuid[])`, [orgIds],
+        );
+        for (const r of rows) orgNames.set(r.id, r.name);
+      }
+
+      agenda_hoy = turnos.map((t) => {
+        const h = porId.get(t.horse_id);
+        return {
+          id: t.id,
+          horse_id: t.horse_id,
+          horse_name: h?.name ?? '',
+          photo_url: h?.image_url ?? null,
+          type: t.type,
+          title: t.title,
+          scheduled_at: t.scheduled_at.toISOString(),
+          professional: t.professional ?? null,
+          caballeriza: (h?.organization_id && orgNames.get(h.organization_id)) || h?.establishment?.name || null,
+          completed: t.completed,
+        };
+      });
+    }
+
+    // ── Bloque del rol ──
+    let bloque: HoyBloque = null;
+    if (role === 'encargado' || role === 'establecimiento') {
+      const orgIds = await this.orgIdsDe(user);
+      bloque = { tipo: 'supervision', ...(await this.buildSupervision(orgIds)) };
+    } else if (role === 'veterinario') {
+      bloque = {
+        tipo: 'vencimientos',
+        items: horses
+          .filter((h) => h.health?.status === 'amarillo' && h.health.next_due && h.health.name)
+          .sort((a, b) => a.health!.next_due!.localeCompare(b.health!.next_due!))
+          .map((h) => ({
+            horse_id: h.id, horse_name: h.name, photo_url: h.image_url,
+            name: h.health!.name!, next_due: h.health!.next_due!,
+          })),
+      };
+    }
+
+    return { role, dia, atencion, agenda_hoy, bloque };
+  }
+
+  /** Caballerizas del usuario: las que administra como dueño y las que integra. */
+  private async orgIdsDe(user: User): Promise<string[]> {
+    const rows: { organization_id: string }[] = await this.userRepository.query(
+      `SELECT organization_id FROM organization_members WHERE user_id = $1
+       UNION SELECT id AS organization_id FROM organizations WHERE owner_id = $1`,
+      [user.id],
+    );
+    return rows.map((r) => r.organization_id).filter((id) => id != null);
+  }
 
   async getForUser(user: User) {
     if (user.role === 'admin') return this.getAdminDashboard();
@@ -238,32 +468,26 @@ export class DashboardService {
   // Dashboard del encargado (capataz): feed consolidado de la actividad
   // reciente de TODOS los caballos de su(s) organización(es). Solo lectura.
   private async getEncargadoDashboard(userId: string) {
-    type FeedItem = {
-      kind: 'rutina' | 'foto' | 'entrenamiento' | 'aviso';
-      horse_id: string;
-      horse_name: string;
-      author_name: string | null;
-      at: string;
-      title: string;
-      detail: string | null;
-      photo_url: string | null;
-      is_alert: boolean;
-    };
-
-    const emptyResult = {
-      role: 'encargado' as const,
-      horses_total: 0,
-      activity_today: 0,
-      alerts_count: 0,
-      feed: [] as FeedItem[],
-    };
-
-    // 1) Orgs del encargado
     const orgRows: { organization_id: string }[] = await this.userRepository.query(
       `SELECT organization_id FROM organization_members WHERE user_id = $1`,
       [userId],
     );
     const orgIds = orgRows.map((r) => r.organization_id).filter((id) => id != null);
+    return { role: 'encargado' as const, ...(await this.buildSupervision(orgIds)) };
+  }
+
+  /**
+   * Supervisión: lo que pasó hoy en esas caballerizas (rutinas, fotos,
+   * entrenamientos y avisos), mezclado en orden cronológico. Lo usan el panel
+   * del encargado y el bloque de Hoy del encargado y del establecimiento.
+   */
+  private async buildSupervision(orgIds: string[]): Promise<Supervision> {
+    const emptyResult: Supervision = {
+      horses_total: 0,
+      activity_today: 0,
+      alerts_count: 0,
+      feed: [],
+    };
     if (!orgIds.length) return emptyResult;
 
     // 2) Caballos de esas orgs
@@ -280,13 +504,11 @@ export class DashboardService {
       return { ...emptyResult, horses_total: 0 };
     }
 
-    // `today` en fecha local de Argentina (UTC-3), consistente con las fechas
-    // de evento (columna `date`, que son locales AR). Usar UTC acá desfasaba el
+    // `today` en fecha local de Argentina, consistente con las fechas de
+    // evento (columna `date`, que son locales AR). Usar UTC acá desfasaba el
     // contador: tras la medianoche UTC una alerta/actividad de "hoy" en AR no se
-    // contaba. 'en-CA' formatea como YYYY-MM-DD.
-    const today = new Date().toLocaleDateString('en-CA', {
-      timeZone: 'America/Argentina/Buenos_Aires',
-    });
+    // contaba. La zona vive en `common/fechas`, la misma que usa la agenda.
+    const today = diaEnZona(new Date());
 
     // 3) Las 4 fuentes de actividad, en paralelo
     const [routines, photos, trainings, alerts] = await Promise.all([
@@ -457,11 +679,17 @@ export class DashboardService {
     ).length;
 
     return {
-      role: 'encargado' as const,
       horses_total: horseIds.length,
       activity_today: activityToday,
       alerts_count: alertsToday,
       feed: merged,
     };
   }
+}
+
+/** Diferencia (ms) entre UTC y la hora argentina en ese instante. */
+function offsetMs(instante: Date): number {
+  const enZona = new Date(instante.toLocaleString('en-US', { timeZone: ZONA_AR }));
+  const enUtc = new Date(instante.toLocaleString('en-US', { timeZone: 'UTC' }));
+  return enUtc.getTime() - enZona.getTime();
 }

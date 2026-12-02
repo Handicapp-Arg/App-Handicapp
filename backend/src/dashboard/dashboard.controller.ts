@@ -12,6 +12,12 @@ import { User } from '../auth/user.entity';
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
+  /** Hoy: la primera pantalla de la familia de gestión (docs/adr/0001). */
+  @Get('hoy')
+  hoy(@GetUser() user: User) {
+    return this.dashboardService.getHoy(user);
+  }
+
   @Get()
   get(@GetUser() user: User) {
     return this.dashboardService.getForUser(user);

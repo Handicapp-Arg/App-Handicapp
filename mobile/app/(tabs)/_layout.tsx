@@ -1,21 +1,24 @@
 import { Tabs, useRouter } from 'expo-router';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import { View, StyleSheet, Easing as EasingRN } from 'react-native';
+import type { BottomTabBarProps, BottomTabNavigationOptions } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar, ListPlus, House } from 'lucide-react-native';
 import { HorseHeadNav } from '../../components/icons/equine';
 import { useEffect, useMemo, type ComponentType } from 'react';
 import Animated, {
+  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { PressableScale } from '../../components/PressableScale';
 
 import { haptic } from '../../lib/haptics';
 import { colors } from '../../lib/colors';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { weight } from '../../styles/tokens';
 import { duration, easing } from '../../styles/motion';
+import { BARRA_ALTO, BARRA_MARGEN } from '../../lib/barra';
 
 /**
  * Medidas de la barra, tal cual la maqueta: una píldora oscura flotante donde
@@ -35,7 +38,7 @@ const BARRA_APAGADO = '#8A857C';
 type IconType = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
 const TABS: Record<string, { Icon: IconType; label: string }> = {
-  inicio:   { Icon: House,        label: 'Inicio' },
+  inicio:   { Icon: House,        label: 'Hoy' },
   caballos: { Icon: HorseHeadNav, label: 'Caballos' },
   agenda:   { Icon: Calendar,     label: 'Agenda' },
   mas:      { Icon: ListPlus,     label: 'Más' },
@@ -49,8 +52,10 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   const activeName = state.routes[state.index]?.name;
 
   // Cuatro pestañas para todos los roles. Eventos se fue a "Más" (era la quinta
-  // y solo la veía el propietario) e Inicio ganó su lugar: la app ahora abre en
-  // una pantalla que SÍ está representada abajo. La posición del indicador se
+  // y solo la veía el propietario) y Hoy ganó su lugar: la app ahora abre en
+  // una pantalla que SÍ está representada abajo. La ruta sigue llamándose
+  // `inicio` a propósito (renombrarla tocaría todo lo que navega ahí); lo que
+  // el usuario ve es "Hoy", el nombre del ADR 0001. La posición del indicador se
   // calcula sobre esta lista y no sobre `state.index` (que cuenta todas las
   // rutas del navegador, incluidas las ocultas con `href: null`).
   const visibles = useMemo(() => ['inicio', 'caballos', 'agenda', 'mas'], []);
@@ -76,10 +81,17 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   }, [activo, x]);
   const indicador = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
 
-  // Patron nativo (hidesBottomBarWhenPushed): dentro de una pantalla empujada
+  // Patron nativo (hidesBottomBarWhenPushed): dentro de una pantalla interna
   // (formulario, detalle) la barra se oculta y el pie de la pantalla queda libre.
+  //
+  // La regla es "la pantalla enfocada NO es la raíz de la pestaña", no "hay
+  // más de una pantalla apilada". Con la segunda, llegar a un detalle desde un
+  // aviso o desde Hoy (que lo abre directo, sin pasar por la lista) dejaba la
+  // pila con una sola pantalla, la barra creía que era una raíz y quedaba
+  // pegada encima de los botones de "Aprobar" o "Guardar".
   const nested = (state.routes[state.index] as any)?.state;
-  const enPantallaInterna = !!nested && typeof nested.index === 'number' && nested.index > 0;
+  const enfocada: string | undefined = nested?.routes?.[nested.index]?.name;
+  const enPantallaInterna = !!nested && enfocada !== undefined && enfocada !== 'index';
 
   // Se oculta con opacidad, no desmontándose: al destruir la barra se destruía
   // también su fondo y sus cuatro iconos, y volver a construirlos en mitad de
@@ -116,26 +128,38 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
       if (!esRutaActual && !event.defaultPrevented) navigation.navigate(name as never);
     };
     return (
-      <TouchableOpacity
+      // Se hunde al tocar como todo lo tocable de la app (regla 4 de
+      // movimiento); antes era un TouchableOpacity que solo se atenuaba.
+      <PressableScale
         key={name}
+        scaleTo={0.9}
         style={focused ? styles.tabActiva : styles.tab}
         onPress={onPress}
-        activeOpacity={0.7}
         accessibilityRole="tab"
         accessibilityLabel={meta.label}
         accessibilityState={{ selected: focused }}
       >
         <Icon size={21} color={focused ? BARRA_ACTIVO : BARRA_APAGADO} strokeWidth={1.9} />
         {/* El nombre solo acompaña a la pestaña activa: cuatro rótulos
-            permanentes llenaban la barra de texto sin agregar información. */}
-        {focused ? <Text style={styles.label} numberOfLines={1}>{meta.label}</Text> : null}
-      </TouchableOpacity>
+            permanentes llenaban la barra de texto sin agregar información.
+            Entra con un fundido corto, a la par de la pastilla que llega:
+            apareciendo de golpe era lo único seco de la barra. */}
+        {focused ? (
+          <Animated.Text
+            entering={FadeIn.duration(duration.base).easing(easing.outQuart.factory())}
+            style={styles.label}
+            numberOfLines={1}
+          >
+            {meta.label}
+          </Animated.Text>
+        ) : null}
+      </PressableScale>
     );
   };
 
   return (
     <Animated.View
-      style={[styles.wrap, { bottom: insets.bottom + 10 }, barra]}
+      style={[styles.wrap, { bottom: insets.bottom + BARRA_MARGEN }, barra]}
       pointerEvents={enPantallaInterna ? 'none' : 'box-none'}
     >
       <View style={styles.bar}>
@@ -152,13 +176,51 @@ function CustomTabBar({ state, navigation }: BottomTabBarProps) {
   );
 }
 
+/**
+ * Cambio de pestaña. El "shift" de fábrica dura 150 ms con curva simétrica y
+ * 50 px de corrimiento: se siente seco, como si la pantalla se cambiara de
+ * golpe. Acá la escena entra en los 280 ms del sistema con la salida
+ * exponencial de siempre (`easing.outExpo` del lienzo, traducida a la curva
+ * del `Animated` clásico que usa el navegador), un fundido, un deslizamiento
+ * corto HACIA el lado de la pestaña destino y una escala apenas perceptible.
+ * El deslizamiento es lo que le dice al ojo "fuiste a la derecha", y por eso
+ * la pestaña que se va se mueve al lado opuesto de la que llega.
+ */
+const DESLIZAMIENTO = 28;
+const transicionPestanas: Pick<BottomTabNavigationOptions, 'transitionSpec' | 'sceneStyleInterpolator'> = {
+  transitionSpec: {
+    animation: 'timing',
+    config: { duration: duration.enter, easing: EasingRN.bezier(0.16, 1, 0.3, 1) },
+  },
+  sceneStyleInterpolator: ({ current }) => ({
+    sceneStyle: {
+      opacity: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0, 1, 0] }),
+      transform: [
+        {
+          translateX: current.progress.interpolate({
+            inputRange: [-1, 0, 1],
+            outputRange: [-DESLIZAMIENTO, 0, DESLIZAMIENTO],
+          }),
+        },
+        {
+          scale: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.985, 1, 0.985] }),
+        },
+      ],
+    },
+  }),
+};
+
 export default function TabsLayout() {
   const { c } = useTheme();
   return (
     <Tabs
       backBehavior="history"
       tabBar={(props) => <CustomTabBar {...props} />}
-      screenOptions={{ headerShown: false, animation: 'shift', sceneStyle: { backgroundColor: c.bg } }}
+      screenOptions={{
+        headerShown: false,
+        sceneStyle: { backgroundColor: c.bg },
+        ...transicionPestanas,
+      }}
     >
       <Tabs.Screen name="inicio" />
       <Tabs.Screen name="caballos" />
@@ -196,7 +258,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'center',
     paddingHorizontal: BARRA_PAD,
-    height: 64,
+    height: BARRA_ALTO,
     borderRadius: 26,
     overflow: 'hidden',
     shadowColor: '#15140f',

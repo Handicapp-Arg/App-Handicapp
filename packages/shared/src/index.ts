@@ -11,3 +11,5 @@ export * from './contract';
 export * from './billing';
 export * from './boarding-request';
 export * from './plan';
+export * from './sanidad';
+export * from './hoy';

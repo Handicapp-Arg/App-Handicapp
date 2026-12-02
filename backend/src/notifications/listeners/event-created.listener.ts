@@ -49,6 +49,7 @@ export class EventCreatedListener {
         recipient_id: hu.user_id,
         event_id: event.id,
         actor_id: creator.id,
+        horse_id: horse.id,
       })),
     );
 

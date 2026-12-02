@@ -1,10 +1,10 @@
-import { memo, useCallback, useState, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
+  View, Text, StyleSheet, FlatList,
   RefreshControl, ScrollView, TextInput,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScrollToTop } from '@react-navigation/native';
 import { ShieldCheck, Building2, Search, Plus } from 'lucide-react-native';
@@ -22,7 +22,8 @@ import { edadEnAnios } from '../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import type { Horse } from '../../../../packages/shared/src';
 import { AppImage } from '../../../components/AppImage';
-import { space, text, radius, weight, shadow } from '../../../styles/tokens';
+import { space, text, radius, weight, shadow, touch } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { entradaLista } from '../../../styles/motion';
 import { HorseshoeH } from '../../../components/icons/equine';
 
@@ -40,6 +41,26 @@ const SEMAFORO = {
   // incompleta y nunca se confunda con el rojo de una vacuna vencida.
   sin_datos: { fondo: (c: ThemeColors) => c.goldSoft,  punto: (c: ThemeColors) => c.textFaint, texto: (c: ThemeColors) => c.goldText },
 } as const;
+
+/**
+ * Un caballo "necesita atención" solo si el semáforo está en rojo (vencida) o
+ * amarillo (por vencer): lo que está mal y tiene nombre, como dice el glosario.
+ * `sin_datos` queda afuera a propósito: antes entraba y, como casi todos los
+ * caballos tienen alguna vacuna sin cargar, el filtro dejaba la lista casi
+ * igual y parecía roto. Lo que falta cargar tiene su propio filtro.
+ */
+function necesitaAtencion(health: Horse['health']): boolean {
+  return health?.status === 'rojo' || health?.status === 'amarillo';
+}
+
+/**
+ * "Sin cargar": alguna vacuna de la libreta nunca se registró. Se mira `faltan`
+ * y no el status porque un caballo con una vacuna vencida y otra sin cargar
+ * está en rojo, pero igual tiene libreta incompleta y debe aparecer acá.
+ */
+function tieneSinCargar(health: Horse['health']): boolean {
+  return (health?.faltan ?? 0) > 0;
+}
 
 /** El texto del chip sanitario. Devuelve null cuando no hay nada que decir. */
 function textoSemaforo(health: NonNullable<Horse['health']>): string | null {
@@ -131,6 +152,130 @@ const HorseCard = memo(function HorseCard({ horse, monthlySpend, c, s }: {
 /* El alta de caballo es una pantalla empujada: app/(tabs)/caballos/nuevo.tsx
    (los formularios con tipeo se rompían con el teclado dentro de las hojas). */
 
+/**
+ * Todo el estado del buscador y los filtros en un solo objeto, para que el
+ * encabezado y los chips no reciban dieciséis props sueltas. Vive en la
+ * pantalla (no en cada componente) para que el TextInput del buscador nunca se
+ * remonte ni pierda el foco mientras se escribe.
+ */
+interface FiltrosCaballos {
+  busqueda: string;
+  setBusqueda: (v: string) => void;
+  actividad: string;
+  establecimiento: string;
+  /** "Atención" y "Sin cargar" son excluyentes: prender uno apaga el otro. */
+  atencion: boolean;
+  sinCargar: boolean;
+  opcionesActividad: string[];
+  opcionesEstablecimiento: string[];
+  /** Solo se ofrece cada filtro si hay algo que mostrar: si no, es ruido. */
+  hayAtencion: boolean;
+  haySinCargar: boolean;
+  /** Si no hay nada entre lo que elegir, la fila de chips ni se muestra. */
+  hayFiltros: boolean;
+  /** Los caballos que quedan después de aplicar todo. */
+  filtrados: Horse[];
+  limpiar: () => void;
+  alternarAtencion: () => void;
+  alternarSinCargar: () => void;
+  elegirActividad: (act: string) => void;
+  elegirEstablecimiento: (est: string) => void;
+}
+
+function useFiltrosCaballos(horses: Horse[] | undefined): FiltrosCaballos {
+  const [busqueda, setBusqueda] = useState('');
+  const [actividad, setActividad] = useState('');
+  const [establecimiento, setEstablecimiento] = useState('');
+  const [atencion, setAtencion] = useState(false);
+  const [sinCargar, setSinCargar] = useState(false);
+
+  // Hoy manda acá con `?atencion=1` (toca "y N más") o `?sin_cargar=1` (toca
+  // "faltan vacunas por cargar"): la promesa es aterrizar YA en esos caballos,
+  // no en la lista entera para que busque el chip. Es un efecto y no el estado
+  // inicial porque la pestaña queda montada entre visitas. Cada param apaga al
+  // otro filtro porque son excluyentes.
+  const { atencion: atencionParam, sin_cargar: sinCargarParam } =
+    useLocalSearchParams<{ atencion?: string; sin_cargar?: string }>();
+  useEffect(() => {
+    if (atencionParam) { setAtencion(true); setSinCargar(false); }
+  }, [atencionParam]);
+  useEffect(() => {
+    if (sinCargarParam) { setSinCargar(true); setAtencion(false); }
+  }, [sinCargarParam]);
+
+  // Opciones de filtro dinámicas según los datos disponibles. Memoizadas: sin
+  // esto se recorría la lista entera y se armaban dos Set nuevos en cada tecla
+  // del buscador, y además los arrays nuevos rompían la memo del encabezado.
+  const opcionesActividad = useMemo(
+    () => [...new Set((horses ?? []).map((h) => h.activity?.name).filter(Boolean))] as string[],
+    [horses],
+  );
+  const opcionesEstablecimiento = useMemo(
+    () => [...new Set((horses ?? []).map((h) => h.establishment?.name).filter(Boolean))] as string[],
+    [horses],
+  );
+  // El semáforo sanitario que ya pinta el chip de cada tarjeta es el mismo dato
+  // que alimenta este filtro.
+  const hayAtencion = useMemo(
+    () => (horses ?? []).some((h) => necesitaAtencion(h.health)),
+    [horses],
+  );
+  const haySinCargar = useMemo(
+    () => (horses ?? []).some((h) => tieneSinCargar(h.health)),
+    [horses],
+  );
+  const hayFiltros = opcionesActividad.length > 1 || opcionesEstablecimiento.length > 1
+    || hayAtencion || haySinCargar;
+
+  const termino = busqueda.trim().toLowerCase();
+  // El filtrado también va memoizado: si devolviera un array nuevo en cada
+  // render, la FlatList vería datos "distintos" aunque nada haya cambiado y
+  // volvería a montar celdas mientras el dedo arrastra.
+  const filtrados = useMemo(
+    () => (horses ?? []).filter((h) => {
+      const matchActivity = !actividad || h.activity?.name === actividad;
+      const matchEstab = !establecimiento || h.establishment?.name === establecimiento;
+      const matchTermino = !termino || h.name.toLowerCase().includes(termino);
+      const matchAtencion = !atencion || necesitaAtencion(h.health);
+      const matchSinCargar = !sinCargar || tieneSinCargar(h.health);
+      return matchActivity && matchEstab && matchTermino && matchAtencion && matchSinCargar;
+    }),
+    [horses, actividad, establecimiento, atencion, sinCargar, termino],
+  );
+
+  // Callbacks estables: son props del encabezado memoizado, si cambiaran de
+  // identidad en cada render la memo no serviría de nada.
+  const limpiar = useCallback(() => {
+    setActividad(''); setEstablecimiento(''); setAtencion(false); setSinCargar(false);
+  }, []);
+  // Prender uno apaga el otro: "lo que está mal" y "lo que falta cargar" son
+  // preguntas distintas y la intersección confundiría más de lo que ayuda.
+  const alternarAtencion = useCallback(() => {
+    setAtencion((a) => !a); setSinCargar(false);
+  }, []);
+  const alternarSinCargar = useCallback(() => {
+    setSinCargar((v) => !v); setAtencion(false);
+  }, []);
+  const elegirActividad = useCallback((act: string) => {
+    setActividad((actual) => (actual === act ? '' : act));
+  }, []);
+  const elegirEstablecimiento = useCallback((est: string) => {
+    setEstablecimiento((actual) => (actual === est ? '' : est));
+  }, []);
+
+  // Un solo objeto memoizado: cambia solo cuando cambia algo de adentro, así el
+  // encabezado (memo) se vuelve a dibujar exactamente cuando hace falta.
+  return useMemo(() => ({
+    busqueda, setBusqueda, actividad, establecimiento, atencion, sinCargar,
+    opcionesActividad, opcionesEstablecimiento, hayAtencion, haySinCargar, hayFiltros, filtrados,
+    limpiar, alternarAtencion, alternarSinCargar, elegirActividad, elegirEstablecimiento,
+  }), [
+    busqueda, actividad, establecimiento, atencion, sinCargar,
+    opcionesActividad, opcionesEstablecimiento, hayAtencion, haySinCargar, hayFiltros, filtrados,
+    limpiar, alternarAtencion, alternarSinCargar, elegirActividad, elegirEstablecimiento,
+  ]);
+}
+
 /** Los chips se ven compactos a propósito; el hitSlop les da los 44 táctiles. */
 const HIT_CHIP = { top: 10, bottom: 10, left: 4, right: 4 };
 
@@ -139,26 +284,17 @@ const HIT_CHIP = { top: 10, bottom: 10, left: 4, right: 4 };
  * del texto que se tipea: así tipear no obliga a volver a medir y dibujar un
  * ScrollView horizontal entero en cada tecla.
  */
-const FilaChips = memo(function FilaChips({
-  activityOptions, estabOptions, filterActivity, filterEstab,
-  hayAtencion, filterAtencion, onAtencion,
-  onActividad, onEstablecimiento, onLimpiar, c, s,
-}: {
-  activityOptions: string[];
-  estabOptions: string[];
-  filterActivity: string;
-  filterEstab: string;
-  /** Solo se ofrece el filtro si hay algo que atender: si no, es ruido. */
-  hayAtencion: boolean;
-  filterAtencion: boolean;
-  onAtencion: () => void;
-  onActividad: (act: string) => void;
-  onEstablecimiento: (est: string) => void;
-  onLimpiar: () => void;
+const FilaChips = memo(function FilaChips({ filtros, c, s }: {
+  filtros: FiltrosCaballos;
   c: ThemeColors;
   s: Styles;
 }) {
-  const sinFiltro = !filterActivity && !filterEstab && !filterAtencion;
+  const {
+    actividad, establecimiento, atencion, sinCargar, hayAtencion, haySinCargar,
+    opcionesActividad, opcionesEstablecimiento,
+    limpiar, alternarAtencion, alternarSinCargar, elegirActividad, elegirEstablecimiento,
+  } = filtros;
+  const sinFiltro = !actividad && !establecimiento && !atencion && !sinCargar;
 
   return (
     <ScrollView
@@ -167,52 +303,69 @@ const FilaChips = memo(function FilaChips({
       contentContainerStyle={s.filterRow}
       style={s.filterScroll}
     >
-      <TouchableOpacity
+      <PressableScale
         style={[s.filterChip, sinFiltro && s.filterChipActive]}
-        onPress={() => { haptic.selection(); onLimpiar(); }}
-        activeOpacity={0.75}
+        onPress={() => { haptic.selection(); limpiar(); }}
         hitSlop={HIT_CHIP}
+        accessibilityRole="button"
+        accessibilityState={{ selected: sinFiltro }}
       >
         <Text style={[s.filterChipText, sinFiltro && s.filterChipTextActive]}>Todos</Text>
-      </TouchableOpacity>
+      </PressableScale>
       {/* Segundo, pegado a "Todos": es el atajo a lo urgente, no un filtro más.
           El punto rojo repite el color del chip de la tarjeta. */}
       {hayAtencion ? (
-        <TouchableOpacity
-          style={[s.filterChip, filterAtencion && s.filterChipActive]}
-          onPress={() => { haptic.selection(); onAtencion(); }}
-          activeOpacity={0.75}
+        <PressableScale
+          style={[s.filterChip, atencion && s.filterChipActive]}
+          onPress={() => { haptic.selection(); alternarAtencion(); }}
           hitSlop={HIT_CHIP}
           accessibilityRole="button"
-          accessibilityState={{ selected: filterAtencion }}
+          accessibilityState={{ selected: atencion }}
           accessibilityLabel="Ver solo los caballos que necesitan atención"
         >
           <View style={[s.filterChipPunto, { backgroundColor: c.danger }]} />
-          <Text style={[s.filterChipText, filterAtencion && s.filterChipTextActive]}>Atención</Text>
-        </TouchableOpacity>
+          <Text style={[s.filterChipText, atencion && s.filterChipTextActive]}>Atención</Text>
+        </PressableScale>
       ) : null}
-      {activityOptions.map((act) => (
-        <TouchableOpacity
+      {/* "Sin cargar" al lado, con el punto apagado del chip `sin_datos`: es
+          información que falta, no una alarma, y el gris lo dice sin leer. */}
+      {haySinCargar ? (
+        <PressableScale
+          style={[s.filterChip, sinCargar && s.filterChipActive]}
+          onPress={() => { haptic.selection(); alternarSinCargar(); }}
+          hitSlop={HIT_CHIP}
+          accessibilityRole="button"
+          accessibilityState={{ selected: sinCargar }}
+          accessibilityLabel="Ver solo los caballos con vacunas sin cargar"
+        >
+          <View style={[s.filterChipPunto, { backgroundColor: c.textFaint }]} />
+          <Text style={[s.filterChipText, sinCargar && s.filterChipTextActive]}>Sin cargar</Text>
+        </PressableScale>
+      ) : null}
+      {opcionesActividad.map((act) => (
+        <PressableScale
           key={act}
-          style={[s.filterChip, filterActivity === act && s.filterChipActive]}
-          onPress={() => { haptic.selection(); onActividad(act); }}
-          activeOpacity={0.75}
+          style={[s.filterChip, actividad === act && s.filterChipActive]}
+          onPress={() => { haptic.selection(); elegirActividad(act); }}
           hitSlop={HIT_CHIP}
+          accessibilityRole="button"
+          accessibilityState={{ selected: actividad === act }}
         >
-          <Text style={[s.filterChipText, filterActivity === act && s.filterChipTextActive]}>{act}</Text>
-        </TouchableOpacity>
+          <Text style={[s.filterChipText, actividad === act && s.filterChipTextActive]}>{act}</Text>
+        </PressableScale>
       ))}
-      {estabOptions.map((est) => (
-        <TouchableOpacity
+      {opcionesEstablecimiento.map((est) => (
+        <PressableScale
           key={est}
-          style={[s.filterChip, filterEstab === est && s.filterChipActive]}
-          onPress={() => { haptic.selection(); onEstablecimiento(est); }}
-          activeOpacity={0.75}
+          style={[s.filterChip, establecimiento === est && s.filterChipActive]}
+          onPress={() => { haptic.selection(); elegirEstablecimiento(est); }}
           hitSlop={HIT_CHIP}
+          accessibilityRole="button"
+          accessibilityState={{ selected: establecimiento === est }}
         >
-          <Building2 size={12} color={filterEstab === est ? c.surface : c.textMuted} strokeWidth={2} />
-          <Text style={[s.filterChipText, filterEstab === est && s.filterChipTextActive]}>{est}</Text>
-        </TouchableOpacity>
+          <Building2 size={12} color={establecimiento === est ? c.surface : c.textMuted} strokeWidth={2} />
+          <Text style={[s.filterChipText, establecimiento === est && s.filterChipTextActive]}>{est}</Text>
+        </PressableScale>
       ))}
     </ScrollView>
   );
@@ -225,27 +378,12 @@ const FilaChips = memo(function FilaChips({
  * así el TextInput nunca se remonta y no pierde el foco mientras se escribe.
  */
 const CabezaCaballos = memo(function CabezaCaballos({
-  puedeCrear, onCrear, hayBuscador, busqueda, onBusqueda, hasFilters,
-  activityOptions, estabOptions, filterActivity, filterEstab,
-  hayAtencion, filterAtencion, onAtencion,
-  onActividad, onEstablecimiento, onLimpiar, c, s,
+  puedeCrear, onCrear, hayBuscador, filtros, c, s,
 }: {
   puedeCrear: boolean;
   onCrear: () => void;
   hayBuscador: boolean;
-  busqueda: string;
-  onBusqueda: (v: string) => void;
-  hasFilters: boolean;
-  activityOptions: string[];
-  estabOptions: string[];
-  filterActivity: string;
-  filterEstab: string;
-  hayAtencion: boolean;
-  filterAtencion: boolean;
-  onAtencion: () => void;
-  onActividad: (act: string) => void;
-  onEstablecimiento: (est: string) => void;
-  onLimpiar: () => void;
+  filtros: FiltrosCaballos;
   c: ThemeColors;
   s: Styles;
 }) {
@@ -254,15 +392,14 @@ const CabezaCaballos = memo(function CabezaCaballos({
       <View style={s.header}>
         <Text style={s.title}>Tus caballos</Text>
         {puedeCrear ? (
-          <TouchableOpacity
+          <PressableScale
             style={s.addBtn}
             onPress={onCrear}
-            activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel="Agregar caballo"
           >
             <Plus size={24} color={c.bg} strokeWidth={2.2} />
-          </TouchableOpacity>
+          </PressableScale>
         ) : null}
       </View>
 
@@ -271,8 +408,8 @@ const CabezaCaballos = memo(function CabezaCaballos({
           <Search size={18} color={c.textFaint} strokeWidth={1.9} />
           <TextInput
             style={s.searchInput}
-            value={busqueda}
-            onChangeText={onBusqueda}
+            value={filtros.busqueda}
+            onChangeText={filtros.setBusqueda}
             placeholder="Buscar un caballo"
             placeholderTextColor={c.textFaint}
             returnKeyType="search"
@@ -282,22 +419,7 @@ const CabezaCaballos = memo(function CabezaCaballos({
         </View>
       ) : null}
 
-      {hasFilters ? (
-        <FilaChips
-          activityOptions={activityOptions}
-          estabOptions={estabOptions}
-          filterActivity={filterActivity}
-          filterEstab={filterEstab}
-          hayAtencion={hayAtencion}
-          filterAtencion={filterAtencion}
-          onAtencion={onAtencion}
-          onActividad={onActividad}
-          onEstablecimiento={onEstablecimiento}
-          onLimpiar={onLimpiar}
-          c={c}
-          s={s}
-        />
-      ) : null}
+      {filtros.hayFiltros ? <FilaChips filtros={filtros} c={c} s={s} /> : null}
     </>
   );
 });
@@ -309,11 +431,9 @@ export default function CaballosScreen() {
   const { data: horses, isLoading, isError, refetch, isRefetching } = useHorses();
   const { data: dashboard } = useDashboard();
   const router = useRouter();
-  const [busqueda, setBusqueda] = useState('');
-  const [filterActivity, setFilterActivity] = useState('');
-  const [filterEstab, setFilterEstab] = useState('');
-  const [filterAtencion, setFilterAtencion] = useState(false);
+  const filtros = useFiltrosCaballos(horses);
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const listRef = useRef<FlatList<Horse>>(null);
   useScrollToTop(listRef);
 
@@ -323,59 +443,10 @@ export default function CaballosScreen() {
     return map;
   }, [dashboard?.spend_by_horse]);
 
-  // Opciones de filtro dinámicas según los datos disponibles. Memoizadas: sin
-  // esto se recorría la lista entera y se armaban dos Set nuevos en cada tecla
-  // del buscador, y además los arrays nuevos rompían la memo del encabezado.
-  const activityOptions = useMemo(
-    () => [...new Set((horses ?? []).map((h) => h.activity?.name).filter(Boolean))] as string[],
-    [horses],
-  );
-  const estabOptions = useMemo(
-    () => [...new Set((horses ?? []).map((h) => h.establishment?.name).filter(Boolean))] as string[],
-    [horses],
-  );
-  // El semáforo sanitario que ya pinta el chip de cada tarjeta es el mismo dato
-  // que alimenta este filtro: rojo (vencida), amarillo (por vencer) y sin_datos
-  // (nunca se cargó esa vacuna) piden todas una acción del usuario. `sin_datos`
-  // entra a propósito: este filtro es la forma de llegar justo a los caballos
-  // que hay que ir a completar, y si quedara afuera no habría manera de
-  // encontrarlos. La urgencia sí se distingue: eso lo decide el Inicio.
-  const hayAtencion = useMemo(
-    () => (horses ?? []).some((h) => h.health != null && h.health.status !== 'verde'),
-    [horses],
-  );
-  const hasFilters = activityOptions.length > 1 || estabOptions.length > 1 || hayAtencion;
   // El buscador aparece recién cuando hay tantos caballos que mirar la lista
   // deja de alcanzar; con cinco es ruido en pantalla.
   const hayBuscador = (horses ?? []).length >= 6;
 
-  const termino = busqueda.trim().toLowerCase();
-  // El filtrado también va memoizado: si devolviera un array nuevo en cada
-  // render, la FlatList vería datos "distintos" aunque nada haya cambiado y
-  // volvería a montar celdas mientras el dedo arrastra.
-  const filtered = useMemo(
-    () => (horses ?? []).filter((h) => {
-      const matchActivity = !filterActivity || h.activity?.name === filterActivity;
-      const matchEstab = !filterEstab || h.establishment?.name === filterEstab;
-      const matchTermino = !termino || h.name.toLowerCase().includes(termino);
-      const matchAtencion = !filterAtencion || (h.health != null && h.health.status !== 'verde');
-      return matchActivity && matchEstab && matchTermino && matchAtencion;
-    }),
-    [horses, filterActivity, filterEstab, filterAtencion, termino],
-  );
-
-  // Callbacks estables: son props del encabezado memoizado, si cambiaran de
-  // identidad en cada render la memo no serviría de nada.
-  const limpiarFiltros = useCallback(() => {
-    setFilterActivity(''); setFilterEstab(''); setFilterAtencion(false);
-  }, []);
-  const alternarAtencion = useCallback(() => { setFilterAtencion((a) => !a); }, []);
-  const elegirActividad = useCallback((act: string) => {
-    setFilterActivity((actual) => (actual === act ? '' : act));
-  }, []);
-  const elegirEstablecimiento = useCallback((est: string) => {
-    setFilterEstab((actual) => (actual === est ? '' : est));
-  }, []);
   const irANuevo = useCallback(() => {
     haptic.medium();
     nav.push(router, Routes.caballoNuevo);
@@ -395,28 +466,11 @@ export default function CaballosScreen() {
       puedeCrear={puedeCrear}
       onCrear={irANuevo}
       hayBuscador={hayBuscador}
-      busqueda={busqueda}
-      onBusqueda={setBusqueda}
-      hasFilters={hasFilters}
-      activityOptions={activityOptions}
-      estabOptions={estabOptions}
-      filterActivity={filterActivity}
-      filterEstab={filterEstab}
-      hayAtencion={hayAtencion}
-      filterAtencion={filterAtencion}
-      onAtencion={alternarAtencion}
-      onActividad={elegirActividad}
-      onEstablecimiento={elegirEstablecimiento}
-      onLimpiar={limpiarFiltros}
+      filtros={filtros}
       c={c}
       s={s}
     />
-  ), [
-    puedeCrear, irANuevo, hayBuscador, busqueda, hasFilters,
-    activityOptions, estabOptions, filterActivity, filterEstab,
-    hayAtencion, filterAtencion, alternarAtencion,
-    elegirActividad, elegirEstablecimiento, limpiarFiltros, c, s,
-  ]);
+  ), [puedeCrear, irANuevo, hayBuscador, filtros, c, s]);
 
   if (isLoading) {
     return (
@@ -439,26 +493,32 @@ export default function CaballosScreen() {
       <Animated.View entering={entradaLista()} style={s.flex}>
         <FlatList
           ref={listRef}
-          data={filtered}
+          data={filtros.filtrados}
           keyExtractor={(h) => h.id}
-          contentContainerStyle={s.list}
+          contentContainerStyle={[s.list, { paddingBottom: pie }]}
           ListHeaderComponent={encabezado}
           ListEmptyComponent={
             isError ? (
               <ErrorState onRetry={() => refetch()} />
-            ) : termino ? (
+            ) : filtros.busqueda.trim() ? (
               <EmptyState
                 icon="search-outline"
                 title="Ningún caballo con ese nombre"
                 message="Probá con otra parte del nombre."
               />
-            ) : filterAtencion ? (
+            ) : filtros.atencion ? (
               // Decir "no hay caballos registrados" con el filtro puesto sería
               // mentira: lo que no hay es nada pendiente.
               <EmptyState
                 icon="checkmark-circle-outline"
                 title="Está todo al día"
                 message="Ningún caballo tiene la sanidad vencida ni por vencer."
+              />
+            ) : filtros.sinCargar ? (
+              <EmptyState
+                icon="checkmark-circle-outline"
+                title="Libreta completa"
+                message="Todos los caballos tienen sus vacunas cargadas."
               />
             ) : (
               <EmptyState
@@ -489,12 +549,15 @@ export default function CaballosScreen() {
 
 type Styles = ReturnType<typeof makeStyles>;
 
+/** El punto de estado de los chips. No hay token para algo tan chico. */
+const PUNTO = 6;
+
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
   /** Contenedor de la lista: sólo existe para animar la entrada del conjunto. */
   flex: { flex: 1 },
-  list: { paddingHorizontal: space[4] + 2, paddingBottom: 140, gap: 14 },
-  skeletonWrap: { paddingHorizontal: space[4] + 2, gap: 14 },
+  list: { paddingHorizontal: space[4], gap: space[4] },
+  skeletonWrap: { paddingHorizontal: space[4], gap: space[4] },
 
   /* ─── Encabezado ───────────────────────────────────────────────────────── */
   header: {
@@ -515,8 +578,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
 
   /* ─── Buscador ─────────────────────────────────────────────────────────── */
   searchWrap: {
-    flexDirection: 'row', alignItems: 'center', gap: space[2] + 2,
-    height: 48, borderRadius: radius.thumb,
+    flexDirection: 'row', alignItems: 'center', gap: space[2],
+    height: space[12], borderRadius: radius.thumb,
     backgroundColor: c.surface,
     paddingHorizontal: space[4],
     marginTop: space[2],
@@ -525,54 +588,55 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   searchInput: { flex: 1, fontSize: text.base, color: c.text, padding: 0 },
 
   /* ─── Filtros ──────────────────────────────────────────────────────────── */
-  filterScroll: { maxHeight: 52, marginTop: space[3] },
+  // Alto del chip más el aire vertical de la fila: el mínimo táctil justo.
+  filterScroll: { maxHeight: touch.min, marginTop: space[3] },
   filterRow: { gap: space[2], paddingVertical: space[1] },
   filterChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    height: 36, paddingHorizontal: space[4],
+    flexDirection: 'row', alignItems: 'center', gap: space[1],
+    height: space[9], paddingHorizontal: space[4],
     borderRadius: radius.full,
     backgroundColor: c.surface,
     ...(c.isDark ? {} : shadow.sm),
   },
   // Selección neutra invertida (como los toggles de apps consolidadas).
   filterChipActive: { backgroundColor: c.text },
-  filterChipPunto: { width: 6, height: 6, borderRadius: radius.full },
+  filterChipPunto: { width: PUNTO, height: PUNTO, borderRadius: radius.full },
   filterChipText: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
   filterChipTextActive: { color: c.bg, fontWeight: weight.semibold },
 
   /* ─── Tarjeta ──────────────────────────────────────────────────────────── */
   card: {
     flexDirection: 'row',
-    gap: space[3] + 2,
+    gap: space[3],
     padding: space[3],
-    borderRadius: radius['2xl'] + 2,
+    borderRadius: radius.card,
     backgroundColor: c.surface,
     ...(c.isDark ? {} : shadow.lg),
   },
   cardPhoto: { width: 96, height: 116, borderRadius: radius.xl, backgroundColor: c.surfaceAlt },
   cardPhotoPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   cardBody: { flex: 1, minWidth: 0, paddingVertical: space[1], paddingRight: space[1] },
-  cardNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cardNameRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   cardName: {
     flexShrink: 1,
-    fontSize: text.lg - 2, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5,
+    fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5,
   },
-  cardMeta: { fontSize: text.xs + 1, color: c.textMuted, marginTop: 2 },
-  cardEstab: { fontSize: text.xs + 1, color: c.textFaint, marginTop: 2 },
+  cardMeta: { fontSize: text.sm, color: c.textMuted, marginTop: 2 },
+  cardEstab: { fontSize: text.sm, color: c.textFaint, marginTop: 2 },
   chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
+    flexDirection: 'row', alignItems: 'center', gap: space[2],
     alignSelf: 'flex-start',
-    height: 27, paddingHorizontal: 11,
+    height: space[7], paddingHorizontal: space[3],
     borderRadius: radius.full,
-    marginTop: 9,
+    marginTop: space[2],
     maxWidth: '100%',
   },
-  chipPunto: { width: 6, height: 6, borderRadius: radius.full },
+  chipPunto: { width: PUNTO, height: PUNTO, borderRadius: radius.full },
   chipText: { flexShrink: 1, fontSize: text.xs, fontWeight: weight.semibold },
   cardSpacer: { flex: 1, minHeight: space[2] },
-  cardSpendRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  cardSpendRow: { flexDirection: 'row', alignItems: 'baseline', gap: space[1] },
   cardSpend: {
-    fontSize: text.md + 2, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5,
+    fontSize: text.md, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5,
   },
   cardSpendLabel: { fontSize: text.xs, color: c.textFaint },
 });

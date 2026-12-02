@@ -16,6 +16,7 @@ import { haptic } from '../../../lib/haptics';
 import { fechaHumana } from '../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, shadow } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { entradaLista } from '../../../styles/motion';
 
 /**
@@ -112,6 +113,7 @@ const FilaHistorial = memo(function FilaHistorial({ ct, esPropietario, ultima, o
 export default function ContratosScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { user } = useAuth();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -133,7 +135,7 @@ export default function ContratosScreen() {
     <View style={[s.root, { paddingTop: insets.top }]}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={s.contenido}
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
       >
@@ -223,7 +225,6 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  contenido: { paddingBottom: 120 },
   cuerpo: { paddingHorizontal: space[4], paddingTop: space[2] },
 
   grupo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint, marginBottom: space[3] },

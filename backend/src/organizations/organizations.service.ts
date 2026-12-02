@@ -167,6 +167,26 @@ export class OrganizationsService {
       // el email es best-effort; la invitación ya quedó creada
     }
 
+    // Si el invitado ya tiene cuenta, además del email le dejamos el aviso
+    // in-app. ref_id lleva el token porque es lo que consume
+    // POST /organizations/:token/accept: la fila puede aceptar de un toque.
+    if (existingUser) {
+      try {
+        const org = await this.orgRepo.findOne({ where: { id: orgId } });
+        const notif = await this.notificationsService.create({
+          type: NotificationType.INVITATION_RECEIVED,
+          title: '📨 Te invitaron a una caballeriza',
+          message: `${user.name} te invitó a unirte a ${org?.name ?? 'su organización'}.`,
+          recipient_id: existingUser.id,
+          actor_id: user.id,
+          ref_id: token,
+        });
+        await this.gateway.sendToUser(existingUser.id, notif);
+      } catch {
+        // el aviso es best-effort; la invitación ya quedó creada
+      }
+    }
+
     return invitation;
   }
 
@@ -221,10 +241,12 @@ export class OrganizationsService {
     // Notificar al admin que invitó
     if (invitation.invited_by) {
       const notif = await this.notificationsService.create({
-        type: NotificationType.EVENT_CREATED,
+        type: NotificationType.INVITATION_ACCEPTED,
         title: '✅ Invitación aceptada',
         message: `${user.name} se unió a tu organización.`,
         recipient_id: invitation.invited_by,
+        actor_id: user.id,
+        ref_id: invitation.id,
       });
       await this.gateway.sendToUser(invitation.invited_by, notif);
     }
@@ -296,10 +318,13 @@ export class OrganizationsService {
 
     // Notificar al dueño de la organización
     const notif = await this.notificationsService.create({
-      type: NotificationType.EVENT_CREATED,
+      type: NotificationType.JOIN_REQUEST,
       title: '🙋 Nueva solicitud de ingreso',
       message: `${user.name} quiere unirse a ${org.name}.`,
       recipient_id: org.owner_id,
+      actor_id: user.id,
+      // Id de la solicitud de unión: la fila puede aprobar/rechazar de un toque.
+      ref_id: saved.id,
     });
     await this.gateway.sendToUser(org.owner_id, notif);
 
@@ -347,10 +372,12 @@ export class OrganizationsService {
 
     const org = await this.orgRepo.findOne({ where: { id: request.organization_id } });
     const notif = await this.notificationsService.create({
-      type: NotificationType.EVENT_CREATED,
+      type: NotificationType.JOIN_APPROVED,
       title: '✅ Solicitud aceptada',
       message: `Fuiste aceptado en ${org?.name ?? 'la caballeriza'}.`,
       recipient_id: request.requester_id,
+      actor_id: user.id,
+      ref_id: request.id,
     });
     await this.gateway.sendToUser(request.requester_id, notif);
 
@@ -370,10 +397,12 @@ export class OrganizationsService {
 
     const org = await this.orgRepo.findOne({ where: { id: request.organization_id } });
     const notif = await this.notificationsService.create({
-      type: NotificationType.EVENT_CREATED,
+      type: NotificationType.JOIN_REJECTED,
       title: '❌ Solicitud rechazada',
       message: `Tu solicitud para unirte a ${org?.name ?? 'la caballeriza'} fue rechazada.`,
       recipient_id: request.requester_id,
+      actor_id: user.id,
+      ref_id: request.id,
     });
     await this.gateway.sendToUser(request.requester_id, notif);
 

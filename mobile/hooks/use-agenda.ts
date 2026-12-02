@@ -27,15 +27,38 @@ export type AppointmentInput = {
   remind_hours_before?: number | null;
 };
 
-export const APPOINTMENT_TYPES: Record<string, { label: string; color: string; bg: string }> = {
-  veterinario:    { label: 'Veterinario',     color: '#b91c1c', bg: '#fef2f2' },
-  herrador:       { label: 'Herrador',        color: '#92400e', bg: '#fffbeb' },
-  competencia:    { label: 'Competencia',     color: '#1d4ed8', bg: '#eff6ff' },
-  desparasitacion:{ label: 'Desparasitación', color: '#15803d', bg: '#f0fdf4' },
-  vacuna:         { label: 'Vacuna',          color: '#6d28d9', bg: '#f5f3ff' },
-  entrenamiento:  { label: 'Entrenamiento',   color: '#a16207', bg: '#fefce8' },
-  otro:           { label: 'Otro',            color: '#374151', bg: '#f3f4f6' },
+export const APPOINTMENT_TYPES: Record<string, { label: string }> = {
+  veterinario:    { label: 'Veterinario' },
+  herrador:       { label: 'Herrador' },
+  competencia:    { label: 'Competencia' },
+  desparasitacion:{ label: 'Desparasitación' },
+  vacuna:         { label: 'Vacuna' },
+  entrenamiento:  { label: 'Entrenamiento' },
+  otro:           { label: 'Otro' },
 };
+
+/**
+ * Colores por tipo de turno derivados del THEME, no hex fijos: así un chip o
+ * una barrita se leen igual en claro y en oscuro (mismo patrón que
+ * `makeMedicalTypeColors` en `use-medical.ts`). Mapeo tipo -> token semántico:
+ * lo veterinario y las vacunas van al acento/info, lo de mantenimiento
+ * (herrador, entrenamiento) al ámbar, y "otro" queda neutro.
+ */
+export const makeAppointmentTypeColors = (c: {
+  brand: string; brandSoft: string;
+  success: string; successSoft: string;
+  warning: string; warningSoft: string;
+  info: string; infoSoft: string;
+  surfaceAlt: string; textMuted: string;
+}): Record<string, { bg: string; text: string }> => ({
+  veterinario:     { bg: c.brandSoft,   text: c.brand },
+  herrador:        { bg: c.warningSoft, text: c.warning },
+  competencia:     { bg: c.infoSoft,    text: c.info },
+  desparasitacion: { bg: c.successSoft, text: c.success },
+  vacuna:          { bg: c.infoSoft,    text: c.info },
+  entrenamiento:   { bg: c.warningSoft, text: c.warning },
+  otro:            { bg: c.surfaceAlt,  text: c.textMuted },
+});
 
 /**
  * Opciones de aviso previo. `horas: null` es "no avisar" explícito: el backend

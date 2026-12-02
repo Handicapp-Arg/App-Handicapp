@@ -9,11 +9,11 @@ import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { AppImage } from '../../../components/AppImage';
 import {
-  X, Camera, Clock, Wheat, Syringe, Hammer, Activity, Truck, Package,
+  X, Camera, Clock, Syringe,
   HeartPulse, Dumbbell, ClipboardList, Trophy, Receipt, StickyNote,
   type LucideIcon,
 } from 'lucide-react-native';
-import { useCreateEvent } from '../../../hooks/use-events';
+import { useCreateEvent, EXPENSE_CATEGORIES } from '../../../hooks/use-events';
 import { useHorses } from '../../../hooks/use-horses';
 import { useAuth } from '../../../lib/auth';
 import { DatePicker } from '../../../components/DatePicker';
@@ -31,6 +31,26 @@ import { space, text, radius, weight, touch, shadow, brandShadow, anchoCelda } f
 import { useToast } from '../../../components/Toast';
 
 const TYPE_OPTIONS = ['salud', 'entrenamiento', 'tarea', 'carrera', 'gasto', 'nota'] as const;
+
+/* ─── Medidas propias del formulario (no existen en tokens) ─── */
+/** Celda de tipo: ícono + rótulo en dos pisos; más alta que un botón (56) para que respire. */
+const ALTO_TIPO = 84;
+/** Tarjeta de caballo del carrusel: ancho fijo para que la foto no cambie de forma según el nombre. */
+const ANCHO_CABALLO = 108;
+const ALTO_FOTO_CABALLO = 58;
+/** El relato: alto mínimo de ~4 líneas para invitar a escribir, no un input de una línea. */
+const ALTO_MIN_RELATO = 132;
+/** Interlineado de `text.md` en párrafos (~1.4x), como lee un cuerpo de texto. */
+const INTERLINEADO_MD = 24;
+/** Píldora del toggle de moneda: el relleno interno separa la píldora activa del riel. */
+const RIEL_MONEDA = 3;
+/** Miniatura de foto adjunta y su botón de quitar. */
+const MINIATURA = 72;
+const QUITAR_FOTO = 20;
+/** Fila estilo Más: minHeight 52 es la medida canónica de CONVENCIONES-UI. */
+const ALTO_FILA_MENU = 52;
+/** Foto de galería y carrete: hasta 5 por evento. */
+const MAX_FOTOS = 5;
 
 const TYPE_ICONS: Record<string, LucideIcon> = {
   salud: HeartPulse,
@@ -53,18 +73,6 @@ function defaultTypeForRole(role?: string): string {
   if (role === 'peon') return 'tarea';
   return 'salud';
 }
-
-// Espejo de `caballos/[id]/evento-nuevo.tsx`: el gasto se carga igual desde
-// los dos lados. "Mantenimiento" se sacó de las dos listas (se superponía con
-// "Otros"); el valor sigue existiendo para los gastos ya cargados.
-const EXPENSE_CATEGORIES = [
-  { value: 'alimentacion',  label: 'Alimento',      Icon: Wheat },
-  { value: 'veterinario',   label: 'Veterinario',   Icon: Syringe },
-  { value: 'herradero',     label: 'Herradero',     Icon: Hammer },
-  { value: 'entrenamiento', label: 'Entrenamiento', Icon: Activity },
-  { value: 'transporte',    label: 'Transporte',    Icon: Truck },
-  { value: 'otros',         label: 'Otros',         Icon: Package },
-];
 
 export default function NuevoEventoScreen() {
   const router = useRouter();
@@ -107,10 +115,10 @@ export default function NuevoEventoScreen() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { toast.error('Necesitamos acceso a tu galería.'); return; }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.8, selectionLimit: 5,
+      mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.8, selectionLimit: MAX_FOTOS,
     });
     if (!result.canceled) {
-      setPhotoUris((prev) => [...prev, ...result.assets.map((a) => a.uri)].slice(0, 5));
+      setPhotoUris((prev) => [...prev, ...result.assets.map((a) => a.uri)].slice(0, MAX_FOTOS));
     }
   };
 
@@ -329,12 +337,12 @@ export default function NuevoEventoScreen() {
             onPress={() => { haptic.selection(); pickPhoto(); }}
             accessibilityRole="button"
             accessibilityLabel="Agregar fotos"
-            disabled={photoUris.length >= 5}
+            disabled={photoUris.length >= MAX_FOTOS}
           >
             <Camera size={20} color={c.textMuted} strokeWidth={1.8} />
             <Text style={s.fotosRowText}>Agregar fotos</Text>
             {photoUris.length > 0 && (
-              <Text style={s.fotosRowCount}>{photoUris.length}/5</Text>
+              <Text style={s.fotosRowCount}>{photoUris.length}/{MAX_FOTOS}</Text>
             )}
           </Pressable>
           {photoUris.length > 0 && (
@@ -345,10 +353,11 @@ export default function NuevoEventoScreen() {
                   <Pressable
                     style={s.photoRemove}
                     onPress={() => { haptic.light(); setPhotoUris((p) => p.filter((_, idx) => idx !== i)); }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    hitSlop={space[2]}
                     accessibilityRole="button"
                     accessibilityLabel="Quitar foto"
                   >
+                    {/* Blanco fijo: la cruz va sobre el velo oscuro de una FOTO, no sobre una superficie del tema. */}
                     <X size={12} color={colors.white} strokeWidth={2.5} />
                   </Pressable>
                 </View>
@@ -369,6 +378,7 @@ export default function NuevoEventoScreen() {
           accessibilityRole="button"
           accessibilityLabel="Cargar el evento"
         >
+          {/* Blanco fijo sobre el verde de marca, igual que el texto del botón. */}
           {createEvent.isPending
             ? <ActivityIndicator color={colors.white} size="small" />
             : <Text style={s.submitBtnText}>Cargar</Text>
@@ -388,6 +398,8 @@ export default function NuevoEventoScreen() {
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
+  // `space[4] + 2` y `space[2] + 2` son el padding lateral y el gap que recibe
+  // `anchoCelda` arriba: si cambian acá sin cambiar allá, la tercera celda cae.
   body: { paddingHorizontal: space[4] + 2, paddingTop: space[2], paddingBottom: space[10], gap: space[6] },
   seccion: { gap: space[3] },
   rotulo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
@@ -397,7 +409,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   tipo: {
     // El ancho lo calcula la pantalla con `anchoCelda`: en porcentaje, tres
     // celdas más sus dos espacios se pasaban por un pixel y la tercera caía.
-    height: 84, borderRadius: radius.card,
+    height: ALTO_TIPO, borderRadius: radius.card,
     alignItems: 'center', justifyContent: 'center', gap: space[2],
     paddingHorizontal: space[1],
     backgroundColor: c.surface,
@@ -405,28 +417,31 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   // Selección invertida (negro), no verde: el verde es guardar.
   tipoActivo: { backgroundColor: c.text },
-  tipoTexto: { fontSize: text.sm - 1, fontWeight: weight.medium, color: c.textMuted },
+  tipoTexto: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
   tipoTextoActivo: { color: c.bg, fontWeight: weight.semibold },
 
   /* ─── Caballos ─────────────────────────────────────────────────────────── */
+  // Mismo gap que la grilla de tipos, para que las dos tiras se lean como una.
   filaCaballos: { gap: space[2] + 2, paddingVertical: space[1] },
   caballo: {
-    width: 108, borderRadius: radius.button, padding: space[2] + 2, gap: space[2],
+    // El padding de la tarjeta activa baja 2 porque suma un borde de 2: así la
+    // foto no salta de tamaño al seleccionar (padding + borde = constante).
+    width: ANCHO_CABALLO, borderRadius: radius.button, padding: space[2] + 2, gap: space[2],
     alignItems: 'center', backgroundColor: c.surface,
     ...(c.isDark ? {} : shadow.sm),
   },
   caballoActivo: { borderWidth: 2, borderColor: c.text, padding: space[2] },
-  caballoFoto: { width: '100%', height: 58, borderRadius: radius.md + 2 },
+  caballoFoto: { width: '100%', height: ALTO_FOTO_CABALLO, borderRadius: radius.thumb },
   caballoFotoVacia: { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   caballoNombre: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
   caballoNombreActivo: { color: c.text, fontWeight: weight.semibold },
 
   /* ─── Campos ───────────────────────────────────────────────────────────── */
   textarea: {
-    minHeight: 132, borderRadius: radius.card,
-    paddingHorizontal: space[4] + 2, paddingTop: space[4], paddingBottom: space[4],
+    minHeight: ALTO_MIN_RELATO, borderRadius: radius.card,
+    paddingHorizontal: space[4], paddingTop: space[4], paddingBottom: space[4],
     backgroundColor: c.surfaceAlt,
-    fontSize: text.md, lineHeight: 24, color: c.text,
+    fontSize: text.md, lineHeight: INTERLINEADO_MD, color: c.text,
   },
   input: {
     flex: 1, height: touch.field, borderRadius: radius.field,
@@ -441,27 +456,29 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   horaLabel: { flex: 1, fontSize: text.base, color: c.textMuted },
   horaValor: { fontSize: text.base, fontWeight: weight.semibold, color: c.text, fontVariant: ['tabular-nums'] },
   montoRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  monedaToggle: { flexDirection: 'row', backgroundColor: c.surfaceAlt, borderRadius: radius.field, padding: 3 },
-  monedaBtn: { paddingHorizontal: space[3], paddingVertical: space[2] + 2, borderRadius: radius.field - 3 },
+  monedaToggle: { flexDirection: 'row', backgroundColor: c.surfaceAlt, borderRadius: radius.field, padding: RIEL_MONEDA },
+  // El radio interno es el externo menos el riel: así las esquinas quedan concéntricas.
+  monedaBtn: { paddingHorizontal: space[3], paddingVertical: space[2], borderRadius: radius.field - RIEL_MONEDA },
   monedaBtnActiva: { backgroundColor: c.surface },
   monedaText: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
   monedaTextActiva: { color: c.text },
   errorText: { fontSize: text.sm, color: c.danger },
 
   /* ─── Fotos ────────────────────────────────────────────────────────────── */
-  photoThumb: { width: 72, height: 72, borderRadius: radius.thumb, overflow: 'hidden', position: 'relative' },
+  photoThumb: { width: MINIATURA, height: MINIATURA, borderRadius: radius.thumb, overflow: 'hidden', position: 'relative' },
   photoImg: { width: '100%', height: '100%' },
   photoRemove: {
-    position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: radius.full,
+    position: 'absolute', top: space[1], right: space[1], width: QUITAR_FOTO, height: QUITAR_FOTO, borderRadius: radius.full,
     backgroundColor: c.overlay, justifyContent: 'center', alignItems: 'center',
   },
   fotosRow: {
     flexDirection: 'row', alignItems: 'center', gap: space[3],
-    minHeight: touch.min + 6,
+    minHeight: ALTO_FILA_MENU,
   },
   fotosRowText: { flex: 1, fontSize: text.md, color: c.text },
   fotosRowCount: { fontSize: text.sm, color: c.textFaint },
 
+  // Mismo lateral que `body` para que el CTA quede alineado con la grilla.
   footer: { paddingHorizontal: space[4] + 2, paddingTop: space[3] },
   submitBtn: {
     height: touch.button, borderRadius: radius.button,
@@ -470,5 +487,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     ...(c.isDark ? {} : brandShadow(c.brand)),
   },
   submitBtnOff: { opacity: 0.45 },
+  // Blanco fijo: texto sobre el verde de marca, no sobre una superficie del tema.
   submitBtnText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
 });

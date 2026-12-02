@@ -86,10 +86,13 @@ export class ActivityPhotosService {
       const recipientIds = await this.resolveRecipients(horse, user);
       const notifications = await this.notificationsService.createMany(
         recipientIds.map((recipient_id) => ({
-          type: NotificationType.HEALTH_REMINDER,
+          type: NotificationType.ACTIVITY_PHOTO,
           title: `Nueva foto de ${label} — ${horse.name}`,
           message: `${user.name} subió una foto de ${horse.name} (${label})`,
           recipient_id,
+          actor_id: user.id,
+          horse_id: horse.id,
+          ref_id: photo.id,
         })),
       );
       for (const n of notifications) this.gateway.sendToUser(n.recipient_id, n);

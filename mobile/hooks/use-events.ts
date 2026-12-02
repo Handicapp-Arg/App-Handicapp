@@ -2,6 +2,26 @@ import { useState, useCallback, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { Event } from '../../packages/shared/src';
+import { Wheat, Syringe, Hammer, Activity, Truck, Package, type LucideIcon } from 'lucide-react-native';
+
+/**
+ * Categorías de gasto que ofrece el alta de evento, desde los dos lados
+ * (`eventos/nuevo` y `caballos/[id]/evento-nuevo`). Antes cada pantalla tenía
+ * su copia "espejo" y había que acordarse de tocar las dos.
+ *
+ * Son seis y no siete para que la grilla de tres cierre en dos filas parejas;
+ * "Mantenimiento" se sacó porque se superponía con "Otros". El valor sigue
+ * existiendo en el backend, así que los gastos viejos se siguen viendo con su
+ * nombre en Finanzas.
+ */
+export const EXPENSE_CATEGORIES: { value: string; label: string; Icon: LucideIcon }[] = [
+  { value: 'alimentacion',  label: 'Alimento',      Icon: Wheat },
+  { value: 'veterinario',   label: 'Veterinario',   Icon: Syringe },
+  { value: 'herradero',     label: 'Herradero',     Icon: Hammer },
+  { value: 'entrenamiento', label: 'Entrenamiento', Icon: Activity },
+  { value: 'transporte',    label: 'Transporte',    Icon: Truck },
+  { value: 'otros',         label: 'Otros',         Icon: Package },
+];
 
 const PAGE_SIZE = 20;
 

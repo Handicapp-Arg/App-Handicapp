@@ -142,7 +142,7 @@ export default function EquipoScreen() {
         <View style={{ paddingHorizontal: space[4], paddingTop: space[5], gap: space[5] }}>
           <Skeleton width={110} height={16} />
           {[1, 2, 3].map((i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] + 2 }}>
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
               <Skeleton width={48} height={48} borderRadius={radius.full} />
               <View style={{ flex: 1, gap: space[2] }}>
                 <Skeleton width="55%" height={17} />
@@ -197,7 +197,7 @@ export default function EquipoScreen() {
           <View style={s.lista}>
             {horseVets.map((v, i, arr) => (
               <Animated.View key={v.id} entering={entradaFila(i)} style={[s.persona, i < arr.length - 1 && s.personaBorde]}>
-                <Avatar name={v.user.name} size={48} />
+                <Avatar name={v.user.name} size={space[12]} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   {/* Nombre + sello: el check azul solo si la matrícula está aprobada. */}
                   <View style={s.nombreRow}>
@@ -261,7 +261,7 @@ export default function EquipoScreen() {
           <View style={s.lista}>
             {assignees.map((m, i, arr) => (
               <Animated.View key={m.id} entering={entradaFila(i)} style={[s.persona, i < arr.length - 1 && s.personaBorde]}>
-                <Avatar name={m.user.name} size={48} />
+                <Avatar name={m.user.name} size={space[12]} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.personaNombre} numberOfLines={1}>{m.user.name}</Text>
                   {/* El rol es lo que dice para qué está esta persona; el mail no. */}
@@ -308,7 +308,7 @@ export default function EquipoScreen() {
             <View style={s.rotuloRow}><Text style={s.rotulo}>Propiedad</Text></View>
             <View style={s.lista}>
               <View style={s.persona}>
-                <Avatar name={user?.name} size={48} />
+                <Avatar name={user?.name} size={space[12]} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.personaNombre} numberOfLines={1}>{user?.name}</Text>
                   <Text style={s.personaSub}>Sos el propietario</Text>
@@ -505,9 +505,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
 
   /* Filas de persona, planas sobre el lienzo */
   lista: { paddingHorizontal: space[4] },
-  persona: { flexDirection: 'row', alignItems: 'center', gap: space[3] + 2, paddingVertical: space[3] + 2 },
+  persona: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3] },
   personaBorde: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  nombreRow: { flexDirection: 'row', alignItems: 'center', gap: space[1] + 2 },
+  nombreRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   personaNombre: { fontSize: text.md, fontWeight: weight.semibold, color: c.text, flexShrink: 1 },
   llamar: {
     width: touch.min, height: touch.min, borderRadius: radius.full,
@@ -517,7 +517,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
 
   /* La única tarjeta con superficie: el lugar donde vive el caballo. */
   tarjeta: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3] + 2,
+    flexDirection: 'row', alignItems: 'center', gap: space[3],
     backgroundColor: c.surface, borderRadius: radius.card, padding: space[4] - 1,
     ...(c.isDark ? {} : shadow.md),
   },

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  View, Text, StyleSheet, ScrollView,
   TextInput, ActivityIndicator, Alert, Platform, ActionSheetIOS,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { useRouter, useNavigation } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ChevronRight, ShieldCheck } from 'lucide-react-native';
 
-import { useCreateHorse, useUploadHorseImage } from '../../../hooks/use-horses';
+import { useCreateHorse, useUploadHorseImage, SEXOS, type Sexo } from '../../../hooks/use-horses';
 import { useActividades } from '../../../hooks/use-catalog';
 import { useMyOrganizations } from '../../../hooks/use-organizations';
 import { useAuth } from '../../../lib/auth';
@@ -26,14 +26,13 @@ import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, touch, shadow } from '../../../styles/tokens';
 import { useCommonStyles } from '../../../styles/common';
 
-/** Las tres opciones que acepta el backend, con el nombre que usa el campo. */
-const SEXOS = [
-  { value: 'macho',    label: 'Macho' },
-  { value: 'hembra',   label: 'Hembra' },
-  { value: 'castrado', label: 'Castrado' },
-] as const;
-
-type Sexo = (typeof SEXOS)[number]['value'];
+/**
+ * Cuadrado de 132 con las esquinas muy redondeadas, no un círculo: un caballo
+ * se reconoce por el cuerpo y el círculo le recortaba media foto. No hay token
+ * para una foto de este tamaño; el radio sí sale de la escala (28).
+ */
+const FOTO = 132;
+const RADIO_FOTO = radius.sheet;
 
 export default function NuevoCaballoScreen() {
   const router = useRouter();
@@ -195,10 +194,9 @@ export default function NuevoCaballoScreen() {
         keyboardDismissMode="interactive"
       >
         {/* Foto */}
-        <TouchableOpacity
+        <PressableScale
           style={s.photoPickerBtn}
           onPress={handlePickPhoto}
-          activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel={photoUri ? 'Cambiar foto del caballo' : 'Agregar foto del caballo'}
         >
@@ -216,7 +214,7 @@ export default function NuevoCaballoScreen() {
               <Camera size={13} color={colors.white} strokeWidth={2} />
             </View>
           )}
-        </TouchableOpacity>
+        </PressableScale>
 
         <TextInput
           style={inputStyle.base}
@@ -298,17 +296,18 @@ export default function NuevoCaballoScreen() {
 
       {/* Un solo CTA: el cuero vive acá y en ningún otro lado */}
       <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <TouchableOpacity
+        <PressableScale
           style={[s.submitBtn, !canSubmit && { opacity: 0.5 }]}
           disabled={!canSubmit}
           onPress={handleSubmit}
-          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !canSubmit }}
         >
           {isBusy
             ? <ActivityIndicator color={colors.white} size="small" />
             : <Text style={s.submitBtnText}>Guardar el caballo</Text>
           }
-        </TouchableOpacity>
+        </PressableScale>
       </View>
 
       <ActionSheet
@@ -337,14 +336,12 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
   body: { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[8], gap: space[5] },
   errorText: { fontSize: text.sm, color: c.danger },
-  // Cuadrado de 132 con las esquinas muy redondeadas, no un círculo: un caballo
-  // se reconoce por el cuerpo y el círculo le recortaba media foto.
   photoPickerBtn: { alignSelf: 'center', marginBottom: space[1], position: 'relative' },
-  photoPreview: { width: 132, height: 132, borderRadius: radius['2xl'] + 4 },
-  photoPlaceholder: { width: 132, height: 132, borderRadius: radius['2xl'] + 4, backgroundColor: c.surfaceAlt, justifyContent: 'center', alignItems: 'center', gap: 4 },
+  photoPreview: { width: FOTO, height: FOTO, borderRadius: RADIO_FOTO },
+  photoPlaceholder: { width: FOTO, height: FOTO, borderRadius: RADIO_FOTO, backgroundColor: c.surfaceAlt, justifyContent: 'center', alignItems: 'center', gap: space[1] },
   photoPlaceholderText: { fontSize: text.xs, fontWeight: weight.bold, color: c.textMuted },
   photoPlaceholderSub: { fontSize: text.xs, color: c.textFaint },
-  photoEditBadge: { position: 'absolute', bottom: 6, right: 6, width: 28, height: 28, borderRadius: radius.full, backgroundColor: c.brand, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: colors.white },
+  photoEditBadge: { position: 'absolute', bottom: space[2], right: space[2], width: space[7], height: space[7], borderRadius: radius.full, backgroundColor: c.brand, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: colors.white },
 
   /* ─── Filas de selección ───────────────────────────────────────────────── */
   // El grupo vive sobre el fondo, sin caja: la línea fina entre filas alcanza.
@@ -358,7 +355,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     ...(c.isDark ? {} : shadow.sm),
   },
   padronIcono: {
-    width: 40, height: 40, borderRadius: radius.full,
+    width: space[10], height: space[10], borderRadius: radius.full,
     backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center',
   },
   padronTexto: { flex: 1, minWidth: 0 },

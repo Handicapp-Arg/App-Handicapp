@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
-import type { Horse, Event } from '../../packages/shared/src';
+import type { Horse, Event, Hoy, HoyFeedItem } from '../../packages/shared/src';
 
 interface MedicalUpcoming {
   id: string;
@@ -34,18 +34,12 @@ export function useDashboard() {
   });
 }
 
-/** Un ítem del feed de supervisión del encargado (capataz). */
-export interface EncargadoFeedItem {
-  kind: 'rutina' | 'foto' | 'entrenamiento' | 'aviso';
-  horse_id: string;
-  horse_name: string;
-  author_name: string | null;
-  at: string;
-  title: string;
-  detail: string | null;
-  photo_url: string | null;
-  is_alert: boolean;
-}
+/**
+ * Un ítem del feed de supervisión. Es el mismo tipo que manda `GET /dashboard/hoy`
+ * en su bloque de Supervisión: una sola forma para que `FilaSupervision` sirva
+ * en la pantalla completa y en el bloque de Hoy sin adaptadores.
+ */
+export type EncargadoFeedItem = HoyFeedItem;
 
 /** Panel de supervisión del encargado: `GET /dashboard` cuando el rol es encargado. */
 export interface EncargadoDashboard {
@@ -59,5 +53,20 @@ export function useEncargadoDashboard() {
   return useQuery<EncargadoDashboard>({
     queryKey: ['dashboard', 'encargado'],
     queryFn: async () => (await api.get('/dashboard')).data,
+  });
+}
+
+/**
+ * Hoy: `GET /dashboard/hoy`, la primera pantalla de la familia de gestión
+ * (docs/adr/0001). El backend arma los tres bloques por rol; el móvil solo
+ * los dibuja. `staleTime` corto: es un estado del día y se abre muchas veces,
+ * pero mostrar lo de hace un minuto al volver a la pestaña es preferible a un
+ * parpadeo de esqueleto cada vez.
+ */
+export function useHoy() {
+  return useQuery<Hoy>({
+    queryKey: ['dashboard', 'hoy'],
+    queryFn: async () => (await api.get('/dashboard/hoy')).data,
+    staleTime: 30_000,
   });
 }

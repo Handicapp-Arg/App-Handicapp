@@ -49,45 +49,14 @@ export const makeMedicalTypeColors = (c: {
 });
 
 /**
- * Libreta sanitaria: enfermedades oficiales SENASA con su vigencia (días).
- *
- * OJO: esta lista está espejada en `backend/src/medical/medical.service.ts`
- * (`SANITARY_DISEASES`). Si acá y allá no coinciden clave, vigencia y regex,
- * el semáforo del listado (que lo calcula el backend) y el de la libreta (que
- * lo calcula el cliente) muestran cosas distintas para el mismo caballo.
+ * La libreta (enfermedades, vigencias, semáforo) vive en `packages/shared` y
+ * es la misma que usa el backend para el listado. Se reexporta desde acá para
+ * que las pantallas sigan importando todo lo médico de un solo lugar.
  */
-export const SANITARY_DISEASES: { key: string; name: string; validityDays: number; match: RegExp }[] = [
-  { key: 'aie',              name: 'AIE',              validityDays: 60,  match: /aie|anemia|coggins/i },
-  { key: 'encefalomielitis', name: 'Encefalomielitis', validityDays: 365, match: /encefalo/i },
-  { key: 'influenza',        name: 'Influenza',        validityDays: 90,  match: /influenza|gripe/i },
-  { key: 'tetanos',          name: 'Tétanos',          validityDays: 365, match: /t[eé]tano|toxoide/i },
-  { key: 'desparasitacion',  name: 'Desparasitación',  validityDays: 180, match: /desparasit|antiparasit|ivermectina|vermífug|vermifug/i },
-];
-
-export type HealthStatus = 'verde' | 'amarillo' | 'rojo';
-
-/**
- * Semáforo sanitario. ESPEJO de `backend/src/medical/health-status.ts`: si se
- * cambia uno, se cambia el otro, o la lista de caballos y la libreta van a
- * decir cosas distintas del mismo caballo.
- *
- * Acepta la fecha pelada (`2026-09-15`) o ISO completa (`2026-09-15T00:00:00.000Z`).
- * La versión anterior le pegaba `T00:00:00` encima: con una fecha ISO quedaba
- * inválida y caía en VERDE. En el backend eso ya pasó en producción, con
- * caballos vencidos hace meses figurando como sanos.
- *
- * Ante una fecha ilegible falla hacia el lado SEGURO: dice rojo.
- */
-export function healthStatusFromNextDue(nextDue: string | null | undefined): HealthStatus {
-  if (!nextDue) return 'rojo';
-  const due = new Date(`${String(nextDue).slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(due.getTime())) return 'rojo';
-  const today = new Date(); today.setHours(12, 0, 0, 0);
-  const diffDays = Math.round((due.getTime() - today.getTime()) / 86_400_000);
-  if (diffDays < 0) return 'rojo';
-  if (diffDays <= 15) return 'amarillo';
-  return 'verde';
-}
+export {
+  SANITARY_DISEASES, TIPOS_LIBRETA, healthStatusFromNextDue, resolverLibreta, resumenLibreta,
+  type HealthStatus, type FilaLibreta, type ResumenSanitario,
+} from '../../packages/shared/src/sanidad';
 
 export function useMedicalRecords(horseId: string) {
   return useQuery<MedicalRecord[]>({

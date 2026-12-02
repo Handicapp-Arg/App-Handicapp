@@ -25,6 +25,7 @@ import { fechaHumana } from '../../../lib/fechas';
 import { makeEventTypeColors } from '../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, shadow } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { entradaLista } from '../../../styles/motion';
 import type { Event } from '../../../../packages/shared/src';
 
@@ -138,6 +139,7 @@ const FilaEvento = memo(function FilaEvento({
  */
 function FeedEventos({ horseId, c, s }: { horseId: string; c: ThemeColors; s: Styles }) {
   const router = useRouter();
+  const pie = usePieConBarra();
   const { can } = useAuth();
   // Se recalculaba en cada render y se leía una vez por fila.
   const typeLabels = useMemo(() => makeEventTypeColors(c), [c]);
@@ -233,7 +235,7 @@ function FeedEventos({ horseId, c, s }: { horseId: string; c: ThemeColors; s: St
           ref={listRef}
           data={feed}
           keyExtractor={(item) => item.key}
-          contentContainerStyle={s.lista}
+          contentContainerStyle={[s.lista, { paddingBottom: pie }]}
           renderItem={renderFila}
           onEndReached={() => { if (hasMore) loadMore(); }}
           onEndReachedThreshold={0.3}
@@ -385,7 +387,7 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  lista: { paddingTop: space[2], paddingBottom: 140 },
+  lista: { paddingTop: space[2] },
   esqueleto: { paddingTop: space[4] },
 
   /* ─── Encabezado ───────────────────────────────────────────────────────── */

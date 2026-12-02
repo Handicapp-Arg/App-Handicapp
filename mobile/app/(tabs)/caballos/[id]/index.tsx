@@ -1,6 +1,6 @@
 import { memo, useState, useMemo, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl,
+  View, Text, StyleSheet, ScrollView, RefreshControl,
   Platform, Alert, ActionSheetIOS, Share, InteractionManager,
 } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
@@ -21,7 +21,7 @@ import {
   useHorse, useFinancialSummary, useDeleteHorse, useUploadHorseImage, useWeightRecords,
   useHorseDocuments, useHorseVets, useHorseAssignees,
 } from '../../../../hooks/use-horses';
-import { useMedicalRecords, SANITARY_DISEASES, healthStatusFromNextDue } from '../../../../hooks/use-medical';
+import { useMedicalRecords, resolverLibreta, resumenLibreta } from '../../../../hooks/use-medical';
 import { useEventsByHorse } from '../../../../hooks/use-events';
 import { useActivityPhotos } from '../../../../hooks/use-activity-photos';
 import { useRoutines, ROUTINE_ITEMS, todayISO, type DailyRoutine } from '../../../../hooks/use-routines';
@@ -49,11 +49,30 @@ const PUBLIC_BASE = process.env.EXPO_PUBLIC_APP_URL ?? 'https://app.handicapp.co
 const SEX_LABEL: Record<string, string> = { macho: 'Macho', hembra: 'Hembra', castrado: 'Castrado' };
 
 /** Las píldoras del hero miden 44 (mínimo táctil de Apple) y el hitSlop les da aire extra. */
-const HIT_PILL = { top: 8, bottom: 8, left: 8, right: 8 };
+const HIT_PILL = { top: space[2], bottom: space[2], left: space[2], right: space[2] };
 
 /** Proporción del hero: sale de la maqueta (390×300) pero en ratio, para que
  *  escale igual en un iPhone SE que en un Max en vez de fijarse a un alto. */
 const HERO_RATIO = 390 / 300;
+
+/* ─── Medidas propias de la ficha (no existen en tokens) ───
+   Cada una tiene nombre para que el esqueleto y el contenido real compartan
+   la misma silueta: si cambia acá, cambia en los dos. */
+/** Inicial gigante cuando el caballo no tiene foto: llena el hero como lo haría la imagen. */
+const INICIAL_HERO = 80;
+/** Alto de cada acceso rápido: ícono + rótulo con aire, más que un botón (56) y menos que una tarjeta. */
+const ALTO_ACCESO = 72;
+/** Alto de las miniaturas de la tira de fotos. */
+const ALTO_FOTO_TIRA = 104;
+/** Fila de menú estilo Más: minHeight 52 es la medida canónica de CONVENCIONES-UI. */
+const ALTO_FILA_MENU = 52;
+/** Interlineado de `text.sm` en párrafos de ayuda (~1.3x), para que no se apelmacen dos líneas. */
+const INTERLINEADO_SM = 18;
+/** Punto de color del aviso sanitario: chico, es señal, no ícono. */
+const PUNTO_AVISO = 9;
+/** El QR: tamaño del código y de la marca al centro (patrón WhatsApp/Instagram). */
+const QR_TAMANO = 200;
+const QR_LOGO = 44;
 
 /* La edición del caballo ahora es una pantalla empujada: ./editar.tsx
    (los formularios con tipeo se rompían con el teclado dentro de las hojas). */
@@ -172,7 +191,9 @@ function FilaDato({
 /* ─── SectionRow: fila de navegación estilo Más/Ajustes ─── */
 function SectionRow({ Icon, label, sub, onPress, c, s }: { Icon: LucideIcon; label: string; sub?: string; onPress: () => void; c: ThemeColors; s: Styles }) {
   return (
-    <TouchableOpacity style={s.row} onPress={onPress} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel={label}>
+    // Una fila de menú se hunde apenas (0.98): a ancho completo, el 0.94 de
+    // una tarjeta se lee como si la fila se encogiera.
+    <PressableScale style={s.row} scaleTo={0.98} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
       <View style={s.rowIconWrap}>
         <Icon size={20} color={c.text} strokeWidth={1.7} />
       </View>
@@ -181,7 +202,7 @@ function SectionRow({ Icon, label, sub, onPress, c, s }: { Icon: LucideIcon; lab
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
       </View>
       <ChevronRight size={16} color={c.textFaint} strokeWidth={2} />
-    </TouchableOpacity>
+    </PressableScale>
   );
 }
 
@@ -252,27 +273,12 @@ export default function HorseDetailScreen() {
      por query que resuelve. Van arriba de los early returns porque un hook no
      puede quedar detrás de un `return` condicional. */
 
-  // ─── Libreta sanitaria: el vencimiento MÁS urgente, dicho con nombre y fecha ───
-  const vencimientos = useMemo(() => {
-    const sanidad = medicalRecords?.filter((r) => r.type === 'sanidad') ?? [];
-    return SANITARY_DISEASES.map((d) => {
-      const ultimo = sanidad.find((r) => d.match.test(r.name)) ?? null;
-      return { nombre: d.name, nextDue: ultimo?.next_due ?? null, estado: healthStatusFromNextDue(ultimo?.next_due ?? null) };
-    });
+  // ─── Libreta sanitaria: lo que está PEOR, con el mismo criterio que el listado ───
+  // `resumenLibreta` ya ordena: vencida > por vencer > sin cargar > al día.
+  const urgente = useMemo(() => {
+    const resumen = resumenLibreta(resolverLibreta(medicalRecords));
+    return resumen.status === 'verde' ? null : resumen;
   }, [medicalRecords]);
-
-  const urgente = useMemo(() => (
-    vencimientos
-      .filter((v) => v.estado !== 'verde')
-      // El rojo manda sobre el amarillo, y dentro del mismo estado, la fecha más
-      // vieja primero. Sin registro (`nextDue` nulo) es lo más urgente de todo.
-      .sort((a, b) => {
-        if (a.estado !== b.estado) return a.estado === 'rojo' ? -1 : 1;
-        if (!a.nextDue) return -1;
-        if (!b.nextDue) return 1;
-        return a.nextDue.localeCompare(b.nextDue);
-      })[0] ?? null
-  ), [vencimientos]);
 
   // Las series van memoizadas también porque son la prop de un componente
   // `memo`: si el array se recrea en cada render, el `memo` no sirve de nada.
@@ -337,23 +343,23 @@ export default function HorseDetailScreen() {
           <Skeleton borderRadius={0} style={{ height: '100%' }} />
         </View>
         <View style={s.accesos}>
-          {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={72} borderRadius={radius.button} style={{ flex: 1 }} />)}
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={ALTO_ACCESO} borderRadius={radius.button} style={{ flex: 1 }} />)}
         </View>
         <View style={s.datos}>
           {[0, 1, 2].map((i) => (
             <View key={i} style={s.filaDato}>
               <View style={{ flex: 1, gap: space[2] }}>
-                <Skeleton height={13} width="45%" />
-                <Skeleton height={20} width="35%" />
+                <Skeleton height={text.xs} width="45%" />
+                <Skeleton height={text.lg} width="35%" />
               </View>
               <Skeleton width={ANILLO} height={ANILLO} borderRadius={radius.full} />
             </View>
           ))}
         </View>
         <View style={s.bloqueFotos}>
-          <Skeleton height={18} width={90} />
+          <Skeleton height={text.md} width={space[20] + space[3]} />
           <View style={s.fotosTira}>
-            {[0, 1, 2].map((i) => <Skeleton key={i} height={104} borderRadius={radius.field} style={{ flex: 1 }} />)}
+            {[0, 1, 2].map((i) => <Skeleton key={i} height={ALTO_FOTO_TIRA} borderRadius={radius.field} style={{ flex: 1 }} />)}
           </View>
         </View>
       </View>
@@ -421,43 +427,44 @@ export default function HorseDetailScreen() {
           end={{ x: 0, y: 1 }}
         />
 
+        {/* Todo lo que flota sobre el hero va en `colors.white` fijo y no en
+            `c.text`: abajo hay una FOTO con su velo oscuro, no una superficie
+            del tema, y de noche la foto sigue siendo igual de clara. */}
+
         {/* Volver */}
-        <TouchableOpacity
+        <PressableScale
           style={[s.heroPill, { top: insets.top + space[3], left: space[4] }]}
           onPress={() => { haptic.light(); router.canGoBack() ? router.back() : router.navigate(Routes.tabsCaballos as never); }}
-          activeOpacity={0.8}
           hitSlop={HIT_PILL}
           accessibilityRole="button"
           accessibilityLabel="Volver a la lista de caballos"
         >
           <ChevronLeft size={20} color={colors.white} strokeWidth={1.9} />
-        </TouchableOpacity>
+        </PressableScale>
 
         {/* QR + menú, arriba a la derecha como en la maqueta */}
         <View style={[s.heroActions, { top: insets.top + space[3] }]}>
           {horse.public_token && (
-            <TouchableOpacity
+            <PressableScale
               style={[s.heroPill, s.heroPillStatic]}
               onPress={() => { haptic.light(); setShowQR(true); }}
-              activeOpacity={0.8}
               hitSlop={HIT_PILL}
               accessibilityRole="button"
               accessibilityLabel="Ver código QR del caballo"
             >
               <QrCode size={20} color={colors.white} strokeWidth={1.9} />
-            </TouchableOpacity>
+            </PressableScale>
           )}
           {(can('horses', 'update') || can('horses', 'delete')) && (
-            <TouchableOpacity
+            <PressableScale
               style={[s.heroPill, s.heroPillStatic]}
               onPress={() => { haptic.light(); setShowMenu(true); }}
-              activeOpacity={0.8}
               hitSlop={HIT_PILL}
               accessibilityRole="button"
               accessibilityLabel="Más opciones del caballo"
             >
               <MoreHorizontal size={20} color={colors.white} strokeWidth={2.4} />
-            </TouchableOpacity>
+            </PressableScale>
           )}
         </View>
 
@@ -501,18 +508,20 @@ export default function HorseDetailScreen() {
       {urgente && (
         <View style={s.avisoWrap}>
           <PressableScale
-            style={[s.aviso, { backgroundColor: urgente.estado === 'rojo' ? c.dangerSoft : c.warningSoft }]}
+            style={[s.aviso, { backgroundColor: urgente.status === 'rojo' ? c.dangerSoft : urgente.status === 'amarillo' ? c.warningSoft : c.goldSoft }]}
             onPress={() => goto('sanidad')}
             accessibilityRole="button"
             accessibilityLabel="Ver la libreta sanitaria"
           >
-            <View style={[s.avisoPunto, { backgroundColor: urgente.estado === 'rojo' ? c.danger : c.warning }]} />
-            <Text style={[s.avisoText, { color: urgente.estado === 'rojo' ? c.danger : c.goldText }]} numberOfLines={2}>
-              {urgente.nextDue
-                ? `${urgente.nombre} ${vence(urgente.nextDue).toLowerCase()}`
-                : `${urgente.nombre} sin registro`}
+            <View style={[s.avisoPunto, { backgroundColor: urgente.status === 'rojo' ? c.danger : urgente.status === 'amarillo' ? c.warning : c.textFaint }]} />
+            <Text style={[s.avisoText, { color: urgente.status === 'rojo' ? c.danger : c.goldText }]} numberOfLines={2}>
+              {urgente.status === 'sin_datos'
+                ? (urgente.faltan === 1 ? 'Falta cargar 1 vacuna' : `Faltan ${urgente.faltan} vacunas`)
+                : urgente.next_due
+                  ? `${urgente.name} ${vence(urgente.next_due).toLowerCase()}`
+                  : `${urgente.name} con fecha ilegible`}
             </Text>
-            <ChevronRight size={17} color={urgente.estado === 'rojo' ? c.danger : c.warning} strokeWidth={2.2} />
+            <ChevronRight size={17} color={urgente.status === 'rojo' ? c.danger : urgente.status === 'amarillo' ? c.warning : c.textFaint} strokeWidth={2.2} />
           </PressableScale>
         </View>
       )}
@@ -554,9 +563,9 @@ export default function HorseDetailScreen() {
         <View style={s.bloqueFotos}>
           <View style={s.bloqueHead}>
             <Text style={s.bloqueTitulo}>Fotos</Text>
-            <TouchableOpacity onPress={() => goto('fotos')} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Ver las ${fotos.length} fotos`}>
+            <PressableScale scaleTo={0.98} onPress={() => goto('fotos')} hitSlop={space[2]} accessibilityRole="button" accessibilityLabel={`Ver las ${fotos.length} fotos`}>
               <Text style={s.bloqueLink}>{fotos.length > 3 ? `Ver las ${fotos.length}` : 'Ver todas'}</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
           <View style={s.fotosTira}>
             {fotos.slice(0, 3).map((f) => (
@@ -618,17 +627,20 @@ export default function HorseDetailScreen() {
               {horse.public_token && (
                 // Patron WhatsApp/Instagram: modulos casi negros (maxima lectura)
                 // y la marca puesta como isotipo al centro, no tiñendo el codigo.
+                // Los colores son FIJOS a propósito (no `c.text`/`c.surface`):
+                // un QR lo lee una cámara, y en oscuro módulos claros sobre
+                // fondo oscuro no escanean. La tinta es la de la marca.
                 <QRCode
                   value={`${PUBLIC_BASE}/caballo/${horse.public_token}`}
-                  size={200}
-                  color="#1c1917"
+                  size={QR_TAMANO}
+                  color={colors.espresso}
                   backgroundColor={colors.white}
                   ecl="H"
                   logo={require('../../../../assets/isotipo.png')}
-                  logoSize={44}
+                  logoSize={QR_LOGO}
                   logoBackgroundColor={colors.white}
-                  logoBorderRadius={22}
-                  logoMargin={4}
+                  logoBorderRadius={QR_LOGO / 2}
+                  logoMargin={space[1]}
                 />
               )}
             </View>
@@ -636,7 +648,7 @@ export default function HorseDetailScreen() {
           <Text style={s.qrHint}>Escaneá para ver el perfil público del caballo</Text>
           <View style={s.qrActions}>
             {/* Un solo CTA verde; copiar es un link de texto secundario */}
-            <TouchableOpacity
+            <PressableScale
               style={s.qrShareBtn}
               onPress={async () => {
                 if (!horse.public_token) return;
@@ -647,28 +659,28 @@ export default function HorseDetailScreen() {
                   // usuario canceló
                 }
               }}
-              activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Compartir enlace público del caballo"
             >
+              {/* Blanco fijo: va sobre el verde de marca, no sobre una superficie del tema. */}
               <Share2 size={15} color={colors.white} strokeWidth={2.2} />
               <Text style={s.qrShareBtnText}>Compartir</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </PressableScale>
+            <PressableScale
               style={s.qrLinkBtn}
+              scaleTo={0.98}
               onPress={async () => {
                 if (!horse.public_token) return;
                 await Clipboard.setStringAsync(`${PUBLIC_BASE}/caballo/${horse.public_token}`);
                 haptic.light();
                 toast.success('Enlace copiado');
               }}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel="Copiar enlace público del caballo"
             >
               <Copy size={14} color={c.textMuted} strokeWidth={2} />
               <Text style={s.qrLinkBtnText}>Copiar enlace</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
         </View>
       </BottomSheet>
@@ -684,7 +696,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   /* Hero */
   heroWrap: { width: '100%', aspectRatio: HERO_RATIO, position: 'relative', backgroundColor: c.surfaceAlt },
   heroPlaceholder: { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  heroPlaceholderInitial: { fontSize: 80, fontWeight: weight.extrabold, color: c.textFaint },
+  heroPlaceholderInitial: { fontSize: INICIAL_HERO, fontWeight: weight.extrabold, color: c.textFaint },
   heroPill: {
     position: 'absolute', width: touch.min, height: touch.min, borderRadius: radius.thumb,
     // `c.overlay` es el scrim del sistema: oscurece lo justo para que el ícono
@@ -696,18 +708,21 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   heroActions: { position: 'absolute', right: space[4], flexDirection: 'row', gap: space[2] },
   heroContent: { position: 'absolute', bottom: 0, left: space[4], right: space[4], paddingBottom: space[5] },
   heroNameRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  // Nombre y subtítulo van sobre el velo de la foto: blanco fijo (ver comentario en el hero).
   horseName: {
     flexShrink: 1,
     fontSize: text.display, fontWeight: weight.bold, letterSpacing: -1.2,
-    color: colors.white, lineHeight: text.display + 4,
+    // Interlineado apretado (~1.1x) a propósito: es un título de una línea y
+    // el default de RN le deja aire abajo que lo despega del subtítulo.
+    color: colors.white, lineHeight: text.display + space[1],
   },
-  heroSub: { fontSize: text.sm, color: colors.white, opacity: 0.85, marginTop: space[1] + 2 },
+  heroSub: { fontSize: text.sm, color: colors.white, opacity: 0.85, marginTop: space[2] },
 
   /* Accesos rápidos */
-  accesos: { flexDirection: 'row', gap: space[2] + 1, paddingHorizontal: space[4], paddingTop: space[4] },
+  accesos: { flexDirection: 'row', gap: space[2], paddingHorizontal: space[4], paddingTop: space[4] },
   acceso: {
-    flex: 1, minHeight: 72, backgroundColor: c.surface, borderRadius: radius.button,
-    alignItems: 'center', justifyContent: 'center', gap: space[2] - 1,
+    flex: 1, minHeight: ALTO_ACCESO, backgroundColor: c.surface, borderRadius: radius.button,
+    alignItems: 'center', justifyContent: 'center', gap: space[2],
     // En oscuro la sombra no se ve: la jerarquía la da surface sobre bg.
     ...(c.isDark ? null : shadow.sm),
   },
@@ -715,45 +730,48 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
 
   /* Aviso sanitario */
   avisoWrap: { paddingHorizontal: space[4], paddingTop: space[4] },
-  aviso: { flexDirection: 'row', alignItems: 'center', gap: space[3], borderRadius: radius.button, paddingHorizontal: space[4], paddingVertical: space[3] + 1 },
-  avisoPunto: { width: 9, height: 9, borderRadius: radius.full },
+  aviso: { flexDirection: 'row', alignItems: 'center', gap: space[3], borderRadius: radius.button, paddingHorizontal: space[4], paddingVertical: space[3] },
+  avisoPunto: { width: PUNTO_AVISO, height: PUNTO_AVISO, borderRadius: radius.full },
   avisoText: { flex: 1, fontSize: text.base, fontWeight: weight.semibold },
 
   /* Filas de dato vital */
   datos: { paddingHorizontal: space[4], paddingTop: space[5] },
   filaDato: {
-    flexDirection: 'row', alignItems: 'center', gap: space[4], paddingVertical: space[3] + 1,
+    flexDirection: 'row', alignItems: 'center', gap: space[4], paddingVertical: space[3],
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border,
   },
   filaDatoLast: { borderBottomWidth: 0 },
-  filaDatoLabel: { fontSize: text.xs + 1, color: c.textFaint },
-  filaDatoValorRow: { flexDirection: 'row', alignItems: 'baseline', gap: space[2] - 1, marginTop: 2 },
-  filaDatoValor: { fontSize: text.lg - 2, fontWeight: weight.bold, letterSpacing: -0.6, color: c.text },
+  filaDatoLabel: { fontSize: text.xs, color: c.textFaint },
+  filaDatoValorRow: { flexDirection: 'row', alignItems: 'baseline', gap: space[2], marginTop: space[1] },
+  filaDatoValor: { fontSize: text.lg, fontWeight: weight.bold, letterSpacing: -0.6, color: c.text },
   filaDatoDelta: { fontSize: text.sm, fontWeight: weight.semibold },
 
   /* Bloque de fotos */
   bloqueFotos: { paddingHorizontal: space[4], paddingTop: space[5] },
   bloqueHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  bloqueTitulo: { fontSize: text.md + 1, fontWeight: weight.bold, letterSpacing: -0.4, color: c.text },
-  bloqueLink: { fontSize: text.base - 1, fontWeight: weight.semibold, color: c.brand },
-  fotosTira: { flexDirection: 'row', gap: space[3] - 2, marginTop: space[3] },
-  fotoThumbWrap: { flex: 1, height: 104, borderRadius: radius.field, overflow: 'hidden', backgroundColor: c.surfaceAlt },
+  bloqueTitulo: { fontSize: text.md, fontWeight: weight.bold, letterSpacing: -0.4, color: c.text },
+  bloqueLink: { fontSize: text.sm, fontWeight: weight.semibold, color: c.brand },
+  fotosTira: { flexDirection: 'row', gap: space[2], marginTop: space[3] },
+  fotoThumbWrap: { flex: 1, height: ALTO_FOTO_TIRA, borderRadius: radius.field, overflow: 'hidden', backgroundColor: c.surfaceAlt },
   fotoThumb: { width: '100%', height: '100%' },
 
   /* Lista de secciones — patrón Más/Ajustes */
   sectionsList: { marginHorizontal: space[4], marginTop: space[6] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 52, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  rowIconWrap: { width: 28, alignItems: 'center', flexShrink: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: ALTO_FILA_MENU, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
+  rowIconWrap: { width: space[7], alignItems: 'center', flexShrink: 0 },
   rowLabel: { fontSize: text.md, fontWeight: weight.regular, color: c.text, letterSpacing: -0.2 },
-  rowSub: { fontSize: text.xs, color: c.textFaint, marginTop: 1 },
+  rowSub: { fontSize: text.xs, color: c.textFaint },
 
   /* Hoja QR */
-  qrWrap: { alignItems: 'center', paddingTop: space[3], paddingBottom: space[5] - 2 },
-  qrInner: { backgroundColor: colors.white, padding: space[4], borderRadius: radius.xl, ...shadow.sm },
-  qrHint: { textAlign: 'center', fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted, paddingHorizontal: space[6], lineHeight: 18 },
-  qrActions: { gap: space[3], marginTop: space[3] + 2 },
-  qrLinkBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space[2] - 2, minHeight: touch.min },
+  qrWrap: { alignItems: 'center', paddingTop: space[3], paddingBottom: space[5] },
+  // Fondo blanco FIJO: es la "zona tranquila" del QR, tiene que ser blanca
+  // también en oscuro o el lector no encuentra el código.
+  qrInner: { backgroundColor: colors.white, padding: space[4], borderRadius: radius.card, ...shadow.sm },
+  qrHint: { textAlign: 'center', fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted, paddingHorizontal: space[6], lineHeight: INTERLINEADO_SM },
+  qrActions: { gap: space[3], marginTop: space[4] },
+  qrLinkBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space[2], minHeight: touch.min },
   qrLinkBtnText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textMuted },
-  qrShareBtn: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space[2] - 2, borderRadius: radius.button, backgroundColor: c.brand, paddingVertical: space[4] },
+  qrShareBtn: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space[2], borderRadius: radius.button, backgroundColor: c.brand, minHeight: touch.button },
+  // Texto sobre el verde de marca: blanco fijo.
   qrShareBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
 });

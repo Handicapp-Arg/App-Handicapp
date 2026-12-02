@@ -3,7 +3,7 @@ import api from '@/lib/api';
 
 export interface ReportSummary {
   horses: { total: number };
-  health: { total: number; rojo: number; amarillo: number };
+  health: { total: number; rojo: number; amarillo: number; sin_datos: number };
   expenses: {
     month_total: number;
     year_total: number;

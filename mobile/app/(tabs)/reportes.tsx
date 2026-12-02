@@ -11,6 +11,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { colors } from '../../lib/colors';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { space, text, radius, weight, touch, shadow, brandShadow } from '../../styles/tokens';
+import { usePieConBarra } from '../../lib/barra';
 import { entradaFila } from '../../styles/motion';
 import { Routes } from '../../lib/routes';
 import { useReportSummary, type ReportSummary } from '../../hooks/use-reports';
@@ -223,6 +224,7 @@ function NoPlanState({ c, s }: { c: ThemeColors; s: Styles }) {
 export default function ReportesScreen() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const s = useMemo(() => makeStyles(c), [c]);
   const { data, isLoading, error, refetch, isRefetching } = useReportSummary();
   const status = (error as AxiosError | null)?.response?.status;
@@ -230,7 +232,7 @@ export default function ReportesScreen() {
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
       <ScrollView
-        contentContainerStyle={s.content}
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />
@@ -292,7 +294,6 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  content: { paddingBottom: 120 },
   cuerpo: { paddingHorizontal: space[4], paddingTop: space[2] },
 
   // Superficie invertida: `c.text` de fondo, `c.bg` de tinta. Anda en los dos temas.

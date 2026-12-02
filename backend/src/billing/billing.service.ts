@@ -81,10 +81,14 @@ export class BillingService {
 
     const monthName = MONTH_NAMES[bill.month - 1];
     const notifications = await this.notificationsService.createMany([{
-      type: NotificationType.HEALTH_REMINDER,
+      type: NotificationType.BILL_CREATED,
       title: `Nueva factura — ${bill.horse?.name ?? 'Caballo'}`,
       message: `Factura de ${monthName} ${bill.year} por $${bill.total.toLocaleString('es-AR')}. Revisala en la sección de facturación.`,
       recipient_id: bill.owner_id,
+      actor_id: user.id,
+      horse_id: bill.horse_id,
+      // Con el id de la factura la fila puede abrirla o aprobarla sin buscarla.
+      ref_id: bill.id,
     }]);
     for (const n of notifications) this.gateway.sendToUser(n.recipient_id, n);
 
@@ -110,10 +114,13 @@ export class BillingService {
     const saved = await this.billRepository.save(bill);
 
     const notifications = await this.notificationsService.createMany([{
-      type: NotificationType.HEALTH_REMINDER,
+      type: NotificationType.BILL_DISPUTED,
       title: `Factura disputada — ${bill.horse?.name ?? 'Caballo'}`,
       message: `El propietario disputó la factura. Motivo: ${reason}`,
       recipient_id: bill.establishment_id,
+      actor_id: user.id,
+      horse_id: bill.horse_id,
+      ref_id: bill.id,
     }]);
     for (const n of notifications) this.gateway.sendToUser(n.recipient_id, n);
 

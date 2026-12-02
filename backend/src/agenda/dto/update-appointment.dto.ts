@@ -2,6 +2,7 @@ import {
   IsEnum, IsISO8601, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID,
   Max, MaxLength, Min, ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { AppointmentType } from '../service-appointment.entity';
 
 /**
@@ -45,8 +46,9 @@ export class UpdateAppointmentDto {
   @MaxLength(120)
   professional?: string | null;
 
-  /** `null` (o 0) = no avisar. Ver `CreateAppointmentDto`. */
+  /** `null` = no avisar; un 0 del cliente se normaliza a `null` acá. Ver `CreateAppointmentDto`. */
   @IsOptional()
+  @Transform(({ value }) => (value === 0 ? null : value))
   @IsInt()
   @Min(0)
   @Max(720)

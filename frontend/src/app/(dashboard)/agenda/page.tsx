@@ -2,8 +2,11 @@
 
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, X, CalendarDays, List as ListIcon } from 'lucide-react';
-import { useAgenda, useCreateAppointment, useCompleteAppointment, useDeleteAppointment, APPOINTMENT_TYPES, type ServiceAppointment } from '@/hooks/use-agenda';
+import { Check, X, CalendarDays, List as ListIcon, Pencil } from 'lucide-react';
+import {
+  useAgenda, useCreateAppointment, useUpdateAppointment, useCompleteAppointment, useDeleteAppointment,
+  APPOINTMENT_TYPES, AVISOS, AVISO_DEFAULT, type ServiceAppointment,
+} from '@/hooks/use-agenda';
 import { useHorses } from '@/hooks/use-horses';
 import ConfirmDialog from '@/components/confirm-dialog';
 import AgendaCalendar, { appointmentDateKey } from '@/components/agenda-calendar';
@@ -17,14 +20,19 @@ const TYPE_OPTIONS = Object.entries(APPOINTMENT_TYPES).map(([value, meta]) => ({
 function AppointmentCard({
   appt,
   onComplete,
+  onEdit,
   onDelete,
 }: {
   appt: ServiceAppointment;
   onComplete: (id: string) => void;
+  onEdit: (appt: ServiceAppointment) => void;
   onDelete: (id: string) => void;
 }) {
   const meta = APPOINTMENT_TYPES[appt.type] ?? APPOINTMENT_TYPES.otro;
   const time = new Date(appt.scheduled_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  // Mismo subtítulo que la fila del móvil: "Malbec · Dr. García". El
+  // profesional es opcional y los turnos viejos lo traen en null.
+  const subtitulo = [appt.horse?.name, appt.professional?.trim()].filter(Boolean).join(' · ');
   return (
     <div className={`rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] p-4 shadow-sm transition ${appt.completed ? 'opacity-50' : ''}`}>
       <div className="flex items-start justify-between gap-2">
@@ -32,7 +40,7 @@ function AppointmentCard({
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.bg} ${meta.color}`}>
             {meta.label}
           </span>
-          {appt.horse && <span className="text-xs text-gray-400 font-medium">{appt.horse.name}</span>}
+          {subtitulo && <span className="text-xs text-gray-400 font-medium">{subtitulo}</span>}
           <span className="text-xs text-gray-400">{time}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -46,7 +54,17 @@ function AppointmentCard({
               </svg>
             </button>
           )}
+          {/* Editar también un turno completado: sirve para corregir quién atendió o las notas. */}
+          <button onClick={() => onEdit(appt)}
+            className="rounded-md p-1 text-gray-300 hover:bg-gray-100 hover:text-gray-700 transition cursor-pointer"
+            title="Editar turno"
+            aria-label="Editar turno"
+          >
+            <Pencil className="h-4 w-4" strokeWidth={2} />
+          </button>
           <button onClick={() => onDelete(appt.id)}
+            title="Eliminar turno"
+            aria-label="Eliminar turno"
             className="rounded-md p-1 text-gray-300 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-400 transition cursor-pointer"
           >
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -62,20 +80,69 @@ function AppointmentCard({
   );
 }
 
-function CreateModal({ horses, onClose }: { horses: { id: string; name: string }[]; onClose: () => void }) {
+/** Fecha y hora LOCALES de un ISO, en el formato que piden los inputs date/time. */
+function partirFechaLocal(iso: string): { date: string; time: string } {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  };
+}
+
+/**
+ * Un solo modal para alta y edición: si viene `appt`, el formulario arranca
+ * lleno y el submit hace PATCH; si no, POST. Mismos campos y mismas opciones
+ * de aviso que el móvil (`AVISOS`).
+ */
+function AppointmentModal({
+  horses,
+  appt,
+  onClose,
+}: {
+  horses: { id: string; name: string }[];
+  appt?: ServiceAppointment;
+  onClose: () => void;
+}) {
   const create = useCreateAppointment();
-  const [horseId, setHorseId] = useState(horses[0]?.id ?? '');
-  const [type, setType] = useState('veterinario');
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('09:00');
-  const [notes, setNotes] = useState('');
+  const update = useUpdateAppointment();
+  const editando = !!appt;
+  const inicial = appt ? partirFechaLocal(appt.scheduled_at) : null;
+
+  const [horseId, setHorseId] = useState(appt?.horse_id ?? horses[0]?.id ?? '');
+  const [type, setType] = useState(appt?.type ?? 'veterinario');
+  const [title, setTitle] = useState(appt?.title ?? '');
+  const [date, setDate] = useState(inicial?.date ?? '');
+  const [time, setTime] = useState(inicial?.time ?? '09:00');
+  const [notes, setNotes] = useState(appt?.notes ?? '');
+  const [professional, setProfessional] = useState(appt?.professional ?? '');
+  // El aviso arranca en el default del backend: el caso común es querer que
+  // avise, no tener que acordarse de pedirlo. Un turno viejo sin el campo
+  // (undefined) también cae al default; null es "no avisar" elegido a mano.
+  const [aviso, setAviso] = useState<number | null>(
+    appt?.remind_hours_before === undefined ? AVISO_DEFAULT : appt.remind_hours_before,
+  );
+
+  const pendiente = create.isPending || update.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!horseId || !title || !date) return;
     const scheduled_at = new Date(`${date}T${time}:00`).toISOString();
-    await create.mutateAsync({ horse_id: horseId, type, title, scheduled_at, notes: notes || undefined });
+    const cuerpo = {
+      horse_id: horseId,
+      type,
+      title: title.trim(),
+      scheduled_at,
+      notes: notes.trim() || null,
+      professional: professional.trim() || null,
+      remind_hours_before: aviso,
+    };
+    if (appt) {
+      await update.mutateAsync({ id: appt.id, ...cuerpo });
+    } else {
+      await create.mutateAsync(cuerpo);
+    }
     onClose();
   };
 
@@ -85,9 +152,9 @@ function CreateModal({ horses, onClose }: { horses: { id: string; name: string }
     <>
       <div className="fixed inset-0 z-[998] hidden sm:block bg-[var(--overlay)] backdrop-blur-sm" onClick={onClose} />
       <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
-        <div className="w-full max-w-lg rounded-2xl bg-[var(--surface-card)] shadow-xl overflow-hidden">
+        <div className="w-full max-w-lg max-h-full overflow-y-auto rounded-2xl bg-[var(--surface-card)] shadow-xl">
           <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-6 py-4">
-            <h2 className="text-base font-semibold text-gray-900">Nuevo turno</h2>
+            <h2 className="text-base font-semibold text-gray-900">{editando ? 'Editar turno' : 'Nuevo turno'}</h2>
             <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X size={18} /></button>
           </div>
           <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
@@ -132,6 +199,36 @@ function CreateModal({ horses, onClose }: { horses: { id: string; name: string }
               </div>
             </div>
 
+            {/* Aviso previo: cuatro opciones fijas en vez de un número libre,
+                igual que el móvil. Nadie piensa el recordatorio en horas, lo
+                piensa en "un rato antes" o "el día anterior". "No avisar" es
+                una opción explícita, no la ausencia de elección. */}
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-gray-700">Avisarme</label>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Anticipación del aviso">
+                {AVISOS.map((a) => {
+                  const activo = aviso === a.horas;
+                  return (
+                    <button key={a.label} type="button" role="radio" aria-checked={activo}
+                      onClick={() => setAviso(a.horas)}
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
+                        activo
+                          ? 'border-gray-900 bg-gray-50 text-gray-900 dark:border-white/30 dark:bg-white/10 dark:text-white'
+                          : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      {a.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-gray-700">Quién atiende (opcional)</label>
+              <input value={professional} maxLength={120} onChange={(e) => setProfessional(e.target.value)} placeholder="Ej: Dr. García" className={inputCls} />
+            </div>
+
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-gray-700">Notas (opcional)</label>
               <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Observaciones..." className={`${inputCls} resize-none`} />
@@ -141,8 +238,8 @@ function CreateModal({ horses, onClose }: { horses: { id: string; name: string }
               <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer">
                 Cancelar
               </button>
-              <button type="submit" disabled={create.isPending} className="flex-1 rounded-xl bg-clay-500 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer">
-                {create.isPending ? 'Guardando...' : 'Crear turno'}
+              <button type="submit" disabled={pendiente} className="flex-1 rounded-xl bg-clay-500 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer">
+                {pendiente ? 'Guardando...' : editando ? 'Guardar cambios' : 'Crear turno'}
               </button>
             </div>
           </form>
@@ -158,6 +255,7 @@ export default function AgendaPage() {
   const [view, setView] = useState<'upcoming' | 'all'>('upcoming');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<ServiceAppointment | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // En calendario siempre traemos todos los turnos (igual que el móvil).
@@ -273,6 +371,7 @@ export default function AgendaPage() {
                         key={appt.id}
                         appt={appt}
                         onComplete={(id) => complete.mutate(id)}
+                        onEdit={setEditing}
                         onDelete={setDeletingId}
                       />
                     ))}
@@ -312,6 +411,7 @@ export default function AgendaPage() {
                   key={appt.id}
                   appt={appt}
                   onComplete={(id) => complete.mutate(id)}
+                  onEdit={setEditing}
                   onDelete={setDeletingId}
                 />
               ))}
@@ -321,7 +421,13 @@ export default function AgendaPage() {
       )}
 
       {showCreate && horses && horses.length > 0 && (
-        <CreateModal horses={horses} onClose={() => setShowCreate(false)} />
+        <AppointmentModal horses={horses} onClose={() => setShowCreate(false)} />
+      )}
+
+      {/* `key` fuerza un formulario nuevo por turno: el estado inicial se
+          toma de `appt` una sola vez en el useState. */}
+      {editing && horses && horses.length > 0 && (
+        <AppointmentModal key={editing.id} horses={horses} appt={editing} onClose={() => setEditing(null)} />
       )}
 
       {deletingId && (

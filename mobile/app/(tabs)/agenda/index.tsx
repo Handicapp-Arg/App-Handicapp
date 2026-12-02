@@ -7,7 +7,7 @@ import { useScrollToTop } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import { Check, List, CalendarDays, Trash2, Plus, Pencil } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAgenda, useCompleteAppointment, useDeleteAppointment, APPOINTMENT_TYPES, type ServiceAppointment } from '../../../hooks/use-agenda';
+import { useAgenda, useCompleteAppointment, useDeleteAppointment, APPOINTMENT_TYPES, makeAppointmentTypeColors, type ServiceAppointment } from '../../../hooks/use-agenda';
 import { useHorses } from '../../../hooks/use-horses';
 import { AppImage } from '../../../components/AppImage';
 import { MonthCalendar } from '../../../components/MonthCalendar';
@@ -18,6 +18,7 @@ import { PressableScale } from '../../../components/PressableScale';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, shadow } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { entradaLista } from '../../../styles/motion';
 import { hora, fechaHumana, diaLargo } from '../../../lib/fechas';
 import { ActionSheet } from '../../../components/ActionSheet';
@@ -25,22 +26,14 @@ import { SwipeableRow } from '../../../components/SwipeableRow';
 import { Routes, nav } from '../../../lib/routes';
 
 /**
- * El color de la barrita de cada turno sale del THEME, no del hex que trae
- * `APPOINTMENT_TYPES` (esos hexes son de la paleta vieja y no tienen versión
- * oscura). Acá se traduce tipo -> token semántico: así la agenda se lee igual
- * en claro y en oscuro sin escribir un solo hexadecimal.
+ * El color de la barrita de cada turno sale del THEME vía
+ * `makeAppointmentTypeColors`: un solo mapeo tipo -> token semántico para toda
+ * la app, que se lee igual en claro y en oscuro sin escribir un hexadecimal.
  */
-const COLOR_TIPO: Record<string, (c: ThemeColors) => string> = {
-  veterinario: (c) => c.brand,
-  herrador: (c) => c.warning,
-  competencia: (c) => c.info,
-  desparasitacion: (c) => c.success,
-  vacuna: (c) => c.info,
-  entrenamiento: (c) => c.warning,
-  otro: (c) => c.textMuted,
+const colorDeTipo = (tipo: string, c: ThemeColors) => {
+  const paleta = makeAppointmentTypeColors(c);
+  return (paleta[tipo] ?? paleta.otro).text;
 };
-
-const colorDeTipo = (tipo: string, c: ThemeColors) => (COLOR_TIPO[tipo] ?? COLOR_TIPO.otro)(c);
 
 /** Etiquetas relativas: son las únicas que justifican repetir el día abajo. */
 const RELATIVAS = new Set(['Hoy', 'Mañana', 'Ayer']);
@@ -152,6 +145,7 @@ function FilaTurnoSkeleton({ s }: { s: Styles }) {
 export default function AgendaScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
   const [upcoming, setUpcoming] = useState(true);
@@ -299,7 +293,7 @@ export default function AgendaScreen() {
     <View style={[s.root, { paddingTop: insets.top }]}>
       {viewMode === 'calendar' ? (
         <ScrollView
-          contentContainerStyle={s.lista}
+          contentContainerStyle={{ paddingBottom: pie }}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
         >
@@ -380,7 +374,7 @@ export default function AgendaScreen() {
             ListHeaderComponent={encabezado}
             data={grupos}
             keyExtractor={(g) => g.clave}
-            contentContainerStyle={s.lista}
+            contentContainerStyle={{ paddingBottom: pie }}
             renderItem={renderGrupo}
             refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
             showsVerticalScrollIndicator={false}
@@ -438,7 +432,6 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  lista: { paddingBottom: 140 },
   esqueleto: { paddingHorizontal: space[4] + 2, paddingTop: space[3] },
 
   /* ─── Encabezado ───────────────────────────────────────────────────────── */

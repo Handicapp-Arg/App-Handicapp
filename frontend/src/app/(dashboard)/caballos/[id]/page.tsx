@@ -9,6 +9,7 @@ import { useEventsByHorse, useCreateEvent, useUpdateEvent, useDeleteEvent, useSh
 import { useFinancialSummary } from '@/hooks/use-financial-summary';
 import { useRoutines, useUpsertRoutine, type DailyRoutine } from '@/hooks/use-routines';
 import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTIVITY_TYPES } from '@/hooks/use-activity-photos';
+import { resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
 import { useMedicalRecords, useAddMedicalRecord, useDeleteMedicalRecord, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/hooks/use-event-comments';
@@ -25,7 +26,7 @@ import ImagePicker from '@/components/image-picker';
 import { cldTransform } from '@/lib/cloudinary';
 import { calcAge, formatDate as fmtDate } from '@/lib/utils';
 import { formatMoney } from '@/lib/currency';
-import { X, Syringe, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, AlertTriangle, XCircle, Lock, CalendarClock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
+import { X, Syringe, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, AlertTriangle, XCircle, CircleDashed, Lock, CalendarClock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { HorseVerifiedBadge } from '@/components/ui/verified-badge';
@@ -711,25 +712,10 @@ const medicalTypeBadge: Record<string, string> = {
   sanidad: 'bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
 };
 
-/* ─── Libreta sanitaria (semáforo) ─── */
-
-const SANITARY_DISEASES: { key: string; name: string; validityDays: number; match: RegExp }[] = [
-  { key: 'aie',              name: 'AIE',              validityDays: 60,  match: /aie|anemia|coggins/i },
-  { key: 'encefalomielitis', name: 'Encefalomielitis', validityDays: 365, match: /encefalo/i },
-  { key: 'influenza',        name: 'Influenza',         validityDays: 90,  match: /influenza|gripe/i },
-];
-
-type HealthStatus = 'verde' | 'amarillo' | 'rojo';
-
-function healthStatusFromNextDue(nextDue: string | null | undefined): HealthStatus {
-  if (!nextDue) return 'rojo';
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const due = new Date(nextDue + 'T00:00:00');
-  const diffDays = Math.floor((due.getTime() - today.getTime()) / 86_400_000);
-  if (diffDays < 0) return 'rojo';
-  if (diffDays <= 15) return 'amarillo';
-  return 'verde';
-}
+/* ─── Libreta sanitaria (semáforo) ───
+   El criterio (enfermedades, vigencias, semáforo) es el compartido con el
+   móvil y el backend: antes esta página tenía su propia copia con tres
+   enfermedades en vez de cinco y el bug de la fecha ISO que daba verde. */
 
 const HEALTH_STATUS_STYLE: Record<HealthStatus, {
   accent: string; iconWrap: string; badge: string; label: string; Icon: typeof ShieldCheck;
@@ -752,6 +738,13 @@ const HEALTH_STATUS_STYLE: Record<HealthStatus, {
     badge: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400',
     label: 'Vencido', Icon: XCircle,
   },
+  // Nunca se cargó: información que falta, no una alarma. Gris, no rojo.
+  sin_datos: {
+    accent: 'bg-gray-300 dark:bg-gray-600',
+    iconWrap: 'bg-gray-100 text-gray-500 dark:bg-white/5 dark:text-gray-400',
+    badge: 'bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-400',
+    label: 'Sin cargar', Icon: CircleDashed,
+  },
 };
 
 function HealthBook({ records, canEdit, onCertify }: {
@@ -759,12 +752,7 @@ function HealthBook({ records, canEdit, onCertify }: {
   canEdit: boolean;
   onCertify: (diseaseName: string) => void;
 }) {
-  const sanidad = records.filter((r) => r.type === 'sanidad');
-  const rows = SANITARY_DISEASES.map((d) => {
-    const last = sanidad.find((r) => d.match.test(r.name)) ?? null;
-    const nextDue = last?.next_due ?? null;
-    return { ...d, last, nextDue, status: healthStatusFromNextDue(nextDue) };
-  });
+  const rows = resolverLibreta(records);
 
   const fmt = (iso: string) =>
     new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -792,11 +780,11 @@ function HealthBook({ records, canEdit, onCertify }: {
                   <p className="text-sm font-semibold text-gray-900 truncate">{row.name}</p>
                   <p className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-400">
                     <CalendarClock className="h-3 w-3 shrink-0" />
-                    {row.nextDue
+                    {row.next_due
                       ? row.status === 'rojo'
-                        ? `Venció el ${fmt(row.nextDue)}`
-                        : `Vence el ${fmt(row.nextDue)}`
-                      : 'Sin registro'}
+                        ? `Venció el ${fmt(row.next_due)}`
+                        : `Vence el ${fmt(row.next_due)}`
+                      : row.status === 'rojo' ? 'Fecha ilegible' : 'Nunca se cargó'}
                   </p>
                 </div>
               </div>
@@ -1156,6 +1144,9 @@ function FinancialDashboard({
   );
 }
 
+const CONTENT_TABS = ['historial', 'medico', 'fotos', 'rutina', 'galeria', 'finanzas'] as const;
+type ContentTab = (typeof CONTENT_TABS)[number];
+
 /* ─── Send to Establishment Modal ─── */
 
 interface EstabItem { id: string; name: string; horse_count: number; }
@@ -1419,7 +1410,12 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const [newWeightNotes, setNewWeightNotes] = useState('');
   const [showQR, setShowQR] = useState(false);
   const [showSendEstab, setShowSendEstab] = useState(false);
-  const [contentTab, setContentTab] = useState<'historial' | 'medico' | 'fotos' | 'rutina' | 'galeria' | 'finanzas'>('historial');
+  // Desde Hoy se llega con ?tab=medico para caer directo en la libreta. Leerlo en el
+  // initializer es seguro: las pestañas se pintan recién cuando llega el caballo (cliente).
+  const [contentTab, setContentTab] = useState<ContentTab>(() => {
+    const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+    return CONTENT_TABS.includes(tab as ContentTab) ? (tab as ContentTab) : 'historial';
+  });
   const shareEvent = useShareEvent();
   const [showAddMedical, setShowAddMedical] = useState(false);
   const [medicalForm, setMedicalForm] = useState<CreateMedicalRecordDto>({

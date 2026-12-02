@@ -5,14 +5,11 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
-import {
-  FileText, Dumbbell, Syringe, Flag, Receipt,
-  Wheat, Hammer, Activity, Truck, Package, type LucideIcon,
-} from 'lucide-react-native';
+import { FileText, Dumbbell, Syringe, Flag, Receipt } from 'lucide-react-native';
 import Animated from 'react-native-reanimated';
 
 import { useHorse } from '../../../../hooks/use-horses';
-import { useCreateEvent } from '../../../../hooks/use-events';
+import { useCreateEvent, EXPENSE_CATEGORIES } from '../../../../hooks/use-events';
 import { todayISO } from '../../../../hooks/use-routines';
 import { DatePicker } from '../../../../components/DatePicker';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
@@ -35,22 +32,6 @@ const EVENT_TYPE_OPTS = [
 ] as const;
 
 type EventType = (typeof EVENT_TYPE_OPTS)[number]['key'];
-
-/**
- * Mismas categorías que `eventos/nuevo.tsx`: el gasto se carga igual desde los
- * dos lados. Son seis y no siete para que la grilla de tres cierre en dos filas
- * parejas; "Mantenimiento" se sacó porque se superponía con "Otros" y dejaba
- * una celda suelta. El valor sigue existiendo en el backend, así que los gastos
- * viejos se siguen viendo con su nombre en Finanzas.
- */
-const EXPENSE_CATEGORIES: { value: string; label: string; Icon: LucideIcon }[] = [
-  { value: 'alimentacion',  label: 'Alimento',      Icon: Wheat },
-  { value: 'veterinario',   label: 'Veterinario',   Icon: Syringe },
-  { value: 'herradero',     label: 'Herradero',     Icon: Hammer },
-  { value: 'entrenamiento', label: 'Entrenamiento', Icon: Activity },
-  { value: 'transporte',    label: 'Transporte',    Icon: Truck },
-  { value: 'otros',         label: 'Otros',         Icon: Package },
-];
 
 const PLACEHOLDERS: Record<EventType, string> = {
   nota: 'Contá qué pasó. Por ejemplo: comió todo, buen ánimo, salió al potrero temprano.',

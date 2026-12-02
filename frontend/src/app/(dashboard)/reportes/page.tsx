@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { AxiosError } from 'axios';
 import {
   BarChart3, HeartPulse, Wallet, CalendarClock, Stethoscope,
-  AlertTriangle, Clock, CheckCircle2,
+  AlertTriangle, Clock, CheckCircle2, CircleDashed,
 } from 'lucide-react';
 import { PageHeader, Card } from '@/components/ui';
 import { Container } from '@/components/ui/container';
@@ -116,13 +116,17 @@ function EmptyState({ icon, text }: { icon: React.ReactNode; text: string }) {
 }
 
 function HealthCard({ health }: { health: ReportSummary['health'] }) {
-  const verde = Math.max(0, health.total - health.rojo - health.amarillo);
+  // Cada caballo cuenta en una sola columna (la peor). `sin_datos` son los que
+  // no tienen nada vencido pero les faltan vacunas por cargar: no es alarma.
+  const sinDatos = health.sin_datos ?? 0;
+  const verde = Math.max(0, health.total - health.rojo - health.amarillo - sinDatos);
   const attention = health.rojo + health.amarillo;
-  const total = Math.max(1, health.rojo + health.amarillo + verde);
+  const total = Math.max(1, health.rojo + health.amarillo + sinDatos + verde);
 
   const segments = [
     { key: 'rojo', value: health.rojo, cls: 'bg-red-500' },
     { key: 'amarillo', value: health.amarillo, cls: 'bg-amber-500' },
+    { key: 'sin_datos', value: sinDatos, cls: 'bg-gray-300 dark:bg-gray-600' },
     { key: 'verde', value: verde, cls: 'bg-emerald-500' },
   ].filter((s) => s.value > 0);
 
@@ -151,6 +155,14 @@ function HealthCard({ health }: { health: ReportSummary['health'] }) {
       num: 'text-emerald-600 dark:text-emerald-400',
       lbl: 'text-emerald-500 dark:text-emerald-300',
     },
+    {
+      value: sinDatos,
+      label: 'Sin cargar',
+      icon: <CircleDashed className="h-4 w-4" strokeWidth={2} />,
+      box: 'bg-gray-50 dark:bg-white/5',
+      num: 'text-gray-600 dark:text-gray-300',
+      lbl: 'text-gray-500 dark:text-gray-400',
+    },
   ];
 
   return (
@@ -169,7 +181,7 @@ function HealthCard({ health }: { health: ReportSummary['health'] }) {
         ))}
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {cells.map((cell) => (
           <div key={cell.label} className={`rounded-xl p-3 text-center ${cell.box}`}>
             <span className={`mb-1 flex justify-center ${cell.num}`}>{cell.icon}</span>
@@ -185,7 +197,7 @@ function HealthCard({ health }: { health: ReportSummary['health'] }) {
             <span className="font-semibold text-gray-500 dark:text-gray-300">
               {attention} caballo{attention === 1 ? '' : 's'}
             </span>{' '}
-            necesitan atención sanitaria (AIE, Encefalomielitis, Influenza).
+            necesitan atención sanitaria (AIE, Encefalomielitis, Influenza, Tétanos, Desparasitación).
           </>
         ) : (
           'Todos los caballos están al día con las enfermedades oficiales.'

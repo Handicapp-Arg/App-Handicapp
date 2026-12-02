@@ -1,6 +1,7 @@
 import {
   IsEnum, IsISO8601, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { AppointmentType } from '../service-appointment.entity';
 
 export class CreateAppointmentDto {
@@ -30,11 +31,19 @@ export class CreateAppointmentDto {
   professional?: string | null;
 
   /**
-   * Horas de anticipación del aviso. `null` (o 0) = no avisar.
+   * Horas de anticipación del aviso. `null` = no avisar.
+   *
+   * El cliente puede mandar 0 con el mismo sentido (contrato HTTP histórico):
+   * se normaliza a `null` ACÁ, una sola vez, para que entidad y cron solo
+   * tengan que mirar `IS NOT NULL` y no repetir el "o 0" en cada capa. El
+   * `@Transform` corre en el `ValidationPipe` global (`transform: true`)
+   * antes de validar, así que `@Min(0)` queda solo para rechazar negativos.
+   *
    * El tope de 720 h (30 días) evita que un error de tipeo deje un turno
    * avisando desde un mes antes en cada corrida del cron.
    */
   @IsOptional()
+  @Transform(({ value }) => (value === 0 ? null : value))
   @IsInt()
   @Min(0)
   @Max(720)

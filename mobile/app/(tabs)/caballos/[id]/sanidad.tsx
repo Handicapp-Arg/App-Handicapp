@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import {
   useMedicalRecords, useDeleteMedicalRecord, useDownloadMedicalPdf, useDownloadHealthCertificate,
-  MEDICAL_TYPE_LABELS, makeMedicalTypeColors, SANITARY_DISEASES, healthStatusFromNextDue,
+  MEDICAL_TYPE_LABELS, makeMedicalTypeColors, resolverLibreta, healthStatusFromNextDue,
   type HealthStatus,
 } from '../../../../hooks/use-medical';
 import { useHorse, useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
@@ -40,8 +40,8 @@ const RING_STROKE = 11;   // grosor del arco
  * porque un `conic-gradient` no existe en React Native y las tres franjas tienen
  * que cerrar el círculo exacto, sin costuras.
  */
-function AnilloSanidad({ verde, amarillo, rojo, c }: { verde: number; amarillo: number; rojo: number; c: ThemeColors }) {
-  const total = Math.max(verde + amarillo + rojo, 1);
+function AnilloSanidad({ verde, amarillo, rojo, sinDatos, c }: { verde: number; amarillo: number; rojo: number; sinDatos: number; c: ThemeColors }) {
+  const total = Math.max(verde + amarillo + rojo + sinDatos, 1);
   const r = (RING - RING_STROKE) / 2;
   const circ = 2 * Math.PI * r;
   // Cada arco arranca donde terminó el anterior: el offset acumula la fracción ya dibujada.
@@ -49,6 +49,8 @@ function AnilloSanidad({ verde, amarillo, rojo, c }: { verde: number; amarillo: 
     { n: verde, color: c.success },
     { n: amarillo, color: c.warning },
     { n: rojo, color: c.danger },
+    // Lo que nunca se cargó no es alarma: va en gris, no en rojo.
+    { n: sinDatos, color: c.textFaint },
   ];
   let acumulado = 0;
 
@@ -85,7 +87,12 @@ const ESTADO_LABEL: Record<HealthStatus, string> = {
   verde: 'Vigentes',
   amarillo: 'Por vencer',
   rojo: 'Vencidas',
+  sin_datos: 'Sin cargar',
 };
+
+/** Color de cada estado del semáforo, desde el theme. */
+const colorEstado = (estado: HealthStatus, c: ThemeColors) =>
+  estado === 'rojo' ? c.danger : estado === 'amarillo' ? c.warning : estado === 'sin_datos' ? c.textFaint : c.success;
 
 export default function SanidadScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -117,23 +124,18 @@ export default function SanidadScreen() {
   const [medMenuRecord, setMedMenuRecord] = useState<{ id: string; name: string } | null>(null);
 
   /**
-   * La libreta se resuelve una sola vez: cada enfermedad oficial cruzada con el
-   * último registro de tipo "sanidad" que le coincida. De acá salen tanto las
+   * La libreta se resuelve una sola vez y con el MISMO módulo que usa el
+   * backend para el listado: mira vacunas y desparasitaciones reales, no solo
+   * "sanidad", y distingue vencida de nunca cargada. De acá salen tanto las
    * filas como los números del anillo, para que nunca se contradigan.
    */
-  const libreta = useMemo(() => {
-    const sanidad = medicalRecords?.filter((r) => r.type === 'sanidad') ?? [];
-    return SANITARY_DISEASES.map((d) => {
-      const last = sanidad.find((r) => d.match.test(r.name)) ?? null;
-      const nextDue = last?.next_due ?? null;
-      return { ...d, nextDue, estado: healthStatusFromNextDue(nextDue) };
-    });
-  }, [medicalRecords]);
+  const libreta = useMemo(() => resolverLibreta(medicalRecords), [medicalRecords]);
 
   const conteo = useMemo(() => ({
-    verde: libreta.filter((l) => l.estado === 'verde').length,
-    amarillo: libreta.filter((l) => l.estado === 'amarillo').length,
-    rojo: libreta.filter((l) => l.estado === 'rojo').length,
+    verde: libreta.filter((l) => l.status === 'verde').length,
+    amarillo: libreta.filter((l) => l.status === 'amarillo').length,
+    rojo: libreta.filter((l) => l.status === 'rojo').length,
+    sin_datos: libreta.filter((l) => l.status === 'sin_datos').length,
   }), [libreta]);
 
   // El registro médico (formulario de varios campos) es una pantalla empujada:
@@ -255,16 +257,16 @@ export default function SanidadScreen() {
             Sin `entering`: la pantalla ya entra con la transición del stack. */}
         <View style={s.resumen}>
           <View style={s.anilloWrap}>
-            <AnilloSanidad verde={conteo.verde} amarillo={conteo.amarillo} rojo={conteo.rojo} c={c} />
+            <AnilloSanidad verde={conteo.verde} amarillo={conteo.amarillo} rojo={conteo.rojo} sinDatos={conteo.sin_datos} c={c} />
             <View style={s.anilloCentro}>
               <Text style={s.anilloValor}>{conteo.verde}/{libreta.length}</Text>
               <Text style={s.anilloCaption}>al día</Text>
             </View>
           </View>
           <View style={{ flex: 1, gap: space[3] }}>
-            {(['rojo', 'amarillo', 'verde'] as HealthStatus[]).map((estado) => (
+            {(['rojo', 'amarillo', 'sin_datos', 'verde'] as HealthStatus[]).map((estado) => (
               <View key={estado} style={s.leyendaRow}>
-                <View style={[s.leyendaDot, { backgroundColor: estado === 'rojo' ? c.danger : estado === 'amarillo' ? c.warning : c.success }]} />
+                <View style={[s.leyendaDot, { backgroundColor: colorEstado(estado, c) }]} />
                 <Text style={s.leyendaLabel}>{ESTADO_LABEL[estado]}</Text>
                 <Text style={s.leyendaValor}>{conteo[estado]}</Text>
               </View>
@@ -289,8 +291,8 @@ export default function SanidadScreen() {
 
         <View style={s.lista}>
           {libreta.map((d, i) => {
-            const vencida = d.estado === 'rojo';
-            const dotColor = vencida ? c.danger : d.estado === 'amarillo' ? c.warning : c.success;
+            const vencida = d.status === 'rojo';
+            const dotColor = colorEstado(d.status, c);
             return (
               // Fila quieta: las 5 filas de la libreta no necesitan su propia
               // animación de entrada encima de la transición de la pantalla.
@@ -301,13 +303,13 @@ export default function SanidadScreen() {
                   disabled={!puedeEditar}
                   style={[s.fila, i < libreta.length - 1 && s.filaBorde]}
                   accessibilityRole="button"
-                  accessibilityLabel={`${d.name}, ${ESTADO_LABEL[d.estado].toLowerCase()}`}
+                  accessibilityLabel={`${d.name}, ${ESTADO_LABEL[d.status].toLowerCase()}`}
                 >
                   <View style={[s.filaDot, { backgroundColor: dotColor }]} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={s.filaNombre} numberOfLines={1}>{d.name}</Text>
                     <Text style={[s.filaSub, vencida && { color: c.danger }]} numberOfLines={1}>
-                      {d.nextDue ? vence(d.nextDue) : 'Sin registro'}
+                      {d.next_due ? vence(d.next_due) : d.status === 'rojo' ? 'Fecha ilegible' : 'Nunca se cargó'}
                     </Text>
                   </View>
                   {vencida && puedeEditar ? (

@@ -23,8 +23,7 @@ import { WeightRecord } from './weight-record.entity';
 import { ShareToken } from './share-token.entity';
 import { CreateWeightRecordDto } from './dto/create-weight-record.dto';
 import { User } from '../auth/user.entity';
-import { healthStatusFromNextDue } from '../medical/health-status';
-import { SANITARY_DISEASES, TIPOS_LIBRETA } from '../medical/medical.service';
+import { resolverLibreta, resumenLibreta, TIPOS_LIBRETA } from '../medical/health-status';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PlansService } from '../plans/plans.service';
 import { HorseRecordsService } from '../horse-records/horse-records.service';
@@ -246,23 +245,22 @@ export class HorsesService implements OnModuleInit {
     if (!horses.length) return horses;
 
     // Se traen los registros de libreta y el emparejado con cada enfermedad se
-    // hace acá, con las mismas expresiones que la libreta: viven en JavaScript,
-    // no se pueden aplicar en SQL sin duplicar el criterio.
-    const filas: { horse_id: string; name: string; date: string; next_due: string }[] =
+    // hace en JavaScript con el MISMO módulo que usa la libreta: el criterio
+    // vive en expresiones regulares y no se puede aplicar en SQL sin duplicarlo.
+    // No se filtra por `next_due IS NOT NULL`: un registro viejo sin vencimiento
+    // igual cuenta (el módulo lo deriva de la fecha más la vigencia), si no la
+    // lista decía "falta cargar" y la libreta "vencida" del mismo registro.
+    const filas: { horse_id: string; type: string; name: string; date: string; next_due: string | null }[] =
       await this.horseRepository.query(
         // `::text` devuelve las fechas peladas (YYYY-MM-DD). Sin eso el driver
         // las convierte en Date, llegan con hora y zona, y así fue como el
         // semáforo terminó diciendo "verde" a vacunas vencidas.
-        `SELECT horse_id, name, date::text AS date, next_due::text AS next_due
+        `SELECT horse_id, type, name, date::text AS date, next_due::text AS next_due
            FROM medical_records
           WHERE horse_id = ANY($1::uuid[])
-            AND next_due IS NOT NULL
-            -- Mismos tipos que la libreta. Sin esto entraba cualquier registro
-            -- con vencimiento (un control de tratamiento, un análisis) y la
-            -- tarjeta contradecía a la libreta.
             AND type = ANY($2::text[])
           ORDER BY horse_id, date DESC`,
-        [horses.map((h) => h.id), TIPOS_LIBRETA],
+        [horses.map((h) => h.id), [...TIPOS_LIBRETA]],
       );
 
     const porCaballo = new Map<string, typeof filas>();
@@ -272,48 +270,7 @@ export class HorsesService implements OnModuleInit {
     }
 
     for (const horse of horses) {
-      const suyos = porCaballo.get(horse.id) ?? [];
-
-      // Por enfermedad, el registro más reciente (ya vienen por fecha DESC).
-      const candidatos = SANITARY_DISEASES
-        .map((enf) => {
-          const ultimo = suyos.find((f) => enf.match.test(f.name));
-          return ultimo ? { nombre: enf.name, next_due: ultimo.next_due } : null;
-        })
-        .filter((x): x is { nombre: string; next_due: string } => x !== null)
-        .map((x) => ({ ...x, status: healthStatusFromNextDue(x.next_due) }));
-
-      // Las que NO tienen ningún registro. Antes se ignoraban: un caballo sin
-      // una sola vacuna cargada daba verde (o directamente `null` y desaparecía
-      // del semáforo), mientras la libreta lo mostraba todo en rojo. Se cuenta
-      // siempre, aunque el estado que mande sea rojo o amarillo, para poder
-      // decir "además faltan N".
-      const faltan = SANITARY_DISEASES.length - candidatos.length;
-
-      // Orden de decisión: una vencida de verdad pesa más que una por vencer, y
-      // las dos pesan más que la falta de información.
-      const vencida = candidatos.filter((x) => x.status === 'rojo');
-      const porVencer = candidatos.filter((x) => x.status === 'amarillo');
-      // Entre dos del mismo estado, gana la que vence antes.
-      const primera = (lista: typeof candidatos) =>
-        [...lista].sort((a, b) => a.next_due.localeCompare(b.next_due))[0];
-
-      if (vencida.length) {
-        const peor = primera(vencida);
-        horse.health = { status: 'rojo', name: peor.nombre, next_due: peor.next_due, faltan };
-      } else if (porVencer.length) {
-        const peor = primera(porVencer);
-        horse.health = { status: 'amarillo', name: peor.nombre, next_due: peor.next_due, faltan };
-      } else if (faltan > 0) {
-        // No hay nada vencido ni por vencer, pero la libreta está incompleta:
-        // no es una urgencia, es información que falta cargar.
-        horse.health = { status: 'sin_datos', name: null, next_due: null, faltan };
-      } else {
-        // Todo al día y nada sin cargar: se devuelve igual la próxima a vencer
-        // para que la ficha pueda mostrar "Influenza, vence el ...".
-        const proxima = primera(candidatos);
-        horse.health = { status: 'verde', name: proxima.nombre, next_due: proxima.next_due, faltan: 0 };
-      }
+      horse.health = resumenLibreta(resolverLibreta(porCaballo.get(horse.id) ?? []));
     }
     return horses;
   }
@@ -1210,7 +1167,13 @@ export class HorsesService implements OnModuleInit {
     }
   }
 
-  private async assertAccess(horse: Horse, user: User): Promise<void> {
+  /**
+   * Quién puede ver/operar un caballo. Es pública a propósito: la agenda y
+   * cualquier otro módulo que cuelgue de un caballo tienen que aplicar EXACTAMENTE
+   * este criterio, no una copia (la copia de agenda ya divergió una vez y un
+   * peón de la organización podía leer y editar turnos de caballos ajenos).
+   */
+  async assertAccess(horse: Horse, user: User): Promise<void> {
     if (user.role === 'admin') return;
 
     // Propietario directo

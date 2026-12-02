@@ -104,6 +104,32 @@ export function diaLargo(iso: string | null | undefined): string {
 }
 
 /**
+ * Rótulo de sección para agrupar una lista por día (avisos, actividad):
+ * "Hoy", "Ayer", el nombre del día si fue dentro de la última semana
+ * ("Lunes") y la fecha corta más allá ("vie 5 sep").
+ *
+ * Ante una fecha inválida devuelve `''`.
+ */
+export function rotuloDia(iso: string | null | undefined): string {
+  const d = aFecha(iso);
+  if (!d) return '';
+  if (isToday(d)) return 'Hoy';
+  if (isYesterday(d)) return 'Ayer';
+  const hoy = new Date();
+  hoy.setHours(12, 0, 0, 0);
+  const copia = new Date(d);
+  copia.setHours(12, 0, 0, 0);
+  const dias = Math.round((hoy.getTime() - copia.getTime()) / 86_400_000);
+  // Dentro de la semana el nombre del día alcanza y se lee más rápido que la
+  // fecha; a partir de los siete días "Lunes" ya sería ambiguo.
+  if (dias > 1 && dias < 7) {
+    const nombre = format(d, 'EEEE', { locale: es });
+    return nombre.charAt(0).toUpperCase() + nombre.slice(1);
+  }
+  return fechaHumana(iso);
+}
+
+/**
  * Mes corto para etiquetas de gráficos/ejes: "sep 26". Acepta tanto un mes
  * solo ("2026-09") como una fecha completa.
  *
@@ -147,6 +173,18 @@ export function vence(iso: string | null | undefined): string {
   if (dias > 1) return `Vence en ${dias} días`;
   if (dias === -1) return 'Vencida ayer';
   return `Vencida hace ${Math.abs(dias)} días`;
+}
+
+/**
+ * Un `Date` a fecha sola `'YYYY-MM-DD'` en hora LOCAL, para mandar al backend
+ * o darle a un `<DatePicker>`. No usar `toISOString().slice(0, 10)`: eso da
+ * el día en UTC y de noche (Argentina es UTC-3) corre la fecha un día.
+ *
+ * Es el único helper de este archivo que NO es de presentación: existe para
+ * que ninguna pantalla vuelva a armar el string a mano con `padStart`.
+ */
+export function diaISO(d: Date): string {
+  return format(d, 'yyyy-MM-dd');
 }
 
 /** Edad en años cumplidos. Devuelve null si no hay fecha de nacimiento. */

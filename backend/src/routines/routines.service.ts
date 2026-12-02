@@ -74,10 +74,13 @@ export class RoutinesService {
         const recipientIds = await this.resolveRecipients(horse, user);
         const notifications = await this.notificationsService.createMany(
           recipientIds.map((recipient_id) => ({
-            type: NotificationType.HEALTH_REMINDER,
+            type: NotificationType.ROUTINE_FILLED,
             title: `Rutina diaria — ${horse.name}`,
             message: `${user.name} cargó la rutina de ${horse.name}: ${summary}`,
             recipient_id,
+            actor_id: user.id,
+            horse_id: horse.id,
+            ref_id: routine.id,
           })),
         );
         for (const n of notifications) this.gateway.sendToUser(n.recipient_id, n);

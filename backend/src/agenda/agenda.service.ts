@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThanOrEqual } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -12,6 +12,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { EmailService } from '../email/email.service';
 import { NotificationType } from '../notifications/notification.entity';
+import { ZONA_AR, cuandoEs } from '../common/fechas';
+import { HorsesService } from '../horses/horses.service';
 
 const TYPE_LABELS: Record<string, string> = {
   veterinario: 'Veterinario',
@@ -22,32 +24,6 @@ const TYPE_LABELS: Record<string, string> = {
   entrenamiento: 'Entrenamiento',
   otro: 'Otro',
 };
-
-/**
- * Zona del usuario. El proceso corre en UTC (en el VPS y en Render), así que
- * sin fijarla el aviso hablaba en hora del servidor: un turno el martes a las
- * 22:00 se guarda como miércoles 01:00 UTC y la notificación decía "mañana a
- * las 01:00" cuando en realidad era "hoy a las 22:00". El dueño se perdía el
- * turno por un día y tres horas.
- */
-const ZONA = 'America/Argentina/Buenos_Aires';
-
-/** El día calendario (YYYY-MM-DD) que esa fecha tiene EN ARGENTINA. */
-function diaEnZona(d: Date): string {
-  // 'en-CA' da ISO (YYYY-MM-DD), que se compara y se resta como texto.
-  return d.toLocaleDateString('en-CA', { timeZone: ZONA });
-}
-
-function cuandoEs(fecha: Date, ahora: Date): string {
-  const diaFecha = diaEnZona(fecha);
-  const diaHoy = diaEnZona(ahora);
-  if (diaFecha <= diaHoy) return 'hoy';
-
-  const manana = new Date(ahora.getTime() + 86400000);
-  if (diaFecha === diaEnZona(manana)) return 'mañana';
-
-  return `el ${fecha.toLocaleDateString('es-AR', { timeZone: ZONA, day: 'numeric', month: 'long' })}`;
-}
 
 @Injectable()
 export class AgendaService {
@@ -61,6 +37,7 @@ export class AgendaService {
     private readonly notificationsService: NotificationsService,
     private readonly gateway: NotificationsGateway,
     private readonly emailService: EmailService,
+    private readonly horsesService: HorsesService,
   ) {}
 
   async findByUser(user: User, upcoming?: boolean): Promise<ServiceAppointment[]> {
@@ -110,8 +87,9 @@ export class AgendaService {
       scheduled_at: new Date(dto.scheduled_at),
       notes: dto.notes ?? null,
       professional: dto.professional?.trim() || null,
-      // Ojo con `??`: si el usuario eligió "no avisar" manda null, y un
-      // `?? 24` se lo pisaría. Solo el campo ausente toma el default.
+      // Ojo con `??`: si el usuario eligió "no avisar" llega null (el DTO ya
+      // convirtió un 0 en null), y un `?? 24` se lo pisaría. Solo el campo
+      // ausente toma el default.
       remind_hours_before:
         dto.remind_hours_before === undefined ? 24 : dto.remind_hours_before,
       created_by: user.id,
@@ -204,23 +182,20 @@ export class AgendaService {
   }
 
   /**
-   * Cron horario: avisa de cada turno cuando entra en SU propia ventana de
+   * Cada 10 minutos: avisa de cada turno cuando entra en SU propia ventana de
    * anticipación (`remind_hours_before`), no en una de 24 h fija.
    *
    * La ventana se calcula en SQL contra la fila, no en JS, para no traerse
    * todos los turnos futuros y filtrarlos en memoria. `remind_hours_before`
-   * nulo o 0 significa "no avisar" y queda fuera de la consulta.
+   * NULL significa "no avisar" y queda fuera de la consulta (si el cliente
+   * mandó 0, el DTO ya lo normalizó a NULL antes de guardar).
    *
-   * Límite conocido: como el cron corre una vez por hora, un aviso de "1 hora
-   * antes" puede salir hasta ~1 h antes de lo pedido (nunca después de la
-   * hora del turno, porque el filtro exige `scheduled_at >= now`).
-   */
-  /**
-   * Cada 10 minutos, no cada hora. Dos razones, las dos por la anticipación
+   * Por qué cada 10 minutos y no cada hora, las dos por la anticipación
    * configurable:
    *
    * 1. PRECISIÓN. "Avisame 1 hora antes" con un cron horario podía salir hasta
-   *    59 minutos antes de lo pedido.
+   *    59 minutos antes de lo pedido (nunca después de la hora del turno,
+   *    porque el filtro exige `scheduled_at >= now`).
    * 2. TOLERANCIA A FALLOS. El filtro es una ventana, no un umbral: si el turno
    *    sale de la ventana por arriba sin que el cron lo haya tomado, ya no
    *    vuelve a entrar y el aviso NO SALE NUNCA. Con ventana de 1 hora y cron
@@ -235,7 +210,6 @@ export class AgendaService {
       .createQueryBuilder('a')
       .where('a.scheduled_at >= :now', { now })
       .andWhere('a.remind_hours_before IS NOT NULL')
-      .andWhere('a.remind_hours_before > 0')
       .andWhere(
         `a.scheduled_at <= CAST(:now AS timestamptz) + make_interval(hours => a.remind_hours_before)`,
       )
@@ -250,7 +224,7 @@ export class AgendaService {
       });
 
       const timeStr = appt.scheduled_at.toLocaleTimeString('es-AR', {
-        timeZone: ZONA, hour: '2-digit', minute: '2-digit',
+        timeZone: ZONA_AR, hour: '2-digit', minute: '2-digit',
       });
       const typeLabel = TYPE_LABELS[appt.type] ?? appt.type;
       // Con la anticipación configurable, "mañana" dejó de ser cierto: el aviso
@@ -269,10 +243,13 @@ export class AgendaService {
 
       const notifications = await this.notificationsService.createMany(
         [...recipientIds].map((recipient_id) => ({
-          type: NotificationType.HEALTH_REMINDER,
+          type: NotificationType.APPOINTMENT_REMINDER,
           title,
           message,
           recipient_id,
+          horse_id: appt.horse_id,
+          // El turno que se recuerda: la fila puede abrirlo o marcarlo hecho.
+          ref_id: appt.id,
         })),
       );
 
@@ -283,54 +260,11 @@ export class AgendaService {
     }
   }
 
-  private async assertAccess(horse: Horse, user: User): Promise<void> {
-    if (user.role === 'admin') return;
-    if (horse.owner_id === user.id) return;
-    if (user.role === 'establecimiento' && horse.establishment_id === user.id) {
-      if (horse.organization_id) await this.assertOrgNotSuspended(horse.organization_id);
-      return;
-    }
-
-    const entry = await this.horseUserRepository.findOne({
-      where: { horse_id: horse.id, user_id: user.id },
-    });
-    if (entry) return;
-
-    if (horse.organization_id) {
-      const rows: { role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
-        [horse.organization_id, user.id],
-      );
-      if (rows.length > 0) {
-        // Roles operativos (jinete/peón): NO acceden por ser miembros de la org,
-        // solo por estar asignados al caballo (lo de arriba, vía `entry`). Si
-        // llegaron hasta acá, no están asignados.
-        //
-        // Esta guarda existe igual en `HorsesService.assertAccess` y acá
-        // faltaba: un peón de la organización podía leer los turnos de un
-        // caballo al que el propio endpoint de caballos le daba 403, y desde
-        // que existe `PATCH /agenda/:id` también podía EDITARLOS o moverlos a
-        // otro caballo. Los dos controles tienen que decir lo mismo.
-        if (user.role === 'jinete' || user.role === 'peon') {
-          throw new ForbiddenException('No tenés acceso a este caballo');
-        }
-        if (['admin', 'staff'].includes(rows[0].role_in_org)) {
-          await this.assertOrgNotSuspended(horse.organization_id);
-        }
-        return;
-      }
-    }
-
-    throw new ForbiddenException('No tenés acceso a este caballo');
-  }
-
-  private async assertOrgNotSuspended(orgId: string): Promise<void> {
-    const rows: { status: string }[] = await this.horseRepository.query(
-      `SELECT status FROM organizations WHERE id = $1 LIMIT 1`,
-      [orgId],
-    );
-    if (rows[0]?.status === 'suspended') {
-      throw new ForbiddenException('Esta organización está suspendida.');
-    }
+  /**
+   * La misma guarda que `GET /horses/:id`, sin copia: un turno se puede ver,
+   * crear, editar o borrar exactamente cuando se puede operar su caballo.
+   */
+  private assertAccess(horse: Horse, user: User): Promise<void> {
+    return this.horsesService.assertAccess(horse, user);
   }
 }

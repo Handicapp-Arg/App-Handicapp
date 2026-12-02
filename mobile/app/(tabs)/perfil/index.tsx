@@ -23,6 +23,7 @@ import { useTheme, type ThemeColors, type ThemePreference } from '../../../lib/t
 import { useCommonStyles } from '../../../styles/common';
 import { entradaFila } from '../../../styles/motion';
 import { space, text, radius, weight, touch } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { usePlanStatus } from '../../../hooks/use-plan';
 import { VetVerifiedBadge, isVetVerified } from '../../../components/VerifiedBadge';
 
@@ -78,6 +79,7 @@ function Stat({ valor, label, s }: { valor: string; label: string; s: Styles }) 
 export default function PerfilScreen() {
   const { user, logout } = useAuth();
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const router = useRouter();
   const { c, preference, setPreference } = useTheme();
   const { typography } = useCommonStyles();
@@ -129,7 +131,7 @@ export default function PerfilScreen() {
     <View style={[s.root, { paddingTop: insets.top }]}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: 140 }}
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
       >
         <ScreenHeader

@@ -1,35 +1,18 @@
 import { useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import {
-  ClipboardList, Camera, Dumbbell, Megaphone, AlertTriangle, ChevronRight,
-  type LucideIcon,
-} from 'lucide-react-native';
+import { AlertTriangle } from 'lucide-react-native';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
-import { Avatar } from '../components/Avatar';
-import { useEncargadoDashboard, type EncargadoFeedItem } from '../hooks/use-dashboard';
+import { FilaSupervision, FILA_SUPERVISION_SANGRIA } from '../components/FilaSupervision';
+import { useEncargadoDashboard } from '../hooks/use-dashboard';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { Routes, nav } from '../lib/routes';
-import { fechaHoraHumana, diaLargo } from '../lib/fechas';
+import { diaLargo } from '../lib/fechas';
 import { space, text, radius, weight, shadow } from '../styles/tokens';
-import { fontFamily } from '../styles/fonts';
-import { AppImage } from '../components/AppImage';
-
-const KIND_META: Record<EncargadoFeedItem['kind'], { Icon: LucideIcon; label: string }> = {
-  rutina:        { Icon: ClipboardList, label: 'Rutina' },
-  foto:          { Icon: Camera,        label: 'Foto' },
-  entrenamiento: { Icon: Dumbbell,      label: 'Entrenamiento' },
-  aviso:         { Icon: Megaphone,     label: 'Aviso' },
-};
-
-/** Hora humana: solo la hora si es de hoy ("14:30"), si no fecha corta ("vie 5 sep, 14:30"). */
-function formatAt(at: string): string {
-  return fechaHoraHumana(at).replace(/^Hoy /, '');
-}
 
 function StatCard({ value, label, s, alert }: { value: number; label: string; s: Styles; alert?: boolean }) {
   return (
@@ -37,48 +20,6 @@ function StatCard({ value, label, s, alert }: { value: number; label: string; s:
       <Text style={[s.statValue, alert && value > 0 && s.statValueAlert]}>{value}</Text>
       <Text style={s.statLabel}>{label}</Text>
     </View>
-  );
-}
-
-function FeedRow({ item, c, s, onPress }: { item: EncargadoFeedItem; c: ThemeColors; s: Styles; onPress: () => void }) {
-  const meta = KIND_META[item.kind] ?? KIND_META.aviso;
-  const Icon = item.is_alert ? AlertTriangle : meta.Icon;
-  const tint = item.is_alert ? c.danger : c.brand;
-  return (
-    <TouchableOpacity
-      style={[s.feedRow, item.is_alert && s.feedRowAlert]}
-      onPress={onPress}
-      activeOpacity={0.7}
-    >
-      <View style={[s.feedIcon, { backgroundColor: item.is_alert ? `${c.danger}18` : c.brandSoft }]}>
-        <Icon size={20} color={tint} strokeWidth={2} />
-      </View>
-
-      <View style={s.feedBody}>
-        <Text style={[s.feedTitle, item.is_alert && { color: c.danger }]} numberOfLines={2}>
-          {item.title}
-        </Text>
-        {item.detail ? <Text style={s.feedDetail} numberOfLines={2}>{item.detail}</Text> : null}
-        <View style={s.feedMeta}>
-          <Text style={s.feedHorse} numberOfLines={1}>{item.horse_name}</Text>
-          {item.author_name ? (
-            <>
-              <Text style={s.dot}>·</Text>
-              <Avatar name={item.author_name} size="xs" />
-              <Text style={s.feedAuthor} numberOfLines={1}>{item.author_name}</Text>
-            </>
-          ) : null}
-          <Text style={s.dot}>·</Text>
-          <Text style={s.feedTime}>{formatAt(item.at)}</Text>
-        </View>
-      </View>
-
-      {item.photo_url ? (
-        <AppImage source={{ uri: item.photo_url }} style={s.thumb} />
-      ) : (
-        <ChevronRight size={18} color={c.textFaint} strokeWidth={2} />
-      )}
-    </TouchableOpacity>
   );
 }
 
@@ -111,7 +52,7 @@ export default function SupervisionScreen() {
             {alerts.map((item, i) => (
               <Animated.View key={`${item.horse_id}-${item.at}-${i}`} entering={FadeInDown.delay(Math.min(i, 6) * 40).duration(300)}>
                 {i > 0 && <View style={s.divider} />}
-                <FeedRow item={item} c={c} s={s} onPress={() => goHorse(item.horse_id)} />
+                <FilaSupervision item={item} onPress={() => goHorse(item.horse_id)} />
               </Animated.View>
             ))}
           </View>
@@ -151,7 +92,7 @@ export default function SupervisionScreen() {
           ItemSeparatorComponent={() => <View style={s.divider} />}
           renderItem={({ item, index }) => (
             <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 40).duration(300)}>
-              <FeedRow item={item} c={c} s={s} onPress={() => goHorse(item.horse_id)} />
+              <FilaSupervision item={item} onPress={() => goHorse(item.horse_id)} />
             </Animated.View>
           )}
         />
@@ -186,7 +127,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   statValue: { fontSize: text['2xl'], fontWeight: weight.extrabold, color: c.text },
   statValueAlert: { color: c.danger },
-  statLabel: { fontSize: text.xs, fontFamily: fontFamily.medium, color: c.textFaint, marginTop: 2 },
+  statLabel: { fontSize: text.xs, fontWeight: weight.medium, color: c.textFaint, marginTop: 2 },
 
   section: { paddingHorizontal: space[4], marginBottom: space[4] },
   alertHeader: { flexDirection: 'row', alignItems: 'center', gap: space[1] + 2, marginBottom: space[2], paddingHorizontal: space[1] },
@@ -201,35 +142,5 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     paddingHorizontal: space[1], marginBottom: space[2],
   },
 
-  feedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[3],
-    paddingVertical: space[3],
-    minHeight: 52,
-  },
-  // Tinte semántico de alerta (excepción legítima): radio propio y margen
-  // negativo para que el contenido quede alineado con las demás filas.
-  feedRowAlert: {
-    backgroundColor: `${c.danger}0d`,
-    borderRadius: radius.lg,
-    paddingHorizontal: space[2],
-    marginHorizontal: -space[2],
-  },
-  feedIcon: {
-    width: 40, height: 40, borderRadius: radius.md,
-    justifyContent: 'center', alignItems: 'center', flexShrink: 0,
-  },
-  feedBody: { flex: 1, gap: 2 },
-  feedTitle: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  feedDetail: { fontSize: text.xs, color: c.textMuted, lineHeight: 16 },
-  feedMeta: { flexDirection: 'row', alignItems: 'center', gap: space[1], marginTop: 2, flexWrap: 'wrap' },
-  feedHorse: { fontSize: text.xs, fontWeight: weight.semibold, color: c.brand, maxWidth: 130 },
-  feedAuthor: { fontSize: text.xs, color: c.textFaint, maxWidth: 110 },
-  feedTime: { fontSize: text.xs, color: c.textFaint },
-  dot: { fontSize: text.xs, color: c.textFaint },
-
-  thumb: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: c.surfaceAlt, flexShrink: 0 },
-
-  divider: { height: 1, backgroundColor: c.border, marginLeft: 40 + space[3] },
+  divider: { height: 1, backgroundColor: c.border, marginLeft: FILA_SUPERVISION_SANGRIA },
 });

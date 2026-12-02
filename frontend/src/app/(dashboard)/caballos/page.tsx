@@ -36,6 +36,12 @@ import type { Horse, HorseOwnership } from '@/types';
 const inputClass =
   'w-full rounded-lg border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-4 py-2.5 text-sm text-gray-900 transition focus:border-[var(--color-primary)] focus:bg-[var(--surface-card)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/12';
 
+// Chips de filtro sanitario: misma base, el color lo pone el estado activo.
+const chipClass =
+  'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition cursor-pointer';
+const chipIdleClass =
+  'border-[var(--surface-card-border)] bg-[var(--surface-card)] text-gray-600 hover:bg-gray-50 dark:hover:bg-white/5';
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -468,6 +474,13 @@ function EditModal({
 }
 
 // ── Página ────────────────────────────────────────────────────────────────────
+type FiltroSanitario = 'atencion' | 'sin_cargar' | null;
+
+// Predicados de los dos filtros sanitarios. Separados a propósito: "sin_datos" no es
+// atención, porque si no el filtro incluye a casi todos y deja de servir.
+const necesitaAtencion = (h: Horse) => h.health?.status === 'rojo' || h.health?.status === 'amarillo';
+const tieneSinCargar = (h: Horse) => (h.health?.faltan ?? 0) > 0;
+
 export default function CaballosPage() {
   const router = useRouter();
   const { data: horses, isLoading, error } = useHorses();
@@ -501,6 +514,26 @@ export default function CaballosPage() {
   const [confirmRemoveImage, setConfirmRemoveImage] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  // Filtros sanitarios que llegan desde Hoy: "atención" (rojo/amarillo: vencido o por
+  // vencer) y "sin cargar" (vacunas que nunca se registraron). Son excluyentes porque
+  // responden a preguntas distintas: qué está mal vs. qué falta informar (CONTEXT.md:
+  // "Sin cargar" es información, no alarma). Leerlo en el initializer es seguro: el chip
+  // y la lista se pintan recién cuando llegan los caballos (cliente), así que el HTML
+  // del servidor no depende de este valor.
+  const [filtro, setFiltro] = useState<FiltroSanitario>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('atencion') === '1') return 'atencion';
+    if (params.get('sin_cargar') === '1') return 'sin_cargar';
+    return null;
+  });
+  const soloAtencion = filtro === 'atencion';
+  const soloSinCargar = filtro === 'sin_cargar';
+  // Activar un filtro apaga el otro; la URL acompaña para que el estado sea compartible.
+  const cambiarFiltro = (next: FiltroSanitario) => {
+    setFiltro(next);
+    router.replace(next ? `/caballos?${next}=1` : '/caballos');
+  };
   const [recordMatches, setRecordMatches] = useState<{ matches: HorseRecord[]; microchip: string; birthDate: string } | null>(null);
 
   // Abrir el modal de edición al llegar con ?edit={id} (desde el detalle del caballo)
@@ -578,6 +611,9 @@ export default function CaballosPage() {
   const handleDelete = (id: string, horseName: string) => {
     setConfirmDelete({ id, name: horseName });
   };
+
+  const hayAtencion = (horses ?? []).some(necesitaAtencion);
+  const haySinCargar = (horses ?? []).some(tieneSinCargar);
 
   if (isLoading) {
     return (
@@ -924,6 +960,39 @@ export default function CaballosPage() {
               </button>
             )}
           </div>
+          {hayAtencion && (
+            <button
+              type="button"
+              onClick={() => cambiarFiltro(soloAtencion ? null : 'atencion')}
+              aria-pressed={soloAtencion}
+              className={`${chipClass} ${
+                soloAtencion
+                  ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20'
+                  : chipIdleClass
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-red-500" aria-hidden />
+              Necesitan atención
+              {soloAtencion ? <X className="h-3.5 w-3.5" /> : <FilterIcon className="h-3.5 w-3.5 text-gray-400" />}
+            </button>
+          )}
+          {haySinCargar && (
+            <button
+              type="button"
+              onClick={() => cambiarFiltro(soloSinCargar ? null : 'sin_cargar')}
+              aria-pressed={soloSinCargar}
+              className={`${chipClass} ${
+                soloSinCargar
+                  ? 'border-gray-300 bg-gray-100 text-gray-800 hover:bg-gray-200 dark:border-white/15 dark:bg-white/10 dark:text-gray-200 dark:hover:bg-white/15'
+                  : chipIdleClass
+              }`}
+            >
+              {/* Gris a propósito: "sin cargar" es información que falta, no una alarma. */}
+              <span className="h-2 w-2 rounded-full bg-gray-400 dark:bg-gray-500" aria-hidden />
+              Sin cargar
+              {soloSinCargar ? <X className="h-3.5 w-3.5" /> : <FilterIcon className="h-3.5 w-3.5 text-gray-400" />}
+            </button>
+          )}
           {can('horses', 'create') && (
             <Button
               className="hidden md:inline-flex shrink-0"
@@ -939,27 +1008,43 @@ export default function CaballosPage() {
       {/* Lista vacía */}
       {(() => {
         const q = search.toLowerCase();
+        const base = soloAtencion
+          ? (horses ?? []).filter(necesitaAtencion)
+          : soloSinCargar
+          ? (horses ?? []).filter(tieneSinCargar)
+          : (horses ?? []);
         const filteredHorses = search
-          ? (horses ?? []).filter((h) =>
+          ? base.filter((h) =>
               h.name.toLowerCase().includes(q) ||
               h.breed?.name.toLowerCase().includes(q) ||
               h.microchip?.includes(q) ||
               h.owner?.name.toLowerCase().includes(q)
             )
-          : (horses ?? []);
+          : base;
 
         return !filteredHorses.length ? (
         <EmptyState
-          icon={search ? SearchIcon : HorseIllustration}
-          illustration={!search}
-          title={search ? 'No encontramos caballos con esa búsqueda' : 'Todavía no registraste caballos'}
+          icon={search || filtro ? SearchIcon : HorseIllustration}
+          illustration={!search && !filtro}
+          title={
+            search ? 'No encontramos caballos con esa búsqueda'
+            : soloAtencion ? 'Está todo al día'
+            : soloSinCargar ? 'Libreta completa'
+            : 'Todavía no registraste caballos'
+          }
           message={
             search
               ? `Probá con otro nombre o limpiá la búsqueda para ver todos.`
+              : soloAtencion
+              ? 'Ningún caballo tiene vacunas vencidas ni por vencer.'
+              : soloSinCargar
+              ? 'Todos los caballos tienen sus vacunas cargadas.'
               : 'Cargá tu primer caballo para empezar a registrar eventos, salud y entrenamientos.'
           }
           action={
-            !search && can('horses', 'create')
+            filtro
+              ? { label: 'Ver todos', onClick: () => cambiarFiltro(null) }
+              : !search && can('horses', 'create')
               ? { label: 'Registrar caballo', onClick: () => setShowForm(true) }
               : undefined
           }

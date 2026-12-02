@@ -16,6 +16,7 @@ import { PressableScale } from '../../../components/PressableScale';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, shadow } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { entradaLista } from '../../../styles/motion';
 
 /**
@@ -70,6 +71,7 @@ export default function FacturacionScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
   const { data: bills, isLoading, isError, refetch, isRefetching } = useBills();
@@ -107,7 +109,7 @@ export default function FacturacionScreen() {
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
       <ScrollView
-        contentContainerStyle={s.contenido}
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         refreshControl={refresco}
       >
@@ -183,7 +185,6 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  contenido: { paddingBottom: 120 },
   cuerpo: { paddingHorizontal: space[4], paddingTop: space[2] },
 
   // Superficie invertida (`c.text` de fondo, `c.bg` de tinta): funciona igual

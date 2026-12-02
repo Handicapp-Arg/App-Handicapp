@@ -10,6 +10,10 @@ export const Routes = {
   tabsHome:            '/(tabs)',
   tabsInicio:          '/(tabs)/inicio',
   tabsCaballos:        '/(tabs)/caballos',
+  /** El listado con el filtro "Atención" ya puesto: adonde llevan las filas contadas de Hoy. */
+  caballosAtencion:    '/(tabs)/caballos?atencion=1',
+  /** El listado filtrado por "Sin cargar": adonde lleva la línea gris de vacunas por cargar de Hoy. */
+  caballosSinCargar:   '/(tabs)/caballos?sin_cargar=1',
   tabsEventos:         '/(tabs)/eventos',
   eventoNuevo:         '/(tabs)/eventos/nuevo',
   tabsAgenda:          '/(tabs)/agenda',
@@ -49,6 +53,7 @@ export const Routes = {
   caballo:             (id: string) => `/(tabs)/caballos/${id}`,
   caballoNuevo:        '/(tabs)/caballos/nuevo',
   caballoEditar:       (id: string) => `/(tabs)/caballos/${id}/editar`,
+  caballoSanidad:      (id: string) => `/(tabs)/caballos/${id}/sanidad`,
   caballoSanidadNuevo: (id: string) => `/(tabs)/caballos/${id}/sanidad-nuevo`,
   caballoEventoNuevo:  (id: string) => `/(tabs)/caballos/${id}/evento-nuevo`,
   perfilEditar:        '/(tabs)/perfil/editar',

@@ -20,17 +20,30 @@ import { Avatar } from '../../components/Avatar';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { useToast } from '../../components/Toast';
+import { Skeleton } from '../../components/Skeleton';
 import { space, text, weight, radius, shadow, touch } from '../../styles/tokens';
-import { fontFamily } from '../../styles/fonts';
 import { AppImage } from '../../components/AppImage';
 import { fechaHumana } from '../../lib/fechas';
 
 const DISCIPLINES = ['Paso', 'Trote', 'Galope', 'Salto', 'Doma'] as const;
 const RESPONSES = ['Bien', 'Normal', 'Cansado'] as const;
 
+/**
+ * Medidas propias del modo de campo (ADR 0001): se cargan a caballo, con
+ * guantes y sol de frente, así que no se achican al tamaño de los tokens.
+ */
+/** Miniatura de cada foto sacada y del botón "Otra". */
+const MINIATURA_FOTO = 72;
+/** Botón de quitar foto sobre la miniatura: chico pero con hitSlop generoso. */
+const QUITAR_FOTO = 18;
+/** Columna de fecha en el historial: fija para que las filas queden alineadas. */
+const ANCHO_FECHA_HISTORIAL = 60;
+/** Alto del botón Guardar, un poco más que touch.button para el dedo con guante. */
+const RELLENO_BOTON_CAMPO = space[4] + 2;
+
 function StarsRow({ value, color, faint }: { value: number; color: string; faint: string }) {
   return (
-    <View style={{ flexDirection: 'row', gap: 2 }}>
+    <View style={{ flexDirection: 'row', gap: space[1] / 2 }}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Star
           key={n}
@@ -63,6 +76,21 @@ function HistoryRow({ item, c, s }: { item: TrainingHistoryItem; c: ThemeColors;
       {item.intensity != null && item.intensity > 0 && (
         <StarsRow value={item.intensity} color={c.brand} faint={c.borderStrong} />
       )}
+    </View>
+  );
+}
+
+/** Misma silueta que HistoryRow, para que al cargar no salte nada de lugar. */
+function HistoryRowSkeleton({ s }: { s: Styles }) {
+  return (
+    <View style={s.histRow}>
+      <View style={s.histDateBox}>
+        <Skeleton height={text.sm} width="80%" />
+      </View>
+      <View style={[s.histBody, { gap: space[1] }]}>
+        <Skeleton height={text.base} width="55%" />
+        <Skeleton height={text.sm} width="35%" />
+      </View>
     </View>
   );
 }
@@ -362,7 +390,9 @@ export default function JineteHorse() {
         </View>
 
         {histLoading ? (
-          <ActivityIndicator color={c.brand} style={{ marginTop: space[4] }} />
+          <View style={s.histList}>
+            {[1, 2, 3].map((i) => <HistoryRowSkeleton key={i} s={s} />)}
+          </View>
         ) : histError && (!history || history.length === 0) ? (
           <ErrorState onRetry={refetchHistory} />
         ) : !history || history.length === 0 ? (
@@ -458,6 +488,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     fontWeight: weight.semibold,
     color: c.text,
   },
+  // Blanco fijo sobre el verde de marca: ver nota en `saveText`.
   chipTextActive: { color: colors.white },
   row: {
     flexDirection: 'row',
@@ -478,21 +509,22 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     backgroundColor: c.surfaceAlt,
     borderRadius: radius.lg,
     padding: space[4],
-    minHeight: 80,
+    minHeight: space[20],
     fontSize: text.base,
-    fontFamily: fontFamily.medium,
+    fontWeight: weight.medium,
     color: c.text,
   },
-  photoThumb: { width: 72, height: 72, borderRadius: radius.md, overflow: 'hidden', position: 'relative' },
+  photoThumb: { width: MINIATURA_FOTO, height: MINIATURA_FOTO, borderRadius: radius.md, overflow: 'hidden', position: 'relative' },
   photoImg: { width: '100%', height: '100%' },
   photoRemove: {
-    position: 'absolute', top: 3, right: 3, width: 18, height: 18, borderRadius: 9,
-    backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center',
+    position: 'absolute', top: space[1], right: space[1], width: QUITAR_FOTO, height: QUITAR_FOTO, borderRadius: radius.full,
+    // Velo del theme sobre la foto (antes un rgba suelto): en claro es tinta al 35%, en oscuro negro al 60%.
+    backgroundColor: c.overlay, justifyContent: 'center', alignItems: 'center',
   },
   photoAdd: {
-    width: 72, height: 72, borderRadius: radius.md, borderWidth: 1.5,
+    width: MINIATURA_FOTO, height: MINIATURA_FOTO, borderRadius: radius.md, borderWidth: 1.5,
     borderColor: c.borderStrong, borderStyle: 'dashed', justifyContent: 'center',
-    alignItems: 'center', gap: 2, backgroundColor: c.surfaceAlt,
+    alignItems: 'center', gap: space[1] / 2, backgroundColor: c.surfaceAlt,
   },
   photoAddText: { fontSize: text.xs, color: c.textFaint, fontWeight: weight.semibold },
   labelOpt: { color: c.textFaint, fontWeight: weight.regular },
@@ -514,11 +546,13 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     minHeight: touch.button,
     backgroundColor: c.brand,
     borderRadius: radius.lg,
-    paddingVertical: space[4] + 2,
+    paddingVertical: RELLENO_BOTON_CAMPO,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadow.md,
   },
+  // Blanco fijo: es texto SOBRE el verde de marca, que es igual de claro de día y de noche
+  // (mismo criterio que `button.primaryText` en styles/common). El theme no tiene un "onBrand".
   saveText: {
     fontSize: text.lg,
     fontWeight: weight.bold,
@@ -547,10 +581,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     backgroundColor: c.surface,
     borderRadius: radius.lg,
     padding: space[3],
-    ...(c.isDark ? {} : { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }),
+    ...(c.isDark ? {} : shadow.sm),
   },
   histDateBox: {
-    width: 60,
+    width: ANCHO_FECHA_HISTORIAL,
     alignItems: 'center',
   },
   histDate: {
@@ -567,7 +601,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   histMeta: {
     fontSize: text.sm,
-    marginTop: 1,
+    marginTop: space[1] / 4,
     fontWeight: weight.medium,
     color: c.textMuted,
   },

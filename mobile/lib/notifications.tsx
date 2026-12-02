@@ -5,20 +5,14 @@ import { useRouter } from 'expo-router';
 
 import api, { getToken } from './api';
 import { clearBadge, setBadgeCount, usePushNotificationListeners, type PushPayload } from './push-notifications';
+import type { NotificationItem } from '../../packages/shared/src';
+
+// El aviso es el contrato compartido con web y backend (`horse`, `actor`,
+// `horse_id`, `ref_id`): se re-exporta para que las pantallas sigan importando
+// de acá y no dependan de la ruta del paquete.
+export type { NotificationItem };
 
 const WS_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://192.168.1.100:3001/api').replace('/api', '');
-
-export interface NotificationItem {
-  id: string;
-  type: string;
-  title: string;
-  message: string;
-  read: boolean;
-  recipient_id: string;
-  event_id: string | null;
-  actor_id: string | null;
-  created_at: string;
-}
 
 interface NotificationsContextType {
   unread: number;
@@ -28,6 +22,8 @@ interface NotificationsContextType {
   refresh: () => Promise<void>;
   markAllRead: () => Promise<void>;
   markOneRead: (id: string) => Promise<void>;
+  /** Borra el aviso. Optimista: sale de la lista al instante y vuelve si el servidor falla. */
+  removeOne: (id: string) => Promise<void>;
 }
 
 const NotificationsContext = createContext<NotificationsContextType>({
@@ -38,29 +34,45 @@ const NotificationsContext = createContext<NotificationsContextType>({
   refresh: async () => {},
   markAllRead: async () => {},
   markOneRead: async () => {},
+  removeOne: async () => {},
 });
 
 /** Mapea un payload push a una ruta interna. Centralizado para test/maintenance. */
 function deepLinkFor(payload: PushPayload): string | null {
   if (payload.deepLink && typeof payload.deepLink === 'string') return payload.deepLink;
+  // Cubre los 17 tipos de `NotificationKind` (packages/shared). Un push trae
+  // poco contexto (no viene `horse_id` ni `ref_id`), así que se abre la
+  // sección; el detalle exacto se resuelve desde la lista de avisos.
   switch (payload.type) {
     case 'event_created':
-    case 'health_reminder':
       return '/(tabs)/eventos';
+    case 'health_reminder':
+      return '/(tabs)/caballos?atencion=1';
+    case 'appointment_reminder':
+      return '/(tabs)/agenda';
     case 'invitation_received':
       return payload.token ? `/invitacion/${payload.token}` : '/organizacion';
     case 'invitation_accepted':
+    case 'join_request':
+    case 'join_approved':
+    case 'join_rejected':
       return '/organizacion';
     case 'boarding_request':
-      return '/(tabs)';
+      return '/solicitudes';
+    case 'boarding_accepted':
+    case 'boarding_rejected':
+      return '/(tabs)/caballos';
     case 'contract_signed':
     case 'contract_rejected':
       return '/(tabs)/contratos';
     case 'bill_created':
     case 'bill_disputed':
       return '/(tabs)/facturacion';
+    case 'activity_photo':
+    case 'routine_filled':
+      return '/supervision';
     default:
-      return null;
+      return '/notificaciones';
   }
 }
 
@@ -140,14 +152,16 @@ export function NotificationsProvider({ children, userId }: { children: React.Re
     onReceived: () => {
       void refresh();
     },
-    // El usuario tapeó la notificación → deep-link
+    // El usuario tapeó la notificación → deep-link.
+    // No se limpia el badge acá: tocar UN push no deja leídos los demás. El
+    // número del ícono sigue siempre al total sin leer (efecto de abajo) y
+    // baja solo cuando un aviso se marca leído.
     onResponse: (payload) => {
       const target = deepLinkFor(payload);
       if (target) {
         // expo-router acepta string libre — el cast a never permite rutas dinámicas
         router.push(target as never);
       }
-      void clearBadge();
       void refresh();
     },
   });
@@ -176,6 +190,16 @@ export function NotificationsProvider({ children, userId }: { children: React.Re
     }
   }, [refresh]);
 
+  // ─── removeOne: borrar un aviso (deslizar → Borrar) ───
+  const removeOne = useCallback(async (id: string) => {
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    try {
+      await api.delete(`/notifications/${id}`);
+    } catch {
+      await refresh();
+    }
+  }, [refresh]);
+
   // ─── Badge: el número del ícono sigue al total sin leer ───
   // El backend lo manda con cada push (para cuando la app está cerrada); acá lo
   // mantenemos al día mientras está abierta, para que baje al leer.
@@ -187,7 +211,7 @@ export function NotificationsProvider({ children, userId }: { children: React.Re
   const unread = notifications.filter((n) => !n.read).length;
 
   return (
-    <NotificationsContext.Provider value={{ unread, notifications, loading, isError, refresh, markAllRead, markOneRead }}>
+    <NotificationsContext.Provider value={{ unread, notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne }}>
       {children}
     </NotificationsContext.Provider>
   );

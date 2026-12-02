@@ -4,15 +4,11 @@ import { Repository } from 'typeorm';
 import { Horse } from '../horses/horse.entity';
 import { User } from '../auth/user.entity';
 import { PlansService } from '../plans/plans.service';
-import {
-  SANITARY_DISEASES,
-  healthStatusFromNextDue,
-  type HealthStatus,
-} from '../medical/medical.service';
+import { resolverLibreta, resumenLibreta, TIPOS_LIBRETA } from '../medical/health-status';
 
 export interface ReportSummary {
   horses: { total: number };
-  health: { total: number; rojo: number; amarillo: number };
+  health: { total: number; rojo: number; amarillo: number; sin_datos: number };
   expenses: {
     month_total: number;
     year_total: number;
@@ -85,48 +81,37 @@ export class ReportsService {
   }
 
   /**
-   * Semáforo sanitario agregado: sobre los caballos del user/org, cuántos tienen
-   * alguna enfermedad oficial en ROJO (vencido / sin registro) y en AMARILLO (<15d).
-   * Reusa SANITARY_DISEASES y healthStatusFromNextDue del módulo médico.
+   * Semáforo sanitario agregado sobre los caballos del user/org: cuántos tienen
+   * alguna vacuna VENCIDA, cuántos alguna POR VENCER (<15 d) y cuántos, sin
+   * nada vencido, tienen vacunas que nunca se cargaron. Cada caballo cuenta en
+   * una sola columna: la peor, con el mismo criterio que el listado y la libreta.
    */
   private async buildHealth(horseIds: string[]): Promise<ReportSummary['health']> {
-    if (horseIds.length === 0) return { total: 0, rojo: 0, amarillo: 0 };
+    if (horseIds.length === 0) return { total: 0, rojo: 0, amarillo: 0, sin_datos: 0 };
 
-    const records: { horse_id: string; name: string; next_due: string | null }[] =
+    // `::text` para que las fechas lleguen peladas y no como Date con zona.
+    const records: { horse_id: string; type: string; name: string; date: string; next_due: string | null }[] =
       await this.horseRepo.query(
-        `SELECT horse_id, name, next_due
+        `SELECT horse_id, type, name, date::text AS date, next_due::text AS next_due
            FROM medical_records
-          WHERE horse_id = ANY($1::uuid[]) AND type = 'sanidad'
+          WHERE horse_id = ANY($1::uuid[]) AND type = ANY($2::text[])
           ORDER BY date DESC`,
-        [horseIds],
+        [horseIds, [...TIPOS_LIBRETA]],
       );
 
-    // Agrupamos los registros sanitarios por caballo (ya vienen ordenados por fecha DESC).
-    const byHorse = new Map<string, { name: string; next_due: string | null }[]>();
+    const byHorse = new Map<string, typeof records>();
     for (const r of records) {
       const list = byHorse.get(r.horse_id) ?? [];
-      list.push({ name: r.name, next_due: r.next_due });
+      list.push(r);
       byHorse.set(r.horse_id, list);
     }
 
-    let rojo = 0;
-    let amarillo = 0;
+    const conteo = { total: horseIds.length, rojo: 0, amarillo: 0, sin_datos: 0 };
     for (const horseId of horseIds) {
-      const horseRecords = byHorse.get(horseId) ?? [];
-      let hasRojo = false;
-      let hasAmarillo = false;
-      for (const disease of SANITARY_DISEASES) {
-        // Último (más reciente) registro que matchea la enfermedad.
-        const last = horseRecords.find((r) => disease.match.test(r.name));
-        const status: HealthStatus = healthStatusFromNextDue(last?.next_due ?? null);
-        if (status === 'rojo') hasRojo = true;
-        else if (status === 'amarillo') hasAmarillo = true;
-      }
-      if (hasRojo) rojo += 1;
-      if (hasAmarillo) amarillo += 1;
+      const { status } = resumenLibreta(resolverLibreta(byHorse.get(horseId) ?? []));
+      if (status !== 'verde') conteo[status] += 1;
     }
-
-    return { total: horseIds.length, rojo, amarillo };
+    return conteo;
   }
 
   /**

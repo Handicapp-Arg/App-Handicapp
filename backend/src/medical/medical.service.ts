@@ -17,42 +17,17 @@ const TYPE_LABELS: Record<string, string> = {
   sanidad: 'Libreta sanitaria',
 };
 
-/**
- * Tipos de registro que pueden CUMPLIR una fila de la libreta sanitaria.
- *
- * La libreta miraba solo `sanidad`, pero en la práctica nadie carga así: una
- * antigripal se carga como `vacuna` y una desparasitación como
- * `desparasitacion`, que son los tipos que ofrece el formulario. Resultado:
- * caballos con todas las vacunas puestas mostraban la libreta entera en rojo,
- * y la fila "Desparasitación" no se podía cumplir nunca.
- *
- * Quedan afuera `analisis` y `tratamiento`, que no inmunizan contra nada.
- */
-export const TIPOS_LIBRETA = [
-  MedicalRecordType.SANIDAD,
-  MedicalRecordType.VACCINE,
-  MedicalRecordType.DEWORMING,
-];
+// Toda la lógica de la libreta (tipos que cuentan, enfermedades, semáforo)
+// vive en `health-status.ts`, espejo del módulo compartido con móvil y web.
+// Se reexporta para no romper lo que ya lo importaba desde acá.
+import {
+  healthStatusFromNextDue, resolverLibreta, sumarDias,
+  SANITARY_DISEASES, TIPOS_LIBRETA, type FilaLibreta, type HealthStatus,
+} from './health-status';
+export { healthStatusFromNextDue, SANITARY_DISEASES, TIPOS_LIBRETA, type HealthStatus };
 
-// Enfermedades oficiales de la libreta sanitaria con su vigencia (días).
-export const SANITARY_DISEASES: { key: string; name: string; validityDays: number; match: RegExp }[] = [
-  { key: 'aie',              name: 'AIE',             validityDays: 60,  match: /aie|anemia|coggins/i },
-  { key: 'encefalomielitis', name: 'Encefalomielitis', validityDays: 365, match: /encefalo/i },
-  { key: 'influenza',        name: 'Influenza',        validityDays: 90,  match: /influenza|gripe/i },
-  // `toxoide` a secas clasificaba un "Toxoide botulínico" como antitetánica.
-  { key: 'tetanos',          name: 'Tétanos',          validityDays: 365, match: /t[eé]tano|toxoide\s*tet/i },
-  { key: 'desparasitacion',  name: 'Desparasitación',  validityDays: 180, match: /desparasit|antiparasit|ivermectina|vermífug|vermifug/i },
-];
-
-import { healthStatusFromNextDue, type HealthStatus } from './health-status';
-// Se reexportan para no romper lo que ya los importaba desde acá.
-export { healthStatusFromNextDue, type HealthStatus };
-
-function addDays(dateISO: string, days: number): string {
-  const d = new Date(dateISO + 'T12:00:00');
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
-}
+/** Los mismos tipos, como enum de TypeORM para las consultas `In(...)`. */
+const TIPOS_LIBRETA_ENUM = TIPOS_LIBRETA.map((t) => t as MedicalRecordType);
 
 @Injectable()
 export class MedicalService {
@@ -77,30 +52,20 @@ export class MedicalService {
   }
 
   /** Libreta sanitaria: último registro sanitario de cada enfermedad oficial con su semáforo. */
-  async getHealthBook(horseId: string, user: User): Promise<
-    { key: string; name: string; validityDays: number; last: MedicalRecord | null; next_due: string | null; status: HealthStatus }[]
-  > {
+  async getHealthBook(horseId: string, user: User): Promise<FilaLibreta<MedicalRecord>[]> {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
+    return this.libretaDe(horseId);
+  }
 
+  /** La libreta con el ÚNICO criterio válido (el compartido con el listado y los clientes). */
+  private async libretaDe(horseId: string): Promise<FilaLibreta<MedicalRecord>[]> {
     const records = await this.recordRepository.find({
-      where: { horse_id: horseId, type: In(TIPOS_LIBRETA) },
+      where: { horse_id: horseId, type: In(TIPOS_LIBRETA_ENUM) },
       order: { date: 'DESC' },
     });
-
-    return SANITARY_DISEASES.map((disease) => {
-      const last = records.find((r) => disease.match.test(r.name)) ?? null;
-      const next_due = last?.next_due ?? null;
-      return {
-        key: disease.key,
-        name: disease.name,
-        validityDays: disease.validityDays,
-        last,
-        next_due,
-        status: healthStatusFromNextDue(next_due),
-      };
-    });
+    return resolverLibreta(records);
   }
 
   async create(horseId: string, dto: CreateMedicalRecordDto, user: User): Promise<MedicalRecord> {
@@ -114,7 +79,7 @@ export class MedicalService {
     // tipo propio: sin esto se guardaba sin vencimiento y la libreta la seguía
     // mostrando en rojo aunque estuviera hecha.
     let nextDue = dto.next_due ?? null;
-    if (TIPOS_LIBRETA.includes(dto.type) && !nextDue) {
+    if (TIPOS_LIBRETA_ENUM.includes(dto.type) && !nextDue) {
       // Una vacuna combinada ("Triple: tétanos, influenza y encefalomielitis")
       // coincide con varias enfermedades de vigencias distintas. Se toma la MÁS
       // CORTA, no la primera de la lista: con la primera, la libreta mostraba
@@ -124,7 +89,7 @@ export class MedicalService {
       const vigencias = SANITARY_DISEASES
         .filter((d) => d.match.test(dto.name ?? ''))
         .map((d) => d.validityDays);
-      if (vigencias.length) nextDue = addDays(dto.date, Math.min(...vigencias));
+      if (vigencias.length) nextDue = sumarDias(dto.date, Math.min(...vigencias));
     }
 
     return this.recordRepository.save(
@@ -281,22 +246,14 @@ export class MedicalService {
       );
     }
 
-    // Libreta sanitaria: último registro sanitario de cada enfermedad oficial.
-    const records = await this.recordRepository.find({
-      where: { horse_id: horseId, type: In(TIPOS_LIBRETA) },
-      order: { date: 'DESC' },
-    });
-    const diseases = SANITARY_DISEASES.map((disease) => {
-      const last = records.find((r) => disease.match.test(r.name)) ?? null;
-      const next_due = last?.next_due ?? null;
-      return { name: disease.name, next_due, status: healthStatusFromNextDue(next_due) };
-    });
+    // La misma libreta que ven la app y el listado: un certificado no puede decir otra cosa.
+    const diseases = await this.libretaDe(horseId);
 
-    const STATUS_LABEL: Record<HealthStatus | 'sin', string> = {
+    const STATUS_LABEL: Record<HealthStatus, string> = {
       verde: 'Vigente',
       amarillo: 'Por vencer',
       rojo: 'Vencido',
-      sin: 'Sin registro',
+      sin_datos: 'Sin registro',
     };
 
     const pdfDoc = await PDFDocument.create();
@@ -311,7 +268,7 @@ export class MedicalService {
     const green = rgb(0.05, 0.5, 0.24);
     const amber = rgb(0.72, 0.45, 0.05);
     const red = rgb(0.72, 0.11, 0.11);
-    const statusColor = (s: HealthStatus | 'sin') => (s === 'verde' ? green : s === 'amarillo' ? amber : red);
+    const statusColor = (s: HealthStatus) => (s === 'verde' ? green : s === 'amarillo' ? amber : s === 'sin_datos' ? gray : red);
 
     // Header (clon del historial médico)
     page.drawRectangle({ x: 0, y: height - 90, width, height: 90, color: dark });
@@ -347,8 +304,8 @@ export class MedicalService {
     page.drawText('ESTADO SANITARIO', { x: 40, y, size: 10, font: boldFont, color: dark });
     y -= 20;
     for (const d of diseases) {
-      const label = d.next_due ? STATUS_LABEL[d.status] : STATUS_LABEL.sin;
-      const color = d.next_due ? statusColor(d.status) : red;
+      const label = STATUS_LABEL[d.status];
+      const color = statusColor(d.status);
       page.drawText(d.name, { x: 44, y, size: 11, font: boldFont, color: dark });
       page.drawText(label, { x: 260, y, size: 10, font: boldFont, color });
       if (d.next_due) {

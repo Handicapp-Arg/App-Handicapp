@@ -9,6 +9,9 @@ import { MedicalRecord } from '../medical/medical-record.entity';
 import { DailyRoutine } from '../routines/daily-routine.entity';
 import { ActivityPhoto } from '../activity-photos/activity-photo.entity';
 import { TrainingMetrics } from '../events/training-metrics.entity';
+import { ServiceAppointment } from '../agenda/service-appointment.entity';
+import { Bill } from '../billing/bill.entity';
+import { HorsesModule } from '../horses/horses.module';
 
 @Module({
   imports: [
@@ -20,7 +23,11 @@ import { TrainingMetrics } from '../events/training-metrics.entity';
       DailyRoutine,
       ActivityPhoto,
       TrainingMetrics,
+      ServiceAppointment,
+      Bill,
     ]),
+    // Para que Hoy use el mismo listado y semáforo que la pantalla de caballos.
+    HorsesModule,
   ],
   controllers: [DashboardController],
   providers: [DashboardService],

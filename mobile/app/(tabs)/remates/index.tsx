@@ -15,6 +15,7 @@ import { ErrorState } from '../../../components/ErrorState';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, touch } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { nav, Routes } from '../../../lib/routes';
 import type { Auction } from '../../../../packages/shared/src/types';
 import { formatMoney, type Currency } from '../../../lib/currency';
@@ -79,6 +80,7 @@ export default function RematesTab() {
   const [filterStatus, setFilterStatus] = useState('active');
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const s = useMemo(() => makeStyles(c), [c]);
 
   const { data, isLoading, isError, refetch, isRefetching } = useAuctions({
@@ -167,7 +169,7 @@ export default function RematesTab() {
           data={items}
           keyExtractor={(i) => i.id}
           ListHeaderComponent={Header}
-          contentContainerStyle={s.list}
+          contentContainerStyle={[s.list, { paddingBottom: pie }]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} />
@@ -231,7 +233,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   filterBtnText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textMuted },
   filterBtnTextActive: { color: c.text },
 
-  list: { paddingBottom: 120, flexGrow: 1 },
+  list: { flexGrow: 1 },
   rowWrap: { paddingHorizontal: space[4] },
 
   /* Fila plana de lista con separador hairline (patrón Más) */

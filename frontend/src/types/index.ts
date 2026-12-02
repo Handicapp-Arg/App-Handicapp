@@ -1,3 +1,5 @@
+import type { ResumenSanitario } from '../../../packages/shared/src/sanidad';
+
 export interface Role {
   id: string;
   name: string;
@@ -64,6 +66,8 @@ export interface Horse {
   events?: Event[];
   co_owners?: HorseOwnership[];
   public_token: string | null;
+  /** Semáforo sanitario que calcula el backend en el listado. Ausente en otras respuestas. */
+  health?: ResumenSanitario;
   created_at: string;
 }
 

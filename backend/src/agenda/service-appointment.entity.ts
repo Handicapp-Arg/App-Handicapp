@@ -46,7 +46,8 @@ export class ServiceAppointment {
   professional: string | null;
 
   // Cuántas horas antes avisar. Default 24 para que los turnos ya existentes
-  // conserven el comportamiento histórico; NULL (o 0) significa "no avisar".
+  // conserven el comportamiento histórico; NULL significa "no avisar". Acá
+  // nunca llega un 0: el DTO lo normaliza a NULL antes de guardar.
   @Column({ type: 'int', nullable: true, default: 24 })
   remind_hours_before: number | null;
 

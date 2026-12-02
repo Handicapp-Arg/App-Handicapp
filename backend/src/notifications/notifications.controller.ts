@@ -2,7 +2,11 @@ import {
   Controller,
   Get,
   Patch,
+  Delete,
+  Param,
   Body,
+  HttpCode,
+  HttpStatus,
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
@@ -34,5 +38,12 @@ export class NotificationsController {
     @GetUser() user: User,
   ) {
     return this.service.markAsRead(user.id, dto.id);
+  }
+
+  /** Borrar un aviso. Solo el destinatario puede; el de otro no existe para él. */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@Param('id') id: string, @GetUser() user: User) {
+    return this.service.remove(user.id, id);
   }
 }

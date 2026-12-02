@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
+  View, Text, StyleSheet, ScrollView, TextInput,
   ActivityIndicator, Alert,
 } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
@@ -19,7 +19,6 @@ import { haptic } from '../../../lib/haptics';
 import { colors } from '../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, touch, brandShadow } from '../../../styles/tokens';
-import { useCommonStyles } from '../../../styles/common';
 import { useToast } from '../../../components/Toast';
 import { PressableScale } from '../../../components/PressableScale';
 
@@ -29,6 +28,9 @@ const CURRENCY_LABELS: Record<'ARS' | 'USD', string> = {
   ARS: '$ ARS — Pesos',
   USD: 'US$ USD — Dólares',
 };
+
+/** Alto del área de notas: tres líneas cómodas sin que el formulario se estire. */
+const ALTO_NOTAS = 100;
 
 interface DraftItem { description: string; quantity: number; unit_price: number }
 
@@ -49,44 +51,41 @@ function PeriodoSheet({ visible, onClose, month, year, onChangeMonth, onChangeYe
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Período">
       <View style={s.yearRow}>
-        <TouchableOpacity
+        <PressableScale
           style={s.yearBtn}
           onPress={() => { haptic.selection(); onChangeYear(year - 1); }}
-          activeOpacity={0.7}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Año anterior"
         >
           <ChevronLeft size={20} color={c.textMuted} strokeWidth={2} />
-        </TouchableOpacity>
+        </PressableScale>
         <Text style={s.yearText}>{year}</Text>
-        <TouchableOpacity
+        <PressableScale
           style={s.yearBtn}
           onPress={() => { haptic.selection(); onChangeYear(year + 1); }}
-          activeOpacity={0.7}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Año siguiente"
         >
           <ChevronRight size={20} color={c.textMuted} strokeWidth={2} />
-        </TouchableOpacity>
+        </PressableScale>
       </View>
       <View style={s.mesGrid}>
         {MESES.map((m, idx) => {
           const activo = idx + 1 === month;
           return (
-            <TouchableOpacity
+            <PressableScale
               key={m}
               style={s.mesCelda}
               onPress={() => { haptic.selection(); onChangeMonth(idx + 1); onClose(); }}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityState={{ selected: activo }}
               accessibilityLabel={m}
             >
               {activo && <Check size={16} color={c.brand} strokeWidth={2.5} />}
               <Text style={[s.mesText, activo && s.mesTextActivo]}>{m.slice(0, 3)}</Text>
-            </TouchableOpacity>
+            </PressableScale>
           );
         })}
       </View>
@@ -97,24 +96,31 @@ function PeriodoSheet({ visible, onClose, month, year, onChangeMonth, onChangeYe
 const makePeriodoStyles = (c: ThemeColors) => StyleSheet.create({
   yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[4], paddingVertical: space[1] },
   yearBtn: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
-  yearText: { fontSize: text.md, fontWeight: weight.semibold, color: c.text, minWidth: 64, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  // Ancho fijo para que las flechas no se muevan al cambiar de año.
+  yearText: { fontSize: text.md, fontWeight: weight.semibold, color: c.text, minWidth: space[16], textAlign: 'center', fontVariant: ['tabular-nums'] },
   mesGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: space[2] },
   mesCelda: { width: '25%', minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[1] },
   mesText: { fontSize: text.md, color: c.textMuted },
   mesTextActivo: { color: c.text, fontWeight: weight.semibold },
 });
 
-/** Hoja chica de 3 campos — acción rápida legítima de FormSheet, aunque el formulario padre sea pantalla completa. */
+/**
+ * Hoja chica de 3 campos — acción rápida legítima de FormSheet, aunque el
+ * formulario padre sea pantalla completa. Los campos siguen la anatomía de
+ * `FormularioTurno`: rótulo arriba, campo alto y relleno, sin borde.
+ */
 function AddItemSheet({ visible, onClose, onAdd, c }: {
   visible: boolean;
   onClose: () => void;
   onAdd: (item: DraftItem) => void;
   c: ThemeColors;
 }) {
-  const { button, input } = useCommonStyles();
+  const s = useMemo(() => makeItemStyles(c), [c]);
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [unitPrice, setUnitPrice] = useState('');
+  const cantidadRef = useRef<TextInput>(null);
+  const precioRef = useRef<TextInput>(null);
 
   const reset = () => { setDescription(''); setQuantity('1'); setUnitPrice(''); };
 
@@ -134,48 +140,84 @@ function AddItemSheet({ visible, onClose, onAdd, c }: {
       onClose={() => { reset(); onClose(); }}
       title="Agregar ítem"
       footer={
-        <TouchableOpacity
-          style={[button.primary, { flex: 1 }, !canAdd && { opacity: 0.5 }]}
+        <PressableScale
+          style={[s.submitBtn, !canAdd && s.submitBtnOff]}
           disabled={!canAdd}
           onPress={handleAdd}
+          accessibilityRole="button"
+          accessibilityLabel="Agregar el ítem a la factura"
         >
-          <Text style={button.primaryText}>Agregar</Text>
-        </TouchableOpacity>
+          <Text style={s.submitBtnText}>Agregar</Text>
+        </PressableScale>
       }
     >
-      <TextInput
-        style={input.base}
-        value={description}
-        onChangeText={setDescription}
-        placeholder="Concepto, ej: Pensión mensual"
-        placeholderTextColor={c.textFaint}
-        returnKeyType="next"
-        autoFocus
-      />
-      <View style={{ flexDirection: 'row', gap: space[3] }}>
+      <View style={s.campo}>
+        <Text style={s.rotulo}>Concepto</Text>
         <TextInput
-          style={[input.base, { flex: 1 }]}
-          value={quantity}
-          onChangeText={setQuantity}
-          placeholder="Cantidad"
+          style={s.input}
+          value={description}
+          onChangeText={setDescription}
+          placeholder="Concepto, ej: Pensión mensual"
           placeholderTextColor={c.textFaint}
-          keyboardType="decimal-pad"
           returnKeyType="next"
+          onSubmitEditing={() => cantidadRef.current?.focus()}
+          blurOnSubmit={false}
+          autoFocus
         />
-        <TextInput
-          style={[input.base, { flex: 1 }]}
-          value={unitPrice}
-          onChangeText={setUnitPrice}
-          placeholder="Precio unitario"
-          placeholderTextColor={c.textFaint}
-          keyboardType="decimal-pad"
-          returnKeyType="done"
-          onSubmitEditing={handleAdd}
-        />
+      </View>
+      <View style={s.filaDoble}>
+        <View style={[s.campo, { flex: 1 }]}>
+          <Text style={s.rotulo}>Cantidad</Text>
+          <TextInput
+            ref={cantidadRef}
+            style={s.input}
+            value={quantity}
+            onChangeText={setQuantity}
+            placeholder="Cantidad"
+            placeholderTextColor={c.textFaint}
+            keyboardType="decimal-pad"
+            returnKeyType="next"
+            onSubmitEditing={() => precioRef.current?.focus()}
+            blurOnSubmit={false}
+          />
+        </View>
+        <View style={[s.campo, { flex: 1 }]}>
+          <Text style={s.rotulo}>Precio unitario</Text>
+          <TextInput
+            ref={precioRef}
+            style={s.input}
+            value={unitPrice}
+            onChangeText={setUnitPrice}
+            placeholder="Precio unitario"
+            placeholderTextColor={c.textFaint}
+            keyboardType="decimal-pad"
+            returnKeyType="done"
+            onSubmitEditing={handleAdd}
+          />
+        </View>
       </View>
     </FormSheet>
   );
 }
+
+const makeItemStyles = (c: ThemeColors) => StyleSheet.create({
+  campo: { gap: space[2] },
+  filaDoble: { flexDirection: 'row', gap: space[3] },
+  rotulo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
+  input: {
+    height: touch.field, borderRadius: radius.field,
+    paddingHorizontal: space[4], backgroundColor: c.surfaceAlt,
+    fontSize: text.md, color: c.text,
+  },
+  submitBtn: {
+    flex: 1, height: touch.button, borderRadius: radius.button,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: c.brand,
+    ...(c.isDark ? {} : brandShadow(c.brand)),
+  },
+  submitBtnOff: { opacity: 0.45 },
+  submitBtnText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
+});
 
 export default function NuevaFacturaScreen() {
   const router = useRouter();
@@ -289,10 +331,16 @@ export default function NuevaFacturaScreen() {
         <View style={s.section}>
           <View style={s.itemsHeader}>
             <Text style={s.sectionTitle}>Ítems</Text>
-            <TouchableOpacity onPress={() => { haptic.light(); setAddingItem(true); }} activeOpacity={0.7} style={s.addItemBtn}>
-              <Plus size={14} color={c.brand} strokeWidth={2.5} />
+            {/* Secundario en campo neutro: el verde queda para el CTA de abajo. */}
+            <PressableScale
+              onPress={() => { haptic.light(); setAddingItem(true); }}
+              style={s.addItemBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Agregar ítem"
+            >
+              <Plus size={16} color={c.text} strokeWidth={2.5} />
               <Text style={s.addItemText}>Agregar ítem</Text>
-            </TouchableOpacity>
+            </PressableScale>
           </View>
           {items.length === 0 ? (
             <Text style={s.mutedNote}>Todavía no agregaste ítems.</Text>
@@ -304,16 +352,15 @@ export default function NuevaFacturaScreen() {
                   <Text style={s.itemMeta}>{item.quantity} × {formatMoney(item.unit_price, currency)}</Text>
                 </View>
                 <Text style={s.itemTotal}>{formatMoney(item.quantity * item.unit_price, currency)}</Text>
-                <TouchableOpacity
+                <PressableScale
                   style={s.removeItemBtn}
                   onPress={() => removeItem(i)}
-                  activeOpacity={0.7}
                   accessibilityRole="button"
                   accessibilityLabel={`Eliminar ítem ${item.description}`}
                   hitSlop={8}
                 >
                   <Trash2 size={16} color={c.textFaint} strokeWidth={2} />
-                </TouchableOpacity>
+                </PressableScale>
               </View>
             ))
           )}
@@ -332,18 +379,17 @@ export default function NuevaFacturaScreen() {
             placeholderTextColor={c.textFaint}
           />
         </View>
-
-        {/* Total hero */}
-        <View style={s.totalHero}>
-          <Text style={s.totalHeroLabel}>Total</Text>
-          <Text style={s.totalHeroValue}>{formatMoney(total, currency)}</Text>
-        </View>
       </ScrollView>
 
-      {/* Footer fijo */}
+      {/* Footer fijo: el total vive pegado al CTA para que se lea antes de
+          confirmar, sin tener que scrollear hasta el final. */}
       <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
+        <View style={s.totalFila}>
+          <Text style={s.totalRotulo}>Total</Text>
+          <Text style={s.totalValor}>{formatMoney(total, currency)}</Text>
+        </View>
         <PressableScale
-          style={[s.submitBtn, !canSubmit && { opacity: 0.5 }]}
+          style={[s.submitBtn, !canSubmit && s.submitBtnOff]}
           disabled={!canSubmit}
           onPress={() => { void handleSubmit(); }}
           accessibilityRole="button"
@@ -397,28 +443,32 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   sectionTitle: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
   mutedNote: { fontSize: text.base, color: c.textFaint },
 
-  ownerBox: { borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], backgroundColor: c.surfaceAlt },
-  ownerName: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  ownerPlaceholder: { fontSize: text.base, color: c.textFaint },
+  ownerBox: { minHeight: touch.field, justifyContent: 'center', borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], backgroundColor: c.surfaceAlt },
+  ownerName: { fontSize: text.md, fontWeight: weight.semibold, color: c.text },
+  ownerPlaceholder: { fontSize: text.md, color: c.textFaint },
 
   itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  addItemBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  addItemText: { fontSize: text.sm, fontWeight: weight.bold, color: c.brand },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingVertical: space[3] },
+  addItemBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: space[1],
+    height: touch.min, paddingHorizontal: space[3],
+    borderRadius: radius.field, backgroundColor: c.surfaceAlt,
+  },
+  addItemText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingVertical: space[2] },
   itemRowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
   itemDesc: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  itemMeta: { fontSize: text.xs, color: c.textFaint, marginTop: 2, fontVariant: ['tabular-nums'] },
+  itemMeta: { fontSize: text.xs, color: c.textFaint, marginTop: space[1], fontVariant: ['tabular-nums'] },
   itemTotal: { fontSize: text.base, fontWeight: weight.bold, color: c.text, fontVariant: ['tabular-nums'] },
-  removeItemBtn: { width: 28, height: 28, justifyContent: 'center', alignItems: 'center' },
+  removeItemBtn: { width: touch.min, height: touch.min, justifyContent: 'center', alignItems: 'center' },
 
-  textarea: { borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], fontSize: text.md, color: c.text, backgroundColor: c.surfaceAlt, height: 100, textAlignVertical: 'top' },
-
-  totalHero: { alignItems: 'center', paddingVertical: space[6], gap: space[1] },
-  totalHeroLabel: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
-  totalHeroValue: { fontSize: text.display, fontWeight: weight.bold, color: c.text, letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
+  textarea: { borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], fontSize: text.md, color: c.text, backgroundColor: c.surfaceAlt, height: ALTO_NOTAS, textAlignVertical: 'top' },
 
   // Footer sin borde ni sombra: solo aire, como eventos/nuevo.
-  footer: { paddingHorizontal: space[4], paddingTop: space[3] },
+  footer: { paddingHorizontal: space[4], paddingTop: space[3], gap: space[3], backgroundColor: c.bg },
+  totalFila: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  totalRotulo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
+  totalValor: { fontSize: text.xl, fontWeight: weight.bold, color: c.text, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
   submitBtn: { backgroundColor: c.brand, borderRadius: radius.button, height: touch.button, justifyContent: 'center', alignItems: 'center', ...(c.isDark ? {} : brandShadow(c.brand)) },
-  submitBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
+  submitBtnOff: { opacity: 0.45 },
+  submitBtnText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
 });

@@ -23,6 +23,7 @@ import { haptic } from '../../lib/haptics';
 import { colors } from '../../lib/colors';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { space, text, radius, weight, touch, shadow } from '../../styles/tokens';
+import { usePieConBarra } from '../../lib/barra';
 import { entradaFila } from '../../styles/motion';
 import { FormSheet } from '../../components/FormSheet';
 
@@ -158,6 +159,7 @@ function RequestModal({
 
 export default function DirectorioScreen() {
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const router = useRouter();
   const { user } = useAuth();
   const { c } = useTheme();
@@ -203,7 +205,7 @@ export default function DirectorioScreen() {
   return (
     <View style={[s.root, { paddingTop: insets.top }]}>
       <ScrollView
-        contentContainerStyle={s.contenido}
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
@@ -364,7 +366,6 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  contenido: { paddingBottom: 120 },
   cuerpo: { paddingHorizontal: space[4], paddingTop: space[2] },
 
   buscador: {

@@ -15,14 +15,27 @@ import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
 import { space, text, weight, radius, shadow } from '../../styles/tokens';
 import { diaLargo } from '../../lib/fechas';
-import { fontFamily } from '../../styles/fonts';
 import type { Horse } from '../../../packages/shared/src';
 import { AppImage } from '../../components/AppImage';
+
+/**
+ * Medidas propias del modo de campo (ADR 0001): más grandes que los tokens
+ * generales porque la pantalla se usa en el box, con guantes y sol de frente.
+ * Del rediseño toma solo la base; el tamaño de lo que se toca no se achica.
+ */
+/** Miniatura del caballo en la lista: se reconoce de un vistazo. */
+const FOTO_LISTA = 84;
+/** Inicial dentro de la miniatura, mayor que text.display para leerse de lejos. */
+const INICIAL_MINIATURA = 40;
+/** Fecha del saludo, entre text.md y text.lg: se lee sin acercar el teléfono. */
+const TEXTO_FECHA = 19;
+/** Aire vertical del botón Salir, un poco más que touch.button para el dedo con guante. */
+const RELLENO_BOTON_CAMPO = space[4] + 2;
 
 function HorseRowSkeleton({ s }: { s: Styles }) {
   return (
     <View style={s.card}>
-      <Skeleton width={84} height={84} borderRadius={radius.lg} />
+      <Skeleton width={FOTO_LISTA} height={FOTO_LISTA} borderRadius={radius.lg} />
       <View style={s.skeletonLines}>
         <Skeleton height={22} width="60%" />
       </View>
@@ -131,9 +144,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     fontWeight: weight.extrabold,
     color: c.text,
   },
-  // Tamaño intermedio a propósito (más grande que text.md): pantalla de campo, hay que leerla de un vistazo.
   date: {
-    fontSize: 19,
+    fontSize: TEXTO_FECHA,
     marginTop: space[1],
     fontWeight: weight.medium,
     color: c.textMuted,
@@ -160,14 +172,15 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     ...(c.isDark ? {} : shadow.sm),
   },
   photo: {
-    width: 84,
-    height: 84,
+    width: FOTO_LISTA,
+    height: FOTO_LISTA,
     borderRadius: radius.lg,
     backgroundColor: c.surfaceAlt,
   },
   photoPlaceholder: { justifyContent: 'center', alignItems: 'center', backgroundColor: c.brand },
-  // 40: mayor que text.display a propósito, para que la inicial se lea de lejos en la miniatura.
-  photoInitial: { fontSize: 40, fontFamily: fontFamily.extrabold, fontWeight: weight.semibold, color: colors.white },
+  // Blanco fijo: es texto SOBRE el verde de marca, que es igual de claro de día y de noche
+  // (mismo criterio que `button.primaryText` en styles/common). El theme no tiene un "onBrand".
+  photoInitial: { fontSize: INICIAL_MINIATURA, fontWeight: weight.extrabold, color: colors.white },
   cardName: {
     flex: 1,
     marginLeft: space[4],
@@ -187,7 +200,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     gap: space[3],
     backgroundColor: c.surfaceAlt,
     borderRadius: radius.lg,
-    paddingVertical: space[4] + 2,
+    paddingVertical: RELLENO_BOTON_CAMPO,
   },
   exitText: {
     fontSize: text.lg,

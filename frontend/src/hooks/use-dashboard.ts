@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import type { Horse, Event } from '@/types';
+// Contrato compartido con el móvil: el backend arma el Hoy y las dos apps lo pintan igual.
+import type { Hoy } from '../../../packages/shared/src/hoy';
+
+export type { Hoy, HoyAtencionFila, HoyTurno, HoyFeedItem, HoyBloque } from '../../../packages/shared/src/hoy';
 
 export interface AdminDashboard {
   role: 'admin';
@@ -67,6 +71,20 @@ export function useDashboard() {
     queryKey: ['dashboard'],
     queryFn: async () => {
       const { data } = await api.get('/dashboard');
+      return data;
+    },
+  });
+}
+
+/**
+ * Hoy: la primera pantalla de la familia de gestión (docs/adr/0001).
+ * Un solo request; el backend ya decide qué bloque del rol corresponde.
+ */
+export function useHoy() {
+  return useQuery<Hoy>({
+    queryKey: ['dashboard', 'hoy'],
+    queryFn: async () => {
+      const { data } = await api.get('/dashboard/hoy');
       return data;
     },
   });

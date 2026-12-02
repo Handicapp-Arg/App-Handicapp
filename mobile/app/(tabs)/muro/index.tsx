@@ -21,6 +21,7 @@ import { Avatar as UserAvatar } from '../../../components/Avatar';
 import { PressableScale } from '../../../components/PressableScale';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, shadow, touch } from '../../../styles/tokens';
+import { usePieConBarra } from '../../../lib/barra';
 import { entradaLista } from '../../../styles/motion';
 import { fontFamily } from '../../../styles/fonts';
 import {
@@ -387,6 +388,7 @@ const MuroHeader = memo(function MuroHeader({ c, s }: { c: ThemeColors; s: Style
 
 export default function MuroTab() {
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { user } = useAuth();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -479,7 +481,7 @@ export default function MuroTab() {
             renderItem={renderItem}
             keyExtractor={(item) => item.id}
             ListHeaderComponent={Encabezado}
-            contentContainerStyle={s.list}
+            contentContainerStyle={{ paddingBottom: pie }}
             showsVerticalScrollIndicator={false}
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
@@ -536,7 +538,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
   /** Contenedor de la lista: sólo existe para animar la entrada del conjunto. */
   flex: { flex: 1 },
-  list: { paddingBottom: 120 },
   deshabilitado: { opacity: 0.4 },
   // --- Encabezado ------------------------------------------------------------
   seccion: {

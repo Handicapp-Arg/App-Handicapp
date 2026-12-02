@@ -5,10 +5,11 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Gavel, BookOpen, FileText, Receipt, CalendarClock,
-  Inbox, Building2, Settings, ShieldCheck, ChevronRight,
+  Inbox, Building2, Settings, Bell, ShieldCheck, ChevronRight,
   MapPin, CreditCard, BarChart3, ClipboardList, KeyRound, QrCode, type LucideIcon, LogOut } from 'lucide-react-native';
 import { useAuth } from '../../lib/auth';
 import { usePlanStatus } from '../../hooks/use-plan';
+import { useNotifications } from '../../lib/notifications';
 import { haptic } from '../../lib/haptics';
 import { colors } from '../../lib/colors';
 import { Avatar } from '../../components/Avatar';
@@ -17,6 +18,7 @@ import { useTheme, type ThemeColors } from '../../lib/theme';
 import { useCommonStyles } from '../../styles/common';
 import { entradaFila } from '../../styles/motion';
 import { space, text, radius, weight, touch } from '../../styles/tokens';
+import { usePieConBarra } from '../../lib/barra';
 import { Routes, nav } from '../../lib/routes';
 
 /**
@@ -96,11 +98,14 @@ function Section({ title, items, onPress, desde, c, s, eyebrow }: {
 export default function MasScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { user, logout } = useAuth();
   const { c } = useTheme();
   const { typography } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
   const { data: planStatus } = usePlanStatus();
+  // El mismo total sin leer que la campana de Hoy y el ícono de la app.
+  const { unread } = useNotifications();
   const hasReportes = planStatus?.features?.includes('reportes') ?? false;
 
   const role = user?.role ?? '';
@@ -142,6 +147,12 @@ export default function MasScreen() {
       icon: CalendarClock,
       label: 'Eventos',
       path: Routes.tabsEventos,
+    },
+    {
+      icon: Bell,
+      label: 'Avisos',
+      path: Routes.notificaciones,
+      badge: unread,
     },
     {
       icon: Receipt,
@@ -213,7 +224,7 @@ export default function MasScreen() {
   return (
     <ScrollView
       style={s.root}
-      contentContainerStyle={[s.content, { paddingTop: insets.top + space[5] }]}
+      contentContainerStyle={{ paddingTop: insets.top + space[5], paddingBottom: pie }}
       showsVerticalScrollIndicator={false}
     >
       <Text style={s.pageTitle}>Más</Text>
@@ -268,7 +279,6 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  content: { paddingBottom: 140 },
 
   pageTitle: {
     fontSize: text['2xl'], fontWeight: weight.bold, color: c.text,

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import { diaISO } from '../lib/fechas';
 
 export interface DailyRoutine {
   id: string;
@@ -69,7 +70,5 @@ export function useUpsertRoutine(horseId: string) {
 
 /** Fecha de hoy en formato `YYYY-MM-DD` (hora local). */
 export function todayISO(): string {
-  const d = new Date();
-  const off = d.getTimezoneOffset();
-  return new Date(d.getTime() - off * 60_000).toISOString().slice(0, 10);
+  return diaISO(new Date());
 }

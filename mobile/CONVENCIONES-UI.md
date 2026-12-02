@@ -275,10 +275,11 @@ el bug de "tapado por la hora".
 
 ### Borde inferior
 
-La barra de tabs y sus screens (`(tabs)/*`) ya reservan su propio alto (el
-`CustomTabBar` mide `60 + insets.bottom`), así que el contenido no necesita
-compensarla a mano — un `paddingBottom` fijo (`space[8]`–`space[12]`) alcanza
-para que el último ítem no quede pegado al borde. Las pantallas que NO viven
+La barra de tabs flota SOBRE el contenido (mide `64 + 10 + insets.bottom`, ver
+`lib/barra.ts`), así que toda pantalla donde la barra se ve (raíces de pestaña
+y las que se abren desde "Más") reserva abajo `usePieConBarra()` en el
+`contentContainerStyle` de su lista o scroll. Nunca un número fijo: 120 o 140
+sin el inset dejaban el último ítem tapado en el iPhone. Las pantallas que NO viven
 dentro de `(tabs)` (`peon/`, `jinete/`, formularios con footer fijo) sí deben
 sumar `insets.bottom` explícitamente en el contenedor con el botón/footer,
 para no quedar debajo del indicador de gestos del iPhone:

@@ -14,21 +14,26 @@ import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
 import { Avatar } from '../../components/Avatar';
 import { space, text, weight, radius, shadow } from '../../styles/tokens';
+import { diaLargo } from '../../lib/fechas';
 import type { Horse } from '../../../packages/shared/src';
 import { AppImage } from '../../components/AppImage';
 
-const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-
-function fechaLarga(): string {
-  const d = new Date();
-  return `${DIAS[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`;
-}
+/**
+ * Medidas propias del modo de campo (ADR 0001): más grandes que los tokens
+ * generales porque la pantalla se usa a caballo, con guantes y sol de frente.
+ * Del rediseño toma solo la base; el tamaño de lo que se toca no se achica.
+ */
+/** Miniatura del caballo en la lista: se reconoce de un vistazo. */
+const FOTO_LISTA = 84;
+/** Fecha del saludo, entre text.md y text.lg: se lee sin acercar el teléfono. */
+const TEXTO_FECHA = 19;
+/** Aire vertical del botón Salir, un poco más que touch.button para el dedo con guante. */
+const RELLENO_BOTON_CAMPO = space[4] + 2;
 
 function HorseRowSkeleton({ s }: { s: Styles }) {
   return (
     <View style={s.card}>
-      <Skeleton width={84} height={84} borderRadius={radius.full} />
+      <Skeleton width={FOTO_LISTA} height={FOTO_LISTA} borderRadius={radius.full} />
       <View style={s.skeletonLines}>
         <Skeleton height={22} width="60%" />
       </View>
@@ -42,7 +47,7 @@ function HorseCard({ horse, c, s, onPress }: { horse: Horse; c: ThemeColors; s: 
       {horse.image_url ? (
         <AppImage source={{ uri: horse.image_url }} style={s.photo} />
       ) : (
-        <Avatar name={horse.name} size={84} />
+        <Avatar name={horse.name} size={FOTO_LISTA} />
       )}
       <Text style={s.cardName} numberOfLines={1}>{horse.name}</Text>
       <View style={s.chevWrap}>
@@ -66,7 +71,7 @@ export default function JineteHome() {
     <View style={[s.screen, { paddingTop: insets.top + space[4] }]}>
       <View style={s.header}>
         <Text style={s.hello} numberOfLines={2}>¡Hola, {firstName}!</Text>
-        <Text style={s.date}>{fechaLarga()}</Text>
+        <Text style={s.date}>{diaLargo(new Date().toISOString())}</Text>
         <Text style={s.subtitle}>Registrá las montas de tus caballos</Text>
       </View>
 
@@ -136,7 +141,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     color: c.text,
   },
   date: {
-    fontSize: 19,
+    fontSize: TEXTO_FECHA,
     marginTop: space[1],
     fontWeight: weight.medium,
     color: c.textMuted,
@@ -163,8 +168,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     ...(c.isDark ? {} : shadow.sm),
   },
   photo: {
-    width: 84,
-    height: 84,
+    width: FOTO_LISTA,
+    height: FOTO_LISTA,
     borderRadius: radius.full,
     backgroundColor: c.surfaceAlt,
   },
@@ -187,7 +192,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     gap: space[3],
     backgroundColor: c.surfaceAlt,
     borderRadius: radius.lg,
-    paddingVertical: space[4] + 2,
+    paddingVertical: RELLENO_BOTON_CAMPO,
   },
   exitText: {
     fontSize: text.lg,

@@ -11,8 +11,10 @@ import Animated from 'react-native-reanimated';
 
 import {
   useHorse, useUpdateHorse, useDeleteHorse, useUploadHorseImage,
-  useCatalogItems, useEstablecimientos,
+  SEXOS, labelSexo, type Sexo,
 } from '../../../../hooks/use-horses';
+import { useActividades } from '../../../../hooks/use-catalog';
+import { useEstablecimientos } from '../../../../hooks/use-establecimientos';
 import { useAuth } from '../../../../lib/auth';
 import { DatePicker } from '../../../../components/DatePicker';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
@@ -31,13 +33,6 @@ import { Routes, nav } from '../../../../lib/routes';
 import { useCommonStyles } from '../../../../styles/common';
 
 const FOTO = 96;
-
-/** Las tres opciones que acepta el backend para `sex`. */
-const SEXOS: { value: 'macho' | 'hembra' | 'castrado'; label: string }[] = [
-  { value: 'macho', label: 'Macho' },
-  { value: 'hembra', label: 'Hembra' },
-  { value: 'castrado', label: 'Castrado' },
-];
 
 /** Qué hoja de opciones está abierta (una sola a la vez). */
 type Hoja = 'disciplina' | 'sexo' | 'donde' | null;
@@ -60,14 +55,14 @@ export default function EditarCaballoScreen() {
   const uploadImage = useUploadHorseImage();
 
   // Catálogos de las filas de selección. Solo se piden acá, donde se editan.
-  const { data: disciplinas } = useCatalogItems('activity');
+  const { data: disciplinas } = useActividades();
   const { data: establecimientos } = useEstablecimientos();
 
   const [name, setName] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [microchip, setMicrochip] = useState('');
   const [activityId, setActivityId] = useState<string | null>(null);
-  const [sex, setSex] = useState<'macho' | 'hembra' | 'castrado' | null>(null);
+  const [sex, setSex] = useState<Sexo | null>(null);
   const [color, setColor] = useState('');
   const [establishmentId, setEstablishmentId] = useState<string | null>(null);
   const [hoja, setHoja] = useState<Hoja>(null);
@@ -97,7 +92,7 @@ export default function EditarCaballoScreen() {
   const dondeLabel =
     establecimientos?.find((e) => e.id === establishmentId)?.name
     ?? (establishmentId && establishmentId === horse?.establishment_id ? horse?.establishment?.name : undefined);
-  const sexoLabel = SEXOS.find((s2) => s2.value === sex)?.label;
+  const sexoLabel = labelSexo(sex);
 
   const isDirty = !!horse && precargado && (
     name !== horse.name ||

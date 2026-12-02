@@ -55,10 +55,14 @@ export class BoardingRequestsService {
 
     // Notificar al establecimiento
     const notification = await this.notificationsService.create({
-      type: NotificationType.EVENT_CREATED,
+      type: NotificationType.BOARDING_REQUEST,
       title: '🏠 Nueva solicitud de alojamiento',
       message: `${requester.name} solicita alojar a ${horse.name} en tu establecimiento.`,
       recipient_id: dto.establishment_id,
+      actor_id: requester.id,
+      horse_id: horse.id,
+      // La fila puede aceptar/rechazar directo con el id de la solicitud.
+      ref_id: request.id,
     });
     await this.gateway.sendToUser(dto.establishment_id, notification);
 
@@ -101,10 +105,13 @@ export class BoardingRequestsService {
 
     // Notificar al propietario
     const notification = await this.notificationsService.create({
-      type: NotificationType.EVENT_CREATED,
+      type: NotificationType.BOARDING_ACCEPTED,
       title: '✅ Solicitud aceptada',
       message: `${request.establishment.name} aceptó alojar a ${request.horse.name}.`,
       recipient_id: request.requester_id,
+      actor_id: user.id,
+      horse_id: request.horse_id,
+      ref_id: request.id,
     });
     await this.gateway.sendToUser(request.requester_id, notification);
 
@@ -127,10 +134,13 @@ export class BoardingRequestsService {
 
     // Notificar al propietario
     const notification = await this.notificationsService.create({
-      type: NotificationType.EVENT_CREATED,
+      type: NotificationType.BOARDING_REJECTED,
       title: '❌ Solicitud rechazada',
       message: `${request.establishment.name} no aceptó la solicitud de alojamiento para ${request.horse.name}.`,
       recipient_id: request.requester_id,
+      actor_id: user.id,
+      horse_id: request.horse_id,
+      ref_id: request.id,
     });
     await this.gateway.sendToUser(request.requester_id, notification);
 
