@@ -20,19 +20,25 @@ import { HorseshoeH } from '../../components/icons/equine';
 
 
 
-const DEV_USERS = [
-  { email: 'admin@handicapp.com',           password: 'handicapp2026', name: 'Alejo Admin',          role: 'Administrador' },
-  { email: 'establecimiento@handicapp.com', password: 'handicapp2026', name: 'Haras Los Pinos',       role: 'Establecimiento' },
-  { email: 'propietario@handicapp.com',     password: 'handicapp2026', name: 'Juan Propietario',      role: 'Propietario' },
-  { email: 'propietario2@handicapp.com',    password: 'handicapp2026', name: 'Maria Propietaria',     role: 'Propietario' },
-  { email: 'veterinario@handicapp.com',     password: 'handicapp2026', name: 'Dr. Pablo Veterinario', role: 'Veterinario' },
-  { email: 'encargado@handicapp.com',       password: 'handicapp2026', name: 'Carlos Encargado',      role: 'Encargado' },
-  { email: 'jinete@handicapp.com',          password: 'handicapp2026', name: 'Diego Jinete',          role: 'Jinete' },
-  { email: 'peon@handicapp.com',            password: 'handicapp2026', name: 'Ramón Peón',            role: 'Peón' },
-];
+type DevUser = { email: string; password: string; name: string; role: string };
+
+/**
+ * Las cuentas de prueba viven en `lib/dev-usuarios.ts` y se cargan SOLO en
+ * desarrollo. El `require` adentro de `if (__DEV__)` es a propósito: en el
+ * bundle de producción Metro pliega `__DEV__` a `false`, borra la rama y el
+ * archivo con las credenciales ni siquiera se empaqueta.
+ */
+function cargarDevUsers(): DevUser[] {
+  if (__DEV__) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('../../lib/dev-usuarios') as { DEV_USERS: DevUser[] }).DEV_USERS;
+  }
+  return [];
+}
 
 function DevUserPicker({ onSelect, s }: { onSelect: (email: string, password: string) => void; s: Styles }) {
   const [open, setOpen] = useState(false);
+  const devUsers = useMemo(cargarDevUsers, []);
   return (
     <>
       <TouchableOpacity style={s.devBtn} onPress={() => setOpen(true)} activeOpacity={0.8}>
@@ -41,7 +47,7 @@ function DevUserPicker({ onSelect, s }: { onSelect: (email: string, password: st
 
       <BottomSheet visible={open} onClose={() => setOpen(false)} title="Acceso rápido · dev">
         <View style={s.picker}>
-          {DEV_USERS.map((u, i) => (
+          {devUsers.map((u, i) => (
             <TouchableOpacity
               key={u.email}
               style={[s.pickerRow, i === 0 && s.pickerRowFirst]}

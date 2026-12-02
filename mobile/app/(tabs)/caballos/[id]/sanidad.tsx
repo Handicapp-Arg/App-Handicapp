@@ -20,6 +20,7 @@ import { useToast } from '../../../../components/Toast';
 import { colors } from '../../../../lib/colors';
 import { fechaHumana, vence } from '../../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
+import { VENDE_PLANES } from '../../../../lib/tienda';
 import { space, text, radius, weight, touch, shadow } from '../../../../styles/tokens';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { PressableScale } from '../../../../components/PressableScale';
@@ -333,7 +334,7 @@ export default function SanidadScreen() {
             disabled={certLoading || !canCertify}
             onPress={() => {
               if (!canCertify) {
-                toast.error('Certificado no disponible. Requiere plan Pro + matrícula aprobada.');
+                toast.error(VENDE_PLANES ? 'Certificado no disponible. Requiere plan Pro + matrícula aprobada.' : 'Certificado no disponible con tu plan o tu matrícula.');
                 return;
               }
               haptic.light();

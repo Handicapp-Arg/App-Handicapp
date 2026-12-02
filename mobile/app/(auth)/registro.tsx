@@ -16,6 +16,7 @@ import { PressableScale } from '../../components/PressableScale';
 import { HorseshoeH } from '../../components/icons/equine';
 import { useInvitationByToken, ROLE_LABELS } from '../../hooks/use-organizations';
 import api from '../../lib/api';
+import { abrirLegal } from '../../lib/legal';
 
 /** Cómo se presenta cada rol en la elección: se habla de lo que hace la
  *  persona, no del nombre técnico del rol (que va abajo, chiquito). */
@@ -344,7 +345,12 @@ export default function RegistroScreen() {
             </PressableScale>
 
             {esUltimo ? (
-              <Text style={s.legal}>Al crearla aceptás los términos y la privacidad</Text>
+              <Text style={s.legal}>
+                Al crearla aceptás los{' '}
+                <Text style={s.legalLink} onPress={() => { haptic.selection(); abrirLegal('terminos'); }} accessibilityRole="link">términos</Text>
+                {' '}y la{' '}
+                <Text style={s.legalLink} onPress={() => { haptic.selection(); abrirLegal('privacidad'); }} accessibilityRole="link">privacidad</Text>
+              </Text>
             ) : (
               <View style={s.volverLogin}>
                 <Text style={s.footerText}>¿Ya tenés cuenta? </Text>
@@ -436,6 +442,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   btnText: { color: colors.white, fontSize: 17, fontWeight: '600' },
 
   legal: { marginTop: 12, textAlign: 'center', fontSize: 13, lineHeight: 18, color: D.textFaint },
+  legalLink: { color: D.textMuted, textDecorationLine: 'underline' },
   volverLogin: { marginTop: 14, flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
   footerText: { fontSize: 15, color: D.textMuted },
   link: { fontSize: 15, fontWeight: '600', color: D.brand },

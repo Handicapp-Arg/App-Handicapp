@@ -4,6 +4,7 @@ import { io, Socket } from 'socket.io-client';
 import { useRouter } from 'expo-router';
 
 import api, { getToken } from './api';
+import { featureActiva } from './features';
 import { clearBadge, setBadgeCount, usePushNotificationListeners, type PushPayload } from './push-notifications';
 import type { NotificationItem } from '../../packages/shared/src';
 
@@ -58,7 +59,8 @@ function deepLinkFor(payload: PushPayload): string | null {
     case 'join_rejected':
       return '/organizacion';
     case 'boarding_request':
-      return '/solicitudes';
+      // Solicitudes está "próximamente": sin el flag, el push abre Avisos.
+      return featureActiva('solicitudes') ? '/solicitudes' : '/notificaciones';
     case 'boarding_accepted':
     case 'boarding_rejected':
       return '/(tabs)/caballos';

@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router';
 import { useTheme } from '../../../lib/theme';
+import { conFeature } from '../../../components/Proximamente';
 
 export const unstable_settings = {
   initialRouteName: 'index',
 };
 
-export default function RematesLayout() {
+function RematesLayout() {
   const { c } = useTheme();
   return (
     <Stack
@@ -19,3 +20,6 @@ export default function RematesLayout() {
     />
   );
 }
+
+// Sección "próximamente" (ver lib/features.ts): apagada, muestra Proximamente.
+export default conFeature('remates', RematesLayout);

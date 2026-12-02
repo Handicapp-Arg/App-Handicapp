@@ -15,6 +15,7 @@ import { BottomSheet } from '../../../components/BottomSheet';
 import { EmptyState } from '../../../components/EmptyState';
 import { ListRowSkeleton } from '../../../components/Skeleton';
 import { fechaHumana } from '../../../lib/fechas';
+import { Proximamente } from '../../../components/Proximamente';
 
 const ROLE_LABELS: Record<string, string> = {
   propietario: 'Propietario',
@@ -108,7 +109,13 @@ function AdminUserRow({ u, onActivate, onRevoke, isPending, c, s }: {
   );
 }
 
+// Hoy no tiene puerta en el móvil: el superadmin es solo web (ADR 0001).
+// La pantalla se conserva, pero la ruta muestra Proximamente.
 export default function PlanesAdminScreen() {
+  return <Proximamente texto="Esto se gestiona desde la web." />;
+}
+
+export function PlanesAdminScreenMovil() {
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
   const { data: adminUsers, isLoading: loadingAdminUsers } = useAdminPlanUsers(true);

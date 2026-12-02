@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useAuth } from '@/lib/auth-context';
-
-const WHATSAPP_LINK = 'https://wa.me/5491100000000?text=Hola,%20quiero%20mejorar%20mi%20plan%20en%20HandicApp';
 
 export function PlanBanner() {
   const { user } = useAuth();
@@ -33,7 +32,7 @@ export function PlanBanner() {
             </p>
             <p className={`text-xs mt-0.5 ${atLimit ? 'text-amber-600' : 'text-orange-600'}`}>
               {atLimit
-                ? 'Contactanos para mejorar tu plan y seguir agregando caballos.'
+                ? 'Mejorá tu plan para seguir agregando caballos.'
                 : 'Actualizá tu plan antes de quedarte sin cupo.'}
             </p>
             <div className="mt-2 h-1.5 w-full max-w-xs rounded-full bg-white/60 overflow-hidden">
@@ -42,17 +41,13 @@ export function PlanBanner() {
                 style={{ width: `${pct}%` }}
               />
             </div>
-            <a
-              href={WHATSAPP_LINK}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-clay-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-clay-700 transition cursor-pointer"
+            {/* Sin WhatsApp de ventas real todavía: el CTA lleva a los planes. */}
+            <Link
+              href="/perfil?tab=plan"
+              className="mt-3 inline-flex items-center rounded-lg border border-gray-200 bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-gray-800 transition hover:bg-gray-50"
             >
-              <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654z" />
-              </svg>
-              Contactanos para mejorar plan
-            </a>
+              Ver planes
+            </Link>
           </div>
         </div>
         <button onClick={() => setDismissed(true)}

@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import { rutaDeInicio } from '@/lib/navegacion';
 
 export default function Home() {
   const { user, loading } = useAuth();
@@ -14,12 +15,8 @@ export default function Home() {
     if (!user) {
       router.replace('/login');
     } else {
-      // encargado → Supervisión; jinete/peón/veterinario → Caballos; resto (propietario/establecimiento) → Caballos.
-      if (user.role === 'encargado') {
-        router.replace('/supervision');
-      } else {
-        router.replace('/caballos');
-      }
+      // Familia de gestión → Hoy; modo de campo (jinete/peón) → Caballos (docs/adr/0001).
+      router.replace(rutaDeInicio(user.role));
     }
   }, [user, loading, router]);
 

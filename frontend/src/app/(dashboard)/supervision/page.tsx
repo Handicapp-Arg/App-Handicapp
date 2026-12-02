@@ -7,7 +7,7 @@ import {
   Activity, AlertTriangle, Bell, ChevronRight, ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
-import { useDashboard, type EncargadoDashboard } from '@/hooks/use-dashboard';
+import { useDashboard, useHoy, type HoyBloque } from '@/hooks/use-dashboard';
 import { FeedRow } from '@/components/feed-row';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -52,7 +52,10 @@ function StatCard({
 
 /* ─── Vista principal ─── */
 
-function SupervisionView({ data }: { data: EncargadoDashboard }) {
+/** Lo mismo que trae el bloque Supervisión de Hoy (encargado y establecimiento). */
+type SupervisionData = Pick<Extract<NonNullable<HoyBloque>, { tipo: 'supervision' }>, 'horses_total' | 'activity_today' | 'alerts_count' | 'feed'>;
+
+function SupervisionView({ data }: { data: SupervisionData }) {
   const alerts = data.feed.filter((f) => f.is_alert);
 
   return (
@@ -120,9 +123,13 @@ function SupervisionView({ data }: { data: EncargadoDashboard }) {
 export default function SupervisionPage() {
   const { user } = useAuth();
   const router = useRouter();
-  const { data: dashboard, isLoading, isError, refetch } = useDashboard();
+  // Encargado: su dashboard propio. Establecimiento: el bloque Supervisión de Hoy (mismo contenido).
+  const esEst = user?.role === 'establecimiento';
+  const dash = useDashboard();
+  const hoy = useHoy();
+  const { isLoading, isError, refetch } = esEst ? hoy : dash;
 
-  const allowed = user?.role === 'encargado' || user?.role === 'admin';
+  const allowed = user?.role === 'encargado' || user?.role === 'establecimiento' || user?.role === 'admin';
 
   useEffect(() => {
     if (user && !allowed) router.replace('/caballos');
@@ -133,7 +140,10 @@ export default function SupervisionPage() {
 
   if (!user || !allowed) return null;
 
-  const encargado = dashboard?.role === 'encargado' ? dashboard : undefined;
+  const bloque = hoy.data?.bloque;
+  const encargado: SupervisionData | undefined = esEst
+    ? (bloque?.tipo === 'supervision' ? bloque : undefined)
+    : (dash.data?.role === 'encargado' ? dash.data : undefined);
 
   return (
     <div className="space-y-4">

@@ -10,13 +10,13 @@ import { Avatar } from '@/components/ui/avatar';
 
 // Título de página resuelto por la ruta más específica (soporta subrutas).
 const PAGE_TITLES: Record<string, string> = {
-  panel: 'Panel', muro: 'Muro', caballos: 'Caballos', padron: 'Padrón',
+  panel: 'Hoy', muro: 'Muro', caballos: 'Caballos', padron: 'Padrón',
   arbol: 'Árbol genealógico', eventos: 'Eventos', remates: 'Remates',
-  notificaciones: 'Avisos', 'notificaciones-config': 'Notificaciones',
+  notificaciones: 'Avisos',
   agenda: 'Agenda', contratos: 'Contratos',
-  facturacion: 'Facturación', directorio: 'Directorio', organizacion: 'Organización',
-  solicitudes: 'Solicitudes', catalogo: 'Catálogo', perfil: 'Mi perfil',
-  superadmin: 'Organizaciones', 'superadmin/planes': 'Planes', permisos: 'Permisos',
+  facturacion: 'Facturación', directorio: 'Directorio', organizacion: 'Caballeriza',
+  solicitudes: 'Solicitudes de pensión', catalogo: 'Catálogo', perfil: 'Mi perfil',
+  superadmin: 'Organizaciones', 'superadmin/panel': 'Superadmin', 'superadmin/planes': 'Planes', permisos: 'Permisos',
   reportes: 'Reportes', supervision: 'Supervisión', 'mi-plan': 'Mi plan',
   invitacion: 'Invitación',
 };

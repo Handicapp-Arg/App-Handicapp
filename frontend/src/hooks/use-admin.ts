@@ -1,6 +1,5 @@
 import { useQuery, useMutation, keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
-import type { Horse } from '@/types';
 
 export interface AdminUser {
   id: string;
@@ -49,23 +48,6 @@ export function useAdminUsers(params: AdminQueryParams = {}) {
       qs.set('page', String(page));
       qs.set('limit', String(limit));
       const { data } = await api.get(`/auth/admin/overview?${qs}`);
-      return data;
-    },
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useAdminHorses(params: AdminQueryParams = {}) {
-  const { search, page = 1, limit = 10 } = params;
-
-  return useQuery<PaginatedResponse<Horse>>({
-    queryKey: ['admin', 'horses', { search, page, limit }],
-    queryFn: async () => {
-      const qs = new URLSearchParams();
-      if (search) qs.set('search', search);
-      qs.set('page', String(page));
-      qs.set('limit', String(limit));
-      const { data } = await api.get(`/auth/admin/horses?${qs}`);
       return data;
     },
     placeholderData: keepPreviousData,

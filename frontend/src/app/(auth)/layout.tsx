@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { HorseshoeH } from '@/components/icons/equine';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { AuthTransition } from '@/components/auth-transition';
@@ -46,6 +47,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
         <p className="mt-10 text-center text-[11px] text-[var(--color-gray-400)] tracking-[0.15em] uppercase">
           Plataforma de gestión ecuestre
+        </p>
+        <p className="mt-3 flex justify-center gap-4 text-[11px] text-[var(--color-gray-400)]">
+          <Link href="/terminos" className="hover:underline">Términos</Link>
+          <Link href="/privacidad" className="hover:underline">Privacidad</Link>
         </p>
       </div>
     </div>

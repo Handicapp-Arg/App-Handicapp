@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
-import type { Pedigree, PedigreeValidation, PedigreeDocument, PedigreeNode, DocumentType } from '@/types';
+import type { Pedigree, PedigreeValidation, PedigreeNode } from '@/types';
 
 export interface CreatePedigreeDto {
   sire_id?: string;
@@ -78,33 +78,6 @@ export function useValidatePedigree(horseId: string) {
   });
 }
 
-export function useUploadPedigreeDocument(horseId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (dto: { type: DocumentType; file_url: string; file_name: string }) => {
-      const { data } = await api.post(`/horses/${horseId}/pedigree/documents`, dto);
-      return data as PedigreeDocument;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pedigree', horseId] });
-    },
-  });
-}
-
-export function useAdminResolvePedigree(horseId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (dto: { resolution: 'validated' | 'disputed'; notes?: string }) => {
-      const { data } = await api.post(`/horses/${horseId}/pedigree/resolve`, dto);
-      return data as Pedigree;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pedigree', horseId] });
-      queryClient.invalidateQueries({ queryKey: ['horses'] });
-    },
-  });
-}
-
 export function useSearchHorsesForPedigree(query: string) {
   return useQuery<{ id: string; name: string; registration_number: string | null }[]>({
     queryKey: ['pedigree-search', query],
@@ -113,25 +86,5 @@ export function useSearchHorsesForPedigree(query: string) {
       return data;
     },
     enabled: query.length >= 2,
-  });
-}
-
-export function useAdminPedigreeStats() {
-  return useQuery<{ total: number; verified: number; pending: number; disputed: number }>({
-    queryKey: ['pedigree-admin-stats'],
-    queryFn: async () => {
-      const { data } = await api.get('/pedigree/admin/stats');
-      return data;
-    },
-  });
-}
-
-export function useDisputedPedigrees() {
-  return useQuery<Pedigree[]>({
-    queryKey: ['pedigree-disputed'],
-    queryFn: async () => {
-      const { data } = await api.get('/pedigree/admin/disputed');
-      return data;
-    },
   });
 }

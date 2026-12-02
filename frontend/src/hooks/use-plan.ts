@@ -80,14 +80,3 @@ export function useSubscribe() {
       (await api.post('/payments/subscribe', { plan_id })).data,
   });
 }
-
-export function useActivatePro() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (months: number = 1) => (await api.post('/plans/activate-pro', { months })).data,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['plan-status'] });
-      queryClient.invalidateQueries({ queryKey: ['horses'] });
-    },
-  });
-}

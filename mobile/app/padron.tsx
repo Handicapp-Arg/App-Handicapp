@@ -20,6 +20,7 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import api from '../lib/api';
+import { conFeature } from '../components/Proximamente';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -110,7 +111,7 @@ const FilaRegistro = memo(function FilaRegistro({ record, ultima, onPress, c, s 
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
-export default function PadronScreen() {
+function PadronScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
@@ -345,3 +346,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   liveEmpty: { fontSize: text.base, color: c.textFaint, textAlign: 'center', marginTop: space[5] },
   liveError: { fontSize: text.sm, color: c.danger, textAlign: 'center', marginTop: space[3] },
 });
+
+// Sección "próximamente" (ver lib/features.ts): apagada, muestra Proximamente.
+export default conFeature('padron', PadronScreen);

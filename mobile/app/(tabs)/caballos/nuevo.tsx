@@ -21,6 +21,8 @@ import { PressableScale } from '../../../components/PressableScale';
 import { useToast } from '../../../components/Toast';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
+import { featureActiva } from '../../../lib/features';
+import { mensajeLimitePlan } from '../../../lib/tienda';
 import { colors } from '../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { space, text, radius, weight, touch, shadow } from '../../../styles/tokens';
@@ -177,7 +179,9 @@ export default function NuevoCaballoScreen() {
       }
     } catch (err) {
       haptic.error();
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      const res = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
+      // En iOS el tope del plan se avisa neutro (App Store 3.1.1, ver lib/tienda).
+      const msg = mensajeLimitePlan(res?.status, res?.data?.message);
       setError(msg ?? 'No se pudo crear el caballo. Intentá de nuevo.');
     }
   };
@@ -275,6 +279,7 @@ export default function NuevoCaballoScreen() {
         {/* El padrón es la promesa fuerte del producto: si el caballo ya está
             registrado, se trae el pedigrí en vez de tipearlo. Va como tarjeta
             porque es una propuesta, no un campo más del formulario. */}
+        {featureActiva('padron') && (
         <PressableScale
           style={s.padronCard}
           onPress={() => { haptic.light(); nav.push(router, Routes.padron); }}
@@ -290,6 +295,7 @@ export default function NuevoCaballoScreen() {
           </View>
           <ChevronRight size={18} color={c.textFaint} strokeWidth={2} />
         </PressableScale>
+        )}
 
         {error ? <Text style={s.errorText}>{error}</Text> : null}
       </ScrollView>

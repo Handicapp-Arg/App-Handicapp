@@ -18,6 +18,7 @@ import {
   useSuperAdminMetrics, useSuperAdminOrgs, useSetOrgStatus,
   type SuperAdminOrg, type OrgPlan,
 } from '../hooks/use-superadmin';
+import { Proximamente } from '../components/Proximamente';
 
 const formatARS = (n: number) => formatMoney(n);
 
@@ -100,7 +101,13 @@ function OrgRow({ org, onToggle, pending, s, c }: { org: SuperAdminOrg; onToggle
   );
 }
 
+// Hoy no tiene puerta en el móvil: el superadmin es solo web (ADR 0001).
+// La pantalla se conserva, pero la ruta muestra Proximamente.
 export default function SuperAdminScreen() {
+  return <Proximamente texto="Esto se gestiona desde la web." />;
+}
+
+export function SuperAdminScreenMovil() {
   const { user } = useAuth();
   const [search, setSearch] = useState('');
   const { c } = useTheme();

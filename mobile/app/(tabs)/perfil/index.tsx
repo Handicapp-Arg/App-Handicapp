@@ -7,8 +7,8 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import Constants from 'expo-constants';
 import {
-  User, ChevronRight, Phone, ShieldCheck, Users, CreditCard, Check,
-  Sun, type LucideIcon,
+  User, ChevronRight, Phone, ShieldCheck, CreditCard, Check,
+  Sun, FileText, Lock, type LucideIcon,
 } from 'lucide-react-native';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
@@ -26,6 +26,9 @@ import { space, text, radius, weight, touch } from '../../../styles/tokens';
 import { usePieConBarra } from '../../../lib/barra';
 import { usePlanStatus } from '../../../hooks/use-plan';
 import { VetVerifiedBadge, isVetVerified } from '../../../components/VerifiedBadge';
+import { EliminarCuentaSheet } from '../../../components/EliminarCuentaSheet';
+import { puedeVer } from '../../../lib/menu-rol';
+import { abrirLegal } from '../../../lib/legal';
 
 const LICENSE_LABELS: Record<string, string> = {
   none: 'Sin cargar',
@@ -86,12 +89,13 @@ export default function PerfilScreen() {
   const s = useMemo(() => makeStyles(c), [c]);
   const { data: planStatus, isLoading: cargandoPlan } = usePlanStatus();
   const [themeSheet, setThemeSheet] = useState(false);
+  const [eliminarSheet, setEliminarSheet] = useState(false);
 
   if (!user) return null;
 
-  const isAdmin = user.role === 'admin';
   const isVet = user.role === 'veterinario';
-  const showPlan = user.role === 'propietario' || user.role === 'establecimiento';
+  // Quién ve "Mi plan" lo decide la misma tabla que el menú "Más".
+  const showPlan = puedeVer(user.role, 'miPlan');
 
   const goto = (path: string) => { haptic.selection(); router.push(`/perfil/${path}` as never); };
 
@@ -116,10 +120,7 @@ export default function PerfilScreen() {
       valor: LICENSE_LABELS[user.vet_license_status ?? 'none'],
       onPress: () => goto('matricula'),
     }] : []),
-    ...(isAdmin ? [{
-      key: 'planes-admin', Icon: Users, label: 'Gestión de planes',
-      onPress: () => goto('planes-admin'),
-    }] : []),
+    // "Gestión de planes" (admin) salió de acá: el superadmin es solo web.
     {
       key: 'apariencia', Icon: Sun, label: 'Apariencia',
       valor: themeLabel,
@@ -210,6 +211,13 @@ export default function PerfilScreen() {
             </Animated.View>
           ))}
 
+        </View>
+
+        <View style={s.section}>
+          <Text style={[typography.sectionEyebrow, s.sectionTitle]}>Legal</Text>
+          <SectionRow Icon={FileText} label="Términos y condiciones" onPress={() => { haptic.selection(); abrirLegal('terminos'); }} c={c} s={s} />
+          <SectionRow Icon={Lock} label="Privacidad" onPress={() => { haptic.selection(); abrirLegal('privacidad'); }} ultima c={c} s={s} />
+
           <PressableScale
             style={s.logoutBtn}
             onPress={() => {
@@ -225,9 +233,22 @@ export default function PerfilScreen() {
             <Text style={s.logoutText}>Cerrar sesión</Text>
           </PressableScale>
 
+          {/* Al final y sin peso: es una puerta que tiene que existir
+              (App Store 5.1.1), no una acción que se invite a tocar. */}
+          <PressableScale
+            style={s.eliminarRow}
+            onPress={() => { haptic.medium(); setEliminarSheet(true); }}
+            accessibilityRole="button"
+            accessibilityLabel="Eliminar cuenta"
+          >
+            <Text style={s.eliminarText}>Eliminar cuenta</Text>
+          </PressableScale>
+
           {APP_VERSION ? <Text style={s.version}>HandicApp {APP_VERSION}</Text> : null}
         </View>
       </ScrollView>
+
+      <EliminarCuentaSheet visible={eliminarSheet} onClose={() => setEliminarSheet(false)} />
 
       <BottomSheet visible={themeSheet} onClose={() => setThemeSheet(false)} title="Apariencia">
         <View style={s.themeLista}>
@@ -302,6 +323,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   logoutText: { fontSize: text.base, fontWeight: weight.semibold, color: c.danger },
+  eliminarRow: { alignSelf: 'flex-start', minHeight: touch.min, justifyContent: 'center', marginTop: space[3] },
+  eliminarText: { fontSize: text.base, fontWeight: weight.medium, color: c.danger },
   version: { fontSize: text.xs, color: c.textFaint, marginTop: space[4], fontVariant: ['tabular-nums'] },
 
   // Opciones de tema: filas planas sobre la hoja, separadas por hairline.

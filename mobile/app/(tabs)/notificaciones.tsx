@@ -16,6 +16,7 @@ import { useNotifications, type NotificationItem } from '../../lib/notifications
 import { diaISO, hora, rotuloDia } from '../../lib/fechas';
 import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
+import { featureActiva } from '../../lib/features';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { colors } from '../../lib/colors';
 import { initialsOf } from '../../lib/avatar-color';
@@ -293,10 +294,12 @@ export default function NotificacionesScreen() {
 
   const handlePress = useCallback((n: NotificationItem) => {
     if (!n.read) void markOneRead(n.id);
+    // Remates y solicitudes están "próximamente": con el flag apagado el
+    // aviso no lleva a ninguna parte (se queda marcado como leído).
     if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid'].includes(n.type)) {
-      nav.push(router, Routes.remates);
+      if (featureActiva('remates')) nav.push(router, Routes.remates);
     } else if (n.type === 'boarding_request') {
-      nav.push(router, Routes.solicitudes);
+      if (featureActiva('solicitudes')) nav.push(router, Routes.solicitudes);
     } else if (n.type === 'appointment_reminder' && n.ref_id) {
       nav.push(router, Routes.agendaEditar(n.ref_id));
     } else if (['join_request', 'join_approved', 'join_rejected', 'invitation_accepted'].includes(n.type)) {

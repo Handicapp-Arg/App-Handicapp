@@ -37,9 +37,9 @@ export const Routes = {
   notificacionesConfigRol: (rol: string) => `/notificaciones-config/${rol}`,
   superadmin:          '/superadmin',
   /**
-   * El muro está "próximamente": no tiene pestaña ni fila en "Más", así que hoy
-   * nadie navega acá. Las rutas se dejan porque la pantalla existe entera y se
-   * va a habilitar más adelante.
+   * Muro, remates, directorio, solicitudes y padrón están "próximamente"
+   * (`lib/features.ts`): sus rutas existen, pero apagadas muestran
+   * `Proximamente`. Nadie debe navegar acá sin preguntar `featureActiva`.
    */
   muro:                '/(tabs)/muro',
   muroNuevo:           '/(tabs)/muro/nuevo',
@@ -62,6 +62,7 @@ export const Routes = {
   padron:              '/padron',
   padronRegistro:      (id: string) => `/padron/${id}`,
   supervision:         '/supervision',
+  escanear:            '/escanear',
 } as const;
 
 /** Wrappers tipados para no esparcir `as never` por la app. */

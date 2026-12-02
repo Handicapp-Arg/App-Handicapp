@@ -1,4 +1,11 @@
+/*
+ * ⚠️ BORRADOR — PENDIENTE DE REVISIÓN LEGAL.
+ * Completar los marcadores [TIPO SOCIETARIO], [CUIT], [DOMICILIO] y
+ * [EMAIL DE CONTACTO] (buscar "Pendiente" en este archivo).
+ */
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { LegalPage, LegalSection, Pendiente, legalLink } from '@/components/legal';
 
 export const metadata: Metadata = {
   title: 'Política de Privacidad · HandicApp',
@@ -8,24 +15,22 @@ export const metadata: Metadata = {
 // Página pública (sin login) — requerida por App Store / Google Play.
 export default function PrivacidadPage() {
   return (
-    <main className="mx-auto max-w-3xl px-5 py-12 text-slate-700">
-      <h1 className="text-2xl font-bold text-slate-900">Política de Privacidad — HandicApp</h1>
-      <p className="mt-1 text-sm text-slate-500">Última actualización: 4 de julio de 2026</p>
-
-      <Section title="1. Quiénes somos">
+    <LegalPage title="Política de privacidad" updated="2 de diciembre de 2026">
+      <LegalSection title="1. Quiénes somos">
         <p>
           HandicApp es una plataforma de gestión ecuestre (web y aplicación móvil) que permite
           administrar caballos, su historial sanitario, eventos, entrenamientos, contratos y la
-          operación de establecimientos. Esta política explica qué datos personales tratamos, con
-          qué finalidad y cuáles son tus derechos.
+          operación de caballerizas. Esta política explica qué datos personales tratamos, con qué
+          finalidad y cuáles son tus derechos.
         </p>
-        <p className="mt-2 text-sm text-slate-500">
-          Responsable del tratamiento: <strong>[Razón social / titular]</strong>, [domicilio],
-          Argentina. Contacto: <a className="text-clay-600 underline" href="mailto:privacidad@handicapp.com.ar">privacidad@handicapp.com.ar</a>.
+        <p>
+          Responsable del tratamiento: <strong>Intellix</strong> <Pendiente>[TIPO SOCIETARIO]</Pendiente>,
+          CUIT <Pendiente>[CUIT]</Pendiente>, domicilio en <Pendiente>[DOMICILIO]</Pendiente>,
+          República Argentina. Contacto: <Pendiente>[EMAIL DE CONTACTO]</Pendiente>.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="2. Qué datos recopilamos">
+      <LegalSection title="2. Qué datos recopilamos">
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>Datos de cuenta:</strong> nombre, correo electrónico, contraseña (cifrada), rol y, opcionalmente, teléfono y preferencia de contacto por WhatsApp.</li>
           <li><strong>Perfil:</strong> foto de avatar, foto de portada y, en el caso de veterinarios, número de matrícula y provincia.</li>
@@ -33,127 +38,124 @@ export default function PrivacidadPage() {
           <li><strong>Registros operativos:</strong> eventos de salud, gastos, entrenamientos, tareas, rutinas diarias, notas y fotos de actividad.</li>
           <li><strong>Contratos:</strong> textos, firmas electrónicas (imagen del trazo), fecha y nombre del firmante.</li>
           <li><strong>Imágenes:</strong> fotos que subís de caballos, tareas o documentos.</li>
-          <li><strong>Datos técnicos:</strong> información del dispositivo y registros de uso necesarios para el funcionamiento y la seguridad.</li>
+          <li><strong>Datos técnicos:</strong> información del dispositivo, token de notificaciones push y registros de uso necesarios para el funcionamiento y la seguridad.</li>
         </ul>
-      </Section>
+      </LegalSection>
 
-      <Section title="3. Para qué usamos tus datos">
+      <LegalSection title="3. Para qué usamos tus datos">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Brindar el servicio: gestionar tus caballos, eventos, agenda, contratos y la operación del establecimiento.</li>
+          <li>Brindar el servicio: gestionar tus caballos, eventos, agenda, contratos y la operación de la caballeriza.</li>
           <li>Autenticarte y mantener tu sesión de forma segura.</li>
-          <li>Enviarte avisos y recordatorios (por ejemplo, vencimientos sanitarios), incluidos por WhatsApp si lo activás.</li>
+          <li>Enviarte avisos y recordatorios (por ejemplo, vencimientos sanitarios) por la app, por correo o por WhatsApp si lo activás.</li>
           <li>Procesar suscripciones y pagos.</li>
           <li>Mejorar la aplicación y prevenir fraudes o abusos.</li>
         </ul>
-      </Section>
+      </LegalSection>
 
-      <Section title="4. Base legal y consentimiento">
+      <LegalSection title="4. Base legal y consentimiento">
         <p>
           Tratamos tus datos con tu consentimiento y para la ejecución del servicio que solicitás,
           conforme a la Ley N.º 25.326 de Protección de los Datos Personales de la República
           Argentina. Podés retirar tu consentimiento en cualquier momento eliminando tu cuenta o
-          contactándonos.
+          escribiéndonos.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="5. Con quién compartimos datos (proveedores)">
-        <p>Para operar, usamos proveedores que tratan datos por cuenta nuestra:</p>
+      <LegalSection title="5. Con quién compartimos datos (proveedores)">
+        <p>Para operar usamos proveedores que tratan datos por cuenta nuestra, solo para lo indicado:</p>
         <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li><strong>Cloudinary</strong> — almacenamiento de las imágenes y firmas.</li>
-          <li><strong>Mercado Pago</strong> — procesamiento de pagos y suscripciones. Los datos de tu tarjeta los maneja Mercado Pago; HandicApp no los almacena.</li>
-          <li><strong>Resend</strong> — envío de correos electrónicos transaccionales.</li>
-          <li><strong>Meta (WhatsApp Cloud API)</strong> — envío de recordatorios por WhatsApp, si lo activás.</li>
+          <li><strong>Cloudinary</strong> — almacenamiento de imágenes, documentos y firmas.</li>
+          <li><strong>Resend</strong> — envío de correos electrónicos (verificación, recuperación de contraseña, avisos).</li>
+          <li><strong>Meta (WhatsApp Cloud API)</strong> — recordatorios por WhatsApp, solo si los activás.</li>
+          <li><strong>Mercado Pago</strong> — pagos y suscripciones. Los datos de tu tarjeta los maneja Mercado Pago; HandicApp no los almacena.</li>
+          <li><strong>Expo</strong> — envío de notificaciones push a la aplicación móvil.</li>
           <li><strong>Sentry</strong> — diagnóstico de errores de la aplicación.</li>
+          <li><strong>Hosting</strong> — los servidores y la base de datos de HandicApp están alojados en Argentina.</li>
         </ul>
         <p className="mt-2">
           No vendemos tus datos personales. Solo los compartimos con estos proveedores en la medida
           necesaria para prestar el servicio, o cuando la ley lo exija.
         </p>
-        <p className="mt-2">
-          Para consultar el padrón genealógico, la app puede realizar búsquedas en registros
-          públicos (por ejemplo, el Stud Book Argentino); esa información es pública y no incluye tus
-          datos personales.
-        </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="6. Permisos del dispositivo">
+      <LegalSection title="6. Permisos del dispositivo">
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>Cámara:</strong> para sacar fotos de caballos, tareas o documentos. Solo se usa cuando lo activás.</li>
           <li><strong>Galería de fotos:</strong> para adjuntar imágenes que ya tenés en tu dispositivo.</li>
           <li><strong>Notificaciones:</strong> para enviarte avisos y recordatorios (si las habilitás).</li>
         </ul>
         <p className="mt-2">Podés revocar estos permisos en cualquier momento desde la configuración de tu dispositivo.</p>
-      </Section>
+      </LegalSection>
 
-      <Section title="7. Transferencias internacionales">
+      <LegalSection title="7. Transferencias internacionales">
         <p>
-          Algunos proveedores (Cloudinary, Sentry, Meta) pueden almacenar datos fuera de Argentina.
-          En esos casos aplicamos las medidas de resguardo que exige la normativa vigente.
+          Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry) pueden almacenar o procesar
+          datos fuera de Argentina. En esos casos aplicamos las medidas de resguardo que exige la
+          normativa vigente.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="8. Conservación">
+      <LegalSection title="8. Conservación">
         <p>
           Conservamos tus datos mientras tu cuenta esté activa y durante el plazo necesario para
           cumplir obligaciones legales o contractuales. Si eliminás tu cuenta, borramos o
           anonimizamos tus datos personales, salvo lo que debamos conservar por ley.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="9. Tus derechos">
+      <LegalSection title="9. Tus derechos y cómo pedir la baja">
         <p>
           Como titular de los datos, tenés derecho a acceder, rectificar, actualizar y suprimir tus
-          datos personales. Para ejercerlos, escribinos a{' '}
-          <a className="text-clay-600 underline" href="mailto:privacidad@handicapp.com.ar">privacidad@handicapp.com.ar</a>.
+          datos personales.
         </p>
-        <p className="mt-2 text-sm text-slate-500">
-          La Agencia de Acceso a la Información Pública, en su carácter de Órgano de Control de la Ley
-          N.º 25.326, tiene la atribución de atender las denuncias y reclamos que se interpongan con
-          relación al incumplimiento de las normas sobre protección de datos personales.
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <strong>Baja de la cuenta:</strong> desde <strong>Perfil &gt; Configuración &gt; Eliminar
+            cuenta</strong>, en la web o en la app. Se borran tus caballos y tus datos personales y
+            no se puede deshacer.
+          </li>
+          <li>
+            <strong>Por correo:</strong> escribinos a <Pendiente>[EMAIL DE CONTACTO]</Pendiente> desde
+            el email de tu cuenta para ejercer cualquiera de estos derechos.
+          </li>
+        </ul>
+        <p className="text-sm text-gray-500">
+          La Agencia de Acceso a la Información Pública (AAIP), en su carácter de Órgano de Control
+          de la Ley N.º 25.326, tiene la atribución de atender las denuncias y reclamos que se
+          interpongan con relación al incumplimiento de las normas sobre protección de datos
+          personales.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="10. Seguridad">
+      <LegalSection title="10. Seguridad">
         <p>
           Aplicamos medidas técnicas y organizativas razonables para proteger tus datos: cifrado de
           contraseñas, conexiones HTTPS y control de acceso por roles. Ningún sistema es
           completamente infalible, pero trabajamos para mantener tus datos seguros.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="11. Menores">
+      <LegalSection title="11. Menores">
         <p>
-          HandicApp está destinada a personas mayores de edad o profesionales del ámbito ecuestre. No
-          recopilamos deliberadamente datos de menores de edad.
+          HandicApp está destinada a personas mayores de edad o profesionales del ámbito ecuestre.
+          No recopilamos deliberadamente datos de menores de edad.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="12. Cambios en esta política">
+      <LegalSection title="12. Cambios en esta política">
         <p>
-          Podemos actualizar esta política. Publicaremos la versión vigente en esta misma página con
-          su fecha de actualización.
+          Podemos actualizar esta política. Publicamos la versión vigente en esta misma página con
+          su fecha de actualización. El uso del servicio también se rige por los{' '}
+          <Link href="/terminos" className={legalLink}>Términos y condiciones</Link>.
         </p>
-      </Section>
+      </LegalSection>
 
-      <Section title="13. Contacto">
+      <LegalSection title="13. Contacto">
         <p>
           Ante cualquier consulta sobre esta política o el tratamiento de tus datos, escribinos a{' '}
-          <a className="text-clay-600 underline" href="mailto:privacidad@handicapp.com.ar">privacidad@handicapp.com.ar</a>.
+          <Pendiente>[EMAIL DE CONTACTO]</Pendiente>.
         </p>
-      </Section>
-
-      <p className="mt-10 border-t border-slate-200 pt-6 text-xs text-slate-400">
-        HandicApp — Plataforma de gestión ecuestre · https://app.handicapp.com.ar
-      </p>
-    </main>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mt-6">
-      <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-      <div className="mt-2 space-y-2 text-[15px] leading-relaxed">{children}</div>
-    </section>
+      </LegalSection>
+    </LegalPage>
   );
 }

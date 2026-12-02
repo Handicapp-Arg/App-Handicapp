@@ -18,6 +18,7 @@ import {
 } from '../hooks/use-boarding-requests';
 import { haptic } from '../lib/haptics';
 import { fechaHumana } from '../lib/fechas';
+import { conFeature } from '../components/Proximamente';
 
 type Filter = 'pending' | 'accepted' | 'rejected';
 
@@ -81,7 +82,7 @@ function RequestRow({
   );
 }
 
-export default function SolicitudesScreen() {
+function SolicitudesScreen() {
   const [filter, setFilter] = useState<Filter>('pending');
   const { data, isLoading, isError, refetch, isRefetching } = useBoardingRequests();
   const accept = useAcceptBoardingRequest();
@@ -234,3 +235,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   actionAccept: { backgroundColor: c.brand },
   actionAcceptText: { fontSize: text.sm, fontWeight: weight.bold, color: colors.white },
 });
+
+// Sección "próximamente" (ver lib/features.ts): apagada, muestra Proximamente.
+export default conFeature('solicitudes', SolicitudesScreen);

@@ -207,6 +207,11 @@ function RegistroForm() {
             </span>
           ) : invitation ? 'Crear cuenta y unirme' : 'Crear cuenta'}
         </button>
+        <p className="text-center text-xs text-gray-400">
+          Al crear tu cuenta aceptás los{' '}
+          <Link href="/terminos" className="underline hover:text-gray-600">Términos</Link> y la{' '}
+          <Link href="/privacidad" className="underline hover:text-gray-600">Política de privacidad</Link>.
+        </p>
       </form>
 
       <p className="text-center text-sm text-gray-400">

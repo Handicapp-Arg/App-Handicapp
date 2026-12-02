@@ -3,12 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  X, Menu, Command, Bell,
-  LayoutDashboard, Newspaper, BookOpen, GitBranch, CalendarClock, Gavel,
-  CalendarDays, FileText, Receipt, MapPin, Building2, Inbox, Library, ShieldCheck,
-} from 'lucide-react';
-import { HorseshoeH, HorseHead } from '@/components/icons/equine';
+import { X, Menu, Command } from 'lucide-react';
+import { HorseshoeH } from '@/components/icons/equine';
+import { usePlanStatus } from '@/hooks/use-plan';
+import { seccionesParaRol, itemActivo, rutaDeInicio, type NavItem } from '@/lib/navegacion';
 import { useAuth } from '@/lib/auth-context';
 import { useUnreadCount } from '@/hooks/use-notifications';
 import { useCommandPalette } from '@/lib/command-palette';
@@ -24,18 +22,18 @@ const roleLabel: Record<string, string> = {
   peon: 'Peón',
 };
 
-type NavItem = { href: string; label: string; icon: React.ReactNode; badge?: number };
-type NavSection = { label: string; items: NavItem[] };
-
 function DrawerNavLink({
   item,
   active,
+  badge,
   onClose,
 }: {
   item: NavItem;
   active: boolean;
+  badge?: number;
   onClose: () => void;
 }) {
+  const Icon = item.icon;
   return (
     <Link
       href={item.href}
@@ -50,12 +48,12 @@ function DrawerNavLink({
         <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[var(--color-primary)]" />
       )}
       <span className={`shrink-0 transition-colors ${active ? 'text-[var(--sidebar-fg)]' : 'text-[var(--sidebar-fg-faint)] group-hover:text-[var(--sidebar-fg)]'}`}>
-        {item.icon}
+        <Icon size={20} className="h-5 w-5" strokeWidth={1.8} />
       </span>
       <span className="flex-1 truncate tracking-[-0.01em]">{item.label}</span>
-      {item.badge != null && item.badge > 0 && (
+      {badge != null && badge > 0 && (
         <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--color-danger-500)] px-1 text-[10px] font-bold text-white leading-none tabular-nums">
-          {item.badge > 9 ? '9+' : item.badge}
+          {badge > 9 ? '9+' : badge}
         </span>
       )}
     </Link>
@@ -67,72 +65,14 @@ export function Navbar() {
   const pathname = usePathname();
   const { data: unread } = useUnreadCount();
   const { open: openPalette } = useCommandPalette();
+  const { data: planStatus } = usePlanStatus();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const unreadCount = unread?.count ?? 0;
 
-  const isAdmin = user?.role === 'admin';
-  const isEst = user?.role === 'establecimiento';
-  const isProp = user?.role === 'propietario';
-
-  /* ─── Íconos (lucide + ecuestres de marca, mismo set que el sidebar) ─── */
-  const ic = 'h-5 w-5';
-  const icons = {
-    panel:          <LayoutDashboard className={ic} strokeWidth={1.8} />,
-    caballos:       <HorseHead size={20} />,
-    eventos:        <CalendarClock className={ic} strokeWidth={1.8} />,
-    agenda:         <CalendarDays className={ic} strokeWidth={1.8} />,
-    contratos:      <FileText className={ic} strokeWidth={1.8} />,
-    facturacion:    <Receipt className={ic} strokeWidth={1.8} />,
-    directorio:     <MapPin className={ic} strokeWidth={1.8} />,
-    permisos:       <ShieldCheck className={ic} strokeWidth={1.8} />,
-    notificaciones: <Bell className={ic} strokeWidth={1.8} />,
-    organizacion:   <Building2 className={ic} strokeWidth={1.8} />,
-    superadmin:     <ShieldCheck className={ic} strokeWidth={1.8} />,
-    solicitudes:    <Inbox className={ic} strokeWidth={1.8} />,
-    catalogo:       <Library className={ic} strokeWidth={1.8} />,
-    remates:        <Gavel className={ic} strokeWidth={1.8} />,
-    muro:           <Newspaper className={ic} strokeWidth={1.8} />,
-    arbol:          <GitBranch className={ic} strokeWidth={1.8} />,
-    padron:         <BookOpen className={ic} strokeWidth={1.8} />,
-  };
-
-  /* ─── Mismas secciones que el sidebar ─── */
-  const sections: NavSection[] = [
-    {
-      label: 'Principal',
-      items: [
-        ...(isAdmin ? [{ href: '/panel', label: 'Panel', icon: icons.panel }] : []),
-        { href: '/muro', label: 'Muro', icon: icons.muro },
-        { href: '/caballos', label: 'Caballos', icon: icons.caballos },
-        { href: '/padron', label: 'Padrón', icon: icons.padron },
-        { href: '/arbol', label: 'Árbol', icon: icons.arbol },
-        ...(!isAdmin ? [{ href: '/eventos', label: 'Eventos', icon: icons.eventos }] : []),
-        { href: '/remates', label: 'Remates', icon: icons.remates },
-        { href: '/notificaciones', label: 'Notificaciones', icon: icons.notificaciones, badge: unreadCount },
-      ],
-    },
-    ...(!isAdmin ? [{
-      label: 'Gestión',
-      items: [
-        { href: '/agenda', label: 'Agenda', icon: icons.agenda },
-        ...(isEst ? [{ href: '/organizacion', label: 'Organización', icon: icons.organizacion }] : []),
-        ...(isEst || isProp ? [{ href: '/contratos', label: 'Contratos', icon: icons.contratos }] : []),
-        ...(isEst || isProp ? [{ href: '/facturacion', label: 'Facturación', icon: icons.facturacion }] : []),
-        ...(isEst ? [{ href: '/solicitudes', label: 'Solicitudes', icon: icons.solicitudes }] : []),
-        ...(isProp ? [{ href: '/directorio', label: 'Directorio', icon: icons.directorio }] : []),
-      ],
-    }] : []),
-    ...(isAdmin ? [{
-      label: 'Administración',
-      items: [
-        { href: '/superadmin', label: 'Superadmin', icon: icons.superadmin },
-        { href: '/eventos', label: 'Eventos', icon: icons.eventos },
-        { href: '/catalogo', label: 'Catálogo', icon: icons.catalogo },
-        { href: '/permisos', label: 'Permisos', icon: icons.permisos },
-      ],
-    }] : []),
-  ].filter((s) => s.items.length > 0);
+  const sections = seccionesParaRol(user?.role, { planFeatures: planStatus?.features });
+  const activeHref = itemActivo(sections.flatMap((s) => s.items), pathname)?.href;
+  const badges: Record<string, number> = { avisos: unreadCount };
 
   const closeDrawer = () => setDrawerOpen(false);
 
@@ -153,7 +93,7 @@ export function Navbar() {
           </button>
 
           {/* Logo centrado */}
-          <Link href="/caballos" className="flex-1 flex items-center justify-center gap-2">
+          <Link href={rutaDeInicio(user?.role)} className="flex-1 flex items-center justify-center gap-2">
             <HorseshoeH size={24} strokeWidth={2} className="text-[var(--color-primary)] shrink-0" />
             <span className="font-display text-[19px] font-semibold tracking-[-0.01em] text-[var(--sidebar-fg)]">HandicApp</span>
           </Link>
@@ -224,7 +164,7 @@ export function Navbar() {
             {/* Nav */}
             <nav className="flex-1 px-2 py-2">
               {sections.map((section, si) => (
-                <div key={section.label}>
+                <div key={section.key}>
                   {si > 0 && <div className="my-1.5 mx-3 h-px bg-[var(--sidebar-border)]" />}
                   <div className="px-3 pt-4 pb-1.5">
                     <p className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[var(--sidebar-fg-faint)]">
@@ -236,7 +176,8 @@ export function Navbar() {
                       <DrawerNavLink
                         key={item.href}
                         item={item}
-                        active={pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href))}
+                        active={item.href === activeHref}
+                        badge={badges[item.key]}
                         onClose={closeDrawer}
                       />
                     ))}

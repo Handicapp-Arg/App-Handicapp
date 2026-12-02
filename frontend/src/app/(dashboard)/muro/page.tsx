@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useCallback } from 'react';
+import { featureApagadaEnRuta } from '@/lib/features';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
 import { useFeed, useAdminFeedStats } from '@/hooks/use-feed';
@@ -59,7 +60,11 @@ function FeedSidebar({ user, stats, isAdmin }: {
     ] : []),
     { href: '/padron', label: 'Padrón oficial', icon: <BookOpen className="h-4 w-4" /> },
     { href: '/arbol', label: 'Árbol genealógico', icon: <GitBranch className="h-4 w-4" /> },
-  ];
+  ].filter((l) => {
+    // Accesos a secciones apagadas por flag: fuera (src/lib/features.ts).
+    const f = featureApagadaEnRuta(l.href);
+    return !f;
+  });
 
   return (
     <div className="space-y-4">

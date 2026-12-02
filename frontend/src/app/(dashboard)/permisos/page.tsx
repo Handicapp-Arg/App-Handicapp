@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { usePermissions, useUpdatePermissions } from '@/hooks/use-permissions';
@@ -289,9 +290,20 @@ function CatalogList({
 }
 
 type Tab = 'permisos' | 'notificaciones' | 'catalogos';
+const TABS: readonly Tab[] = ['permisos', 'notificaciones', 'catalogos'];
 
-export default function PermisosPage() {
+// useSearchParams necesita un Suspense arriba para el prerender.
+export default function PermisosRoute() {
+  return <Suspense><PermisosPage /></Suspense>;
+}
+
+function PermisosPage() {
   const { user } = useAuth();
+  const router = useRouter();
+  // La pestaña vive en la URL (?tab=catalogos): así /catalogo y /notificaciones-config redirigen acá.
+  const tabParam = useSearchParams().get('tab');
+  const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : 'permisos';
+  const setTab = (t: Tab) => router.replace(t === 'permisos' ? '/permisos' : `/permisos?tab=${t}`, { scroll: false });
   const { data: permissions, isLoading: loadingPerms } = usePermissions();
   const { data: roles, isLoading: loadingRoles } = useRoles();
   const { data: settings, isLoading: loadingSettings } = useNotificationSettings();
@@ -301,7 +313,6 @@ export default function PermisosPage() {
   const createRole = useCreateRole();
   const deleteRole = useDeleteRole();
   const [newRoleName, setNewRoleName] = useState('');
-  const [tab, setTab] = useState<Tab>('permisos');
   const [confirmDeleteRole, setConfirmDeleteRole] = useState<{ id: string; name: string } | null>(null);
 
   if (user?.role !== 'admin') return (
@@ -362,10 +373,10 @@ export default function PermisosPage() {
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className="flex-1 rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer"
-            style={tab === t.id
-              ? { backgroundColor: 'var(--color-clay-500)', color: '#fff' }
-              : { color: '#6b7280' }}
+            /* Pestaña activa neutra: el cuero queda para el CTA principal. */
+            className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer ${
+              tab === t.id ? 'bg-[var(--surface-card)] text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+            }`}
           >
             {t.label}
           </button>

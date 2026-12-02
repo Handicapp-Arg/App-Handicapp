@@ -62,16 +62,6 @@ export function useMyAuctions() {
   });
 }
 
-export function useMyWatchedAuctions() {
-  return useQuery<Auction[]>({
-    queryKey: ['auctions', 'me', 'watching'],
-    queryFn: async () => {
-      const { data } = await api.get('/auctions/me/watching');
-      return data;
-    },
-  });
-}
-
 export function useCreateAuction() {
   const qc = useQueryClient();
   return useMutation({

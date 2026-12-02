@@ -7,19 +7,19 @@ import {
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
-  Home, Bell, Calendar, Building2, Receipt, FileText, ShieldCheck, MapPin,
   Sun, Moon, LogOut, Search, Sparkles, type LucideIcon,
 } from 'lucide-react';
 import { useShortcut } from './use-shortcut';
 import { useTheme } from './theme-context';
 import { useAuth } from './auth-context';
 import { cn } from './cn';
+import { itemsParaRol, type NavIcon } from './navegacion';
 
 export interface CommandEntry {
   id: string;
   label: string;
   hint?: string;
-  icon?: LucideIcon;
+  icon?: LucideIcon | NavIcon;
   /** Lo que se ejecuta al elegir el comando. */
   perform: () => void;
   /** Términos extras para buscar (sin tildes, todo en minúsculas). */
@@ -90,36 +90,33 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
     isOpen ? close() : open();
   }, { allowInInputs: true });
 
-  // Atajos de navegación
-  useShortcut('g h', () => router.push('/panel'));
-  useShortcut('g c', () => router.push('/caballos'));
-  useShortcut('g e', () => router.push('/eventos'));
-  useShortcut('g a', () => router.push('/agenda'));
-  useShortcut('g o', () => router.push('/organizacion'));
-  useShortcut('g f', () => router.push('/facturacion'));
-  useShortcut('g n', () => router.push('/notificaciones'));
+  // Atajos de navegación: salen del módulo de navegación y solo llevan a lo que el rol ve.
+  const navItems = useMemo(() => itemsParaRol(user?.role), [user?.role]);
+  const irPorAtajo = (atajo: string) => {
+    const item = navItems.find((i) => i.atajo === atajo);
+    if (item) router.push(item.href);
+  };
+  useShortcut('g h', () => irPorAtajo('g h'));
+  useShortcut('g c', () => irPorAtajo('g c'));
+  useShortcut('g e', () => irPorAtajo('g e'));
+  useShortcut('g a', () => irPorAtajo('g a'));
+  useShortcut('g o', () => irPorAtajo('g o'));
+  useShortcut('g f', () => irPorAtajo('g f'));
+  useShortcut('g n', () => irPorAtajo('g n'));
 
   const builtIns = useMemo<CommandEntry[]>(() => {
     const go = (path: string) => () => { router.push(path); close(); };
-    const baseEntries: CommandEntry[] = [
-      { id: 'go:home',          label: 'Ir al inicio',        icon: Home,        perform: go('/panel'),         keywords: ['panel', 'dashboard'], group: 'Navegación', hint: 'g h' },
-      { id: 'go:caballos',      label: 'Ir a Caballos',       icon: Sparkles,    perform: go('/caballos'),      group: 'Navegación', hint: 'g c' },
-      { id: 'go:eventos',       label: 'Ir a Eventos',        icon: Receipt,     perform: go('/eventos'),       group: 'Navegación', hint: 'g e' },
-      { id: 'go:agenda',        label: 'Ir a Agenda',         icon: Calendar,    perform: go('/agenda'),        group: 'Navegación', hint: 'g a' },
-      { id: 'go:organizacion',  label: 'Ir a Organización',   icon: Building2,   perform: go('/organizacion'),  group: 'Navegación', hint: 'g o' },
-      { id: 'go:facturacion',   label: 'Ir a Facturación',    icon: Receipt,     perform: go('/facturacion'),   group: 'Navegación', hint: 'g f' },
-      { id: 'go:contratos',     label: 'Ir a Contratos',      icon: FileText,    perform: go('/contratos'),     group: 'Navegación' },
-      { id: 'go:directorio',    label: 'Ir a Directorio',     icon: MapPin,      perform: go('/directorio'),    group: 'Navegación' },
-      { id: 'go:notificaciones',label: 'Ir a Notificaciones', icon: Bell,        perform: go('/notificaciones'),group: 'Navegación', hint: 'g n' },
-    ];
-    if (user?.role === 'admin') {
-      baseEntries.push({
-        id: 'go:superadmin', label: 'Ir a Superadmin', icon: ShieldCheck,
-        perform: go('/superadmin'), group: 'Navegación',
-      });
-    }
+    const navEntries: CommandEntry[] = navItems.map((i) => ({
+      id: `go:${i.key}`,
+      label: `Ir a ${i.label}`,
+      icon: i.icon,
+      perform: go(i.href),
+      keywords: i.keywords,
+      group: 'Navegación',
+      hint: i.atajo,
+    }));
     return [
-      ...baseEntries,
+      ...navEntries,
       {
         id: 'theme:toggle',
         label: resolved === 'dark' ? 'Activar tema claro' : 'Activar tema oscuro',
@@ -137,7 +134,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
         group: 'Cuenta',
       },
     ];
-  }, [router, user, resolved, toggle, logout, close]);
+  }, [router, navItems, resolved, toggle, logout, close]);
 
   const allEntries = useMemo(() => [...builtIns, ...external], [builtIns, external]);
 

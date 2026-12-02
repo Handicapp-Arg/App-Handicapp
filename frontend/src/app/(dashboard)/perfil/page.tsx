@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useRef, type ComponentType } from 'react';
+import { useState, useRef, Suspense, type ComponentType } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Rocket, Zap, Crown, Building2, Lock, ShieldCheck, Check, BarChart3, ClipboardPlus, Sprout, Camera, Eye, EyeOff, Mail, Star } from 'lucide-react';
 import { WhatsApp } from '@/components/icons/whatsapp';
 import { useAuth } from '@/lib/auth-context';
@@ -11,6 +13,9 @@ import api from '@/lib/api';
 import { formatMoney } from '@/lib/currency';
 import { Spinner } from '@/components/ui/skeleton';
 import { Modal } from '@/components/ui/modal';
+import { Button } from '@/components/ui/button';
+import { getErrorMessage } from '@/lib/errors';
+import { isFeatureEnabled } from '@/lib/features';
 import { Container } from '@/components/ui/container';
 import { VetVerifiedBadge, isVetVerified } from '@/components/ui/verified-badge';
 import { Avatar } from '@/components/ui/avatar';
@@ -656,6 +661,76 @@ function Alert({ type, message }: { type: AlertType; message: string }) {
   );
 }
 
+/* ─── Eliminar cuenta ─── */
+
+function DeleteAccountSection() {
+  const { logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const close = () => { if (deleting) return; setOpen(false); setPassword(''); setError(''); };
+
+  const handleDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!password) return;
+    setError(''); setDeleting(true);
+    try {
+      await api.delete('/auth/me', { data: { password } });
+      // 204: la cuenta ya no existe. logout limpia la sesión y lleva a /login.
+      logout();
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setError(status === 401 ? 'La contraseña es incorrecta' : getErrorMessage(err, 'No pudimos eliminar la cuenta'));
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl bg-[var(--surface-card)] p-6 shadow-[var(--shadow-card)]">
+      <h2 className="text-sm font-bold uppercase tracking-wider text-gray-400">Eliminar cuenta</h2>
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-gray-500">Borra tu cuenta y tus datos de forma permanente.</p>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="shrink-0 rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 cursor-pointer dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
+        >
+          Eliminar cuenta
+        </button>
+      </div>
+
+      <Modal
+        open={open}
+        onClose={close}
+        title="Eliminar cuenta"
+        size="sm"
+        dismissible={!deleting}
+        footer={
+          <>
+            <Button variant="secondary" onClick={close} disabled={deleting}>Cancelar</Button>
+            <Button variant="danger" type="submit" form="delete-account-form" loading={deleting} disabled={!password}>
+              Eliminar definitivamente
+            </Button>
+          </>
+        }
+      >
+        <form id="delete-account-form" onSubmit={handleDelete} className="space-y-4">
+          <p className="text-sm text-gray-600">
+            Se borran tus caballos y tus datos personales.<br />
+            No se puede deshacer.
+          </p>
+          <Field label="Tu contraseña">
+            <PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
+          </Field>
+          {error && <Alert type="error" message={error} />}
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
 /* ─── Matrícula profesional (solo veterinarios) ─── */
 
 type LicenseDot = 'gray' | 'amber' | 'emerald' | 'red';
@@ -892,8 +967,16 @@ function ContactSection() {
   );
 }
 
-export default function PerfilPage() {
+type PerfilTab = 'posts' | 'plan' | 'config';
+
+// useSearchParams necesita un Suspense arriba para el prerender.
+export default function PerfilRoute() {
+  return <Suspense><PerfilPage /></Suspense>;
+}
+
+function PerfilPage() {
   const { user, refreshUser } = useAuth();
+  const router = useRouter();
 
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -908,7 +991,13 @@ export default function PerfilPage() {
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
-  const [tab, setTab] = useState<'posts' | 'plan' | 'config'>('posts');
+  // "Publicaciones" depende del muro (apagado en v1). La pestaña vive en la URL (?tab=plan).
+  const conMuro = isFeatureEnabled('muro');
+  const tabs = ([['posts', 'Publicaciones'], ['plan', 'Mi plan'], ['config', 'Configuración']] as const)
+    .filter(([key]) => key !== 'posts' || conMuro);
+  const tabParam = useSearchParams().get('tab');
+  const tab: PerfilTab = tabs.some(([k]) => k === tabParam) ? (tabParam as PerfilTab) : (conMuro ? 'posts' : 'config');
+  const setTab = (t: PerfilTab) => router.replace(`/perfil?tab=${t}`, { scroll: false });
 
   const avatarInput = useRef<HTMLInputElement>(null);
   const coverInput = useRef<HTMLInputElement>(null);
@@ -1050,16 +1139,16 @@ export default function PerfilPage() {
 
       {/* Pestañas */}
       <div className="flex gap-6 border-b border-gray-200">
-        {([['posts', 'Publicaciones'], ['plan', 'Mi Plan'], ['config', 'Configuración']] as const).map(([key, label]) => (
+        {tabs.map(([key, label]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
             className={`relative -mb-px pb-3 text-sm font-semibold transition-colors cursor-pointer ${
-              tab === key ? 'text-clay-700 dark:text-clay-300' : 'text-gray-400 hover:text-gray-600'
+              tab === key ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'
             }`}
           >
             {label}
-            {tab === key && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-clay-500" />}
+            {tab === key && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-gray-900" />}
           </button>
         ))}
       </div>
@@ -1199,6 +1288,13 @@ export default function PerfilPage() {
               </button>
             </form>
           </SectionCard>
+
+          <DeleteAccountSection />
+
+          <p className="flex justify-center gap-4 pt-1 text-xs text-gray-400">
+            <Link href="/terminos" className="hover:text-gray-600 hover:underline">Términos y condiciones</Link>
+            <Link href="/privacidad" className="hover:text-gray-600 hover:underline">Privacidad</Link>
+          </p>
         </div></Container>
       )}
       </div>

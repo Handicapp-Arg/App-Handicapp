@@ -34,7 +34,14 @@ async function bootstrap() {
   // límite de logins por minuto se comparte entre TODOS los usuarios.
   app.set('trust proxy', 1);
   // crossOriginResourcePolicy apagado: las fotos de /uploads las carga la web desde otro origen.
-  app.use(helmet({ crossOriginResourcePolicy: false }));
+  // HSTS, X-Frame-Options y nosniff los pone el nginx de producción: duplicarlos
+  // con valores distintos hace que el navegador ignore el encabezado.
+  app.use(helmet({
+    crossOriginResourcePolicy: false,
+    strictTransportSecurity: false,
+    xFrameOptions: false,
+    xContentTypeOptions: false,
+  }));
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({

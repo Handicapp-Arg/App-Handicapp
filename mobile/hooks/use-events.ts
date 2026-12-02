@@ -143,17 +143,6 @@ export function useCreateEvent() {
   });
 }
 
-export function useUpdateEvent() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, ...body }: { id: string; type?: string; description?: string; date?: string; amount?: string }) => {
-      const { data } = await api.patch(`/events/${id}`, body);
-      return data as Event;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['events'] }),
-  });
-}
-
 export function useDeleteEvent() {
   const qc = useQueryClient();
   return useMutation({

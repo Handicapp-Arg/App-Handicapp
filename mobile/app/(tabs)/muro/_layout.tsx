@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router';
 import { useTheme } from '../../../lib/theme';
+import { conFeature } from '../../../components/Proximamente';
 
 export const unstable_settings = {
   initialRouteName: 'index',
 };
 
-export default function MuroLayout() {
+function MuroLayout() {
   const { c } = useTheme();
   return (
     <Stack
@@ -19,3 +20,6 @@ export default function MuroLayout() {
     />
   );
 }
+
+// Sección "próximamente" (ver lib/features.ts): apagada, muestra Proximamente.
+export default conFeature('muro', MuroLayout);

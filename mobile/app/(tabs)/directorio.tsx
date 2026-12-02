@@ -26,6 +26,7 @@ import { space, text, radius, weight, touch, shadow } from '../../styles/tokens'
 import { usePieConBarra } from '../../lib/barra';
 import { entradaFila } from '../../styles/motion';
 import { FormSheet } from '../../components/FormSheet';
+import { conFeature } from '../../components/Proximamente';
 
 interface DirectorioItem {
   id: string;
@@ -157,7 +158,7 @@ function RequestModal({
   );
 }
 
-export default function DirectorioScreen() {
+function DirectorioScreen() {
   const insets = useSafeAreaInsets();
   const pie = usePieConBarra();
   const router = useRouter();
@@ -421,3 +422,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   btnPrimary: { backgroundColor: c.brand },
   btnPrimaryText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
 });
+
+// Sección "próximamente" (ver lib/features.ts): apagada, muestra Proximamente.
+export default conFeature('directorio', DirectorioScreen);

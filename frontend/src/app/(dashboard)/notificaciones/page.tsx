@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { isFeatureEnabled } from '@/lib/features';
 import { useRouter } from 'next/navigation';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Users, UserPlus, UserX,
@@ -289,7 +290,7 @@ export default function NotificacionesPage() {
     else if (n.type.startsWith('join_')) router.push('/organizacion');
     else if (n.horse_id) router.push(`/caballos/${n.horse_id}`);
     else if (n.type.startsWith('bill_') && n.ref_id) router.push(`/facturacion#factura-${n.ref_id}`);
-    else if (n.type === 'boarding_request') router.push('/solicitudes');
+    else if (n.type === 'boarding_request' && isFeatureEnabled('solicitudes')) router.push('/solicitudes');
     else if (n.event_id) router.push(`/eventos?event=${n.event_id}`);
   };
 

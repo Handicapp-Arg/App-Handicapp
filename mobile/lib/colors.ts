@@ -44,7 +44,7 @@ export type EventTypeStyle = { bg: string; text: string; label: string };
  * sí lo hacen usan el semántico del theme (aviso -> warning, salud -> info).
  *
  * API: `makeEventTypeColors(c)[type]` -> { bg, text, label }.
- * Usado por EventTypeBadge y eventos.tsx.
+ * Usado por las pantallas de eventos.
  */
 export function makeEventTypeColors(c: ThemeColors): Record<string, EventTypeStyle> {
   const neutral = { bg: c.surfaceAlt, text: c.textMuted };

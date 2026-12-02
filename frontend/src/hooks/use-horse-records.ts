@@ -140,18 +140,6 @@ export function useImportJobs(enabled = true) {
   });
 }
 
-export function useImportJob(jobId: string | null) {
-  return useQuery<ImportJob>({
-    queryKey: ['horse-records', 'import-jobs', jobId],
-    queryFn: () => api.get(`/horse-records/admin/import-jobs/${jobId}`).then(r => r.data),
-    enabled: !!jobId,
-    refetchInterval: (query) => {
-      const job: ImportJob | undefined = query.state.data;
-      return job?.status === 'running' ? 2000 : false;
-    },
-  });
-}
-
 export function useAdminImportStudbookAR() {
   const qc = useQueryClient();
   return useMutation<{ jobId: string }, Error, void>({
@@ -199,30 +187,10 @@ export function useHorseRecordStats(enabled = true) {
   });
 }
 
-export function usePendingClaims(limit = 50, offset = 0) {
-  return useQuery<{ items: HorseOwnershipClaim[]; total: number }>({
-    queryKey: ['horse-records', 'claims', 'pending', limit, offset],
-    queryFn: () => api.get('/horse-records/claims/pending', { params: { limit, offset } }).then(r => r.data),
-    staleTime: 15_000,
-  });
-}
-
 export function useApproveClaim() {
   const qc = useQueryClient();
   return useMutation<HorseOwnershipClaim, Error, string>({
     mutationFn: (claimId) => api.post(`/horse-records/claims/${claimId}/approve`).then(r => r.data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['horse-records', 'claims'] });
-      qc.invalidateQueries({ queryKey: ['horse-records', 'stats'] });
-    },
-  });
-}
-
-export function useRejectClaim() {
-  const qc = useQueryClient();
-  return useMutation<HorseOwnershipClaim, Error, { claimId: string; reason: string }>({
-    mutationFn: ({ claimId, reason }) =>
-      api.post(`/horse-records/claims/${claimId}/reject`, { reason }).then(r => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['horse-records', 'claims'] });
       qc.invalidateQueries({ queryKey: ['horse-records', 'stats'] });

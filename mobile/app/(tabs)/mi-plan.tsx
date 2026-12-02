@@ -27,6 +27,7 @@ import {
 import { FormSheet } from '../../components/FormSheet';
 import { vence } from '../../lib/fechas';
 import { usePieConBarra } from '../../lib/barra';
+import { VENDE_PLANES } from '../../lib/tienda';
 
 /** Extrae un mensaje de error legible de una respuesta de axios. */
 function errMessage(err: unknown, fallback: string): string {
@@ -459,7 +460,8 @@ export default function MiPlanScreen() {
               </View>
             </View>
 
-            {status.price_ars > 0 && (
+            {/* En iOS no se muestran precios (App Store 3.1.1, ver lib/tienda). */}
+            {VENDE_PLANES && status.price_ars > 0 && (
               <View style={s.heroPrecioRow}>
                 <Text style={s.heroPrecio}>{formatMoney(status.price_ars)}</Text>
                 <Text style={s.heroPrecioUnidad}>por mes</Text>
@@ -529,7 +531,9 @@ export default function MiPlanScreen() {
           </Animated.View>
         )}
 
-        {/* Catálogo del rol */}
+        {/* Catálogo del rol, con precios y compra. En iOS no existe: ahí la app
+            solo muestra el plan actual, el uso y lo que incluye. */}
+        {VENDE_PLANES && (
         <View style={s.bloque}>
           <Text style={typography.sectionEyebrow}>Planes disponibles</Text>
           {loadingCatalog ? (
@@ -563,9 +567,10 @@ export default function MiPlanScreen() {
             </>
           )}
         </View>
+        )}
       </ScrollView>
 
-      <CheckoutSheet visible={!!checkoutPlan} plan={checkoutPlan} onClose={() => setCheckoutPlan(null)} c={c} s={s} />
+      {VENDE_PLANES && <CheckoutSheet visible={!!checkoutPlan} plan={checkoutPlan} onClose={() => setCheckoutPlan(null)} c={c} s={s} />}
     </View>
   );
 }

@@ -8,13 +8,13 @@ const ROWS: { combo: string; description: string; group: string }[] = [
   { group: 'General',     combo: '⌘ K',  description: 'Abrir el buscador de comandos' },
   { group: 'General',     combo: '?',    description: 'Mostrar este panel de atajos' },
   { group: 'General',     combo: 'esc',  description: 'Cerrar modal o salir del buscador' },
-  { group: 'Navegación',  combo: 'g h',  description: 'Ir al inicio' },
+  { group: 'Navegación',  combo: 'g h',  description: 'Ir a Hoy' },
   { group: 'Navegación',  combo: 'g c',  description: 'Ir a Caballos' },
   { group: 'Navegación',  combo: 'g e',  description: 'Ir a Eventos' },
   { group: 'Navegación',  combo: 'g a',  description: 'Ir a Agenda' },
-  { group: 'Navegación',  combo: 'g o',  description: 'Ir a Organización' },
+  { group: 'Navegación',  combo: 'g o',  description: 'Ir a Caballeriza' },
   { group: 'Navegación',  combo: 'g f',  description: 'Ir a Facturación' },
-  { group: 'Navegación',  combo: 'g n',  description: 'Ir a Notificaciones' },
+  { group: 'Navegación',  combo: 'g n',  description: 'Ir a Avisos' },
 ];
 
 export function ShortcutsCheatsheet() {

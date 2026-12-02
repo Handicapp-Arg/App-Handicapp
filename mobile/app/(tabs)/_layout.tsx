@@ -231,9 +231,9 @@ export default function TabsLayout() {
       {/* Eventos sigue registrado acá (se navega desde "Más"), pero sin
           pestaña propia: cinco pestañas abajo no entran. */}
       <Tabs.Screen name="eventos"     options={{ href: null }} />
-      {/* El muro queda "próximamente": sin pestaña y sin fila en "Más". El
-          código se conserva entero y la ruta sigue viva para el día que se
-          habilite. */}
+      {/* Muro, remates y directorio quedan "próximamente" (lib/features.ts):
+          sin pestaña y sin fila en "Más". El código se conserva entero; la
+          ruta, apagada, muestra la pantalla Proximamente. */}
       <Tabs.Screen name="muro"        options={{ href: null }} />
       <Tabs.Screen name="facturacion" options={{ href: null }} />
       <Tabs.Screen name="remates"     options={{ href: null }} />

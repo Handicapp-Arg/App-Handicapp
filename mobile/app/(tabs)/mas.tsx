@@ -5,8 +5,8 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Gavel, BookOpen, FileText, Receipt, CalendarClock,
-  Inbox, Building2, Settings, Bell, ShieldCheck, ChevronRight,
-  MapPin, CreditCard, BarChart3, ClipboardList, KeyRound, QrCode, type LucideIcon, LogOut } from 'lucide-react-native';
+  Inbox, Building2, Bell, ChevronRight,
+  MapPin, CreditCard, ClipboardList, KeyRound, QrCode, BarChart3, type LucideIcon, LogOut } from 'lucide-react-native';
 import { useAuth } from '../../lib/auth';
 import { usePlanStatus } from '../../hooks/use-plan';
 import { useNotifications } from '../../lib/notifications';
@@ -20,6 +20,7 @@ import { entradaFila } from '../../styles/motion';
 import { space, text, radius, weight, touch } from '../../styles/tokens';
 import { usePieConBarra } from '../../lib/barra';
 import { Routes, nav } from '../../lib/routes';
+import { puedeVer, type Seccion } from '../../lib/menu-rol';
 
 /**
  * Etiqueta del rol para el subtítulo de la tarjeta de identidad. `RoleBadge` no
@@ -106,113 +107,35 @@ export default function MasScreen() {
   const { data: planStatus } = usePlanStatus();
   // El mismo total sin leer que la campana de Hoy y el ícono de la app.
   const { unread } = useNotifications();
-  const hasReportes = planStatus?.features?.includes('reportes') ?? false;
 
   const role = user?.role ?? '';
-  const isProp  = role === 'propietario';
-  const isEstab = role === 'establecimiento';
-  const isAdmin = role === 'admin';
-  const isEncargado = role === 'encargado';
-
   const push = (path: string) => nav.push(router, path);
 
-  const principal: MenuItem[] = [
-    // El Muro salió de acá: pasó a "próximamente" y no tiene puerta de entrada.
-    // La pantalla sigue existiendo (`(tabs)/muro`) para cuando se habilite.
-    {
-      icon: QrCode,
-      label: 'Escanear QR',
-      path: '/escanear',
-    },
-    ...(isEncargado ? [{
-      icon: ClipboardList,
-      label: 'Supervisión',
-      path: Routes.supervision,
-    }] : []),
-    {
-      icon: Gavel,
-      label: 'Remates',
-      path: Routes.remates,
-    },
-    {
-      icon: BookOpen,
-      label: 'Padrón de caballos',
-      path: Routes.padron,
-    },
-    // Eventos era la quinta pestaña del propietario; ahora vive acá para todos
-    // los roles. Antes esta fila la veían solo los NO propietarios (ellos lo
-    // tenían abajo); al sacarlo de la barra, el gating dejó de tener sentido y
-    // sin esto el propietario se quedaba sin ninguna puerta a Eventos.
-    {
-      icon: CalendarClock,
-      label: 'Eventos',
-      path: Routes.tabsEventos,
-    },
-    {
-      icon: Bell,
-      label: 'Avisos',
-      path: Routes.notificaciones,
-      badge: unread,
-    },
-    {
-      icon: Receipt,
-      label: 'Facturación',
-      path: Routes.tabsFacturacion,
-    },
+  // Qué fila ve cada rol lo decide `lib/menu-rol.ts` (una sola tabla); acá
+  // solo se dice cómo se ve cada fila y en qué grupo va. El orden de la
+  // lista es el orden en pantalla.
+  const FILAS: { seccion: Seccion; grupo: 'principal' | 'gestion' | 'cuenta'; item: MenuItem }[] = [
+    { seccion: 'escanear',     grupo: 'principal', item: { icon: QrCode, label: 'Escanear QR', path: Routes.escanear } },
+    { seccion: 'supervision',  grupo: 'principal', item: { icon: ClipboardList, label: 'Supervisión', path: Routes.supervision } },
+    { seccion: 'eventos',      grupo: 'principal', item: { icon: CalendarClock, label: 'Eventos', path: Routes.tabsEventos } },
+    { seccion: 'avisos',       grupo: 'principal', item: { icon: Bell, label: 'Avisos', path: Routes.notificaciones, badge: unread } },
+    { seccion: 'facturacion',  grupo: 'principal', item: { icon: Receipt, label: 'Facturación', path: Routes.tabsFacturacion } },
+    { seccion: 'remates',      grupo: 'principal', item: { icon: Gavel, label: 'Remates', path: Routes.remates } },
+    { seccion: 'padron',       grupo: 'principal', item: { icon: BookOpen, label: 'Padrón de caballos', path: Routes.padron } },
+    { seccion: 'contratos',    grupo: 'gestion',   item: { icon: FileText, label: 'Contratos', path: Routes.contratos } },
+    { seccion: 'solicitudes',  grupo: 'gestion',   item: { icon: Inbox, label: 'Solicitudes de pensión', path: Routes.solicitudes } },
+    { seccion: 'directorio',   grupo: 'gestion',   item: { icon: MapPin, label: 'Directorio', path: Routes.directorio } },
+    { seccion: 'unirme',       grupo: 'gestion',   item: { icon: KeyRound, label: 'Unirme a una caballeriza', path: Routes.unirme } },
+    { seccion: 'organizacion', grupo: 'gestion',   item: { icon: Building2, label: 'Caballeriza', path: Routes.organizacion } },
+    // El valor a la derecha sale del back (`/plans/status`), no lo inventamos.
+    { seccion: 'reportes',     grupo: 'cuenta',    item: { icon: BarChart3, label: 'Reportes', path: Routes.reportes } },
+    { seccion: 'miPlan',       grupo: 'cuenta',    item: { icon: CreditCard, label: 'Mi plan', path: Routes.miPlan, value: planStatus?.label } },
   ];
-
-  const gestion: MenuItem[] = [
-    ...(isEstab || isProp ? [{
-      icon: FileText,
-      label: 'Contratos',
-      path: Routes.contratos,
-    }] : []),
-    ...(isEstab || isAdmin ? [{
-      icon: Inbox,
-      label: 'Solicitudes de pensión',
-      path: Routes.solicitudes,
-    }] : []),
-    ...(isProp ? [{
-      icon: MapPin,
-      label: 'Directorio',
-      path: Routes.directorio,
-    }] : []),
-    ...(!isEstab ? [{
-      icon: KeyRound,
-      label: 'Unirme a una caballeriza',
-      path: Routes.unirme,
-    }] : []),
-    ...(isEstab || isAdmin ? [{
-      icon: Building2,
-      label: 'Organización',
-      path: Routes.organizacion,
-    }] : []),
-    ...(hasReportes ? [{
-      icon: BarChart3,
-      label: 'Reportes',
-      path: Routes.reportes,
-    }] : []),
-  ];
-
-  const cuenta: MenuItem[] = [
-    {
-      icon: CreditCard,
-      label: 'Mi plan',
-      path: Routes.miPlan,
-      // El valor a la derecha sale del back (`/plans/status`), no lo inventamos.
-      value: planStatus?.label,
-    },
-    ...(isAdmin ? [{
-      icon: Settings,
-      label: 'Configuración de notificaciones',
-      path: Routes.notificacionesConfig,
-    }] : []),
-    ...(isAdmin ? [{
-      icon: ShieldCheck,
-      label: 'Superadmin',
-      path: Routes.superadmin,
-    }] : []),
-  ];
+  const visibles = FILAS.filter((f) => puedeVer(role, f.seccion, planStatus?.features ?? []));
+  const grupo = (g: 'principal' | 'gestion' | 'cuenta') => visibles.filter((f) => f.grupo === g).map((f) => f.item);
+  const principal = grupo('principal');
+  const gestion = grupo('gestion');
+  const cuenta = grupo('cuenta');
 
   // Subtítulo de identidad: rol + plan, ambos reales. Si el plan todavía no
   // llegó mostramos solo el rol en vez de un guion suelto.

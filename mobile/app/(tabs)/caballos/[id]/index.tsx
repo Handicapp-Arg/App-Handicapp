@@ -29,6 +29,7 @@ import { formatMoney } from '../../../../lib/currency';
 import { useAuth } from '../../../../lib/auth';
 import { haptic } from '../../../../lib/haptics';
 import { Routes, nav } from '../../../../lib/routes';
+import { featureActiva } from '../../../../lib/features';
 import { Skeleton } from '../../../../components/Skeleton';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { ErrorState } from '../../../../components/ErrorState';
@@ -605,7 +606,7 @@ export default function HorseDetailScreen() {
             { label: 'Cambiar foto', Icon: Camera, onPress: handlePickImage },
             { label: 'Editar caballo', Icon: Pencil, onPress: () => goto('editar') },
           ] : []),
-          ...((user?.role === 'propietario' || can('auctions', 'create')) ? [{
+          ...(featureActiva('remates') && (user?.role === 'propietario' || can('auctions', 'create')) ? [{
             label: 'Publicar en venta',
             Icon: Megaphone,
             onPress: () => { haptic.medium(); nav.push(router, `${Routes.remateCrear}?horse=${horse.id}`); },

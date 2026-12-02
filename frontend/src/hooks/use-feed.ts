@@ -35,14 +35,6 @@ export function useFeed(params: FeedParams = {}) {
   });
 }
 
-export function useFeedPost(id: string) {
-  return useQuery<FeedPost>({
-    queryKey: ['feed', id],
-    queryFn: async () => (await api.get(`/feed/${id}`)).data,
-    enabled: !!id,
-  });
-}
-
 export function useCreatePost() {
   const qc = useQueryClient();
   const toast = useToast();

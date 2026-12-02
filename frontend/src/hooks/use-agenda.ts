@@ -69,14 +69,6 @@ export function useAgenda(upcoming?: boolean) {
   });
 }
 
-export function useAgendaByHorse(horseId: string) {
-  return useQuery<ServiceAppointment[]>({
-    queryKey: ['agenda', 'horse', horseId],
-    queryFn: async () => (await api.get(`/agenda/horse/${horseId}`)).data,
-    enabled: !!horseId,
-  });
-}
-
 export function useCreateAppointment() {
   const qc = useQueryClient();
   const toast = useToast();

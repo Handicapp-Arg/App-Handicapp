@@ -14,6 +14,7 @@ import { space, text, radius, weight, touch, shadow, brandShadow } from '../../s
 import { usePieConBarra } from '../../lib/barra';
 import { entradaFila } from '../../styles/motion';
 import { Routes } from '../../lib/routes';
+import { VENDE_PLANES } from '../../lib/tienda';
 import { useReportSummary, type ReportSummary } from '../../hooks/use-reports';
 import { useDashboard } from '../../hooks/use-dashboard';
 import { Skeleton } from '../../components/Skeleton';
@@ -206,9 +207,13 @@ function NoPlanState({ c, s }: { c: ThemeColors; s: Styles }) {
         <BarChart3 size={30} color={c.textMuted} strokeWidth={1.8} />
       </View>
       <Text style={s.noPlanTitle}>Tu plan no incluye reportes</Text>
+      {/* En iOS no se invita a cambiar de plan (App Store 3.1.1, ver lib/tienda). */}
+      {VENDE_PLANES && (
       <Text style={s.noPlanText}>
         Actualizá tu plan para ver el resumen de tus caballos, la sanidad, los gastos y lo que se viene.
       </Text>
+      )}
+      {VENDE_PLANES && (
       <PressableScale
         onPress={() => { haptic.light(); router.navigate(Routes.miPlan as never); }}
         style={s.noPlanBtn}
@@ -217,6 +222,7 @@ function NoPlanState({ c, s }: { c: ThemeColors; s: Styles }) {
       >
         <Text style={s.noPlanBtnText}>Ver Mi Plan</Text>
       </PressableScale>
+      )}
     </View>
   );
 }

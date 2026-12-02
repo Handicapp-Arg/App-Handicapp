@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useState, useRef } from 'react';
+import { isFeatureEnabled } from '@/lib/features';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
@@ -1900,7 +1901,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                   Transferir
                 </button>
               )}
-              {isOwner && (
+              {isOwner && isFeatureEnabled('solicitudes') && (
                 <button
                   onClick={() => setShowSendEstab(true)}
                   className="flex-1 rounded-xl border border-[var(--color-primary)]/20 py-2.5 text-xs font-semibold text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 hover:bg-clay-500/5 cursor-pointer"
@@ -2591,7 +2592,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                     Transferir
                   </button>
                 )}
-                {isOwner && (
+                {isOwner && isFeatureEnabled('solicitudes') && (
                   <button
                     onClick={() => setShowSendEstab(true)}
                     className="flex-1 rounded-lg border border-[var(--color-primary)]/20 py-2 text-xs font-medium text-[var(--color-primary)] transition hover:border-[var(--color-primary)]/40 hover:bg-clay-500/5 cursor-pointer"
