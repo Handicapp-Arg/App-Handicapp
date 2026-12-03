@@ -15,6 +15,8 @@ export interface SheetProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Botón ✓ circular (tinte) arriba a la derecha. */
   onConfirm?: () => void;
+  /** Alternativa a onConfirm: el ✓ envía este formulario (submit nativo). */
+  formId?: string;
   confirmLabel?: string;
   confirmDisabled?: boolean;
   confirmLoading?: boolean;
@@ -36,7 +38,7 @@ const SIZES = { sm: 'sm:max-w-sm', md: 'sm:max-w-md', lg: 'sm:max-w-lg', xl: 'sm
  * centrado con el mismo lenguaje.
  */
 export function Sheet({
-  open, onClose, title, description, size = 'md', onConfirm, confirmLabel = 'Listo',
+  open, onClose, title, description, size = 'md', onConfirm, formId, confirmLabel = 'Listo',
   confirmDisabled, confirmLoading, footer, dismissible = true, hideClose, children, bodyClassName,
 }: SheetProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -72,7 +74,7 @@ export function Sheet({
           <span className="h-[5px] w-9 rounded-full bg-chevron" />
         </div>
 
-        {(title || !hideClose || onConfirm) && (
+        {(title || !hideClose || onConfirm || formId) && (
           <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pb-2 pt-2.5 sm:pt-4">
             <div className="justify-self-start">
               {!hideClose && (
@@ -89,8 +91,8 @@ export function Sheet({
               {title && <h2 className="truncate text-[17px] font-semibold leading-[22px] text-label">{title}</h2>}
             </div>
             <div className="justify-self-end">
-              {onConfirm && (
-                <button type="button" onClick={onConfirm} disabled={confirmDisabled || confirmLoading}
+              {(onConfirm || formId) && (
+                <button type={formId ? 'submit' : 'button'} form={formId} onClick={formId ? undefined : onConfirm} disabled={confirmDisabled || confirmLoading}
                   aria-label={confirmLabel} title={confirmLabel}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-tint text-white transition active:scale-95 disabled:opacity-40">
                   {confirmLoading

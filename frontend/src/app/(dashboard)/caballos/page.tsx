@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback, useContext, createContext } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import {
@@ -24,13 +25,21 @@ import { cldTransform } from '@/lib/cloudinary';
 import { calcAge } from '@/lib/utils';
 import ImagePicker from '@/components/image-picker';
 import ConfirmDialog from '@/components/confirm-dialog';
-import { Plus, Search as SearchIcon, Filter as FilterIcon, X } from 'lucide-react';
+import { Plus, Search as SearchIcon, X } from 'lucide-react';
 import { HorseIllustration } from '@/components/illustrations';
 import { avatarGradient } from '@/lib/avatar-color';
-import { SkeletonCard, PageLoader } from '@/components/ui/skeleton';
 import { HorseVerifiedBadge } from '@/components/ui/verified-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/error-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { usePlanStatus } from '@/hooks/use-plan';
+import { Sheet } from '@/components/nativo/sheet';
+import { GroupedList, ListRow, IconTile, FormGroup, FormRow } from '@/components/nativo/list';
+import { Progress } from '@/components/nativo/controls';
+import { Chevron } from '@/components/nativo/icons';
+import { TarjetaCaballo, FotoCaballo, hoyLargo } from '@/components/nativo/caballo';
+import { useResumenRutina } from '@/components/rutina';
 import type { Horse, HorseOwnership } from '@/types';
 
 const inputClass =
@@ -313,163 +322,79 @@ function EditModal({
     ? URL.createObjectURL(imageFiles[0])
     : horse.image_url;
 
-  /* ── Sección: foto compacta + nombre ── */
-  const headerSection = (
-    <div className="flex items-center gap-4 p-5 pb-0">
-      <div className="relative h-16 w-16 shrink-0">
-        <div className="h-16 w-16 overflow-hidden rounded-xl bg-gray-100">
-          {currentImage ? (
-            <img src={currentImage} alt={horse.name} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full items-center justify-center text-gray-300">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-            </div>
-          )}
+  return (
+    <Sheet open onClose={onClose} title="Editar caballo" formId="form-editar-caballo" confirmLabel="Guardar cambios" confirmLoading={isPending} size="lg">
+      <form id="form-editar-caballo" onSubmit={handleSubmit} className="space-y-6">
+        {/* Foto */}
+        <div className="flex flex-col items-center gap-2 pt-1">
+          <FotoCaballo url={currentImage} name={horse.name} className="h-24 w-24 rounded-full" iconSize={40} />
+          <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
+          <div className="flex gap-4">
+            <button type="button" onClick={() => fileInputRef.current?.click()} className="text-[15px] font-semibold text-tint">
+              {currentImage ? 'Cambiar foto' : 'Agregar foto'}
+            </button>
+            {currentImage && (
+              <button type="button" onClick={onRemoveImage} className="text-[15px] font-semibold text-sys-red-text">Quitar</button>
+            )}
+          </div>
         </div>
-        <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-      </div>
-      <div className="min-w-0 flex-1">
-        <Field label="Nombre">
-          <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
-        </Field>
-      </div>
-    </div>
-  );
 
-  /* ── Acciones de foto ── */
-  const photoActions = (
-    <div className="flex gap-2 px-5 pt-2">
-      <button type="button" onClick={() => fileInputRef.current?.click()}
-        className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:border-gray-300 hover:bg-gray-50 cursor-pointer">
-        {currentImage ? 'Cambiar foto' : 'Subir foto'}
-      </button>
-      {currentImage && (
-        <button type="button" onClick={onRemoveImage}
-          className="rounded-lg border border-red-100 px-3 py-1.5 text-xs font-medium text-red-500 hover:border-red-300 hover:bg-red-50 cursor-pointer">
-          Quitar foto
-        </button>
-      )}
-    </div>
-  );
+        <FormGroup>
+          <FormRow label="Nombre" htmlFor="ed-nombre">
+            <input id="ed-nombre" type="text" required value={name} onChange={(e) => setName(e.target.value)} className="field-input" />
+          </FormRow>
+          <FormRow label="Nacimiento" htmlFor="ed-nac">
+            <input id="ed-nac" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="field-input" />
+          </FormRow>
+          {establishments && establishments.length > 0 && (
+            <FormRow label="Establecimiento" htmlFor="ed-est">
+              <select id="ed-est" value={establishmentId} onChange={(e) => setEstablishmentId(e.target.value)} className="field-input">
+                <option value="">Sin establecimiento</option>
+                {establishments.map((est) => <option key={est.id} value={est.id}>{est.name}</option>)}
+              </select>
+            </FormRow>
+          )}
+        </FormGroup>
 
-  /* ── Campos del formulario agrupados ── */
-  const formFields = (
-    <div className="p-5 space-y-5">
-      {/* Datos básicos */}
-      <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Datos básicos</p>
-        <Field label="Fecha de nacimiento">
-          <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className={inputClass} />
-        </Field>
-        {establishments && establishments.length > 0 && (
-          <Field label="Establecimiento">
-            <select value={establishmentId} onChange={(e) => setEstablishmentId(e.target.value)} className={inputClass}>
-              <option value="">Sin establecimiento</option>
-              {establishments.map((est) => <option key={est.id} value={est.id}>{est.name}</option>)}
-            </select>
-          </Field>
-        )}
-      </div>
-
-      {/* Clasificación */}
-      <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Clasificación</p>
-        <div className="grid grid-cols-2 gap-3">
+        <FormGroup header="Clasificación">
           {breeds && breeds.length > 0 && (
-            <Field label="Raza">
-              <select value={breedId} onChange={(e) => setBreedId(e.target.value)} className={inputClass}>
+            <FormRow label="Raza" htmlFor="ed-raza">
+              <select id="ed-raza" value={breedId} onChange={(e) => setBreedId(e.target.value)} className="field-input">
                 <option value="">Sin raza</option>
                 {breeds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
-            </Field>
+            </FormRow>
           )}
           {activities && activities.length > 0 && (
-            <Field label="Actividad">
-              <select value={activityId} onChange={(e) => setActivityId(e.target.value)} className={inputClass}>
+            <FormRow label="Actividad" htmlFor="ed-act">
+              <select id="ed-act" value={activityId} onChange={(e) => setActivityId(e.target.value)} className="field-input">
                 <option value="">Sin actividad</option>
                 {activities.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
-            </Field>
+            </FormRow>
           )}
-        </div>
-        <Field label="Microchip">
-          <input
-            type="text"
-            value={microchip}
-            onChange={(e) => {
-              const v = e.target.value.replace(/\D/g, '').slice(0, 15);
-              setMicrochip(v);
-            }}
-            inputMode="numeric"
-            maxLength={15}
-            placeholder="15 dígitos numéricos"
-            className={inputClass}
-          />
-        </Field>
-      </div>
+          <FormRow label="Microchip" htmlFor="ed-chip">
+            <input
+              id="ed-chip"
+              type="text"
+              value={microchip}
+              onChange={(e) => setMicrochip(e.target.value.replace(/\D/g, '').slice(0, 15))}
+              inputMode="numeric"
+              maxLength={15}
+              placeholder="15 dígitos"
+              className="field-input"
+            />
+          </FormRow>
+        </FormGroup>
 
-      {isError && <p className="text-sm text-red-600">Error al actualizar el caballo</p>}
-    </div>
-  );
+        {isError && <p role="alert" className="px-5 text-[15px] text-sys-red-text">Error al actualizar el caballo</p>}
 
-  return createPortal(
-    <>
-      {/* ── MOBILE: pantalla completa ── */}
-      <div className="fixed inset-0 z-[999] flex flex-col bg-[var(--surface-card)] sm:hidden">
-        <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-5 py-4">
-          <p className="text-base font-semibold text-gray-900">Editar caballo</p>
-          <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X className="h-5 w-5" /></button>
-        </div>
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-          <div className="flex-1 overflow-y-auto">
-            {headerSection}
-            {photoActions}
-            {formFields}
-          </div>
-          <div className="border-t border-[var(--surface-card-border)] p-5 space-y-3">
-            <button type="submit" disabled={isPending}
-              className="w-full rounded-xl bg-clay-500 py-3.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer">
-              {isPending ? 'Guardando...' : 'Guardar cambios'}
-            </button>
-            <button type="button" onClick={onClose}
-              className="w-full rounded-xl border border-gray-200 py-3.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 cursor-pointer">
-              Cancelar
-            </button>
-          </div>
-        </form>
-      </div>
-
-      {/* ── DESKTOP: backdrop + modal ── */}
-      <div className="fixed inset-0 z-[998] hidden sm:block bg-[var(--overlay)] backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed inset-0 z-[999] hidden sm:flex items-center justify-center p-4">
-        <div className="relative flex flex-col w-full max-w-lg rounded-2xl bg-[var(--surface-card)] shadow-2xl overflow-hidden" style={{ maxHeight: '88dvh' }}>
-          <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-6 py-4">
-            <p className="text-base font-semibold text-gray-900">Editar caballo</p>
-            <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X className="h-5 w-5" /></button>
-          </div>
-          <form onSubmit={handleSubmit} className="flex flex-col overflow-hidden">
-            <div className="overflow-y-auto">
-              {headerSection}
-              {photoActions}
-              {formFields}
-            </div>
-            <div className="flex gap-2 border-t border-[var(--surface-card-border)] p-4">
-              <button type="button" onClick={onClose}
-                className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 cursor-pointer">
-                Cancelar
-              </button>
-              <button type="submit" disabled={isPending}
-                className="flex-1 rounded-xl bg-clay-500 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer">
-                {isPending ? 'Guardando...' : 'Guardar cambios'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </>,
-    document.body
+        <button type="submit" disabled={isPending}
+          className="h-[52px] w-full rounded-full bg-tint text-[17px] font-semibold text-white transition active:scale-[0.99] disabled:opacity-50 sm:hidden">
+          {isPending ? 'Guardando…' : 'Guardar cambios'}
+        </button>
+      </form>
+    </Sheet>
   );
 }
 
@@ -494,6 +419,7 @@ export default function CaballosPage() {
   const { data: breeds } = useBreeds();
   const { data: activities } = useActivities();
 
+  const { data: plan } = usePlanStatus();
   const { data: propietarios } = usePropietarios();
 
   const [showForm, setShowForm] = useState(false);
@@ -615,11 +541,16 @@ export default function CaballosPage() {
   const hayAtencion = (horses ?? []).some(necesitaAtencion);
   const haySinCargar = (horses ?? []).some(tieneSinCargar);
 
+  const esCampo = user?.role === 'peon' || user?.role === 'jinete';
+  const puedeCrear = can('horses', 'create');
+  const abrirAlta = () => { setCreateError(null); setShowForm(true); };
+
   if (isLoading) {
     return (
-      <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {[1,2,3,4,5,6].map((i) => <SkeletonCard key={i} />)}
+      <div className="mx-auto max-w-[1100px]">
+        <PageHeader title="Caballos" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((i) => <div key={i} className="h-[236px] animate-pulse rounded-[28px] bg-surface" />)}
         </div>
       </div>
     );
@@ -627,20 +558,42 @@ export default function CaballosPage() {
 
   if (error) {
     return (
-      <div className="rounded-xl border border-red-100 bg-red-50 dark:bg-red-500/10 p-4 text-sm text-red-600">
-        Error al cargar los caballos. Intentá recargar la página.
+      <div className="mx-auto max-w-[1100px]">
+        <PageHeader title="Caballos" />
+        <ErrorState title="No pudimos cargar los caballos" message="Revisá la conexión e intentá de nuevo." onRetry={() => window.location.reload()} />
       </div>
     );
   }
 
+  const total = horses?.length ?? 0;
+  const nAtencion = (horses ?? []).filter(necesitaAtencion).length;
+  const nSinCargar = (horses ?? []).filter(tieneSinCargar).length;
+  const q = search.toLowerCase();
+  const base = soloAtencion
+    ? (horses ?? []).filter(necesitaAtencion)
+    : soloSinCargar
+      ? (horses ?? []).filter(tieneSinCargar)
+      : (horses ?? []);
+  const filteredHorses = search
+    ? base.filter((h) =>
+        h.name.toLowerCase().includes(q) ||
+        h.breed?.name.toLowerCase().includes(q) ||
+        h.microchip?.includes(q) ||
+        h.owner?.name.toLowerCase().includes(q))
+    : base;
+
+  const subtitulo = esCampo
+    ? user?.role === 'peon' ? hoyLargo() : `${total} asignado${total === 1 ? '' : 's'}`
+    : [`${total} caballo${total === 1 ? '' : 's'}`, plan?.label ? `Plan ${plan.label}` : null].filter(Boolean).join(' · ');
+
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1100px]">
 
       {/* Confirmación eliminar caballo */}
       {confirmDelete && (
         <ConfirmDialog
           title={`¿Eliminar a ${confirmDelete.name}?`}
-          message="Esta accion no se puede deshacer. Se eliminaran todos los eventos asociados."
+          message="Esta acción no se puede deshacer. Se eliminarán todos los eventos asociados."
           confirmLabel="Eliminar"
           variant="danger"
           onConfirm={async () => {
@@ -655,7 +608,7 @@ export default function CaballosPage() {
       {confirmRemoveImage && editingHorse && (
         <ConfirmDialog
           title="¿Eliminar la foto?"
-          message="Se quitara la imagen del caballo."
+          message="Se quitará la imagen del caballo."
           confirmLabel="Eliminar"
           variant="danger"
           onConfirm={() => {
@@ -666,63 +619,50 @@ export default function CaballosPage() {
         />
       )}
 
-      {/* Modal coincidencias en padrón */}
-      {recordMatches && createPortal(
-        <>
-          <div className="fixed inset-0 z-[998] bg-[var(--overlay)] backdrop-blur-sm" onClick={() => setRecordMatches(null)} />
-          <div className="fixed inset-0 z-[999] flex items-end sm:items-center justify-center p-0 sm:p-4">
-            <div className="w-full sm:max-w-md bg-[var(--surface-card)] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
-              <div className="flex items-start justify-between border-b border-[var(--surface-card-border)] px-5 py-4">
-                <div>
-                  <p className="text-base font-semibold text-gray-900">Posibles coincidencias</p>
-                  <p className="text-xs text-gray-400 mt-0.5">Encontramos este caballo en el padrón oficial</p>
-                </div>
-                <button onClick={() => setRecordMatches(null)} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X className="h-5 w-5" /></button>
-              </div>
-              <div className="px-5 py-4 space-y-3 max-h-72 overflow-y-auto">
-                {recordMatches.matches.map((r) => (
-                  <div key={r.id} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm text-gray-900 truncate">{r.name}</p>
-                      <div className="flex flex-wrap gap-1.5 mt-1">
-                        {r.birth_year && <span className="text-[10px] bg-gray-200 rounded px-1.5 py-0.5 text-gray-600">{r.birth_year}</span>}
-                        {r.sex && <span className="text-[10px] bg-gray-200 rounded px-1.5 py-0.5 text-gray-600">{r.sex}</span>}
-                        {r.breed && <span className="text-[10px] bg-gray-200 rounded px-1.5 py-0.5 text-gray-600">{r.breed}</span>}
-                        {r.color && <span className="text-[10px] bg-gray-200 rounded px-1.5 py-0.5 text-gray-600">{r.color}</span>}
-                      </div>
-                      <p className="text-[10px] text-gray-400 mt-1">{r.registration_source ?? 'Padrón'}{r.ownership_status === 'pending_claim' ? ' · Reclamo pendiente' : ''}</p>
-                    </div>
-                    <button
-                      onClick={async () => {
-                        await submitClaim.mutateAsync({
-                          horse_record_id: r.id,
-                          microchip: recordMatches.microchip || undefined,
-                          claimed_birth_date: recordMatches.birthDate || undefined,
-                        });
-                        setRecordMatches(null);
-                      }}
-                      disabled={submitClaim.isPending}
-                      className="shrink-0 rounded-lg bg-clay-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer"
-                    >
-                      {submitClaim.isPending ? '...' : 'Reclamar'}
-                    </button>
+      {/* Coincidencias en el padrón */}
+      <Sheet
+        open={!!recordMatches}
+        onClose={() => setRecordMatches(null)}
+        title="Posibles coincidencias"
+        description="Encontramos este caballo en el padrón oficial."
+      >
+        {recordMatches && (
+          <div className="space-y-4">
+            <ul className="overflow-hidden rounded-[26px] bg-surface">
+              {recordMatches.matches.map((r) => (
+                <li key={r.id} className="flex items-center gap-3 border-b border-separator px-4 py-3 last:border-b-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[17px] font-semibold text-label">{r.name}</p>
+                    <p className="truncate text-[15px] text-label-2">
+                      {[r.birth_year, r.sex, r.breed, r.color].filter(Boolean).join(' · ')}
+                    </p>
+                    <p className="text-[13px] text-label-2">{r.registration_source ?? 'Padrón'}{r.ownership_status === 'pending_claim' ? ' · Reclamo pendiente' : ''}</p>
                   </div>
-                ))}
-                {submitClaim.isError && <p className="text-xs text-red-500">No se pudo enviar el reclamo.</p>}
-                {submitClaim.isSuccess && <p className="text-xs text-emerald-600">Reclamo enviado. Te notificamos cuando esté aprobado.</p>}
-              </div>
-              <div className="border-t border-[var(--surface-card-border)] px-5 py-4">
-                <button onClick={() => setRecordMatches(null)} className="w-full rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 cursor-pointer">
-                  Omitir por ahora
-                </button>
-              </div>
-            </div>
+                  <button
+                    onClick={async () => {
+                      await submitClaim.mutateAsync({
+                        horse_record_id: r.id,
+                        microchip: recordMatches.microchip || undefined,
+                        claimed_birth_date: recordMatches.birthDate || undefined,
+                      });
+                      setRecordMatches(null);
+                    }}
+                    disabled={submitClaim.isPending}
+                    className="h-[34px] shrink-0 rounded-full bg-tint px-3.5 text-[15px] font-semibold text-white disabled:opacity-50"
+                  >
+                    {submitClaim.isPending ? '…' : 'Reclamar'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {submitClaim.isError && <p className="px-5 text-[13px] text-sys-red-text">No se pudo enviar el reclamo.</p>}
+            {submitClaim.isSuccess && <p className="px-5 text-[13px] text-sys-green-text">Reclamo enviado. Te avisamos cuando esté aprobado.</p>}
+            <Button variant="outline" size="lg" fullWidth onClick={() => setRecordMatches(null)}>Omitir por ahora</Button>
           </div>
-        </>,
-        document.body
-      )}
+        )}
+      </Sheet>
 
-      {/* Modal edición */}
+      {/* Edición */}
       {editingHorse && (
         <EditModal
           horse={editingHorse}
@@ -738,452 +678,326 @@ export default function CaballosPage() {
         />
       )}
 
+      {/* Alta */}
+      <Sheet
+        open={showForm}
+        onClose={closeCreateForm}
+        title="Agregar caballo"
+        formId="form-alta-caballo"
+        confirmLabel="Crear caballo"
+        confirmLoading={createHorse.isPending || uploadImage.isPending}
+        size="lg"
+      >
+        <form id="form-alta-caballo" onSubmit={handleCreate} className="space-y-6">
+          <FormGroup footer="Solo el nombre es obligatorio.">
+            <FormRow label="Nombre" htmlFor="alta-nombre">
+              <input id="alta-nombre" type="text" required value={name} onChange={(e) => setName(e.target.value)} className="field-input" placeholder="Ej. Centella" />
+            </FormRow>
+            <FormRow label="Sexo" htmlFor="alta-sexo">
+              <select id="alta-sexo" value={sex} onChange={(e) => setSex(e.target.value)} className="field-input">
+                <option value="">Sin especificar</option>
+                <option value="macho">Macho</option>
+                <option value="hembra">Hembra</option>
+                <option value="castrado">Castrado</option>
+              </select>
+            </FormRow>
+            <FormRow label="Pelaje" htmlFor="alta-pelaje">
+              <input id="alta-pelaje" type="text" value={color} onChange={(e) => setColor(e.target.value)} placeholder="Ej. alazana" className="field-input" />
+            </FormRow>
+            <FormRow label="Nacimiento" htmlFor="alta-nac">
+              <input id="alta-nac" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="field-input" />
+            </FormRow>
+          </FormGroup>
 
-      {/* FAB mobile: arriba del bottom-nav */}
-      {can('horses', 'create') && (
-        <button
-          onClick={() => { setCreateError(null); setShowForm(!showForm); }}
-          className="md:hidden fixed right-4 z-40 flex items-center gap-2 rounded-full py-2 pl-2 pr-4 text-xs font-semibold text-white shadow-xl cursor-pointer"
-          style={{
-            backgroundColor: 'var(--color-primary)',
-            bottom: 'calc(env(safe-area-inset-bottom) + 4.5rem)',
-          }}
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 ring-1 ring-white/25">
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-            </svg>
-          </span>
-          Nuevo caballo
-        </button>
-      )}
+          <FormGroup header="Más datos">
+            <FormRow label="Microchip" htmlFor="alta-chip">
+              <input id="alta-chip" type="text" value={microchip} onChange={(e) => setMicrochip(e.target.value.replace(/\D/g, '').slice(0, 15))} inputMode="numeric" maxLength={15} placeholder="15 dígitos" className="field-input" />
+            </FormRow>
+            {breeds && breeds.length > 0 && (
+              <FormRow label="Raza" htmlFor="alta-raza">
+                <select id="alta-raza" value={breedId} onChange={(e) => setBreedId(e.target.value)} className="field-input">
+                  <option value="">Sin raza</option>
+                  {breeds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </FormRow>
+            )}
+            {activities && activities.length > 0 && (
+              <FormRow label="Actividad" htmlFor="alta-act">
+                <select id="alta-act" value={activityId} onChange={(e) => setActivityId(e.target.value)} className="field-input">
+                  <option value="">Sin actividad</option>
+                  {activities.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </FormRow>
+            )}
+            {user?.role === 'admin' && propietarios && propietarios.length > 0 && (
+              <FormRow label="Propietario" htmlFor="alta-prop">
+                <select id="alta-prop" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="field-input" required>
+                  <option value="">Elegir</option>
+                  {propietarios.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </FormRow>
+            )}
+            {establishments && establishments.length > 0 && (
+              <FormRow label="Establecimiento" htmlFor="alta-est">
+                <select id="alta-est" value={establishmentId} onChange={(e) => setEstablishmentId(e.target.value)} className="field-input">
+                  <option value="">Sin establecimiento</option>
+                  {establishments.map((est) => <option key={est.id} value={est.id}>{est.name}</option>)}
+                </select>
+              </FormRow>
+            )}
+          </FormGroup>
 
-      {/* Modal crear */}
-      {showForm && createPortal(
-        <>
-          {/* Mobile */}
-          <div className="fixed inset-0 z-[999] flex flex-col bg-[var(--surface-card)] sm:hidden">
-            <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-5 py-4">
-              <p className="text-base font-semibold text-gray-900">Nuevo caballo</p>
-              <button onClick={closeCreateForm} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X className="h-5 w-5" /></button>
-            </div>
-            <form onSubmit={handleCreate} className="flex flex-col flex-1 overflow-hidden">
-              <div className="flex-1 overflow-y-auto p-5 space-y-5">
-                <Field label="Nombre">
-                  <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Nombre del caballo" />
-                </Field>
-                <Field label="Fecha de nacimiento (opcional)">
-                  <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className={inputClass} />
-                </Field>
-                {user?.role === 'admin' && propietarios && propietarios.length > 0 && (
-                  <Field label="Propietario">
-                    <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={inputClass} required>
-                      <option value="">Seleccionar propietario</option>
-                      {propietarios.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                  </Field>
-                )}
-                {establishments && establishments.length > 0 && (
-                  <Field label="Establecimiento (opcional)">
-                    <select value={establishmentId} onChange={(e) => setEstablishmentId(e.target.value)} className={inputClass}>
-                      <option value="">Sin establecimiento</option>
-                      {establishments.map((est) => <option key={est.id} value={est.id}>{est.name}</option>)}
-                    </select>
-                  </Field>
-                )}
-                <Field label="Microchip (opcional)">
-                  <input type="text" value={microchip} onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 15); setMicrochip(v); }} inputMode="numeric" maxLength={15} placeholder="15 dígitos numéricos" className={inputClass} />
-                </Field>
-                {breeds && breeds.length > 0 && (
-                  <Field label="Raza (opcional)">
-                    <select value={breedId} onChange={(e) => setBreedId(e.target.value)} className={inputClass}>
-                      <option value="">Sin raza</option>
-                      {breeds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                    </select>
-                  </Field>
-                )}
-                {activities && activities.length > 0 && (
-                  <Field label="Actividad (opcional)">
-                    <select value={activityId} onChange={(e) => setActivityId(e.target.value)} className={inputClass}>
-                      <option value="">Sin actividad</option>
-                      {activities.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                    </select>
-                  </Field>
-                )}
-                <ImagePicker files={imageFiles} onChange={setImageFiles} single label="Foto del caballo" />
-                {createError && (
-                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 dark:bg-red-500/10 px-3 py-2.5 text-sm text-red-700">
-                    <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                    </svg>
-                    <span className="leading-snug">{createError}</span>
-                  </div>
-                )}
-              </div>
-              <div className="border-t border-[var(--surface-card-border)] p-5 space-y-3">
-                <button type="submit" disabled={createHorse.isPending || uploadImage.isPending}
-                  className="w-full rounded-xl bg-clay-500 py-3.5 text-sm font-semibold text-white hover:bg-clay-600 disabled:opacity-50 cursor-pointer">
-                  {createHorse.isPending || uploadImage.isPending ? 'Creando...' : 'Crear caballo'}
-                </button>
-                <button type="button" onClick={closeCreateForm}
-                  className="w-full rounded-xl border border-gray-200 py-3.5 text-sm font-medium text-gray-600 cursor-pointer">
-                  Cancelar
-                </button>
-              </div>
-            </form>
+          <div className="rounded-[26px] bg-surface p-4">
+            <ImagePicker files={imageFiles} onChange={setImageFiles} single label="Foto del caballo" />
           </div>
 
-          {/* Desktop */}
-          <div className="fixed inset-0 z-[998] hidden sm:block bg-[var(--overlay)] backdrop-blur-sm" onClick={closeCreateForm} />
-          <div className="fixed inset-0 z-[999] hidden sm:flex items-center justify-center p-4">
-            <div className="relative flex flex-col w-full max-w-2xl rounded-2xl bg-[var(--surface-card)] shadow-2xl overflow-hidden" style={{ maxHeight: '90dvh' }}>
-              {/* Header */}
-              <div className="flex items-start justify-between border-b border-[var(--surface-card-border)] px-6 py-4">
-                <div>
-                  <p className="text-base font-semibold text-gray-900">Nuevo caballo</p>
-                  <p className="mt-0.5 text-sm text-gray-400">Cargá los datos de tu caballo. Solo el nombre es obligatorio.</p>
-                </div>
-                <button onClick={closeCreateForm} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X className="h-5 w-5" /></button>
-              </div>
-              <form onSubmit={handleCreate} className="flex flex-col overflow-hidden">
-                <div className="overflow-y-auto p-6">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
-                      <Field label="Nombre">
-                        <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Nombre del caballo" />
-                      </Field>
-                    </div>
-                    <Field label="Sexo">
-                      <select value={sex} onChange={(e) => setSex(e.target.value)} className={inputClass}>
-                        <option value="">Sin especificar</option>
-                        <option value="macho">Macho</option>
-                        <option value="hembra">Hembra</option>
-                        <option value="castrado">Castrado</option>
-                      </select>
-                    </Field>
-                    <Field label="Color / pelaje">
-                      <input type="text" value={color} onChange={(e) => setColor(e.target.value)} placeholder="Ej: Zaino, Alazán, Tordillo" className={inputClass} />
-                    </Field>
-                    <Field label="Fecha de nacimiento">
-                      <input type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className={inputClass} />
-                    </Field>
-                    <Field label="Microchip">
-                      <input type="text" value={microchip} onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 15); setMicrochip(v); }} inputMode="numeric" maxLength={15} placeholder="15 dígitos numéricos" className={inputClass} />
-                    </Field>
-                    {breeds && breeds.length > 0 && (
-                      <Field label="Raza">
-                        <select value={breedId} onChange={(e) => setBreedId(e.target.value)} className={inputClass}>
-                          <option value="">Sin raza</option>
-                          {breeds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                        </select>
-                      </Field>
-                    )}
-                    {activities && activities.length > 0 && (
-                      <Field label="Actividad">
-                        <select value={activityId} onChange={(e) => setActivityId(e.target.value)} className={inputClass}>
-                          <option value="">Sin actividad</option>
-                          {activities.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                        </select>
-                      </Field>
-                    )}
-                    {user?.role === 'admin' && propietarios && propietarios.length > 0 && (
-                      <div className="sm:col-span-2">
-                        <Field label="Propietario">
-                          <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={inputClass} required>
-                            <option value="">Seleccionar propietario</option>
-                            {propietarios.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                          </select>
-                        </Field>
-                      </div>
-                    )}
-                    {establishments && establishments.length > 0 && (
-                      <div className="sm:col-span-2">
-                        <Field label="Establecimiento">
-                          <select value={establishmentId} onChange={(e) => setEstablishmentId(e.target.value)} className={inputClass}>
-                            <option value="">Sin establecimiento</option>
-                            {establishments.map((est) => <option key={est.id} value={est.id}>{est.name}</option>)}
-                          </select>
-                        </Field>
-                      </div>
-                    )}
-                  </div>
+          {createError && (
+            <p role="alert" className="rounded-[14px] bg-red-50 px-4 py-3 text-[15px] text-sys-red-text">{createError}</p>
+          )}
 
-                  <div className="mt-4">
-                    <ImagePicker files={imageFiles} onChange={setImageFiles} single label="Foto del caballo" />
-                  </div>
+          <button type="submit" disabled={createHorse.isPending || uploadImage.isPending}
+            className="h-[52px] w-full rounded-full bg-tint text-[17px] font-semibold text-white transition active:scale-[0.99] disabled:opacity-50 sm:hidden">
+            {createHorse.isPending || uploadImage.isPending ? 'Creando…' : 'Crear caballo'}
+          </button>
+        </form>
+      </Sheet>
 
-                  {createError && (
-                    <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 dark:bg-red-500/10 px-3 py-2.5 text-sm text-red-700">
-                      <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                      </svg>
-                      <span className="leading-snug">{createError}</span>
-                    </div>
-                  )}
-                </div>
-                <div className="flex justify-end gap-2 border-t border-[var(--surface-card-border)] px-6 py-4">
-                  <button type="button" onClick={closeCreateForm}
-                    className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-medium text-gray-600 transition hover:bg-gray-50 cursor-pointer">
-                    Cancelar
-                  </button>
-                  <button type="submit" disabled={createHorse.isPending || uploadImage.isPending}
-                    className="rounded-xl bg-clay-500 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer">
-                    {createHorse.isPending || uploadImage.isPending ? 'Creando...' : 'Crear caballo'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </>,
-        document.body
-      )}
+      <PageHeader
+        title="Caballos"
+        subtitle={subtitulo}
+        action={puedeCrear && total > 0 ? (
+          <Button size="sm" className="hidden md:inline-flex" iconLeft={<Plus className="h-4 w-4" />} onClick={abrirAlta}>
+            Agregar caballo
+          </Button>
+        ) : undefined}
+      />
 
-      {/* Búsqueda + acción */}
-      {horses && horses.length > 0 && (
-        <div className="flex items-center justify-between gap-3">
-          <div className="relative w-full max-w-md">
-            <svg className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-            </svg>
+      {/* Peón: el avance de la rutina de todos sus caballos, arriba de todo */}
+      {user?.role === 'peon' && total > 0 && <ResumenRutinaPeon horses={horses ?? []} />}
+
+      {/* Buscar + filtros */}
+      {total > 0 && user?.role !== 'peon' && (
+        <div className="mb-4 space-y-3">
+          <div className="relative md:max-w-md">
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-label-3" aria-hidden />
             <input
-              type="text"
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar"
-              className="w-full rounded-xl bg-[var(--surface-card)] py-2.5 pl-9 pr-4 text-sm text-gray-700 shadow-[var(--shadow-card)] focus:outline-none focus:ring-2 focus:ring-clay-500/15"
+              aria-label="Buscar caballos"
+              className="h-10 w-full rounded-[12px] bg-fill pl-10 pr-9 text-[17px] text-label placeholder:text-label-3 outline-none focus:ring-2 focus:ring-tint/25"
             />
             {search && (
-              <button onClick={() => setSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+              <button onClick={() => setSearch('')} aria-label="Limpiar búsqueda" className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full bg-label-3 text-surface">
+                <X className="h-3 w-3" strokeWidth={3} />
               </button>
             )}
           </div>
-          {hayAtencion && (
-            <button
-              type="button"
-              onClick={() => cambiarFiltro(soloAtencion ? null : 'atencion')}
-              aria-pressed={soloAtencion}
-              className={`${chipClass} ${
-                soloAtencion
-                  ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20'
-                  : chipIdleClass
-              }`}
-            >
-              <span className="h-2 w-2 rounded-full bg-red-500" aria-hidden />
-              Necesitan atención
-              {soloAtencion ? <X className="h-3.5 w-3.5" /> : <FilterIcon className="h-3.5 w-3.5 text-gray-400" />}
-            </button>
-          )}
-          {haySinCargar && (
-            <button
-              type="button"
-              onClick={() => cambiarFiltro(soloSinCargar ? null : 'sin_cargar')}
-              aria-pressed={soloSinCargar}
-              className={`${chipClass} ${
-                soloSinCargar
-                  ? 'border-gray-300 bg-gray-100 text-gray-800 hover:bg-gray-200 dark:border-white/15 dark:bg-white/10 dark:text-gray-200 dark:hover:bg-white/15'
-                  : chipIdleClass
-              }`}
-            >
-              {/* Gris a propósito: "sin cargar" es información que falta, no una alarma. */}
-              <span className="h-2 w-2 rounded-full bg-gray-400 dark:bg-gray-500" aria-hidden />
-              Sin cargar
-              {soloSinCargar ? <X className="h-3.5 w-3.5" /> : <FilterIcon className="h-3.5 w-3.5 text-gray-400" />}
-            </button>
-          )}
-          {can('horses', 'create') && (
-            <Button
-              className="hidden md:inline-flex shrink-0"
-              iconLeft={<Plus className="h-4 w-4" />}
-              onClick={() => { setCreateError(null); setShowForm(!showForm); }}
-            >
-              Nuevo caballo
-            </Button>
+          {(nAtencion > 0 || nSinCargar > 0) && (
+            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:px-0" role="group" aria-label="Filtrar">
+              <Chip activo={!filtro} onClick={() => cambiarFiltro(null)}>Todos <span className="opacity-70">{total}</span></Chip>
+              {nAtencion > 0 && (
+                <Chip activo={soloAtencion} onClick={() => cambiarFiltro(soloAtencion ? null : 'atencion')} punto="var(--sys-red)">
+                  Necesitan atención <span className="opacity-60">{nAtencion}</span>
+                </Chip>
+              )}
+              {nSinCargar > 0 && (
+                // Gris a propósito: "sin cargar" es información que falta, no una alarma.
+                <Chip activo={soloSinCargar} onClick={() => cambiarFiltro(soloSinCargar ? null : 'sin_cargar')} punto="var(--sys-gray)">
+                  Sin cargar <span className="opacity-60">{nSinCargar}</span>
+                </Chip>
+              )}
+            </div>
           )}
         </div>
       )}
 
-      {/* Lista vacía */}
-      {(() => {
-        const q = search.toLowerCase();
-        const base = soloAtencion
-          ? (horses ?? []).filter(necesitaAtencion)
-          : soloSinCargar
-          ? (horses ?? []).filter(tieneSinCargar)
-          : (horses ?? []);
-        const filteredHorses = search
-          ? base.filter((h) =>
-              h.name.toLowerCase().includes(q) ||
-              h.breed?.name.toLowerCase().includes(q) ||
-              h.microchip?.includes(q) ||
-              h.owner?.name.toLowerCase().includes(q)
-            )
-          : base;
-
-        return !filteredHorses.length ? (
+      {!filteredHorses.length ? (
         <EmptyState
           icon={search || filtro ? SearchIcon : HorseIllustration}
           illustration={!search && !filtro}
           title={
-            search ? 'No encontramos caballos con esa búsqueda'
+            search ? 'Sin resultados'
             : soloAtencion ? 'Está todo al día'
             : soloSinCargar ? 'Libreta completa'
+            : esCampo ? 'Todavía no tenés caballos asignados'
             : 'Todavía no registraste caballos'
           }
           message={
-            search
-              ? `Probá con otro nombre o limpiá la búsqueda para ver todos.`
-              : soloAtencion
-              ? 'Ningún caballo tiene vacunas vencidas ni por vencer.'
-              : soloSinCargar
-              ? 'Todos los caballos tienen sus vacunas cargadas.'
-              : 'Cargá tu primer caballo para empezar a registrar eventos, salud y entrenamientos.'
+            search ? 'Probá con otro nombre o limpiá la búsqueda.'
+            : soloAtencion ? 'Ningún caballo tiene vacunas vencidas ni por vencer.'
+            : soloSinCargar ? 'Todos los caballos tienen sus vacunas cargadas.'
+            : esCampo ? 'Cuando te asignen un caballo, aparece acá.'
+            : 'Cargá tu primer caballo para registrar eventos, salud y entrenamientos.'
           }
           action={
             filtro
               ? { label: 'Ver todos', onClick: () => cambiarFiltro(null) }
-              : !search && can('horses', 'create')
-              ? { label: 'Registrar caballo', onClick: () => setShowForm(true) }
-              : undefined
+              : !search && puedeCrear
+                ? { label: 'Agregar caballo', onClick: abrirAlta }
+                : undefined
           }
         />
-        ) : user?.role === 'propietario' ? (
-        <div className="stagger-children grid gap-4 sm:gap-5 lg:gap-6 grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
-          {filteredHorses.map((horse) => (
-            <div key={horse.id}
-              onClick={() => router.push(`/caballos/${horse.id}`)}
-              className="group cursor-pointer overflow-hidden rounded-2xl bg-[var(--surface-card)] shadow-[var(--shadow-card)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[var(--shadow-lg)]">
-
-              {/* Media: foto o placeholder cálido con inicial */}
-              <div className="relative aspect-[4/3] overflow-hidden">
-                {horse.image_url ? (
-                  <img
-                    src={cldTransform(horse.image_url, { width: 600, ar: '4:3' })}
-                    alt={horse.name}
-                    className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundImage: avatarGradient(horse.name) }}>
-                    <span className="text-5xl font-bold text-white/80">{horse.name.charAt(0).toUpperCase()}</span>
-                  </div>
-                )}
-
-                {/* Verificado */}
-                {horse.horse_record_id && (
-                  <HorseVerifiedBadge
-                    variant="solid"
-                    size="sm"
-                    label="Verificado"
-                    className="absolute top-2.5 left-2.5"
-                  />
-                )}
-                {/* Actividad */}
-                {horse.activity && (
-                  <span className="absolute top-2.5 right-2.5 rounded-full bg-white/85 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-clay-700 shadow-sm backdrop-blur">
-                    {horse.activity.name}
+      ) : user?.role === 'peon' ? (
+        <>
+          <h2 className="mb-2 pl-5 text-[17px] font-semibold text-label">Tus caballos</h2>
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {filteredHorses.map((horse) => <FilaCaballoPeon key={horse.id} horse={horse} />)}
+          </ul>
+          <p className="mt-2 px-5 text-[13px] text-label-2">Tocá un caballo para tildar su rutina.</p>
+        </>
+      ) : (
+        <ul className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredHorses.map((horse) => {
+            const myCo = horse.co_owners?.find((co) => co.user?.id === user?.id);
+            const myPct = myCo?.percentage != null
+              ? Number(myCo.percentage)
+              : (horse.owner?.id === user?.id && (!horse.co_owners || horse.co_owners.length === 0)) ? 100 : null;
+            return (
+              <li key={horse.id}>
+                <TarjetaCaballo
+                  horse={horse}
+                  href={`/caballos/${horse.id}`}
+                  conChevron
+                  className="h-[236px] w-full"
+                >
+                  {/* Datos de gestión discretos arriba a la derecha */}
+                  <span className="absolute right-3 top-3 flex gap-1.5">
+                    {horse.horse_record_id && <HorseVerifiedBadge variant="solid" size="sm" label="Verificado" />}
+                    {user?.role === 'propietario' && myPct != null && myPct < 100 && (
+                      <span className="rounded-full bg-white/85 px-2 py-0.5 text-[12px] font-semibold text-black backdrop-blur-md dark:bg-black/50 dark:text-white">{myPct} %</span>
+                    )}
+                    {user?.role !== 'propietario' && !esCampo && horse.owner && (
+                      <span className="max-w-[140px] truncate rounded-full bg-white/85 px-2.5 py-0.5 text-[12px] font-semibold text-black backdrop-blur-md dark:bg-black/50 dark:text-white">{horse.owner.name}</span>
+                    )}
                   </span>
-                )}
-              </div>
+                </TarjetaCaballo>
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-              {/* Cuerpo */}
-              <div className="p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="truncate text-[15px] font-bold leading-tight text-gray-900">{horse.name}</h2>
-                  {(() => {
-                    const myCo = horse.co_owners?.find((co) => co.user?.id === user?.id);
-                    const myPct = myCo?.percentage != null
-                      ? Number(myCo.percentage)
-                      : (horse.owner?.id === user?.id && (!horse.co_owners || horse.co_owners.length === 0)) ? 100 : null;
-                    if (myPct == null) return null;
-                    return (
-                      <span className="shrink-0 rounded-full bg-clay-50 dark:bg-clay-500/15 px-2 py-0.5 text-[10px] font-semibold text-clay-700 dark:text-clay-300 ring-1 ring-clay-200 dark:ring-clay-500/25">
-                        {myPct}%
-                      </span>
-                    );
-                  })()}
-                </div>
-                <p className="mt-1 truncate text-[13px] text-gray-500 capitalize">
-                  {[
-                    horse.sex,
-                    horse.birth_date ? calcAge(horse.birth_date) : null,
-                    horse.color,
-                  ].filter(Boolean).join(' · ') || 'Sin datos cargados'}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-        ) : (
-        <div className="stagger-children grid gap-4 sm:gap-5 lg:gap-6 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
-          {filteredHorses.map((horse) => (
-            <div
-              key={horse.id}
-              onClick={() => router.push(`/caballos/${horse.id}`)}
-              className="group relative aspect-[4/5] cursor-pointer overflow-hidden rounded-2xl bg-zinc-900 shadow-md ring-1 ring-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-2xl hover:ring-[#c4922a]/25"
-            >
-              {/* Imagen */}
-              {horse.image_url ? (
-                <img
-                  src={cldTransform(horse.image_url, { width: 500, ar: '4:5' })}
-                  alt={horse.name}
-                  className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-              ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center" style={{ backgroundImage: avatarGradient(horse.name) }}>
-                  <span className="text-5xl font-bold text-white/10 select-none">{horse.name[0]?.toUpperCase()}</span>
-                </div>
-              )}
+      {esCampo && user?.role === 'jinete' && filteredHorses.length > 0 && (
+        <p className="mt-3 px-5 text-[13px] text-label-2">Ves los caballos que te asignaron.</p>
+      )}
 
-              {/* Gradiente overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/5" />
-
-              {/* Badges superiores */}
-              <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3.5">
-                <div className="flex flex-wrap items-start gap-1.5">
-                  {horse.horse_record_id && (
-                    <HorseVerifiedBadge variant="solid" size="sm" label="Verificado" />
-                  )}
-                  {horse.breed && (
-                    <span className="rounded-full bg-white/12 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white shadow-sm ring-1 ring-white/20 backdrop-blur-md">
-                      {horse.breed.name}
-                    </span>
-                  )}
-                </div>
-                {horse.activity && (
-                  <span className="rounded-full bg-[#c4922a]/25 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-100 shadow-sm ring-1 ring-[#c4922a]/35 backdrop-blur-md">
-                    {horse.activity.name}
-                  </span>
-                )}
-              </div>
-
-              {/* Info inferior */}
-              <div className="absolute inset-x-0 bottom-0 p-4">
-                <h2 className="truncate text-[17px] font-bold leading-tight text-white tracking-[-0.02em]">
-                  {horse.name}
-                </h2>
-                <div className="mt-2 flex flex-col gap-0.5">
-                  {horse.owner && (
-                    <p className="text-[11px] text-white/55 font-medium truncate">
-                      {horse.owner.name}
-                    </p>
-                  )}
-                  {horse.establishment && (
-                    <p className="text-[11px] text-white/40 truncate">
-                      {horse.establishment.name}
-                    </p>
-                  )}
-                  {horse.birth_date && !horse.owner && (
-                    <p className="text-[11px] text-white/45">{calcAge(horse.birth_date)}</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-        );
-      })()}
+      {/* Tu plan / agregar caballo */}
+      {puedeCrear && total > 0 && (
+        <GroupedList
+          header={plan?.horse_limit ? 'Tu plan' : undefined}
+          className="mt-8 md:max-w-md"
+          footer={plan?.is_limited ? `Llegaste al límite del Plan ${plan.label}. Mejorá el plan para sumar más caballos.` : undefined}
+        >
+          <ListRow
+            onClick={plan?.is_limited ? undefined : abrirAlta}
+            disabled={plan?.is_limited}
+            chevron={false}
+            leading={<IconTile color={plan?.is_limited ? 'var(--sys-gray)' : 'var(--tint)'}><Plus className="h-[18px] w-[18px]" strokeWidth={2.6} /></IconTile>}
+            title={<span className={plan?.is_limited ? 'text-label-3' : 'text-tint'}>Agregar caballo</span>}
+            value={plan?.horse_limit ? `${plan.horse_count} de ${plan.horse_limit}` : undefined}
+          />
+          {plan?.horse_limit && (user?.role === 'propietario' || user?.role === 'establecimiento') ? (
+            <ListRow
+              href="/perfil?tab=plan"
+              leading={<IconTile color="var(--tint)"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9L12 2.5Z" /></svg></IconTile>}
+              title="Mejorar plan"
+            />
+          ) : null}
+        </GroupedList>
+      )}
     </div>
+  );
+}
+
+/* ─── Piezas de la lista ─── */
+
+function Chip({ activo, onClick, punto, children }: { activo: boolean; onClick: () => void; punto?: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activo}
+      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold transition ${
+        activo ? 'bg-tint text-white' : 'bg-surface text-label hover:bg-fill'
+      }`}
+    >
+      {punto && !activo && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: punto }} />}
+      {children}
+    </button>
+  );
+}
+
+/** Peón: avance de la rutina de hoy sumando todos sus caballos. */
+function ResumenRutinaPeon({ horses }: { horses: Horse[] }) {
+  return (
+    <div className="mb-6 rounded-[26px] bg-surface px-5 py-4">
+      <ResumenRutinaTotal horses={horses} />
+    </div>
+  );
+}
+
+function ResumenRutinaTotal({ horses }: { horses: Horse[] }) {
+  // Un hook por caballo: se suman los avances. Pocos caballos por peón.
+  const parciales = horses.slice(0, 30).map((h) => <AvanceCaballo key={h.id} horseId={h.id} />);
+  return <AvanceTotal>{parciales}</AvanceTotal>;
+}
+
+/* Suma de avances: cada <AvanceCaballo> reporta su parte a este contexto. */
+const AvanceCtx = createContext<((id: string, hechas: number, total: number) => void) | null>(null);
+
+function AvanceTotal({ children }: { children: React.ReactNode }) {
+  const [partes, setPartes] = useState<Record<string, { hechas: number; total: number }>>({});
+  const reportar = useCallback((id: string, hechas: number, total: number) => {
+    setPartes((p) => (p[id]?.hechas === hechas && p[id]?.total === total ? p : { ...p, [id]: { hechas, total } }));
+  }, []);
+  const hechas = Object.values(partes).reduce((a, p) => a + p.hechas, 0);
+  const total = Object.values(partes).reduce((a, p) => a + p.total, 0);
+  return (
+    <AvanceCtx.Provider value={reportar}>
+      {children}
+      <div className="flex items-baseline justify-between">
+        <p className="text-[17px] font-semibold text-label">Rutina de hoy</p>
+        {total > 0 && <p className="text-[17px] font-semibold text-label-2">{total - hechas ? `Faltan ${total - hechas}` : 'Completa'}</p>}
+      </div>
+      <p className="mt-1 text-label">
+        <span className="big-number">{hechas}</span>
+        <span className="text-[22px] font-semibold text-label-2"> de {total} hechas</span>
+      </p>
+      <Progress value={hechas} max={total} className="mt-3 !h-2.5" />
+    </AvanceCtx.Provider>
+  );
+}
+
+function AvanceCaballo({ horseId }: { horseId: string }) {
+  const reportar = useContext(AvanceCtx);
+  const r = useResumenRutina(horseId);
+  useEffect(() => {
+    if (!r.isLoading) reportar?.(horseId, r.hechas, r.total);
+  }, [r.isLoading, r.hechas, r.total, horseId, reportar]);
+  return null;
+}
+
+/** Fila grande del peón: foto redonda, nombre, avance y lo que sigue. */
+function FilaCaballoPeon({ horse }: { horse: Horse }) {
+  const r = useResumenRutina(horse.id);
+  return (
+    <li>
+      <Link href={`/caballos/${horse.id}?tab=rutina`} className="flex items-center gap-4 rounded-[26px] bg-surface py-4 pl-4 pr-4 transition active:scale-[0.99]">
+        <FotoCaballo url={horse.image_url} name={horse.name} className="h-[84px] w-[84px] rounded-full" iconSize={36} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-[24px] font-bold leading-7 tracking-[-0.01em] text-label">{horse.name}</span>
+            <span className="shrink-0 text-label"><span className="text-[20px] font-bold">{r.hechas}</span><span className="text-[15px] font-semibold text-label-2"> de {r.total}</span></span>
+          </span>
+          <Progress value={r.hechas} max={r.total} className="mt-2" />
+          <span className="mt-1.5 block truncate text-[15px] text-label-2">
+            {r.isLoading ? ' ' : r.siguiente ? `Sigue: ${r.siguiente.label.toLowerCase()}` : 'Rutina completa'}
+          </span>
+        </span>
+        <Chevron className="shrink-0 text-chevron" />
+      </Link>
+    </li>
   );
 }

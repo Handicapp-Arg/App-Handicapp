@@ -124,3 +124,31 @@ export function ListRow({
     </li>
   );
 }
+
+/* ─── Formularios como en Ajustes ─── */
+
+/** Grupo de campos: superficie radio 26 con filas de 52 px. */
+export function FormGroup({ header, footer, children, className }: { header?: ReactNode; footer?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cn('min-w-0', className)}>
+      {header && <h3 className="mb-2 pl-5 text-[15px] font-semibold leading-5 text-label">{header}</h3>}
+      <div className="overflow-hidden rounded-[26px] bg-surface">{children}</div>
+      {footer && <p className="mt-2 px-5 text-[13px] leading-[18px] text-label-2">{footer}</p>}
+    </section>
+  );
+}
+
+/**
+ * Fila de campo: etiqueta 17 a la izquierda y el control a la derecha.
+ * El control lleva la clase `field-input` (sin bordes, fondo transparente).
+ */
+export function FormRow({ label, htmlFor, children, stacked }: { label: ReactNode; htmlFor?: string; children: ReactNode; stacked?: boolean }) {
+  return (
+    <div className={cn('group/field flex gap-3 pl-4', stacked ? 'flex-col items-stretch pt-3' : 'min-h-[52px] items-center')}>
+      <label htmlFor={htmlFor} className={cn('shrink-0 text-[17px] text-label', !stacked && 'w-[118px] sm:w-[140px]')}>{label}</label>
+      <div className={cn('flex min-w-0 flex-1 items-center self-stretch border-b border-separator pr-4 group-last/field:border-b-0', stacked && 'pb-3')}>
+        {children}
+      </div>
+    </div>
+  );
+}

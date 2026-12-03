@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { useHorses } from '@/hooks/use-horses';
 import { useCreateEvent, useAllEvents, useCreateBulkEvent, useUpdateEvent, useDeleteEvent } from '@/hooks/use-events';
@@ -338,11 +339,13 @@ function EditEventModal({ event, onClose }: { event: Event; onClose: () => void 
   return createPortal(modal, document.body);
 }
 
-function CreateEventModal({ horses, onClose }: { horses: { id: string; name: string }[]; onClose: () => void }) {
+function CreateEventModal({ horses, onClose, initialHorseId }: { horses: { id: string; name: string }[]; onClose: () => void; initialHorseId?: string }) {
   const { user } = useAuth();
   const options = visibleTypeOptions(user?.role);
-  const [selectedIds, setSelectedIds] = useState<string[]>(
-    horses.length === 1 ? [horses[0].id] : [],
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    initialHorseId && horses.some((h) => h.id === initialHorseId)
+      ? [initialHorseId]
+      : horses.length === 1 ? [horses[0].id] : [],
   );
   const [type, setType] = useState(() => defaultTypeForRole(user?.role));
   const [description, setDescription] = useState('');
@@ -516,6 +519,22 @@ function CreateEventModal({ horses, onClose }: { horses: { id: string; name: str
   return createPortal(modal, document.body);
 }
 
+/**
+ * El "+" de la barra de pestañas abre la carga desde cualquier pantalla con
+ * /eventos?nuevo=1 (y &caballo=<id> desde la ficha). Se limpia la URL al abrir.
+ */
+function AbrirCargaDesdeUrl({ onAbrir }: { onAbrir: (horseId?: string) => void }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  useEffect(() => {
+    if (params.get('nuevo') === '1') {
+      onAbrir(params.get('caballo') ?? undefined);
+      router.replace('/eventos');
+    }
+  }, [params, router, onAbrir]);
+  return null;
+}
+
 export default function EventosPage() {
   const { can, user } = useAuth();
   const filterTypeOptions = visibleTypeOptions(user?.role);
@@ -526,9 +545,11 @@ export default function EventosPage() {
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [createHorseId, setCreateHorseId] = useState<string | undefined>();
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const deleteEvent = useDeleteEvent();
+  const abrirCarga = useCallback((horseId?: string) => { setCreateHorseId(horseId); setShowCreate(true); }, [setCreateHorseId, setShowCreate]);
 
   const activeFilters = {
     type: filterType || undefined,
@@ -759,8 +780,11 @@ export default function EventosPage() {
       )}
 
       {/* Modal crear */}
+      <Suspense fallback={null}>
+        <AbrirCargaDesdeUrl onAbrir={abrirCarga} />
+      </Suspense>
       {showCreate && horses && (
-        <CreateEventModal horses={horses} onClose={() => setShowCreate(false)} />
+        <CreateEventModal horses={horses} initialHorseId={createHorseId} onClose={() => { setShowCreate(false); setCreateHorseId(undefined); }} />
       )}
 
       {/* Modal editar */}
