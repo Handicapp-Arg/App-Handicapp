@@ -38,25 +38,11 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-const VARIANT_STYLES: Record<
-  ToastVariant,
-  { icon: typeof CheckCircle2; accent: string; iconColor: string }
-> = {
-  success: {
-    icon: CheckCircle2,
-    accent: 'border-l-success-500',
-    iconColor: 'text-success-500',
-  },
-  error: {
-    icon: XCircle,
-    accent: 'border-l-danger-500',
-    iconColor: 'text-danger-500',
-  },
-  info: {
-    icon: Info,
-    accent: 'border-l-clay-500',
-    iconColor: 'text-clay-500 dark:text-clay-300',
-  },
+// Pastilla de vidrio estilo iOS: ícono en color del sistema, texto del sistema.
+const VARIANT_STYLES: Record<ToastVariant, { icon: typeof CheckCircle2; color: string }> = {
+  success: { icon: CheckCircle2, color: 'var(--sys-green)' },
+  error: { icon: XCircle, color: 'var(--sys-red)' },
+  info: { icon: Info, color: 'var(--sys-blue)' },
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -92,25 +78,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {typeof document !== 'undefined' &&
         createPortal(
-          <div className="pointer-events-none fixed inset-x-0 top-0 z-[100] flex flex-col items-end gap-2 p-4 sm:right-4 sm:top-4 sm:items-end sm:p-0">
+          <div
+            className="pointer-events-none fixed inset-x-0 top-0 z-[1100] flex flex-col items-center gap-2 px-4"
+            style={{ paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)' }}
+          >
             {toasts.map((t) => {
-              const { icon: Icon, accent, iconColor } = VARIANT_STYLES[t.variant];
+              const { icon: Icon, color } = VARIANT_STYLES[t.variant];
               return (
                 <div
                   key={t.id}
                   role="status"
                   aria-live="polite"
-                  className={cn(
-                    'animate-fade-in-up pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-slate-100 border-l-4 bg-[var(--surface-card)] px-4 py-3 shadow-lg',
-                    accent,
-                  )}
+                  className="glass animate-fade-in-up pointer-events-auto flex w-fit min-w-0 max-w-[min(100%,26rem)] items-center gap-2.5 rounded-full py-2.5 pl-3.5 pr-2 shadow-[0_8px_30px_rgba(0,0,0,0.14)]"
                 >
-                  <Icon className={cn('mt-0.5 h-5 w-5 shrink-0', iconColor)} aria-hidden />
+                  <Icon className="h-[22px] w-[22px] shrink-0" style={{ color }} aria-hidden />
                   <div className="min-w-0 flex-1">
-                    {t.title && (
-                      <p className="text-sm font-semibold text-gray-900">{t.title}</p>
-                    )}
-                    <p className={cn('text-sm text-slate-600', t.title && 'mt-0.5')}>
+                    {t.title && <p className="text-[15px] font-semibold leading-5 text-label">{t.title}</p>}
+                    <p className={cn('text-[15px] leading-5', t.title ? 'text-label-2' : 'font-medium text-label')}>
                       {t.message}
                     </p>
                   </div>
@@ -118,7 +102,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => dismiss(t.id)}
                     aria-label="Cerrar"
-                    className="-mr-1 -mt-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-label-3 transition hover:bg-fill hover:text-label"
                   >
                     <X className="h-4 w-4" aria-hidden />
                   </button>

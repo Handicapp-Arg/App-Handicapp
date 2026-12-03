@@ -4,7 +4,6 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
   LogOut, Search, Sparkles, type LucideIcon,
@@ -13,6 +12,7 @@ import { useShortcut } from './use-shortcut';
 import { useAuth } from './auth-context';
 import { cn } from './cn';
 import { itemsParaRol, type NavIcon } from './navegacion';
+import { Sheet } from '@/components/nativo/sheet';
 
 export interface CommandEntry {
   id: string;
@@ -157,8 +157,6 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
     }
   }, [isOpen]);
 
-  useEffect(() => setActiveIndex(0), [query]);
-
   if (typeof document === 'undefined') {
     return <Ctx.Provider value={{ open, close, register }}>{children}</Ctx.Provider>;
   }
@@ -177,78 +175,73 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ open, close, register }}>
       {children}
-      {isOpen &&
-        createPortal(
-          <div className="animate-fade-in fixed inset-0 z-[60] flex items-start justify-center p-4 pt-[10vh]">
-            <div className="absolute inset-0 bg-[var(--overlay)] backdrop-blur-sm" onClick={close} aria-hidden />
-            <div className="animate-modal-in relative flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-[var(--surface-card)] shadow-2xl">
-              <div className="flex items-center gap-3 border-b border-slate-100 px-4">
-                <Search className="h-4 w-4 text-slate-400" aria-hidden />
-                <input
-                  ref={inputRef}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={handleKey}
-                  placeholder="Buscar comando, página o acción…"
-                  className="h-12 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
-                  aria-label="Buscar comando"
-                />
-                <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-                  ESC
-                </kbd>
-              </div>
+      <Sheet open={isOpen} onClose={close} title="Buscar" size="lg" bodyClassName="px-4 pb-5 pt-1 sm:px-5">
+        <div className="sticky top-0 z-10 -mx-1 bg-grouped px-1 pb-3">
+          <label className="flex h-10 items-center gap-2 rounded-full bg-fill px-3.5">
+            <Search className="h-[18px] w-[18px] shrink-0 text-label-3" aria-hidden />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
+              onKeyDown={handleKey}
+              placeholder="Buscar página o acción"
+              className="h-full min-w-0 flex-1 bg-transparent text-[17px] text-label outline-none placeholder:text-label-3"
+              aria-label="Buscar comando"
+            />
+            <kbd className="hidden rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-label-2 sm:inline">⌘K</kbd>
+          </label>
+        </div>
 
-              <div className="max-h-[60vh] overflow-y-auto py-1">
-                {grouped.length === 0 ? (
-                  <div className="px-4 py-8 text-center text-sm text-slate-400">
-                    Sin resultados para “{query}”.
-                  </div>
-                ) : (
-                  grouped.map(([group, entries]) => (
-                    <div key={group} className="py-1">
-                      <p className="px-4 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        {group}
-                      </p>
-                      {entries.map((entry) => {
-                        const idx = filtered.indexOf(entry);
-                        const active = idx === activeIndex;
-                        const Icon = entry.icon ?? Sparkles;
-                        return (
-                          <button
-                            key={entry.id}
-                            type="button"
-                            onMouseEnter={() => setActiveIndex(idx)}
-                            onClick={entry.perform}
+        {grouped.length === 0 ? (
+          <p className="py-10 text-center text-[15px] text-label-2">Sin resultados para “{query}”.</p>
+        ) : (
+          <div className="space-y-5">
+            {grouped.map(([group, entries]) => (
+              <section key={group}>
+                <h3 className="mb-2 pl-4 text-[15px] font-semibold leading-5 text-label">{group}</h3>
+                <ul className="overflow-hidden rounded-[26px] bg-surface">
+                  {entries.map((entry) => {
+                    const idx = filtered.indexOf(entry);
+                    const active = idx === activeIndex;
+                    const Icon = entry.icon ?? Sparkles;
+                    return (
+                      <li key={entry.id} className="group/row">
+                        <button
+                          type="button"
+                          onMouseEnter={() => setActiveIndex(idx)}
+                          onClick={entry.perform}
+                          className={cn(
+                            'flex min-h-[52px] w-full items-center gap-3 pl-4 text-left transition-colors',
+                            active ? 'bg-fill' : 'hover:bg-[rgba(118,118,128,0.06)]',
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
                             className={cn(
-                              'flex w-full items-center gap-3 px-4 py-2 text-left text-sm transition',
-                              active ? 'bg-navy-50 text-gray-900' : 'text-slate-700 hover:bg-slate-50',
+                              'inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] text-white',
+                              entry.id === 'auth:logout' ? 'bg-[var(--sys-red)]' : 'bg-[var(--sys-gray)]',
                             )}
                           >
-                            <Icon className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
-                            <span className="flex-1 truncate">{entry.label}</span>
+                            <Icon className="h-[18px] w-[18px]" aria-hidden />
+                          </span>
+                          <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b border-separator py-[11px] pr-4 group-last/row:border-b-0">
+                            <span className="min-w-0 flex-1 truncate text-[17px] leading-[22px] text-label">{entry.label}</span>
                             {entry.hint && (
-                              <kbd className="ml-2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                              <kbd className="hidden shrink-0 rounded-md bg-fill px-1.5 py-0.5 text-[11px] font-semibold text-label-2 sm:inline">
                                 {entry.hint}
                               </kbd>
                             )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/50 px-4 py-2 text-[11px] text-slate-500">
-                <span>↑↓ moverse · ↵ elegir · esc cerrar</span>
-                <span>
-                  <kbd className="rounded border border-slate-200 bg-[var(--surface-card)] px-1 py-0.5 text-[10px] font-semibold">⌘K</kbd> abrir
-                </span>
-              </div>
-            </div>
-          </div>,
-          document.body,
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
         )}
+      </Sheet>
     </Ctx.Provider>
   );
 }

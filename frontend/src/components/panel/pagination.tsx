@@ -16,7 +16,7 @@ export function Pagination({ page, total, limit, onPageChange }: PaginationProps
 
   return (
     <div className="flex items-center justify-between pt-1">
-      <p className="text-xs text-gray-400">
+      <p className="pl-4 text-[13px] tabular-nums text-label-2">
         {(page - 1) * limit + 1}–{Math.min(page * limit, total)} de {total}
       </p>
       <div className="flex items-center gap-1">
@@ -30,15 +30,14 @@ export function Pagination({ page, total, limit, onPageChange }: PaginationProps
 
         {pages.map((p, i) =>
           p === '...' ? (
-            <span key={`dots-${i}`} className="px-1 text-xs text-gray-400">...</span>
+            <span key={`dots-${i}`} className="px-1 text-[15px] text-label-3">…</span>
           ) : (
             <button
               key={p}
               onClick={() => onPageChange(p as number)}
-              className={`min-w-[28px] rounded-md px-1.5 py-1 text-xs font-medium transition cursor-pointer ${
-                p === page
-                  ? 'bg-clay-500 text-white'
-                  : 'text-gray-600 hover:bg-gray-100'
+              aria-current={p === page ? 'page' : undefined}
+              className={`h-[34px] min-w-[34px] cursor-pointer rounded-full px-2 text-[15px] font-semibold tabular-nums transition ${
+                p === page ? 'bg-label text-surface' : 'text-label hover:bg-fill'
               }`}
             >
               {p}
@@ -74,9 +73,9 @@ function NavButton({
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
-      className="rounded-md p-1 text-gray-500 transition hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+      className="flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full bg-fill text-label transition disabled:cursor-not-allowed disabled:opacity-30"
     >
-      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4} aria-hidden="true">
         {children}
       </svg>
     </button>

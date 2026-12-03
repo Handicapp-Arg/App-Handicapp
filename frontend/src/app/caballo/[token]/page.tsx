@@ -3,6 +3,10 @@
 import { use } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
+import { GroupedList, ListRow, IconTile } from '@/components/nativo/list';
+import { FotoCaballo, TileCategoria, categoriaEvento, CATEGORIA_EVENTO, edadAnios, fechaCorta, fechaLarga } from '@/components/nativo/caballo';
+import { IconCaballo } from '@/components/nativo/icons';
+import { MarcaPublica, EstadoPublico, CargandoPublico } from '@/components/pagina-publica';
 
 interface PublicPhoto { id: string; url: string; file_type: 'image' | 'video'; }
 
@@ -27,22 +31,23 @@ function MediaGrid({ photos }: { photos: PublicPhoto[] }) {
   return (
     <div className={`grid ${cols} gap-0.5`}>
       {photos.slice(0, 6).map((p, i) => (
-        <div key={p.id} className={`relative bg-zinc-900 ${photos.length === 1 ? 'aspect-video' : 'aspect-square'}`}>
+        <div key={p.id} className={`relative bg-black ${photos.length === 1 ? 'aspect-video' : 'aspect-square'}`}>
           {p.file_type === 'video' ? (
             <>
-              <video src={p.url} className="h-full w-full object-cover opacity-70" />
+              <video src={p.url} className="h-full w-full object-cover opacity-80" />
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/80">
-                  <svg className="h-5 w-5 text-gray-800" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur-md">
+                  <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
                 </div>
               </div>
             </>
           ) : (
+            // eslint-disable-next-line @next/next/no-img-element
             <img src={p.url} alt="" className="h-full w-full object-cover" loading="lazy" />
           )}
           {i === 5 && photos.length > 6 && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-              <span className="text-xl font-bold text-white">+{photos.length - 6}</span>
+              <span className="text-[22px] font-bold text-white">+{photos.length - 6}</span>
             </div>
           )}
         </div>
@@ -51,27 +56,18 @@ function MediaGrid({ photos }: { photos: PublicPhoto[] }) {
   );
 }
 
-const TYPE_BADGE: Record<string, string> = {
-  salud: 'bg-red-50 text-red-700',
-  entrenamiento: 'bg-yellow-50 text-yellow-700',
-  gasto: 'bg-purple-50 text-purple-700',
-  nota: 'bg-gray-100 text-gray-700',
-};
-const TYPE_LABEL: Record<string, string> = {
-  salud: 'Salud', entrenamiento: 'Entrenamiento', gasto: 'Gasto', nota: 'Nota',
-};
-const MED_BADGE: Record<string, string> = {
-  vacuna: 'bg-green-50 text-green-700',
-  desparasitacion: 'bg-orange-50 text-orange-700',
-  analisis: 'bg-blue-50 text-blue-700',
-  tratamiento: 'bg-red-50 text-red-700',
+const MED_COLOR: Record<string, string> = {
+  vacuna: 'var(--sys-green)',
+  desparasitacion: 'var(--sys-orange)',
+  analisis: 'var(--sys-blue)',
+  tratamiento: 'var(--sys-pink)',
 };
 const MED_LABEL: Record<string, string> = {
   vacuna: 'Vacuna', desparasitacion: 'Desparasitación', analisis: 'Análisis', tratamiento: 'Tratamiento',
 };
 
-function fmt(date: string) {
-  return new Date(date + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
+function TileMedico({ type }: { type: string }) {
+  return <IconTile color={MED_COLOR[type] ?? 'var(--sys-gray)'}>{CATEGORIA_EVENTO.salud.icon}</IconTile>;
 }
 
 export default function PublicProfilePage({ params }: { params: Promise<{ token: string }> }) {
@@ -83,194 +79,122 @@ export default function PublicProfilePage({ params }: { params: Promise<{ token:
     retry: false,
   });
 
-  if (isLoading) {
+  if (isLoading) return <CargandoPublico />;
+
+  if (error || !data?.name) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-gray-200" style={{ borderTopColor: 'var(--color-primary)' }} />
-      </div>
+      <EstadoPublico
+        icon={<IconCaballo size={48} className="text-label-3" />}
+        title="Caballo no encontrado"
+        message="Este código no corresponde a ningún caballo de HandicApp."
+      />
     );
   }
 
-  if (error || !data) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-8">
-        <div className="text-4xl">🔒</div>
-        <h1 className="text-xl font-bold text-gray-900">Caballo no encontrado</h1>
-        <p className="text-sm text-gray-500 text-center">Este código QR no corresponde a ningún caballo registrado en HandicApp.</p>
-      </div>
-    );
-  }
-
-  const age = data.birth_date
-    ? Math.floor((Date.now() - new Date(data.birth_date + 'T12:00:00').getTime()) / (1000 * 60 * 60 * 24 * 365.25))
-    : null;
-
-  const upcomingVaccines = data.medical.filter((m) => m.next_due && new Date(m.next_due) >= new Date());
-  const publicFeed = data.events.filter((ev) => ev.is_public && ev.photos.length > 0);
-  const lastWeight = data.weights[0] ?? null;
+  const age = edadAnios(data.birth_date);
+  const medical = data.medical ?? [];
+  const events = data.events ?? [];
+  const weights = data.weights ?? [];
+  const upcomingVaccines = medical.filter((m) => m.next_due && new Date(m.next_due) >= new Date());
+  const publicFeed = events.filter((ev) => ev.is_public && ev.photos?.length > 0);
+  const relevantes = events.filter((e) => ['salud', 'entrenamiento'].includes(e.type)).slice(0, 15);
+  const lastWeight = weights[0] ?? null;
+  const dato = [data.breed?.name, data.activity?.name, age != null ? (age === 1 ? '1 año' : `${age} años`) : null]
+    .filter(Boolean).join(' · ');
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header branding */}
-      <div className="border-b border-gray-200 bg-[var(--surface-card)] px-4 py-3 sm:px-8">
-        <div className="mx-auto max-w-2xl flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ backgroundColor: 'var(--color-clay-500)' }}>
-            <span className="text-sm font-bold text-white">H</span>
+    <div className="min-h-dvh bg-grouped">
+      <div className="mx-auto max-w-2xl sm:px-6 sm:pt-6">
+        {/* Foto a sangre */}
+        <div className="relative h-[420px] overflow-hidden sm:h-[380px] sm:rounded-[28px]">
+          <FotoCaballo url={data.image_url} name={data.name} iconSize={96} className="absolute inset-0 h-full w-full" />
+          <span aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.38)_0%,rgba(0,0,0,0)_28%,rgba(0,0,0,0)_50%,rgba(0,0,0,0.66)_100%)]" />
+          <div className="absolute inset-x-4 top-4 flex items-center justify-between" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+            <MarcaPublica claro />
+            <span className="rounded-full bg-black/30 px-3 py-1 text-[13px] font-semibold text-white backdrop-blur-md">Perfil público</span>
           </div>
-          <span className="text-sm font-semibold text-gray-500">HandicApp · Perfil público</span>
+          <div className="absolute inset-x-5 bottom-5 text-white">
+            <h1 className="text-[34px] font-bold leading-[41px] tracking-[-0.025em]">{data.name}</h1>
+            {dato && <p className="mt-0.5 text-[15px] leading-5 text-white/85">{dato}</p>}
+          </div>
         </div>
       </div>
 
-      <div className="mx-auto max-w-2xl p-4 sm:p-8 space-y-5">
-
-        {/* Hero caballo */}
-        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-[var(--surface-card)] shadow-sm">
-          {data.image_url && (
-            <div className="aspect-[16/7] overflow-hidden">
-              <img src={data.image_url} alt={data.name} className="w-full h-full object-cover" />
-            </div>
+      <main className="mx-auto max-w-2xl space-y-6 px-4 pb-10 pt-6 sm:px-6">
+        <GroupedList header="Datos">
+          {data.birth_date && <ListRow title="Nacimiento" value={fechaLarga(data.birth_date)} />}
+          {data.owner && <ListRow title="Propietario" value={data.owner.name} />}
+          {data.establishment && <ListRow title="Establecimiento" value={data.establishment.name} />}
+          {data.microchip && <ListRow title="Microchip" value={<span className="font-mono text-[15px]">{data.microchip}</span>} />}
+          {lastWeight && (
+            <ListRow
+              title="Último peso"
+              subtitle={fechaCorta(lastWeight.date)}
+              value={`${Number(lastWeight.weight_kg)} kg${lastWeight.body_condition ? ` · CC ${lastWeight.body_condition}/9` : ''}`}
+            />
           )}
-          <div className="p-5">
-            <h1 className="text-2xl font-bold text-gray-900">{data.name}</h1>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {data.breed && <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">{data.breed.name}</span>}
-              {data.activity && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">{data.activity.name}</span>}
-            </div>
+          {!data.birth_date && !data.owner && !data.establishment && !data.microchip && !lastWeight && (
+            <ListRow title="Sin datos cargados" />
+          )}
+        </GroupedList>
 
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {age !== null && (
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Edad</p>
-                  <p className="mt-0.5 text-sm font-bold text-gray-900">{age} {age === 1 ? 'año' : 'años'}</p>
-                </div>
-              )}
-              {data.birth_date && (
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Nacimiento</p>
-                  <p className="mt-0.5 text-sm font-bold text-gray-900">{fmt(data.birth_date)}</p>
-                </div>
-              )}
-              {data.owner && (
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Propietario</p>
-                  <p className="mt-0.5 text-sm font-bold text-gray-900 truncate">{data.owner.name}</p>
-                </div>
-              )}
-              {data.establishment && (
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Establecimiento</p>
-                  <p className="mt-0.5 text-sm font-bold text-gray-900 truncate">{data.establishment.name}</p>
-                </div>
-              )}
-              {data.microchip && (
-                <div className="rounded-xl bg-gray-50 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Microchip</p>
-                  <p className="mt-0.5 text-sm font-bold text-gray-900 font-mono">{data.microchip}</p>
-                </div>
-              )}
-              {lastWeight && (
-                <div className="rounded-xl bg-orange-50 p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-orange-500">Último peso</p>
-                  <p className="mt-0.5 text-sm font-bold text-orange-900">{Number(lastWeight.weight_kg)} kg</p>
-                  {lastWeight.body_condition && <p className="text-[10px] text-orange-500">CC {lastWeight.body_condition}/9</p>}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Feed público — fotos/videos de eventos */}
-        {publicFeed.length > 0 && (
-          <div className="rounded-2xl border border-gray-200 bg-[var(--surface-card)] shadow-sm overflow-hidden">
-            <div className="px-5 pt-4 pb-2">
-              <h2 className="text-base font-bold text-gray-900">Publicaciones recientes</h2>
-            </div>
-            <div className="divide-y divide-gray-100">
-              {publicFeed.map((ev) => (
-                <div key={ev.id}>
-                  <MediaGrid photos={ev.photos} />
-                  <div className="px-4 py-3">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${TYPE_BADGE[ev.type] ?? TYPE_BADGE.nota}`}>
-                        {TYPE_LABEL[ev.type] ?? ev.type}
-                      </span>
-                      <span className="text-[11px] text-gray-400">{fmt(ev.date)}</span>
-                    </div>
-                    <p className="text-sm text-gray-700">{ev.description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Próximas vacunas/dosis */}
         {upcomingVaccines.length > 0 && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-            <h2 className="text-sm font-bold text-amber-800 mb-3">⏰ Próximas dosis</h2>
-            <div className="space-y-2">
-              {upcomingVaccines.map((m) => (
-                <div key={m.id} className="flex items-center justify-between rounded-lg bg-white/60 px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${MED_BADGE[m.type] ?? 'bg-gray-100 text-gray-600'}`}>
-                      {MED_LABEL[m.type] ?? m.type}
-                    </span>
-                    <span className="text-sm font-medium text-gray-800">{m.name}</span>
-                  </div>
-                  <span className="text-xs font-semibold text-amber-700">{fmt(m.next_due!)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <GroupedList header="Próximas dosis">
+            {upcomingVaccines.map((m) => (
+              <ListRow key={m.id} leading={<TileMedico type={m.type} />} title={m.name}
+                subtitle={MED_LABEL[m.type] ?? m.type}
+                value={<span className="text-sys-orange-text">{fechaCorta(m.next_due)}</span>} />
+            ))}
+          </GroupedList>
         )}
 
-        {/* Historial médico */}
-        {data.medical.length > 0 && (
-          <div className="rounded-2xl border border-gray-200 bg-[var(--surface-card)] p-5 shadow-sm">
-            <h2 className="text-base font-bold text-gray-900 mb-3">Historial médico ({data.medical.length})</h2>
-            <div className="space-y-2">
-              {data.medical.map((m) => (
-                <div key={m.id} className="flex items-center justify-between rounded-lg border border-gray-100 px-3 py-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${MED_BADGE[m.type] ?? 'bg-gray-100 text-gray-600'}`}>
-                      {MED_LABEL[m.type] ?? m.type}
-                    </span>
-                    <span className="text-sm text-gray-800 truncate">{m.name}</span>
-                  </div>
-                  <span className="shrink-0 text-xs text-gray-400 ml-2">{fmt(m.date)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Historial de eventos (salud y entrenamiento) */}
-        {data.events.filter((e) => ['salud', 'entrenamiento'].includes(e.type)).length > 0 && (
-          <div className="rounded-2xl border border-gray-200 bg-[var(--surface-card)] p-5 shadow-sm">
-            <h2 className="text-base font-bold text-gray-900 mb-3">Eventos relevantes</h2>
-            <div className="space-y-2">
-              {data.events
-                .filter((e) => ['salud', 'entrenamiento'].includes(e.type))
-                .slice(0, 15)
-                .map((ev) => (
-                  <div key={ev.id} className="rounded-lg border border-gray-100 p-3">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${TYPE_BADGE[ev.type] ?? TYPE_BADGE.nota}`}>
-                        {TYPE_LABEL[ev.type] ?? ev.type}
-                      </span>
-                      <span className="text-xs text-gray-400">{fmt(ev.date)}</span>
+        {publicFeed.length > 0 && (
+          <section>
+            <h2 className="mb-2 pl-5 text-[15px] font-semibold leading-5 text-label">Publicaciones</h2>
+            <div className="space-y-3">
+              {publicFeed.map((ev) => (
+                <article key={ev.id} className="overflow-hidden rounded-[26px] bg-surface">
+                  <MediaGrid photos={ev.photos} />
+                  <div className="flex items-start gap-3 px-4 py-3">
+                    <TileCategoria type={ev.type} size={30} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[17px] leading-[22px] text-label">{ev.description}</p>
+                      <p className="mt-0.5 text-[13px] text-label-2">{categoriaEvento(ev.type).label} · {fechaCorta(ev.date)}</p>
                     </div>
-                    <p className="text-sm text-gray-700">{ev.description}</p>
                   </div>
-                ))}
+                </article>
+              ))}
             </div>
-          </div>
+          </section>
         )}
 
-        <p className="text-center text-xs text-gray-300 pb-4">
-          Perfil generado con HandicApp · La información es provista por el propietario o establecimiento
+        {medical.length > 0 && (
+          <GroupedList header={`Historial médico · ${medical.length}`}>
+            {medical.map((m) => (
+              <ListRow key={m.id} leading={<TileMedico type={m.type} />} title={m.name}
+                subtitle={MED_LABEL[m.type] ?? m.type} value={fechaCorta(m.date)} />
+            ))}
+          </GroupedList>
+        )}
+
+        {relevantes.length > 0 && (
+          <GroupedList header="Eventos">
+            {relevantes.map((ev) => (
+              <li key={ev.id} className="group/row flex gap-3 pl-4">
+                <span className="flex shrink-0 pt-3"><TileCategoria type={ev.type} size={30} /></span>
+                <div className="min-w-0 flex-1 border-b border-separator py-3 pr-4 group-last/row:border-b-0">
+                  <p className="text-[17px] leading-[22px] text-label">{ev.description}</p>
+                  <p className="mt-0.5 text-[13px] text-label-2">{categoriaEvento(ev.type).label} · {fechaCorta(ev.date)}</p>
+                </div>
+              </li>
+            ))}
+          </GroupedList>
+        )}
+
+        <p className="px-5 text-center text-[13px] leading-[18px] text-label-3">
+          Información provista por el propietario o el establecimiento.
         </p>
-      </div>
+      </main>
     </div>
   );
 }

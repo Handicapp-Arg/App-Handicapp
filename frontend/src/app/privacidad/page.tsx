@@ -118,7 +118,7 @@ export default function PrivacidadPage() {
             el email de tu cuenta para ejercer cualquiera de estos derechos.
           </li>
         </ul>
-        <p className="text-sm text-gray-500">
+        <p className="text-[13px] leading-[18px] text-label-3">
           La Agencia de Acceso a la Información Pública (AAIP), en su carácter de Órgano de Control
           de la Ley N.º 25.326, tiene la atribución de atender las denuncias y reclamos que se
           interpongan con relación al incumplimiento de las normas sobre protección de datos

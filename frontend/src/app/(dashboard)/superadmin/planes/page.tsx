@@ -1,15 +1,16 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Lock, Infinity as InfinityIcon, Check } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import {
   usePlanCatalog, useUpdatePlan,
   type Plan, type PlanFeature, type PlanRoleTarget,
 } from '@/hooks/use-plan';
-import {
-  PageHeader, Card, Badge, Button, Modal, Input, type BadgeTone,
-} from '@/components/ui';
+import { PageHeader } from '@/components/ui/page-header';
+import { Sheet } from '@/components/nativo/sheet';
+import { GroupedList, ListRow, FormGroup, FormRow, IconTile } from '@/components/nativo/list';
+import { Switch } from '@/components/nativo/controls';
+import { IconPermisos } from '@/components/nativo/icons';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/currency';
 
@@ -24,20 +25,6 @@ const ROLE_LABEL: Record<PlanRoleTarget, string> = {
   haras:           'Haras',
 };
 
-const ROLE_TONE: Record<PlanRoleTarget, BadgeTone> = {
-  propietario:     'info',
-  veterinario:     'success',
-  establecimiento: 'navy',
-  haras:           'gold',
-};
-
-const ROLE_ACCENT: Record<PlanRoleTarget, string> = {
-  propietario:     'bg-blue-500',
-  veterinario:     'bg-emerald-500',
-  establecimiento: 'bg-navy-700',
-  haras:           'bg-gold-500',
-};
-
 const FEATURES: { key: PlanFeature; label: string }[] = [
   { key: 'whatsapp',       label: 'WhatsApp' },
   { key: 'libreta_digital', label: 'Libreta digital' },
@@ -47,63 +34,38 @@ const FEATURES: { key: PlanFeature; label: string }[] = [
 
 const FEATURE_LABEL: Record<string, string> = Object.fromEntries(FEATURES.map((f) => [f.key, f.label]));
 
-// ─────────────────────────── Toggle ───────────────────────────
-function Toggle({
-  checked, onChange, label,
-}: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-clay-500',
-        checked ? 'bg-clay-500' : 'bg-slate-300 dark:bg-slate-600',
-      )}
-    >
-      <span
-        className={cn(
-          'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-[22px]' : 'translate-x-0.5',
-        )}
-      />
-    </button>
-  );
-}
-
-// ─────────────────────────── Limit field ───────────────────────────
-function LimitField({
-  label, value, onChange,
-}: { label: string; value: number | null; onChange: (v: number | null) => void }) {
+// ─────────────────────────── Límite (fila con "Ilimitado") ───────────────────────────
+function LimitRows({
+  id, label, value, onChange,
+}: { id: string; label: string; value: number | null; onChange: (v: number | null) => void }) {
   const unlimited = value === null;
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <label className="block text-sm font-medium text-slate-700">{label}</label>
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-500">
-          <Toggle
-            checked={unlimited}
-            onChange={(v) => onChange(v ? null : 0)}
-            label={`${label} ilimitado`}
-          />
-          Ilimitado
-        </label>
-      </div>
-      <Input
-        type="number"
-        min={0}
-        disabled={unlimited}
-        value={unlimited ? '' : String(value ?? '')}
-        placeholder={unlimited ? '∞ Ilimitado' : '0'}
-        onChange={(e) => {
-          const raw = e.target.value;
-          onChange(raw === '' ? 0 : Math.max(0, Number(raw)));
-        }}
+    <>
+      <ListRow
+        title={`${label} ilimitados`}
+        trailing={<Switch checked={unlimited} onChange={(v) => onChange(v ? null : 0)} label={`${label} ilimitados`} />}
       />
-    </div>
+      {!unlimited && (
+        <li className="group/row flex min-h-[52px] items-center gap-3 pl-4">
+          <label htmlFor={id} className="shrink-0 text-[17px] text-label">Máximo de {label.toLowerCase()}</label>
+          <span className="flex min-w-0 flex-1 self-stretch border-b border-separator pr-4 group-last/row:border-b-0">
+            <input
+              id={id}
+              type="number"
+              min={0}
+              inputMode="numeric"
+              className="field-input text-right tabular-nums"
+              value={String(value ?? '')}
+              placeholder="0"
+              onChange={(e) => {
+                const raw = e.target.value;
+                onChange(raw === '' ? 0 : Math.max(0, Number(raw)));
+              }}
+            />
+          </span>
+        </li>
+      )}
+    </>
   );
 }
 
@@ -162,144 +124,94 @@ function EditPlanModal({ plan, open, onClose }: { plan: Plan | null; open: boole
   };
 
   return (
-    <Modal
+    <Sheet
       open={open}
       onClose={onClose}
-      title={`Editar plan — ${plan.name}`}
-      description={`${ROLE_LABEL[plan.role_target]} · nivel ${plan.tier}`}
+      title={plan.name}
+      description={`${ROLE_LABEL[plan.role_target]} · ${plan.tier_key}`}
       size="lg"
       dismissible={false}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button loading={update.isPending} disabled={!name.trim()} onClick={handleSave}>
-            Guardar
-          </Button>
-        </>
-      }
+      onConfirm={handleSave}
+      confirmLabel="Guardar"
+      confirmDisabled={!name.trim()}
+      confirmLoading={update.isPending}
     >
       <div className="space-y-5">
-        {/* Solo lectura */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={ROLE_TONE[plan.role_target]}>{ROLE_LABEL[plan.role_target]}</Badge>
-          <Badge tone="neutral">{plan.tier_key}</Badge>
-        </div>
+        <FormGroup>
+          <FormRow label="Nombre" htmlFor="plan-name">
+            <input id="plan-name" className="field-input text-right" value={name} onChange={(e) => setName(e.target.value)} required />
+          </FormRow>
+          <FormRow label="Precio por mes" htmlFor="plan-price">
+            <input id="plan-price" type="number" min={0} inputMode="numeric" className="field-input text-right tabular-nums"
+              value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" />
+          </FormRow>
+        </FormGroup>
 
-        <Input
-          label="Nombre del plan"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
+        <GroupedList header="Límites">
+          <LimitRows id="plan-horses" label="Caballos" value={horseLimit} onChange={setHorseLimit} />
+          <LimitRows id="plan-staff" label="Staff" value={staffLimit} onChange={setStaffLimit} />
+        </GroupedList>
 
-        <Input
-          type="number"
-          min={0}
-          label="Precio (ARS / mes)"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-        />
+        <GroupedList header="Funciones incluidas">
+          {FEATURES.map((f) => (
+            <ListRow key={f.key} title={f.label}
+              trailing={<Switch checked={features.includes(f.key)} onChange={() => toggleFeature(f.key)} label={f.label} />} />
+          ))}
+        </GroupedList>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <LimitField label="Límite de caballos" value={horseLimit} onChange={setHorseLimit} />
-          <LimitField label="Límite de staff" value={staffLimit} onChange={setStaffLimit} />
-        </div>
+        <GroupedList footer="Apagado, no se ofrece a clientes nuevos.">
+          <ListRow title="Plan activo" trailing={<Switch checked={active} onChange={setActive} label="Plan activo" />} />
+        </GroupedList>
 
-        {/* Features */}
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-slate-700">Funcionalidades incluidas</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {FEATURES.map((f) => {
-              const on = features.includes(f.key);
-              return (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => toggleFeature(f.key)}
-                  className={cn(
-                    'flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition',
-                    on
-                      ? 'border-clay-500 bg-clay-50 text-clay-700 dark:text-clay-300'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition',
-                      on ? 'border-clay-500 bg-clay-500 text-white' : 'border-slate-300 bg-white',
-                    )}
-                  >
-                    {on && <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />}
-                  </span>
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Activo */}
-        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
-          <div>
-            <p className="text-sm font-medium text-slate-700">Plan activo</p>
-            <p className="text-xs text-slate-500">Si está apagado, no se ofrece a nuevos clientes.</p>
-          </div>
-          <Toggle checked={active} onChange={setActive} label="Plan activo" />
-        </div>
-
-        {error && (
-          <p className="rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <p role="alert" className="px-4 text-[15px] text-sys-red-text">{error}</p>}
       </div>
-    </Modal>
+    </Sheet>
   );
 }
 
-// ─────────────────────────── Plan card ───────────────────────────
-function PlanCard({ plan, onEdit }: { plan: Plan; onEdit: () => void }) {
+// ─────────────────────────── Fila de plan ───────────────────────────
+function limite(n: number | null, sing: string, plural: string) {
+  if (n === null) return `${plural.charAt(0).toUpperCase()}${plural.slice(1)} ilimitados`;
+  return `${n} ${n === 1 ? sing : plural}`;
+}
+
+function PlanRow({ plan, onEdit }: { plan: Plan; onEdit: () => void }) {
+  const update = useUpdatePlan();
+  const staff = plan.staff_limit === null ? 'staff ilimitado' : `${plan.staff_limit} de staff`;
   return (
-    <Card className={cn('relative flex flex-col gap-3 overflow-hidden p-4 pl-5 transition hover:shadow-md', !plan.active && 'opacity-60')}>
-      <span className={cn('absolute inset-y-0 left-0 w-1.5', ROLE_ACCENT[plan.role_target])} aria-hidden />
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-semibold text-gray-900">{plan.name}</p>
-            {!plan.active && <Badge tone="danger">Inactivo</Badge>}
-          </div>
-          <p className="mt-0.5 font-mono text-[11px] text-slate-400">{plan.tier_key}</p>
-        </div>
-        <Button size="sm" variant="secondary" onClick={onEdit}>Editar</Button>
+    <li className="group/row flex items-center gap-3 pl-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3 border-b border-separator py-3 pr-4 group-last/row:border-b-0">
+        <button type="button" onClick={onEdit} className={cn('min-w-0 flex-1 text-left', !plan.active && 'opacity-50')}>
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="truncate text-[17px] font-semibold leading-[22px] text-label">{plan.name}</span>
+            <span className="shrink-0 text-[17px] tabular-nums">
+              {plan.price_ars > 0 ? (
+                <><span className="font-semibold text-label">{formatARS(plan.price_ars)}</span><span className="text-[15px] text-label-2"> /mes</span></>
+              ) : (
+                <span className="text-label-2">Sin cargo</span>
+              )}
+            </span>
+          </span>
+          <span className="mt-0.5 block truncate text-[15px] leading-5 text-label-2">
+            {limite(plan.horse_limit, 'caballo', 'caballos')} · {staff}
+          </span>
+          {plan.features.length > 0 && (
+            <span className="mt-1.5 flex flex-wrap gap-1.5">
+              {plan.features.map((f) => (
+                <span key={f} className="rounded-full bg-fill px-2 py-0.5 text-[12px] font-semibold text-label">{FEATURE_LABEL[f] ?? f}</span>
+              ))}
+            </span>
+          )}
+          {!plan.active && <span className="mt-1 block text-[13px] text-label-2">No se ofrece a clientes nuevos</span>}
+        </button>
+        <Switch
+          checked={plan.active}
+          disabled={update.isPending}
+          onChange={(v) => update.mutate({ id: plan.id, active: v })}
+          label={`${plan.name} activo`}
+        />
       </div>
-
-      <p className="text-lg font-bold tracking-tight text-gray-900">
-        {plan.price_ars > 0 ? `${formatARS(plan.price_ars)}` : 'Gratis'}
-        {plan.price_ars > 0 && <span className="text-xs font-medium text-slate-400"> /mes</span>}
-      </p>
-
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-        <span className="inline-flex items-center gap-1">
-          Caballos:{' '}
-          {plan.horse_limit === null
-            ? <InfinityIcon className="h-3.5 w-3.5" aria-label="ilimitado" />
-            : <strong className="text-slate-700">{plan.horse_limit}</strong>}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          Staff:{' '}
-          {plan.staff_limit === null
-            ? <InfinityIcon className="h-3.5 w-3.5" aria-label="ilimitado" />
-            : <strong className="text-slate-700">{plan.staff_limit}</strong>}
-        </span>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {plan.features.length === 0 && <span className="text-xs text-slate-400">Sin extras</span>}
-        {plan.features.map((f) => (
-          <Badge key={f} tone="neutral">{FEATURE_LABEL[f] ?? f}</Badge>
-        ))}
-      </div>
-    </Card>
+    </li>
   );
 }
 
@@ -322,48 +234,54 @@ export default function PlanesPage() {
 
   if (user?.role !== 'admin') {
     return (
-      <Card className="border-danger-500/30 bg-danger-50">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-danger-500/10 text-danger-500">
-            <Lock className="h-4 w-4" aria-hidden />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-danger-700">Acceso restringido</p>
-            <p className="mt-1 text-sm text-danger-700/80">
-              Solo el equipo de HandicApp puede gestionar los planes.
-            </p>
-          </div>
-        </div>
-      </Card>
+      <div className="flex flex-col items-center px-8 py-20 text-center">
+        <IconTile color="var(--sys-gray)" size={36}><IconPermisos size={20} /></IconTile>
+        <h1 className="mt-4 text-[20px] font-semibold text-label">Acceso restringido</h1>
+        <p className="mt-1 text-[15px] text-label-2">Solo el equipo de HandicApp puede gestionar los planes.</p>
+      </div>
     );
   }
 
+  const total = plans?.length ?? 0;
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 pb-6">
       <PageHeader
         title="Planes"
-        subtitle="Precios, límites y funcionalidades de cada plan"
+        subtitle={total ? `${total} planes · precios por mes, en pesos` : 'Precios, límites y funciones'}
       />
 
-      {isLoading && <p className="text-sm text-slate-500">Cargando planes…</p>}
+      {isLoading && (
+        <div className="space-y-2" aria-label="Cargando">
+          {Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton-shimmer h-[66px] rounded-[26px]" />)}
+        </div>
+      )}
 
-      {!isLoading && ROLE_ORDER.map((role) => {
-        const rolePlans = grouped.get(role);
-        if (!rolePlans || rolePlans.length === 0) return null;
-        return (
-          <section key={role} className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Badge tone={ROLE_TONE[role]} dot>{ROLE_LABEL[role]}</Badge>
-              <span className="text-xs text-slate-400">{rolePlans.length} planes</span>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {!isLoading && total === 0 && (
+        <p className="py-10 text-center text-[15px] text-label-2">No hay planes cargados.</p>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        {!isLoading && ROLE_ORDER.map((role) => {
+          const rolePlans = grouped.get(role);
+          if (!rolePlans || rolePlans.length === 0) return null;
+          return (
+            <GroupedList
+              key={role}
+              header={ROLE_LABEL[role]}
+              headerAction={<span className="text-[15px] text-label-2">{rolePlans.length} planes</span>}
+            >
               {rolePlans.map((p) => (
-                <PlanCard key={p.id} plan={p} onEdit={() => setEditing(p)} />
+                <PlanRow key={p.id} plan={p} onEdit={() => setEditing(p)} />
               ))}
-            </div>
-          </section>
-        );
-      })}
+            </GroupedList>
+          );
+        })}
+      </div>
+
+      {total > 0 && (
+        <p className="px-5 text-[13px] leading-[18px] text-label-2">Tocá un plan para editar precio, límites y funciones.</p>
+      )}
 
       <EditPlanModal
         plan={editing}

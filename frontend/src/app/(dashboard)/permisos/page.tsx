@@ -2,7 +2,6 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Check } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { usePermissions, useUpdatePermissions } from '@/hooks/use-permissions';
 import ConfirmDialog from '@/components/confirm-dialog';
@@ -19,25 +18,106 @@ import {
   useCreateCatalogItem,
   useDeleteCatalogItem,
 } from '@/hooks/use-catalog-items';
+import { PageHeader } from '@/components/ui/page-header';
+import { GroupedList, ListRow, IconTile } from '@/components/nativo/list';
+import { Segmented, Switch } from '@/components/nativo/controls';
+import { cn } from '@/lib/cn';
 
 const resources = ['horses', 'events'];
 const actions = ['create', 'read', 'update', 'delete'];
 const resourceLabels: Record<string, string> = { horses: 'Caballos', events: 'Eventos' };
 const actionLabels: Record<string, string> = { create: 'Crear', read: 'Ver', update: 'Editar', delete: 'Eliminar' };
-const roleLabels: Record<string, string> = { admin: 'Administrador', propietario: 'Propietario', establecimiento: 'Establecimiento' };
+const ORDEN_ACCIONES = ['read', 'create', 'update', 'delete'];
+const roleLabels: Record<string, string> = { admin: 'Administrador', propietario: 'Propietario', establecimiento: 'Establecimiento', encargado: 'Encargado', veterinario: 'Veterinario', jinete: 'Jinete', peon: 'Peón' };
 
-const BTN_NAVY = { backgroundColor: 'var(--color-clay-500)' } as const;
-const BTN_NAVY_HOVER = '#7f5628';
-const BTN_GREEN = { backgroundColor: '#22c55e' } as const;
-const BTN_GREEN_HOVER = '#16a34a';
+const ROLE_META: Record<string, { color: string; sub: string }> = {
+  admin: { color: 'var(--sys-gray)', sub: 'Acceso total · no se puede borrar' },
+  propietario: { color: 'var(--sys-blue)', sub: 'Sus caballos y eventos' },
+  establecimiento: { color: 'var(--sys-indigo)', sub: 'Gestiona el establecimiento' },
+  encargado: { color: 'var(--sys-purple)', sub: 'Caballos y eventos' },
+  veterinario: { color: 'var(--sys-pink)', sub: 'Ve caballos · carga salud' },
+  jinete: { color: 'var(--sys-green)', sub: 'Asignados · entrenamientos' },
+  peon: { color: 'var(--sys-orange)', sub: 'Asignados · tareas' },
+};
+const metaRol = (role: string) => ROLE_META[role] ?? { color: 'var(--sys-gray)', sub: '' };
+const nombreRol = (role: string) => roleLabels[role] || role.charAt(0).toUpperCase() + role.slice(1);
+
+function TileRol({ role }: { role: string }) {
+  return (
+    <IconTile color={metaRol(role).color}>
+      <span className="text-[13px] font-bold">{nombreRol(role).charAt(0)}</span>
+    </IconTile>
+  );
+}
+
+function Flecha({ open }: { open: boolean }) {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+      className={cn('shrink-0 transition-transform', open ? 'rotate-90 text-tint' : 'text-chevron')}>
+      <path d="m9 5 7 7-7 7" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Fila de rol desplegable (Ajustes): al abrir muestra los interruptores y las acciones. */
+function FilaRol({
+  role, value, open, onToggle, children,
+}: { role: string; value: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  return (
+    <li className="group/row">
+      <button type="button" onClick={onToggle} aria-expanded={open}
+        className="flex min-h-[52px] w-full items-center gap-3 pl-4 text-left transition-colors hover:bg-[rgba(118,118,128,0.06)] active:bg-fill">
+        <span className="flex shrink-0 py-2.5"><TileRol role={role} /></span>
+        <span className={cn('flex min-w-0 flex-1 items-center gap-3 self-stretch py-[9px] pr-4', !open && 'border-b border-separator group-last/row:border-b-0')}>
+          <span className="min-w-0 flex-1">
+            <span className={cn('block truncate text-[17px] leading-[22px] text-label', open && 'font-semibold')}>{nombreRol(role)}</span>
+            {metaRol(role).sub && <span className="block truncate text-[13px] leading-[18px] text-label-2">{metaRol(role).sub}</span>}
+          </span>
+          <span className="shrink-0 text-[17px] tabular-nums text-label-2">{value}</span>
+          <Flecha open={open} />
+        </span>
+      </button>
+      {open && <div className="border-b border-separator pb-1 group-last/row:border-b-0">{children}</div>}
+    </li>
+  );
+}
+
+/** Interruptor con etiqueta, sangrado bajo el tile del rol. */
+function FilaSwitch({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
+  return (
+    <div className="ml-[58px] flex min-h-[52px] items-center gap-3 border-b border-separator pr-4">
+      <span className="min-w-0 flex-1 text-[17px] text-label">{label}</span>
+      <Switch checked={checked} onChange={onChange} label={label} />
+    </div>
+  );
+}
+
+function Acciones({
+  dirty, saving, saved, onSave, onDelete,
+}: { dirty: boolean; saving: boolean; saved: boolean; onSave: () => void; onDelete?: () => void }) {
+  return (
+    <div className="ml-[58px] flex flex-wrap items-center gap-x-5 gap-y-2 py-3 pr-4">
+      <button type="button" onClick={onSave} disabled={saving || !dirty}
+        className="text-[17px] font-semibold text-tint disabled:text-label-3">
+        {saving ? 'Guardando…' : 'Guardar cambios'}
+      </button>
+      {saved && <span className="text-[15px] text-sys-green-text">Guardado</span>}
+      {onDelete && (
+        <button type="button" onClick={onDelete} className="ml-auto text-[17px] text-sys-red-text">Eliminar rol</button>
+      )}
+    </div>
+  );
+}
 
 function RoleCard({
-  role, permissions, onDelete, canDelete,
+  role, permissions, onDelete, canDelete, open, onToggle,
 }: {
   role: string;
   permissions: { resource: string; action: string }[];
   onDelete?: () => void;
   canDelete: boolean;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const updatePermissions = useUpdatePermissions();
   const [state, setState] = useState<Record<string, boolean>>({});
@@ -68,62 +148,23 @@ function RoleCard({
     setTimeout(() => setSaved(false), 2500);
   };
 
-  return (
-    <div className="rounded-xl border border-gray-200 bg-[var(--surface-card)] shadow-sm overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
-        <p className="font-semibold text-gray-900">{roleLabels[role] || role}</p>
-        <div className="flex items-center gap-2">
-          {saved && (
-            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 font-medium"><Check size={14} /> Guardado</span>
-          )}
-          {canDelete && onDelete && (
-            <button
-              onClick={onDelete}
-              className="rounded-md border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-500 hover:border-red-300 hover:text-red-500 transition cursor-pointer"
-            >
-              Eliminar
-            </button>
-          )}
-          <button
-            onClick={handleSave}
-            disabled={updatePermissions.isPending || !dirty}
-            style={BTN_NAVY}
-            onMouseEnter={e => !e.currentTarget.disabled && (e.currentTarget.style.backgroundColor = BTN_NAVY_HOVER)}
-            onMouseLeave={e => (e.currentTarget.style.backgroundColor = BTN_NAVY.backgroundColor)}
-            className="rounded-md px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer transition"
-          >
-            {updatePermissions.isPending ? 'Guardando...' : 'Guardar'}
-          </button>
-        </div>
-      </div>
+  const activos = Object.values(state).filter(Boolean).length;
+  const total = resources.length * actions.length;
 
-      <div className="divide-y divide-gray-50">
-        {resources.map((resource) => (
-          <div key={resource} className="px-5 py-3">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              {resourceLabels[resource]}
-            </p>
-            <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
-              {actions.map((action) => {
-                const key = `${resource}:${action}`;
-                return (
-                  <label key={action} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-gray-50 cursor-pointer transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={state[key] || false}
-                      onChange={() => toggle(key)}
-                      className="h-4 w-4 cursor-pointer"
-                      style={{ accentColor: 'var(--color-primary)' }}
-                    />
-                    <span className="text-sm text-gray-700">{actionLabels[action]}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+  return (
+    <FilaRol role={role} value={`${activos} de ${total}`} open={open} onToggle={onToggle}>
+      {resources.map((resource) => (
+        <div key={resource}>
+          <p className="ml-[58px] pb-1 pt-3 text-[13px] font-semibold text-label-2">{resourceLabels[resource]}</p>
+          {ORDEN_ACCIONES.map((action) => {
+            const key = `${resource}:${action}`;
+            return <FilaSwitch key={key} label={actionLabels[action]} checked={state[key] || false} onChange={() => toggle(key)} />;
+          })}
+        </div>
+      ))}
+      <Acciones dirty={dirty} saving={updatePermissions.isPending} saved={saved} onSave={handleSave}
+        onDelete={canDelete ? onDelete : undefined} />
+    </FilaRol>
   );
 }
 
@@ -131,10 +172,14 @@ function RoleNotifCard({
   role,
   enabledTypes,
   eventTypes,
+  open,
+  onToggle,
 }: {
   role: string;
   enabledTypes: string[];
   eventTypes: EventTypeMeta[];
+  open: boolean;
+  onToggle: () => void;
 }) {
   const updateSettings = useUpdateNotificationSettings();
   const [state, setState] = useState<Record<string, boolean>>({});
@@ -163,45 +208,19 @@ function RoleNotifCard({
     setTimeout(() => setSaved(false), 2500);
   };
 
-  return (
-    <div className="rounded-xl border border-gray-200 bg-[var(--surface-card)] shadow-sm overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
-        <p className="font-semibold text-gray-900">{roleLabels[role] || role}</p>
-        <div className="flex items-center gap-2">
-          {saved && <span className="text-xs text-emerald-600 font-medium">Guardado</span>}
-          <button
-            onClick={handleSave}
-            disabled={updateSettings.isPending || !dirty}
-            style={BTN_NAVY}
-            onMouseEnter={(e) => !e.currentTarget.disabled && (e.currentTarget.style.backgroundColor = BTN_NAVY_HOVER)}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = BTN_NAVY.backgroundColor)}
-            className="rounded-md px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer transition"
-          >
-            {updateSettings.isPending ? 'Guardando...' : 'Guardar'}
-          </button>
-        </div>
-      </div>
+  const activos = eventTypes.filter((et) => state[et.value]).length;
 
-      <div className="px-5 py-3">
-        <div className="grid grid-cols-2 gap-1">
-          {eventTypes.map((et) => (
-            <label
-              key={et.value}
-              className="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-gray-50 transition-colors cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                checked={state[et.value] || false}
-                onChange={() => toggle(et.value)}
-                className="h-4 w-4 cursor-pointer"
-                style={{ accentColor: 'var(--color-primary)' }}
-              />
-              <span className="text-sm text-gray-700">{et.label}</span>
-            </label>
-          ))}
-        </div>
-      </div>
-    </div>
+  return (
+    <FilaRol role={role} value={`${activos} de ${eventTypes.length}`} open={open} onToggle={onToggle}>
+      {eventTypes.length === 0 ? (
+        <p className="ml-[58px] py-3 text-[15px] text-label-2">No hay tipos de evento.</p>
+      ) : (
+        eventTypes.map((et) => (
+          <FilaSwitch key={et.value} label={et.label} checked={state[et.value] || false} onChange={() => toggle(et.value)} />
+        ))
+      )}
+      <Acciones dirty={dirty} saving={updateSettings.isPending} saved={saved} onSave={handleSave} />
+    </FilaRol>
   );
 }
 
@@ -227,55 +246,50 @@ function CatalogList({
   };
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-[var(--surface-card)] shadow-sm overflow-hidden">
-      <div className="px-5 py-3.5 border-b border-gray-100">
-        <p className="font-semibold text-gray-900">{title}</p>
-      </div>
-      <div className="p-5 space-y-3">
-        <form onSubmit={handleCreate} className="flex gap-2">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={`Nueva ${title.toLowerCase().slice(0, -1)}...`}
-            className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 focus:border-gray-400 focus:bg-[var(--surface-card)] focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={createItem.isPending || !name.trim()}
-            style={BTN_GREEN}
-            onMouseEnter={(e) => !e.currentTarget.disabled && (e.currentTarget.style.backgroundColor = BTN_GREEN_HOVER)}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = BTN_GREEN.backgroundColor)}
-            className="rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer transition"
-          >
-            Agregar
-          </button>
+    <GroupedList
+      header={title}
+      headerAction={<span className="text-[15px] text-label-2">{items.length}</span>}
+      footer={createItem.isError ? <span className="text-sys-red-text">No se pudo agregar.</span> : undefined}
+    >
+      <li className="group/row">
+        <form onSubmit={handleCreate} className="flex min-h-[52px] items-center gap-3 pl-4">
+          <span aria-hidden="true" className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[var(--sys-green)] text-white">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" /></svg>
+          </span>
+          <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b border-separator pr-4 group-last/row:border-b-0">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={`Nueva ${title.toLowerCase().slice(0, -1)}`}
+              aria-label={`Nueva ${title.toLowerCase().slice(0, -1)}`}
+              className="field-input min-w-0"
+            />
+            {name.trim() && (
+              <button type="submit" disabled={createItem.isPending}
+                className="shrink-0 text-[17px] font-semibold text-tint disabled:opacity-45">
+                {createItem.isPending ? '…' : 'Agregar'}
+              </button>
+            )}
+          </span>
         </form>
-        {createItem.isError && <p className="text-xs text-red-600">Error al crear</p>}
-
-        {items.length === 0 ? (
-          <p className="text-xs text-gray-400">No hay elementos</p>
-        ) : (
-          <div className="space-y-1">
-            {items.map((item) => (
-              <div key={item.id} className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2">
-                <span className="text-sm text-gray-700">{item.name}</span>
-                <button
-                  onClick={() => setConfirmDelete({ id: item.id, name: item.name })}
-                  className="rounded-md border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-500 hover:border-red-300 hover:text-red-500 transition cursor-pointer"
-                >
-                  Eliminar
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
+      </li>
+      {items.map((item) => (
+        <ListRow
+          key={item.id}
+          title={item.name}
+          trailing={
+            <button type="button" onClick={() => setConfirmDelete({ id: item.id, name: item.name })}
+              className="shrink-0 text-[15px] text-sys-red-text">
+              Eliminar
+            </button>
+          }
+        />
+      ))}
       {confirmDelete && (
         <ConfirmDialog
           title={`¿Eliminar "${confirmDelete.name}"?`}
-          message="Los caballos que tengan este valor asignado quedarán sin él."
+          message="Los caballos que lo tengan asignado quedan sin él."
           confirmLabel="Eliminar"
           variant="danger"
           onConfirm={async () => {
@@ -285,7 +299,7 @@ function CatalogList({
           onCancel={() => setConfirmDelete(null)}
         />
       )}
-    </div>
+    </GroupedList>
   );
 }
 
@@ -314,16 +328,21 @@ function PermisosPage() {
   const deleteRole = useDeleteRole();
   const [newRoleName, setNewRoleName] = useState('');
   const [confirmDeleteRole, setConfirmDeleteRole] = useState<{ id: string; name: string } | null>(null);
+  const [abierto, setAbierto] = useState<string | null>(null);
 
   if (user?.role !== 'admin') return (
-    <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400">
-      Solo el admin puede acceder a esta página
+    <div className="px-8 py-20 text-center">
+      <h1 className="text-[20px] font-semibold text-label">Acceso restringido</h1>
+      <p className="mt-1 text-[15px] text-label-2">Solo el administrador puede entrar acá.</p>
     </div>
   );
 
   if (loadingPerms || loadingRoles || loadingSettings || loadingTypes) return (
-    <div className="flex justify-center py-20">
-      <div className="h-7 w-7 animate-spin rounded-full border-[3px] border-gray-200" style={{ borderTopColor: 'var(--color-primary)' }} />
+    <div className="space-y-5">
+      <PageHeader title="Permisos" />
+      <div className="space-y-2" aria-label="Cargando">
+        {Array.from({ length: 4 }).map((_, i) => <div key={i} className="skeleton-shimmer h-[52px] rounded-[26px]" />)}
+      </div>
     </div>
   );
 
@@ -358,98 +377,86 @@ function PermisosPage() {
     setConfirmDeleteRole({ id: roleId, name: roleName });
   };
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: 'permisos', label: 'Roles y Permisos' },
-    { id: 'notificaciones', label: 'Notificaciones' },
-    { id: 'catalogos', label: 'Catálogos' },
+  const tabs: { value: Tab; label: string }[] = [
+    { value: 'permisos', label: 'Roles' },
+    { value: 'notificaciones', label: 'Notificaciones' },
+    { value: 'catalogos', label: 'Catálogos' },
   ];
 
+  const toggleOpen = (key: string) => setAbierto((prev) => (prev === key ? null : key));
+
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-3xl space-y-5 pb-6">
+      <PageHeader title="Permisos" subtitle="Valen para todas las organizaciones" />
 
-      {/* Tabs */}
-      <div className="flex gap-1 rounded-xl bg-gray-100 p-1">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            /* Pestaña activa neutra: el cuero queda para el CTA principal. */
-            className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors cursor-pointer ${
-              tab === t.id ? 'bg-[var(--surface-card)] text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Segmented<Tab> ariaLabel="Sección" value={tab} onChange={setTab} options={tabs} />
 
-      {/* Sección: Roles y Permisos */}
+      {/* Roles y permisos */}
       {tab === 'permisos' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-gray-200 bg-[var(--surface-card)] p-5 shadow-sm">
-            <form onSubmit={handleCreateRole} className="flex gap-2 items-end">
-              <div className="flex-1 space-y-1.5">
-                <label className="block text-sm font-medium text-gray-700">Nuevo rol</label>
+        <div className="space-y-6">
+          {roleNames.length > 0 && <GroupedList header={`${roleNames.length} roles`}>
+            {roleNames.map((roleName) => {
+              const roleObj = roles!.find((r) => r.name === roleName)!;
+              return (
+                <RoleCard
+                  key={roleName}
+                  role={roleName}
+                  permissions={permsByRole[roleName]}
+                  canDelete={roleName !== 'admin'}
+                  onDelete={() => handleDeleteRole(roleObj.id, roleObj.name)}
+                  open={abierto === `perm:${roleName}`}
+                  onToggle={() => toggleOpen(`perm:${roleName}`)}
+                />
+              );
+            })}
+          </GroupedList>}
+
+          <GroupedList footer={createRole.isError ? <span className="text-sys-red-text">No se pudo crear el rol.</span> : undefined}>
+            <li>
+              <form onSubmit={handleCreateRole} className="flex min-h-[52px] items-center gap-3 pl-4">
+                <span aria-hidden="true" className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-tint-soft text-tint">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+                </span>
                 <input
                   type="text"
                   value={newRoleName}
                   onChange={(e) => setNewRoleName(e.target.value)}
-                  placeholder="ej: veterinario"
-                  className="w-full rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 focus:border-gray-400 focus:bg-[var(--surface-card)] focus:outline-none"
+                  placeholder="Nuevo rol"
+                  aria-label="Nombre del nuevo rol"
+                  className="field-input min-w-0 flex-1 placeholder:text-tint"
                 />
-              </div>
-              <button
-                type="submit"
-                disabled={createRole.isPending || !newRoleName.trim()}
-                style={BTN_GREEN}
-                onMouseEnter={e => !e.currentTarget.disabled && (e.currentTarget.style.backgroundColor = BTN_GREEN_HOVER)}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = BTN_GREEN.backgroundColor)}
-                className="rounded-lg px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer transition"
-              >
-                {createRole.isPending ? 'Creando...' : 'Crear rol'}
-              </button>
-            </form>
-            {createRole.isError && <p className="mt-2 text-xs text-red-600">Error al crear el rol</p>}
-          </div>
-
-          {roleNames.map((roleName) => {
-            const roleObj = roles!.find((r) => r.name === roleName)!;
-            return (
-              <RoleCard
-                key={roleName}
-                role={roleName}
-                permissions={permsByRole[roleName]}
-                canDelete={roleName !== 'admin'}
-                onDelete={() => handleDeleteRole(roleObj.id, roleObj.name)}
-              />
-            );
-          })}
+                {newRoleName.trim() && (
+                  <button type="submit" disabled={createRole.isPending}
+                    className="mr-4 shrink-0 text-[17px] font-semibold text-tint disabled:opacity-45">
+                    {createRole.isPending ? 'Creando…' : 'Crear'}
+                  </button>
+                )}
+              </form>
+            </li>
+          </GroupedList>
         </div>
       )}
 
-      {/* Sección: Notificaciones */}
+      {/* Notificaciones */}
       {tab === 'notificaciones' && (
-        <div className="space-y-4">
-          <p className="text-sm text-gray-500">
-            Qué roles reciben notificaciones según el tipo de evento creado.
-          </p>
+        roleNames.length === 0 ? <p className="py-10 text-center text-[15px] text-label-2">No hay roles.</p> :
+        <GroupedList header="Quién recibe aviso de cada tipo de evento">
           {roleNames.map((roleName) => (
             <RoleNotifCard
               key={roleName}
               role={roleName}
               enabledTypes={settingsByRole[roleName] || []}
               eventTypes={types}
+              open={abierto === `notif:${roleName}`}
+              onToggle={() => toggleOpen(`notif:${roleName}`)}
             />
           ))}
-        </div>
+        </GroupedList>
       )}
 
-      {/* Sección: Catálogos */}
+      {/* Catálogos */}
       {tab === 'catalogos' && (
-        <div className="space-y-4">
-          <p className="text-sm text-gray-500">
-            Administrá las opciones de razas y actividades que aparecen en los formularios de caballos.
-          </p>
+        <div className="grid gap-6 md:grid-cols-2 md:items-start">
           <CatalogList title="Razas" type="breed" items={breedItems || []} />
           <CatalogList title="Actividades" type="activity" items={activityItems || []} />
         </div>
@@ -459,7 +466,7 @@ function PermisosPage() {
       {confirmDeleteRole && (
         <ConfirmDialog
           title={`¿Eliminar el rol "${confirmDeleteRole.name}"?`}
-          message="Se eliminaran todos los permisos asociados a este rol."
+          message="Se borran todos sus permisos."
           confirmLabel="Eliminar"
           variant="danger"
           onConfirm={async () => {

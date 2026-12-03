@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import ImageCropModal from './image-crop-modal';
 
 interface ImagePickerProps {
@@ -192,24 +193,18 @@ export default function ImagePicker({
   const hasExisting = !!existingUrl && files.length === 0;
   const showButtons = !cameraOpen && (!single || (files.length === 0 && !hasExisting));
 
-  // Mientras hay crop activo, mostrar solo el editor inline
-  if (cropSrc) {
-    return (
-      <div>
-        <label className="block text-sm font-medium mb-1">{label}</label>
+  return (
+    <div>
+      <label className="mb-1.5 block text-[15px] font-semibold text-label">{label}</label>
+
+      {cropSrc && (
         <ImageCropModal
           imageSrc={cropSrc}
           aspect={single ? 4 / 3 : undefined}
           onCancel={handleCropCancel}
           onSave={handleCropSave}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <label className="block text-sm font-medium mb-1">{label}</label>
+      )}
 
       {/* Existing remote image (edit mode) */}
       {hasExisting && (
@@ -217,15 +212,16 @@ export default function ImagePicker({
           <img
             src={existingUrl!}
             alt="Imagen actual"
-            className="h-20 w-20 rounded-md object-cover border border-gray-200"
+            className="h-20 w-20 rounded-[14px] object-cover"
           />
           {onRemoveExisting && (
             <button
               type="button"
               onClick={onRemoveExisting}
-              className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs text-white hover:bg-red-600 transition"
+              aria-label="Quitar imagen"
+              className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-label text-surface shadow-sm transition active:scale-95"
             >
-              x
+              <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" /></svg>
             </button>
           )}
         </div>
@@ -239,14 +235,15 @@ export default function ImagePicker({
               <img
                 src={src}
                 alt={`Foto ${i + 1}`}
-                className="h-full w-full rounded-md object-cover border border-gray-200"
+                className="h-full w-full rounded-[14px] object-cover"
               />
               <button
                 type="button"
                 onClick={() => removeFile(i)}
-                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs text-white hover:bg-red-600 transition"
+                aria-label={`Quitar foto ${i + 1}`}
+                className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-label text-surface shadow-sm transition active:scale-95"
               >
-                x
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" /></svg>
               </button>
             </div>
           ))}
@@ -255,18 +252,18 @@ export default function ImagePicker({
 
       {/* Single mode: change button when file already selected */}
       {single && files.length > 0 && !cameraOpen && (
-        <div className="flex gap-2 mb-2">
+        <div className="mb-2 flex gap-4">
           <button
             type="button"
             onClick={openCamera}
-            className="text-xs text-gray-500 hover:text-gray-700 underline transition"
+            className="text-[15px] text-tint transition hover:opacity-80"
           >
             Cambiar (cámara)
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="text-xs text-gray-500 hover:text-gray-700 underline transition"
+            className="text-[15px] text-tint transition hover:opacity-80"
           >
             Cambiar (archivo)
           </button>
@@ -279,7 +276,7 @@ export default function ImagePicker({
           <button
             type="button"
             onClick={openCamera}
-            className="flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
+            className="btn-secondary h-11"
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
@@ -290,7 +287,7 @@ export default function ImagePicker({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
+            className="btn-secondary h-11"
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
@@ -310,12 +307,12 @@ export default function ImagePicker({
       />
 
       {cameraError && (
-        <p className="mt-1 text-sm text-red-600">{cameraError}</p>
+        <p className="mt-1.5 text-[13px] text-sys-red-text">{cameraError}</p>
       )}
 
       {/* Camera viewfinder — fullscreen overlay */}
-      {cameraOpen && (
-        <div className="fixed inset-0 z-50 bg-black">
+      {cameraOpen && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[1100] bg-black">
           {/* Video covers the entire screen */}
           <video
             ref={videoRef}
@@ -347,14 +344,15 @@ export default function ImagePicker({
                   <img
                     src={shot.preview}
                     alt={`Captura ${i + 1}`}
-                    className="h-full w-full rounded object-cover border border-gray-600"
+                    className="h-full w-full rounded-[10px] object-cover"
                   />
                   <button
                     type="button"
                     onClick={() => removeTempShot(i)}
-                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] text-white hover:bg-red-600 transition"
+                    aria-label={`Quitar captura ${i + 1}`}
+                    className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white text-black shadow-sm"
                   >
-                    x
+                    <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" /></svg>
                   </button>
                 </div>
               ))}
@@ -362,11 +360,11 @@ export default function ImagePicker({
           )}
 
           {/* Controls bar — bottom, overlaid on video */}
-          <div className="absolute bottom-0 left-0 right-0 z-10 flex items-center justify-between bg-black/40 px-6 py-5 safe-bottom">
+          <div className="absolute bottom-0 left-0 right-0 z-10 flex items-center justify-between bg-black/40 px-6 py-5 safe-bottom backdrop-blur-md">
             <button
               type="button"
               onClick={cancelCamera}
-              className="rounded-full bg-black/50 px-5 py-2.5 text-sm font-medium text-white active:bg-black/70 transition"
+              className="rounded-full bg-white/20 px-5 py-2.5 text-[17px] font-medium text-white backdrop-blur-md transition active:bg-white/30"
             >
               Cancelar
             </button>
@@ -375,9 +373,10 @@ export default function ImagePicker({
             <button
               type="button"
               onClick={takePhoto}
-              className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-white bg-white active:bg-gray-200 transition"
+              aria-label="Sacar foto"
+              className="flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-white transition active:scale-95"
             >
-              <div className="h-11 w-11 rounded-full bg-red-500" />
+              <div className="h-[56px] w-[56px] rounded-full bg-white" />
             </button>
 
             {/* Accept button */}
@@ -385,7 +384,7 @@ export default function ImagePicker({
               <button
                 type="button"
                 onClick={acceptPhotos}
-                className="rounded-full bg-green-600 px-5 py-2.5 text-sm font-medium text-white active:bg-green-500 transition"
+                className="rounded-full bg-tint px-5 py-2.5 text-[17px] font-semibold text-white transition active:scale-95"
               >
                 Aceptar{!single && ` (${tempShots.length})`}
               </button>
@@ -393,13 +392,14 @@ export default function ImagePicker({
               <div className="w-[88px]" />
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
       <canvas ref={canvasRef} className="hidden" />
 
       {files.length > 0 && !cameraOpen && !single && (
-        <p className="mt-1 text-xs text-gray-500">
+        <p className="mt-1.5 text-[13px] text-label-2">
           {files.length} foto{files.length !== 1 ? 's' : ''} lista{files.length !== 1 ? 's' : ''}
         </p>
       )}
