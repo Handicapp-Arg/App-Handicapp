@@ -99,10 +99,28 @@ export interface SupervisionRutina {
   personas: {
     user_id: string;
     name: string | null;
+    /** Rol en la plataforma (peon, jinete, encargado...). null si ya no existe. */
+    role: string | null;
     /** Tildes que hizo ese día (en todos los caballos). */
     tildes: number;
     por_categoria: Record<CategoriaRutina, number>;
     caballos: number;
     ultima: string;
   }[];
+}
+
+/** Nombre del rol para mostrar ("Por persona" de la supervisión). */
+export const ETIQUETA_ROL: Record<string, string> = {
+  admin: 'Administrador',
+  propietario: 'Propietario',
+  establecimiento: 'Establecimiento',
+  encargado: 'Encargado',
+  veterinario: 'Veterinario',
+  jinete: 'Jinete',
+  peon: 'Peón',
+};
+
+export function etiquetaRol(role: string | null | undefined): string | null {
+  if (!role) return null;
+  return ETIQUETA_ROL[role] ?? role.charAt(0).toUpperCase() + role.slice(1);
 }

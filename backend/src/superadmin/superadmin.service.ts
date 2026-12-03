@@ -232,6 +232,12 @@ export class SuperAdminService {
     });
   }
 
+  /** Constancia de acreditación por DNI: ayuda para el admin, nunca decide. */
+  async senasaConstancia(user: User, dni: string) {
+    this.assertSuperAdmin(user);
+    return this.senasaService.checkConstancia(dni);
+  }
+
   async setLicenseStatus(user: User, userId: string, status: 'approved' | 'rejected') {
     this.assertSuperAdmin(user);
     const target = await this.userRepo.findOne({ where: { id: userId } });

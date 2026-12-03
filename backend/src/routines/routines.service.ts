@@ -203,7 +203,7 @@ export class RoutinesService {
         })
       : [];
 
-    return calcularSupervision(
+    const supervision = calcularSupervision(
       fecha,
       horses.map((h) => ({
         id: h.id,
@@ -212,6 +212,19 @@ export class RoutinesService {
       })),
       routines,
     );
+
+    // El rol de cada persona ("Por persona" muestra si es peón, jinete...).
+    const idsPersonas = supervision.personas.map((p) => p.user_id);
+    if (idsPersonas.length) {
+      const filas: { id: string; role: string }[] =
+        await this.routineRepository.query(
+          `SELECT id, role FROM users WHERE id = ANY($1::uuid[])`,
+          [idsPersonas],
+        );
+      const roles = new Map(filas.map((f) => [f.id, f.role]));
+      for (const p of supervision.personas) p.role = roles.get(p.user_id) ?? null;
+    }
+    return supervision;
   }
 
   // ─── Internos ──────────────────────────────────────────────────────────────
@@ -473,6 +486,7 @@ export function calcularSupervision(
         p = {
           user_id: tilde.by,
           name: tilde.by_name,
+          role: null,
           tildes: 0,
           por_categoria: vacioPorCategoria(() => 0),
           caballos: 0,

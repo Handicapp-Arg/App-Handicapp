@@ -21,12 +21,42 @@ import { load } from 'cheerio';
 export const SENASA_SEARCH_URL =
   'https://aps2.senasa.gov.ar/registros/faces/publico/personas/tc_veterinariospublico.jsp';
 
+/**
+ * El buscador devuelve también el mail del veterinario. NO se lee ni se
+ * guarda: para orientar al admin alcanzan nombre, CUIT y provincia, y la Ley
+ * 25.326 pide datos "adecuados, pertinentes y no excesivos".
+ */
 export interface SenasaMatch {
   name: string;
   cuit?: string;
   province?: string;
-  email?: string;
 }
+
+/** Filas de la tabla de resultados de los dos buscadores (el `:` del id JSF va escapado). */
+const FILAS_RESULTADO = '#Form1\\:data\\:tbody_element > tr';
+
+export const SENASA_CONSTANCIA_URL =
+  'https://aps2.senasa.gov.ar/registros/faces/publico/personas/tc_constanciaacreditacion.jsp';
+
+/** Una fila de la constancia de acreditación (sin mail ni datos de más). */
+export interface SenasaConstancia {
+  name: string;
+  cuit?: string;
+  dni?: string;
+  province?: string;
+  locality?: string;
+}
+
+export type SenasaConstanciaResult =
+  | { available: true; found: boolean; matches: SenasaConstancia[]; query: string; source_url: string }
+  | { available: false; manual_url: string; hint: string; query: string };
+
+/**
+ * User-Agent identificable: SENASA tiene que poder saber quién consulta y cómo
+ * escribirnos. Antes se hacía pasar por un Chrome.
+ */
+export const SENASA_USER_AGENT =
+  'HandicApp/1.0 (+https://app.handicapp.com.ar; hola@intellix.com.ar)';
 
 export type SenasaCheckResult =
   | { available: true; found: boolean; matches: SenasaMatch[]; truncated: boolean; query: string; source_url: string }
@@ -92,8 +122,7 @@ function searchTokens(name: string): string[] {
 export class SenasaService {
   private readonly logger = new Logger(SenasaService.name);
   private readonly timeoutMs = 8000;
-  private readonly userAgent =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+  private readonly userAgent = SENASA_USER_AGENT;
 
   async checkVeterinarian(input: { name?: string | null; province?: string | null }): Promise<SenasaCheckResult> {
     const name = (input.name ?? '').trim();
@@ -192,9 +221,10 @@ export class SenasaService {
     return this.parseResults(resultHtml);
   }
 
-  private parseResults(html: string): SenasaMatch[] {
+  /** Columnas [Nombre, CUIT, Email, Provincia]: la de Email se saltea. */
+  parseResults(html: string): SenasaMatch[] {
     const $ = load(html);
-    const rows = $('#Form1\\:data\\:tbody_element > tr');
+    const rows = $(FILAS_RESULTADO);
     const matches: SenasaMatch[] = [];
 
     rows.each((_, tr) => {
@@ -202,16 +232,92 @@ export class SenasaService {
       const name = $(cells[0]).text().replace(/\s+/g, ' ').trim();
       if (!name) return;
       const cuit = $(cells[1]).text().replace(/\s+/g, ' ').trim();
-      const email = $(cells[2]).text().replace(/\s+/g, ' ').trim();
       const province = $(cells[3]).text().replace(/\s+/g, ' ').trim();
       matches.push({
         name,
         cuit: cuit || undefined,
-        email: email || undefined,
         province: province || undefined,
       });
     });
 
     return matches;
+  }
+
+  /**
+   * Constancia de acreditación por DNI (ayuda para el admin al aprobar una
+   * matrícula). Best-effort como el buscador: si SENASA no responde o cambia
+   * el HTML, devuelve `available: false` con el link para consultar a mano.
+   * Una consulta puntual, no barridos.
+   */
+  async checkConstancia(dniInput: string): Promise<SenasaConstanciaResult> {
+    const dni = String(dniInput ?? '').replace(/\D/g, '');
+    if (dni.length < 6 || dni.length > 9) {
+      return { available: false, manual_url: SENASA_CONSTANCIA_URL, hint: 'DNI inválido', query: dni };
+    }
+    try {
+      const getRes = await axios.get(SENASA_CONSTANCIA_URL, {
+        timeout: this.timeoutMs,
+        responseType: 'arraybuffer',
+        headers: { 'User-Agent': this.userAgent },
+        maxRedirects: 3,
+      });
+      const html = Buffer.from(getRes.data).toString('latin1');
+      const viewState = /name="javax\.faces\.ViewState"[^>]*value="([^"]*)"/.exec(html)?.[1];
+      if (!viewState) throw new Error('ViewState no encontrado');
+      const setCookie = getRes.headers['set-cookie'];
+      const cookie = Array.isArray(setCookie) ? setCookie.map((c) => c.split(';')[0]).join('; ') : '';
+
+      // Campos del formulario (relevados el 03/12/2026): rol, nombre, tipo y
+      // número de documento (2 = DNI), CUIT, provincia, localidad, "Buscar".
+      const params = new URLSearchParams();
+      params.set('Form1:cbTipoRol', '0');
+      params.set('Form1:_idJsp17', '');
+      params.set('Form1:_idJsp20', '2');
+      params.set('Form1:_idJsp22', dni);
+      params.set('Form1:_idJsp24', '');
+      params.set('Form1:_idJsp26', '-1');
+      params.set('Form1:_idJsp29', '');
+      params.set('Form1:_idJsp33', 'Buscar');
+      params.set('Form1_SUBMIT', '1');
+      params.set('Form1:_link_hidden_', '');
+      params.set('Form1:_idcl', '');
+      params.set('Form1:scroll_1', '');
+      params.set('javax.faces.ViewState', viewState);
+
+      const postRes = await axios.post(SENASA_CONSTANCIA_URL, params.toString(), {
+        timeout: this.timeoutMs,
+        responseType: 'arraybuffer',
+        headers: {
+          'User-Agent': this.userAgent,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          ...(cookie ? { Cookie: cookie } : {}),
+        },
+        maxRedirects: 3,
+      });
+      const matches = this.parseConstancia(Buffer.from(postRes.data).toString('latin1'));
+      return { available: true, found: matches.length > 0, matches: matches.slice(0, 10), query: dni, source_url: SENASA_CONSTANCIA_URL };
+    } catch (err) {
+      this.logger.warn(`Constancia SENASA falló (degradando a manual): ${(err as Error)?.message ?? err}`);
+      return {
+        available: false,
+        manual_url: SENASA_CONSTANCIA_URL,
+        hint: 'No se pudo consultar SENASA automáticamente. Buscá la constancia por DNI.',
+        query: dni,
+      };
+    }
+  }
+
+  /** Columnas [Nombre, CUIT, DNI, Provincia, Localidad, Imprimir]. */
+  parseConstancia(html: string): SenasaConstancia[] {
+    const $ = load(html);
+    const out: SenasaConstancia[] = [];
+    $(FILAS_RESULTADO).each((_, tr) => {
+      const cells = $(tr).find('td');
+      const txt = (i: number) => $(cells[i]).text().replace(/\s+/g, ' ').trim() || undefined;
+      const name = txt(0);
+      if (!name || cells.length < 3) return;
+      out.push({ name, cuit: txt(1), dni: txt(2), province: txt(3), locality: txt(4) });
+    });
+    return out;
   }
 }

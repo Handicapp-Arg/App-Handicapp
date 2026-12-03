@@ -102,6 +102,12 @@ export class SuperAdminController {
     return this.service.senasaCheck(user, userId);
   }
 
+  /** Constancia de acreditación SENASA por DNI (lo tipea el admin). Best-effort. */
+  @Get('licenses/:userId/senasa-constancia')
+  senasaConstancia(@GetUser() user: User, @Query('dni') dni: string) {
+    return this.service.senasaConstancia(user, dni ?? '');
+  }
+
   @Patch('licenses/:userId')
   setLicenseStatus(
     @GetUser() user: User,

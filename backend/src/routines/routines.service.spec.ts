@@ -275,6 +275,7 @@ describe('calcularSupervision', () => {
       {
         user_id: 'p1',
         name: 'Juan',
+        role: null,
         tildes: 3,
         por_categoria: { comida: 2, cuidados: 1, trabajo: 0 },
         caballos: 1,
@@ -283,6 +284,7 @@ describe('calcularSupervision', () => {
       {
         user_id: 'j1',
         name: 'Ana',
+        role: null,
         tildes: 1,
         por_categoria: { comida: 0, cuidados: 0, trabajo: 1 },
         caballos: 1,
