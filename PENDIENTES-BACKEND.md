@@ -36,7 +36,8 @@ literal en `backend/src/medical/health-status.ts` custodiada por un test.
 
 - **Vencimiento y emisor de la factura.** La maqueta muestra "vence en 9 días" y
   el nombre de la caballeriza; `Bill` no trae ninguno de los dos.
-- **Descargar el PDF** de una factura: no hay endpoint.
+- **Descargar el PDF** de una factura: el endpoint ya existe (`GET /billing/:id/pdf`),
+  falta usarlo en web y móvil.
 - **Foto del caballo por ítem**: `BillItem` no la trae.
 
 ---
@@ -68,7 +69,8 @@ literal en `backend/src/medical/health-status.ts` custodiada por un test.
 ## Caballo
 
 - ~~Editar disciplina, sexo y pelaje~~: resuelto el 22/09 en móvil.
-- **Hora por tarea de la rutina**: solo existe `created_at` de la rutina entera.
+- ~~Hora por tarea de la rutina~~: resuelto en el cierre v1 (dic-2026): `task_log`
+  guarda quién tildó cada tarea y a qué hora (`PUT /horses/:id/routines/:date/tasks/:task`).
 - **Foto del certificado sanitario**: el alta de registro médico no sube archivos.
 
 ---
