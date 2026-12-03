@@ -1,9 +1,16 @@
 import {
-  Entity, PrimaryGeneratedColumn, Column,
-  CreateDateColumn, ManyToOne, JoinColumn, Unique,
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Unique,
 } from 'typeorm';
 import { Horse } from '../horses/horse.entity';
 import { User } from '../auth/user.entity';
+import type { RegistroTildes } from './rutina-tareas';
 
 @Entity('daily_routines')
 @Unique(['horse_id', 'date'])
@@ -55,6 +62,15 @@ export class DailyRoutine {
   @Column({ type: 'text', nullable: true })
   observations: string | null;
 
+  /**
+   * Quién tildó cada tarea y a qué hora. Una entrada por tarea hecha; al
+   * destildar se borra la entrada. Los booleanos de arriba siguen siendo el
+   * estado (hecha / no hecha) y esto agrega el autor y la hora de cada una.
+   */
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb" })
+  task_log: RegistroTildes;
+
+  /** Quién creó la rutina del día (la primera tilde o la primera carga). */
   @Column('uuid')
   filled_by: string;
 
@@ -64,4 +80,7 @@ export class DailyRoutine {
 
   @CreateDateColumn()
   created_at: Date;
+
+  @UpdateDateColumn()
+  updated_at: Date;
 }

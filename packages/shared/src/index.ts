@@ -13,3 +13,4 @@ export * from './boarding-request';
 export * from './plan';
 export * from './sanidad';
 export * from './hoy';
+export * from './rutina';

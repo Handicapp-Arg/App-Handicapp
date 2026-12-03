@@ -1,8 +1,19 @@
-import { Controller, Get, Post, Param, Body, UseGuards, ValidationPipe, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Param,
+  Body,
+  UseGuards,
+  ValidationPipe,
+  Query,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { RoutinesService } from './routines.service';
 import { UpsertRoutineDto } from './dto/upsert-routine.dto';
+import { SetTaskDto } from './dto/set-task.dto';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from '../auth/user.entity';
 
@@ -19,7 +30,11 @@ export class RoutinesController {
     @GetUser() user: User,
     @Query('limit') limit?: string,
   ) {
-    return this.routinesService.findByHorse(horseId, user, limit ? parseInt(limit) : 30);
+    return this.routinesService.findByHorse(
+      horseId,
+      user,
+      limit ? parseInt(limit, 10) : 30,
+    );
   }
 
   @Post()
@@ -29,5 +44,41 @@ export class RoutinesController {
     @GetUser() user: User,
   ) {
     return this.routinesService.upsert(horseId, dto, user);
+  }
+
+  /**
+   * Tilda o destilda UNA tarea del día. Idempotente: repetir el pedido deja
+   * el mismo estado. Devuelve la rutina del día completa (con `task_log`).
+   */
+  @Put(':date/tasks/:task')
+  setTask(
+    @Param('horseId') horseId: string,
+    @Param('date') date: string,
+    @Param('task') task: string,
+    @Body(ValidationPipe) dto: SetTaskDto,
+    @GetUser() user: User,
+  ) {
+    return this.routinesService.setTask(
+      horseId,
+      date,
+      task,
+      dto.done,
+      user,
+      dto.at,
+    );
+  }
+}
+
+@ApiTags('routines')
+@ApiBearerAuth()
+@Controller('routines')
+@UseGuards(AuthGuard('jwt'))
+export class RoutinesSupervisionController {
+  constructor(private readonly routinesService: RoutinesService) {}
+
+  /** Avance del día por categoría, por caballo y por persona. `?date=YYYY-MM-DD` (por defecto, hoy en AR). */
+  @Get('supervision')
+  supervision(@GetUser() user: User, @Query('date') date?: string) {
+    return this.routinesService.supervision(user, date || undefined);
   }
 }
