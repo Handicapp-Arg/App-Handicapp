@@ -1,9 +1,5 @@
-import { useMemo, useState, useEffect } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, ActivityIndicator, Alert,
-} from 'react-native';
-import Animated from 'react-native-reanimated';
+import { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, X, ShieldCheck } from 'lucide-react-native';
@@ -13,14 +9,11 @@ import { ScreenHeader } from '../../../components/ScreenHeader';
 import { Routes } from '../../../lib/routes';
 import { Skeleton } from '../../../components/Skeleton';
 import { FormSheet } from '../../../components/FormSheet';
-import { PressableScale } from '../../../components/PressableScale';
-import { haptic } from '../../../lib/haptics';
-import { colors } from '../../../lib/colors';
-import { fechaHumana } from '../../../lib/fechas';
-import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { space, text, radius, weight, touch, shadow, brandShadow } from '../../../styles/tokens';
-import { entradaFila } from '../../../styles/motion';
 import { AppImage } from '../../../components/AppImage';
+import { haptic } from '../../../lib/haptics';
+import { fechaHumana } from '../../../lib/fechas';
+import { useTheme } from '../../../lib/theme';
+import { Section, Row, Card, Button, IconTile, ios, ui } from '../../../components/ui';
 
 export default function ContratoDetailScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -29,7 +22,6 @@ export default function ContratoDetailScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   // No hay endpoint por id: el detalle sale de la lista ya cacheada.
   const { data: contracts, isLoading } = useContracts();
   const rejectContract = useRejectContract();
@@ -41,23 +33,14 @@ export default function ContratoDetailScreen() {
   const [rejectReason, setRejectReason] = useState('');
 
   // La hoja queda montada: limpiamos el motivo cada vez que se abre.
-  useEffect(() => {
-    if (!rejecting) return;
-    setRejectReason('');
-  }, [rejecting]);
+  useEffect(() => { if (rejecting) setRejectReason(''); }, [rejecting]);
 
   if (isLoading || !contract) {
-    // Misma silueta que el contrato real: tarjeta de texto + dos filas de estado.
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Contrato" />
-        <View style={s.cuerpo}>
-          <Skeleton width="100%" height={180} borderRadius={radius.card} />
-          <View style={{ height: space[5] }} />
-          <Skeleton width="70%" height={16} />
-          <View style={{ height: space[4] }} />
-          <Skeleton width="55%" height={16} />
-        </View>
+      <View style={{ flex: 1, backgroundColor: c.bg, paddingHorizontal: ui.inset, paddingTop: 16, gap: 20 }}>
+        <ScreenHeader title="Contrato" />
+        <Skeleton width="100%" height={200} borderRadius={ui.groupRadius} />
+        <Skeleton width="100%" height={110} borderRadius={ui.groupRadius} />
       </View>
     );
   }
@@ -74,159 +57,143 @@ export default function ContratoDetailScreen() {
 
   const contraparte = isOwner ? contract.establishment?.name : contract.owner?.name;
 
-  // Filas de estado: quién firmó y si el texto quedó protegido. Reemplazan a
-  // los tres banners de color que había antes (una caja por cada aviso).
-  const filasEstado: { Icon: typeof Check; tinta: string; texto: string; detalle: string }[] = [
-    {
-      Icon: estabSigned ? Check : X,
-      tinta: estabSigned ? c.brand : c.textFaint,
-      texto: 'Firmó la caballeriza',
-      detalle: estabSigned ? fmtDate(contract.establishment_signed_at) : 'Todavía no',
-    },
-    {
-      Icon: ownerSigned ? Check : X,
-      tinta: ownerSigned ? c.brand : c.textFaint,
-      texto: 'Firmó el propietario',
-      detalle: ownerSigned ? fmtDate(contract.signed_at) : 'Todavía no',
-    },
-  ];
-  if (contract.body_hash) {
-    filasEstado.push({
-      Icon: ShieldCheck, tinta: c.brand,
-      texto: 'Texto protegido', detalle: 'No se puede cambiar',
-    });
-  }
+  const tileFirma = (firmo: boolean) => (
+    <IconTile color={firmo ? c.sys.green : c.sys.gray}>
+      {firmo ? <Check size={18} color="#FFFFFF" strokeWidth={2.8} /> : <X size={18} color="#FFFFFF" strokeWidth={2.8} />}
+    </IconTile>
+  );
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: insets.bottom + (showActions ? touch.button + space[10] : space[10]) }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: showActions ? 24 : insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader scrollable showBack title={contract.title} subtitle={contraparte} />
+        <ScreenHeader title="Contrato" />
 
-        <View style={s.cuerpo}>
-          {contract.status === 'rejected' && (
-            <View style={s.avisoRechazo}>
-              <X size={17} color={c.danger} strokeWidth={2.3} />
-              <Text style={s.avisoRechazoText}>
-                {contract.rejection_reason ? `Rechazado · ${contract.rejection_reason}` : 'Rechazado'}
-              </Text>
+        <View style={st.titulo}>
+          <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">{contract.title}</Text>
+          {contraparte || contract.horse ? (
+            <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>
+              {[contraparte, contract.horse?.name].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
+        </View>
+
+        {contract.status === 'rejected' ? (
+          <Section>
+            <Row
+              title="Rechazado"
+              subtitle={contract.rejection_reason ?? undefined}
+              titleStyle={{ color: c.danger, fontWeight: '600' }}
+              left={<IconTile color={c.sys.red}><X size={18} color="#FFFFFF" strokeWidth={2.8} /></IconTile>}
+            />
+          </Section>
+        ) : null}
+
+        {/* El texto del contrato ES el contenido: va en tarjeta, sin recortar. */}
+        <Card style={{ marginHorizontal: ui.inset, marginTop: 16 }}>
+          <Text style={[ios.subhead, { color: c.text, lineHeight: 22 }]}>{contract.body}</Text>
+        </Card>
+
+        <Section header="Firmas" separatorIndent={58}>
+          <Row
+            title="Caballeriza"
+            value={estabSigned ? fmtDate(contract.establishment_signed_at) : (contract.status === 'pending' ? 'Falta firmar' : 'Sin firma')}
+            valueStyle={estabSigned || contract.status !== 'pending' ? undefined : { color: c.warning, fontWeight: '600' }}
+            left={tileFirma(estabSigned)}
+          />
+          <Row
+            title="Propietario"
+            value={ownerSigned ? fmtDate(contract.signed_at) : (contract.status === 'pending' ? 'Falta firmar' : 'Sin firma')}
+            valueStyle={ownerSigned || contract.status !== 'pending' ? undefined : { color: c.warning, fontWeight: '600' }}
+            left={tileFirma(ownerSigned)}
+          />
+          {contract.body_hash ? (
+            <Row
+              title="Texto protegido"
+              value="No se puede cambiar"
+              left={<IconTile color={c.brand}><ShieldCheck size={18} color="#FFFFFF" strokeWidth={2.4} /></IconTile>}
+            />
+          ) : null}
+        </Section>
+
+        {contract.status === 'signed' ? (
+          <Section header="Firma electrónica">
+            <View style={st.signRow}>
+              {([
+                { label: 'Establecimiento', name: contract.establishment_signed_name ?? contract.establishment?.name, url: contract.establishment_signature_url, at: contract.establishment_signed_at },
+                { label: 'Propietario', name: contract.signed_name ?? contract.owner?.name, url: contract.owner_signature_url, at: contract.signed_at },
+              ]).map((p) => (
+                <View key={p.label} style={{ flex: 1 }}>
+                  {p.url ? (
+                    <AppImage source={{ uri: p.url }} style={[st.signImg, { backgroundColor: c.surfaceAlt }]} contentFit="contain" />
+                  ) : (
+                    <View style={[st.signImg, { backgroundColor: c.surfaceAlt }]} />
+                  )}
+                  <View style={[st.signLine, { backgroundColor: c.border }]} />
+                  <Text style={[ios.subhead, { color: c.text, fontWeight: '600' }]} numberOfLines={1}>{p.name ?? 'Sin nombre'}</Text>
+                  <Text style={[ios.caption, { color: c.textMuted }]}>{p.label} · {fmtDate(p.at)}</Text>
+                </View>
+              ))}
             </View>
-          )}
+          </Section>
+        ) : null}
 
-          {/* El texto del contrato ES el contenido: va en tarjeta, sin recortar. */}
-          <View style={s.tarjetaTexto}>
-            <Text style={s.bodyText}>{contract.body}</Text>
-          </View>
-
-          {contract.horse && (
-            <View style={s.chipCaballo}>
-              <Text style={s.chipCaballoText}>{contract.horse.name}</Text>
-            </View>
-          )}
-
-          <View style={s.estados}>
-            {filasEstado.map((f, i) => (
-              <Animated.View key={f.texto} entering={entradaFila(i)} style={[s.estadoFila, i < filasEstado.length - 1 && s.estadoDivisor]}>
-                <f.Icon size={19} color={f.tinta} strokeWidth={2.2} />
-                <Text style={s.estadoTexto}>{f.texto}</Text>
-                <Text style={s.estadoDetalle}>{f.detalle}</Text>
-              </Animated.View>
-            ))}
-          </View>
-
-          {contract.status === 'signed' && (
-            <>
-              <Text style={s.grupo}>Firma electrónica</Text>
-              <View style={s.signRow}>
-                {([
-                  { label: 'Establecimiento', name: contract.establishment_signed_name ?? contract.establishment?.name, url: contract.establishment_signature_url, at: contract.establishment_signed_at },
-                  { label: 'Propietario', name: contract.signed_name ?? contract.owner?.name, url: contract.owner_signature_url, at: contract.signed_at },
-                ]).map((p) => (
-                  <View key={p.label} style={s.signCell}>
-                    {p.url ? (
-                      <AppImage source={{ uri: p.url }} style={s.signImg} contentFit="contain" />
-                    ) : (
-                      <View style={s.signImg} />
-                    )}
-                    <View style={s.signLine} />
-                    <Text style={s.signName} numberOfLines={1}>{p.name ?? '—'}</Text>
-                    <Text style={s.signRole}>{p.label} · {fmtDate(p.at)}</Text>
-                  </View>
-                ))}
-              </View>
-            </>
-          )}
-
-          {isEstab && contract.status === 'pending' && (
-            <PressableScale
-              style={s.cancelarBtn}
+        {isEstab && contract.status === 'pending' ? (
+          <Section>
+            <Row
+              title="Cancelar contrato"
+              destructive
               onPress={() => Alert.alert('Cancelar contrato', '¿Querés cancelar este contrato?', [
                 { text: 'No', style: 'cancel' },
                 { text: 'Sí, cancelar', style: 'destructive', onPress: () => { haptic.light(); deleteContract.mutate(contract.id); router.back(); } },
               ])}
-              accessibilityRole="button"
-              accessibilityLabel="Cancelar contrato"
-            >
-              <Text style={s.cancelarBtnText}>Cancelar contrato</Text>
-            </PressableScale>
-          )}
-        </View>
+            />
+          </Section>
+        ) : null}
       </ScrollView>
 
-      {showActions && (
-        <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-          {showOwnerActions && (
-            <PressableScale
-              style={[s.btn, s.btnSecundario]}
-              onPress={() => { haptic.light(); setRejecting(true); }}
-              accessibilityRole="button"
-              accessibilityLabel="Rechazar contrato"
-            >
-              <Text style={s.btnSecundarioText}>Rechazar</Text>
-            </PressableScale>
-          )}
-          <PressableScale
-            style={[s.btn, s.btnPrimario]}
-            onPress={() => { haptic.selection(); router.push(Routes.contratoFirmar(contract.id) as never); }}
-            accessibilityRole="button"
-            accessibilityLabel="Firmar contrato"
-          >
-            <Text style={s.btnPrimarioText}>Firmar</Text>
-          </PressableScale>
+      {showActions ? (
+        <View style={[st.footer, { paddingBottom: insets.bottom + 12 }]}>
+          {showOwnerActions ? (
+            <Button title="Rechazar" kind="gray" onPress={() => setRejecting(true)} style={{ flex: 1 }} />
+          ) : null}
+          <Button
+            title="Firmar"
+            onPress={() => router.push(Routes.contratoFirmar(contract.id) as never)}
+            style={{ flex: 1 }}
+          />
         </View>
-      )}
+      ) : null}
 
-      {/* Hoja rechazar: decisión puntual con un solo campo opcional */}
+      {/* Hoja rechazar: un solo campo opcional. */}
       <FormSheet
         visible={rejecting}
         onClose={() => setRejecting(false)}
         title="Rechazar contrato"
         footer={
-          // Un solo CTA destructivo: la X de la hoja ya cancela.
-          <TouchableOpacity
-            style={[s.rejectSubmitBtn, { flex: 1 }, rejectContract.isPending && { opacity: 0.5 }]}
-            disabled={rejectContract.isPending}
+          <Button
+            title="Rechazar contrato"
+            kind="destructive"
+            style={{ flex: 1 }}
+            loading={rejectContract.isPending}
             onPress={async () => {
               await rejectContract.mutateAsync({ id: contract.id, reason: rejectReason });
               haptic.success();
               setRejecting(false);
             }}
-            activeOpacity={0.85}
-          >
-            {rejectContract.isPending
-              ? <ActivityIndicator color={colors.white} size="small" />
-              : <Text style={s.btnPrimarioText}>Rechazar contrato</Text>
-            }
-          </TouchableOpacity>
+          />
         }
       >
         <TextInput
-          style={s.input}
-          value={rejectReason} onChangeText={setRejectReason}
-          placeholder="Motivo del rechazo (opcional)" placeholderTextColor={c.textFaint}
+          style={[ios.body, st.input, { color: c.text, backgroundColor: c.surfaceAlt }]}
+          value={rejectReason}
+          onChangeText={setRejectReason}
+          placeholder="Motivo del rechazo (opcional)"
+          placeholderTextColor={c.textFaint}
           multiline
         />
       </FormSheet>
@@ -234,44 +201,11 @@ export default function ContratoDetailScreen() {
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  cuerpo: { paddingHorizontal: space[4], paddingTop: space[2] },
-
-  avisoRechazo: { flexDirection: 'row', alignItems: 'center', gap: space[2], backgroundColor: c.dangerSoft, borderRadius: radius.field, padding: space[3], marginBottom: space[4] },
-  avisoRechazoText: { flex: 1, fontSize: text.sm, fontWeight: weight.semibold, color: c.danger },
-
-  tarjetaTexto: { backgroundColor: c.surface, borderRadius: radius.card, padding: space[4] + 2, ...(c.isDark ? {} : shadow.md) },
-  bodyText: { fontSize: text.base, color: c.textMuted, lineHeight: 22 },
-
-  chipCaballo: { alignSelf: 'flex-start', borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1] + 2, backgroundColor: c.surfaceAlt, marginTop: space[4] },
-  chipCaballoText: { fontSize: text.xs, fontWeight: weight.semibold, color: c.text },
-
-  estados: { marginTop: space[5] },
-  estadoFila: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3] },
-  estadoDivisor: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  estadoTexto: { flex: 1, fontSize: text.base, color: c.text },
-  estadoDetalle: { fontSize: text.sm, color: c.textFaint },
-
-  grupo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint, marginTop: space[7], marginBottom: space[3] },
-  signRow: { flexDirection: 'row', gap: space[3] },
-  signCell: { flex: 1 },
-  signImg: { width: '100%', height: 64, backgroundColor: c.surfaceAlt, borderRadius: radius.thumb },
-  signLine: { height: 1, backgroundColor: c.border, marginTop: 2, marginBottom: space[2] },
-  signName: { fontSize: text.sm, fontWeight: weight.bold, color: c.text },
-  signRole: { fontSize: text.xs, color: c.textFaint, marginTop: 1 },
-
-  cancelarBtn: { marginTop: space[7], borderRadius: radius.button, backgroundColor: c.surfaceAlt, height: touch.button, alignItems: 'center', justifyContent: 'center' },
-  cancelarBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: c.textMuted },
-
-  // Footer sin borde: solo aire, como eventos/nuevo.
-  footer: { flexDirection: 'row', gap: space[2] + 2, paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: c.bg },
-  btn: { flex: 1, height: touch.button, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
-  btnPrimario: { backgroundColor: c.brand, ...(c.isDark ? {} : brandShadow(c.brand)) },
-  btnPrimarioText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
-  btnSecundario: { backgroundColor: c.surfaceAlt },
-  btnSecundarioText: { fontSize: text.base, fontWeight: weight.semibold, color: c.textMuted },
-
-  rejectSubmitBtn: { height: touch.button, justifyContent: 'center', borderRadius: radius.button, backgroundColor: c.danger, alignItems: 'center' },
-  input: { borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], fontSize: text.base, color: c.text, backgroundColor: c.surfaceAlt, height: 100, textAlignVertical: 'top' },
+const st = StyleSheet.create({
+  titulo: { paddingHorizontal: 20, paddingTop: 8 },
+  signRow: { flexDirection: 'row', gap: 12, padding: 16 },
+  signImg: { width: '100%', height: 64, borderRadius: 10 },
+  signLine: { height: StyleSheet.hairlineWidth, marginTop: 2, marginBottom: 8 },
+  footer: { flexDirection: 'row', gap: 12, paddingHorizontal: ui.inset, paddingTop: 10 },
+  input: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, height: 110, textAlignVertical: 'top' },
 });

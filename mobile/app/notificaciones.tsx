@@ -1,288 +1,249 @@
 import { useCallback, useMemo, memo } from 'react';
-import {
-  View, Text, FlatList, StyleSheet, RefreshControl,
-} from 'react-native';
-import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
-  FileText, Receipt, AlertCircle, File, CheckCircle2, XCircle, Home, Trophy,
-  Award, Lock, Bell, Stethoscope, UserPlus, CalendarClock, Camera, ClipboardCheck,
-  Users, ArrowUp, Check, type LucideIcon,
-  Trash2,
+  FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Home, Trophy,
+  Award, Lock, Bell, Plus, UserPlus, CalendarDays, Camera, ListChecks,
+  Users, ArrowUp, Check, Activity, Trash2, type LucideIcon,
 } from 'lucide-react-native';
 import { Skeleton } from '../components/Skeleton';
 import { useNotifications, type NotificationItem } from '../lib/notifications';
-import { diaISO, hora, rotuloDia } from '../lib/fechas';
+import { hora, rotuloDia } from '../lib/fechas';
 import { haptic } from '../lib/haptics';
 import { Routes, nav } from '../lib/routes';
 import { featureActiva } from '../lib/features';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { colors } from '../lib/colors';
-import { initialsOf } from '../lib/avatar-color';
-import { space, text, radius, weight, touch } from '../styles/tokens';
 import { usePieConBarra } from '../lib/barra';
-import { entradaLista } from '../styles/motion';
-import { ScreenHeader } from '../components/ScreenHeader';
+import { ScreenHeader, HeaderButton } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
-import { PressableScale } from '../components/PressableScale';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { AppImage } from '../components/AppImage';
+import { Avatar } from '../components/Avatar';
 import { useToast } from '../components/Toast';
+import { Section, Button, IconTile, ios, ui } from '../components/ui';
+import { PressableScale } from '../components/PressableScale';
 import { useAcceptInvitation } from '../hooks/use-organizations';
 import { useAcceptBoardingRequest, useRejectBoardingRequest } from '../hooks/use-boarding-requests';
 
-/* ─── Medidas propias de la fila (las del mockup aprobado) ─── */
-/** Foto o iniciales: la misma medida que el botón cuadrado de los encabezados. */
-const AVATAR = 46;
-/** Insignia con el ícono del tipo, abajo a la derecha del avatar. */
-const INSIGNIA = 22;
-/** Anillo que despega la insignia de la foto: del color del fondo de la fila. */
-const ANILLO = 2.5;
+/** Foto del caballo / iniciales del actor. */
+const AVATAR = 44;
+/** Mini-tile con el ícono del tipo, abajo a la derecha del avatar. */
+const MINI = 20;
 
 /**
- * Tono de la insignia según lo que el aviso significa: rojo para lo que está
- * mal (sanidad vencida, disputa, rechazo), verde para lo que se confirma o
- * pide una decisión, dorado para plata. Una fila leída va gris siempre: ya
- * no pide nada.
+ * Tipo de aviso → ícono y color de categoría (los del sistema, como los tiles
+ * de evento: Salud rosa, Turno rojo, Actividad verde, Gasto azul, Rutina
+ * naranja, Fotos índigo). Lo que salió mal (rechazos, disputas) va en rojo.
  */
-type Tono = 'danger' | 'brand' | 'gold' | 'neutral';
+type ColorKey = 'pink' | 'red' | 'green' | 'blue' | 'orange' | 'indigo' | 'gray' | 'purple';
 
-const TIPO: Record<string, { icon: LucideIcon; tono: Tono }> = {
-  event_created:       { icon: FileText,     tono: 'neutral' },
-  health_reminder:     { icon: Stethoscope,  tono: 'danger' },
-  appointment_reminder:{ icon: CalendarClock, tono: 'brand' },
-  billing:             { icon: Receipt,      tono: 'gold' },
-  bill_created:        { icon: Receipt,      tono: 'gold' },
-  bill_disputed:       { icon: AlertCircle,  tono: 'danger' },
-  contract:            { icon: File,         tono: 'neutral' },
-  contract_signed:     { icon: CheckCircle2, tono: 'brand' },
-  contract_rejected:   { icon: XCircle,      tono: 'danger' },
-  invitation_received: { icon: UserPlus,     tono: 'brand' },
-  invitation_accepted: { icon: Users,        tono: 'brand' },
-  boarding_request:    { icon: Home,         tono: 'brand' },
-  boarding_accepted:   { icon: CheckCircle2, tono: 'brand' },
-  boarding_rejected:   { icon: XCircle,      tono: 'danger' },
-  join_request:        { icon: UserPlus,     tono: 'brand' },
-  join_approved:       { icon: Users,        tono: 'brand' },
-  join_rejected:       { icon: XCircle,      tono: 'danger' },
-  activity_photo:      { icon: Camera,       tono: 'neutral' },
-  routine_filled:      { icon: ClipboardCheck, tono: 'neutral' },
-  bid_placed:          { icon: Trophy,       tono: 'neutral' },
-  auction_won:         { icon: Award,        tono: 'brand' },
-  auction_closed:      { icon: Lock,         tono: 'neutral' },
-  auction_outbid:      { icon: ArrowUp,      tono: 'danger' },
-  default:             { icon: Bell,         tono: 'neutral' },
+const TIPO: Record<string, { icon: LucideIcon; color: ColorKey }> = {
+  event_created:       { icon: Activity,     color: 'green' },
+  health_reminder:     { icon: Plus,         color: 'pink' },
+  appointment_reminder:{ icon: CalendarDays, color: 'red' },
+  billing:             { icon: Receipt,      color: 'blue' },
+  bill_created:        { icon: Receipt,      color: 'blue' },
+  bill_disputed:       { icon: AlertCircle,  color: 'red' },
+  contract:            { icon: FileText,     color: 'orange' },
+  contract_signed:     { icon: CheckCircle2, color: 'green' },
+  contract_rejected:   { icon: XCircle,      color: 'red' },
+  invitation_received: { icon: UserPlus,     color: 'blue' },
+  invitation_accepted: { icon: Users,        color: 'blue' },
+  boarding_request:    { icon: Home,         color: 'blue' },
+  boarding_accepted:   { icon: CheckCircle2, color: 'green' },
+  boarding_rejected:   { icon: XCircle,      color: 'red' },
+  join_request:        { icon: UserPlus,     color: 'blue' },
+  join_approved:       { icon: Users,        color: 'blue' },
+  join_rejected:       { icon: XCircle,      color: 'red' },
+  activity_photo:      { icon: Camera,       color: 'indigo' },
+  routine_filled:      { icon: ListChecks,   color: 'orange' },
+  bid_placed:          { icon: Trophy,       color: 'purple' },
+  auction_won:         { icon: Award,        color: 'purple' },
+  auction_closed:      { icon: Lock,         color: 'gray' },
+  auction_outbid:      { icon: ArrowUp,      color: 'red' },
+  default:             { icon: Bell,         color: 'gray' },
 };
-
-const colorTono = (c: ThemeColors, tono: Tono): string => ({
-  danger: c.danger,
-  brand: c.brand,
-  gold: c.goldText,
-  neutral: c.textFaint,
-}[tono]);
 
 /** Lo que un aviso puede pedir desde la fila. */
 type Accion = 'libreta' | 'agendar' | 'aceptar' | 'rechazar' | 'verSolicitud';
+type Estilo = 'primary' | 'secondary' | 'gray';
 
 /**
  * Qué botones lleva la fila. Solo los avisos que piden algo y solo mientras
- * están sin leer: una vez resuelto, la fila se apaga y los botones sobran.
+ * están sin leer: una vez resuelto, los botones sobran.
  */
-function accionesDe(n: NotificationItem): Array<{ accion: Accion; label: string; estilo: 'primario' | 'aceptar' | 'secundario' | 'suave' }> {
+function accionesDe(n: NotificationItem): Array<{ accion: Accion; label: string; kind: Estilo }> {
   if (n.read) return [];
   if (n.type === 'health_reminder' && n.horse_id) {
     return [
-      { accion: 'libreta', label: 'Ver libreta', estilo: 'primario' },
-      { accion: 'agendar', label: 'Agendar turno', estilo: 'secundario' },
+      { accion: 'libreta', label: 'Ver libreta', kind: 'secondary' },
+      { accion: 'agendar', label: 'Agendar turno', kind: 'gray' },
     ];
   }
   if ((n.type === 'invitation_received' || n.type === 'boarding_request') && n.ref_id) {
     return [
-      { accion: 'aceptar', label: 'Aceptar', estilo: 'aceptar' },
-      { accion: 'rechazar', label: n.type === 'boarding_request' ? 'Rechazar' : 'Ahora no', estilo: 'suave' },
+      { accion: 'aceptar', label: 'Aceptar', kind: 'primary' },
+      { accion: 'rechazar', label: n.type === 'boarding_request' ? 'Rechazar' : 'Ahora no', kind: 'gray' },
     ];
   }
   // Aprobar un pedido de ingreso necesita la caballeriza y el rol a asignar,
   // y el aviso no trae ninguno de los dos: se resuelve en Organización.
   if (n.type === 'join_request' && n.ref_id) {
-    return [{ accion: 'verSolicitud', label: 'Ver solicitud', estilo: 'primario' }];
+    return [{ accion: 'verSolicitud', label: 'Ver solicitud', kind: 'secondary' }];
   }
   return [];
 }
 
-/* ─── Avatar: foto del caballo, iniciales del actor o la cajita del tipo ─── */
-function AvatarAviso({ item, c, s }: { item: NotificationItem; c: ThemeColors; s: Styles }) {
+/**
+ * Un aviso por caballo y por tema (SPEC, decisión 4). El backend todavía
+ * puede mandar el mismo recordatorio un día tras otro: en la UI se agrupan por
+ * caballo + tipo + registro y se muestra solo el más nuevo. Los avisos sin
+ * caballo, o de eventos distintos, no se tocan.
+ */
+type Aviso = { item: NotificationItem; ids: string[]; sinLeer: boolean };
+
+function agrupar(lista: NotificationItem[]): Aviso[] {
+  const ordenados = [...lista].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const porClave = new Map<string, Aviso>();
+  const salida: Aviso[] = [];
+  for (const n of ordenados) {
+    const clave = n.horse_id
+      ? `${n.horse_id}|${n.type}|${n.ref_id ?? ''}|${n.event_id ?? ''}`
+      : `id|${n.id}`;
+    const previo = porClave.get(clave);
+    if (previo) {
+      previo.ids.push(n.id);
+      if (!n.read) previo.sinLeer = true;
+      continue;
+    }
+    const aviso: Aviso = { item: n, ids: [n.id], sinLeer: !n.read };
+    porClave.set(clave, aviso);
+    salida.push(aviso);
+  }
+  return salida;
+}
+
+/** "8:00" si es de hoy; "Ayer", "Lunes" o "1 sep" si no. */
+function momento(iso: string): string {
+  const dia = rotuloDia(iso);
+  return dia === 'Hoy' ? hora(iso) : dia;
+}
+
+/* ─── Avatar: foto del caballo o iniciales, con el mini-tile del tipo ─── */
+function AvatarAviso({ item, c }: { item: NotificationItem; c: ThemeColors }) {
   const meta = TIPO[item.type] ?? TIPO.default;
   const Icono = meta.icon;
-  // Leída: la insignia se apaga y el anillo toma el fondo plano de la pantalla.
-  const insigniaColor = item.read ? c.borderStrong : colorTono(c, meta.tono);
-  const anillo = item.read ? c.bg : c.brandSoft;
+  const color = c.sys[meta.color];
 
-  if (item.horse?.image_url) {
+  if (!item.horse?.image_url && !item.actor) {
     return (
-      <View style={s.avatarWrap}>
+      <IconTile color={color} size={AVATAR} radius={AVATAR / 2}>
+        <Icono size={20} color={colors.white} strokeWidth={2.4} />
+      </IconTile>
+    );
+  }
+  return (
+    <View style={{ width: AVATAR, height: AVATAR }}>
+      {item.horse?.image_url ? (
         <AppImage
           source={{ uri: item.horse.image_url }}
-          style={[s.avatarFoto, item.read && s.avatarLeido]}
+          style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: c.surfaceAlt }}
           accessibilityLabel={item.horse.name}
         />
-        <View style={[s.insignia, { backgroundColor: insigniaColor, borderColor: anillo }]}>
-          <Icono size={12} color={colors.white} strokeWidth={2.4} />
-        </View>
+      ) : (
+        <Avatar name={item.actor?.name} size={AVATAR} />
+      )}
+      <View style={[st.mini, { backgroundColor: color, borderColor: c.surface }]}>
+        <Icono size={11} color={colors.white} strokeWidth={3} />
       </View>
-    );
-  }
-
-  if (item.actor) {
-    return (
-      <View style={s.avatarWrap}>
-        <View style={[s.avatarIniciales, item.read && s.avatarInicialesLeido]}>
-          <Text style={[s.avatarInicialesTexto, item.read && s.avatarInicialesTextoLeido]}>
-            {initialsOf(item.actor.name)}
-          </Text>
-        </View>
-        {!item.read && (
-          <View style={[s.insignia, { backgroundColor: insigniaColor, borderColor: anillo }]}>
-            <Icono size={12} color={colors.white} strokeWidth={2.4} />
-          </View>
-        )}
-      </View>
-    );
-  }
-
-  return (
-    <View style={[s.avatarCajita, item.read && s.avatarLeido]}>
-      <Icono size={20} color={item.read ? c.textFaint : insigniaColor} strokeWidth={1.9} />
     </View>
   );
 }
 
-/**
- * Fila de aviso. La no leída se apoya en un fondo verde suave, lleva el
- * mensaje completo, la hora y —si el aviso pide algo— sus botones. La leída
- * se aplana y se apaga: título y momento, nada más.
- */
-const NotifRow = memo(function NotifRow({
-  item,
-  divisor,
-  onPress,
-  onMarkRead,
-  onRemove,
-  onAccion,
-  c,
-  s,
+/** Fila de aviso dentro de la lista agrupada. */
+const FilaAviso = memo(function FilaAviso({
+  aviso, onPress, onMarkRead, onRemove, onAccion, c,
 }: {
-  item: NotificationItem;
-  /** Hairline arriba: solo entre dos leídas seguidas, como en Mail. */
-  divisor: boolean;
-  onPress: (n: NotificationItem) => void;
-  onMarkRead: (id: string) => void;
-  onRemove: (id: string) => void;
-  onAccion: (n: NotificationItem, accion: Accion) => void;
+  aviso: Aviso;
+  onPress: (a: Aviso) => void;
+  onMarkRead: (a: Aviso) => void;
+  onRemove: (a: Aviso) => void;
+  onAccion: (a: Aviso, accion: Accion) => void;
   c: ThemeColors;
-  s: Styles;
 }) {
-  // Array estable para el swipe (ver SwipeableRow). Como en Mail: "Leída"
-  // solo mientras esté sin leer, y "Borrar" siempre, en rojo y al final.
+  const n = aviso.item;
+  // Como en Mail: "Leído" solo mientras está sin leer; "Eliminar" siempre, al final.
   const swipe = useMemo(() => [
-    ...(item.read ? [] : [{
-      label: 'Leída',
+    ...(aviso.sinLeer ? [{
+      label: 'Leído',
       Icon: Check,
-      color: c.info,
-      onPress: () => onMarkRead(item.id),
-      accessibilityLabel: 'Marcar como leída',
-    }]),
+      color: c.sys.blue,
+      onPress: () => onMarkRead(aviso),
+      accessibilityLabel: 'Marcar como leído',
+    }] : []),
     {
-      label: 'Borrar',
+      label: 'Eliminar',
       Icon: Trash2,
-      color: c.danger,
-      onPress: () => onRemove(item.id),
-      accessibilityLabel: 'Borrar el aviso',
+      color: c.sys.red,
+      onPress: () => onRemove(aviso),
+      accessibilityLabel: 'Eliminar el aviso',
     },
-  ], [item.read, item.id, c.info, c.danger, onMarkRead, onRemove]);
+  ], [aviso, c.sys.blue, c.sys.red, onMarkRead, onRemove]);
 
-  const acciones = accionesDe(item);
-  const momento = hora(item.created_at);
-  // En la leída el momento lleva a quién lo hizo cuando la foto es del caballo
-  // (si no, la persona no aparece en ningún lado).
-  const momentoLeida = item.read && item.actor && item.horse?.image_url
-    ? `${item.actor.name} · ${momento}`
-    : momento;
+  const acciones = accionesDe(aviso.sinLeer ? { ...n, read: false } : n);
+  // Con caballo, el título es el caballo y el texto dice qué pasa
+  // ("Malbec · AIE vencida desde el 30 jul."). Sin caballo, el título del aviso.
+  const titulo = n.horse?.name ?? n.title;
+  const texto = n.horse ? (n.message || n.title) : n.message;
 
-  // Sin `entering` por fila: la FlatList recicla celdas y la animación se
-  // volvía a disparar sobre vistas ya vistas. Entra la lista, no cada aviso.
   return (
     <SwipeableRow acciones={swipe}>
-      {divisor && <View style={s.divisor} />}
       <PressableScale
-        scaleTo={0.98}
-        style={[s.fila, item.read ? s.filaLeida : s.filaSinLeer]}
-        onPress={() => { haptic.light(); onPress(item); }}
+        scaleTo={0.99}
+        onPress={() => { haptic.selection(); onPress(aviso); }}
+        style={[st.fila, { backgroundColor: c.surface }]}
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}${item.read ? '' : ', sin leer'}`}
+        accessibilityLabel={`${titulo}. ${texto ?? ''}${aviso.sinLeer ? ', sin leer' : ''}`}
       >
-        <AvatarAviso item={item} c={c} s={s} />
-
-        <View style={s.cuerpo}>
-          {item.read ? (
-            // Leída: mismo contenido, otra cara. Antes se resumía a título y
-            // hora y el mensaje "desaparecía" al tocar; en cualquier app la
-            // fila leída conserva todo y solo pierde el tinte y el punto.
-            <>
-              <View style={s.cabecera}>
-                <Text style={s.tituloLeido} numberOfLines={2}>{item.title}</Text>
-                <Text style={s.momentoLeido}>{momentoLeida}</Text>
-              </View>
-              {!!item.message && <Text style={s.mensajeLeido}>{item.message}</Text>}
-            </>
-          ) : (
-            <>
-              <View style={s.cabecera}>
-                <Text style={s.titulo} numberOfLines={2}>{item.title}</Text>
-                <Text style={s.momento}>{momento}</Text>
-              </View>
-              {!!item.message && <Text style={s.mensaje}>{item.message}</Text>}
-              {acciones.length > 0 && (
-                <View style={s.acciones}>
-                  {acciones.map((a) => (
-                    <PressableScale
-                      key={a.accion}
-                      style={[s.boton, s[`boton_${a.estilo}`]]}
-                      onPress={() => onAccion(item, a.accion)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${a.label}: ${item.title}`}
-                    >
-                      <Text style={[s.botonTexto, s[`botonTexto_${a.estilo}`]]}>{a.label}</Text>
-                    </PressableScale>
-                  ))}
-                </View>
-              )}
-            </>
-          )}
+        <View style={st.puntoHueco}>
+          {aviso.sinLeer ? <View style={[st.punto, { backgroundColor: c.brand }]} /> : null}
         </View>
-
-        {!item.read && <View style={s.punto} />}
+        <AvatarAviso item={n} c={c} />
+        <View style={st.cuerpo}>
+          <View style={st.cabecera}>
+            <Text style={[ios.headline, { color: c.text, flex: 1 }]} numberOfLines={1}>{titulo}</Text>
+            <Text style={[ios.subhead, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{momento(n.created_at)}</Text>
+          </View>
+          {texto ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 1 }]} numberOfLines={3}>{texto}</Text> : null}
+          {acciones.length > 0 ? (
+            <View style={st.acciones}>
+              {acciones.map((a) => (
+                <Button
+                  key={a.accion}
+                  small
+                  kind={a.kind}
+                  title={a.label}
+                  onPress={() => onAccion(aviso, a.accion)}
+                  accessibilityLabel={`${a.label}: ${titulo}`}
+                />
+              ))}
+            </View>
+          ) : null}
+        </View>
       </PressableScale>
     </SwipeableRow>
   );
 });
 
-/** Fila de la lista: rótulo de día o aviso. */
-type ListRow =
-  | { kind: 'section'; key: string; label: string }
-  | { kind: 'item';    key: string; item: NotificationItem; divisor: boolean };
-
-/* ─── Main ─── */
+/* ─── Pantalla ─── */
 export default function NotificacionesScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const pie = usePieConBarra();
   const toast = useToast();
   const { notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne } = useNotifications();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const aceptarInvitacion = useAcceptInvitation();
   const aceptarPension = useAcceptBoardingRequest();
   const rechazarPension = useRejectBoardingRequest();
@@ -290,10 +251,19 @@ export default function NotificacionesScreen() {
   // El badge del ícono NO se limpia al abrir la pantalla: sigue al total sin
   // leer (efecto en `lib/notifications`) y baja solo cuando algo se marca leído.
 
-  const sinLeer = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+  const avisos = useMemo(() => agrupar(notifications), [notifications]);
+  const nuevos = useMemo(() => avisos.filter((a) => a.sinLeer), [avisos]);
+  const anteriores = useMemo(() => avisos.filter((a) => !a.sinLeer), [avisos]);
 
-  const handlePress = useCallback((n: NotificationItem) => {
-    if (!n.read) void markOneRead(n.id);
+  /** Marca leído el aviso visible y sus repeticiones escondidas. */
+  const marcarAviso = useCallback((a: Aviso) => {
+    const pendientes = notifications.filter((n) => a.ids.includes(n.id) && !n.read);
+    for (const n of pendientes) void markOneRead(n.id);
+  }, [notifications, markOneRead]);
+
+  const handlePress = useCallback((a: Aviso) => {
+    const n = a.item;
+    if (a.sinLeer) marcarAviso(a);
     // Remates y solicitudes están "próximamente": con el flag apagado el
     // aviso no lleva a ninguna parte (se queda marcado como leído).
     if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid'].includes(n.type)) {
@@ -315,10 +285,12 @@ export default function NotificacionesScreen() {
     } else if (n.event_id) {
       nav.push(router, Routes.tabsEventos);
     }
-  }, [markOneRead, router]);
+  }, [marcarAviso, router]);
 
-  const marcarUna = useCallback((id: string) => { void markOneRead(id); }, [markOneRead]);
-  const borrarUna = useCallback((id: string) => { haptic.medium(); void removeOne(id); }, [removeOne]);
+  const borrarAviso = useCallback((a: Aviso) => {
+    haptic.medium();
+    for (const id of a.ids) void removeOne(id);
+  }, [removeOne]);
 
   /**
    * Resolver el aviso desde la fila. Lo que navega (libreta, turno) se marca
@@ -326,15 +298,15 @@ export default function NotificacionesScreen() {
    * si salió bien se marca leído y avisa con un toast. Si falla, el aviso
    * queda sin leer para poder volver a intentar.
    */
-  const ejecutar = useCallback(async (n: NotificationItem, accion: Accion) => {
-    haptic.light();
+  const ejecutar = useCallback(async (a: Aviso, accion: Accion) => {
+    const n = a.item;
     if (n.type === 'health_reminder' && n.horse_id) {
-      void markOneRead(n.id);
+      marcarAviso(a);
       nav.push(router, accion === 'libreta' ? Routes.caballoSanidad(n.horse_id) : Routes.agendaNuevo);
       return;
     }
     if (accion === 'verSolicitud') {
-      void markOneRead(n.id);
+      marcarAviso(a);
       nav.push(router, Routes.organizacion);
       return;
     }
@@ -356,266 +328,106 @@ export default function NotificacionesScreen() {
         }
       }
       haptic.success();
-      void markOneRead(n.id);
+      marcarAviso(a);
     } catch {
       haptic.error();
       toast.error('No se pudo resolver el aviso. Probá de nuevo.');
     }
-  }, [markOneRead, router, toast, aceptarInvitacion, aceptarPension, rechazarPension]);
+  }, [marcarAviso, router, toast, aceptarInvitacion, aceptarPension, rechazarPension]);
 
-  // `rows` se rearmaba en cada render y `data` nuevo obliga a la FlatList a
-  // recorrer todas sus celdas: se memoriza contra la lista de avisos.
-  // Se agrupa por día (más nuevo primero) en orden cronológico PURO. No se
-  // suben las no leídas: al tocar una, se marcaba leída y saltaba más abajo,
-  // como si hubiera desaparecido. En cualquier app la fila se queda donde
-  // está y solo cambia de cara (de tintada a plana).
-  const rows = useMemo<ListRow[]>(() => {
-    const ordenados = [...notifications].sort((a, b) => b.created_at.localeCompare(a.created_at));
-    const porDia = new Map<string, NotificationItem[]>();
-    for (const n of ordenados) {
-      const d = new Date(n.created_at);
-      const clave = isNaN(d.getTime()) ? '' : diaISO(d);
-      const grupo = porDia.get(clave);
-      if (grupo) grupo.push(n); else porDia.set(clave, [n]);
-    }
-    const out: ListRow[] = [];
-    for (const [clave, grupo] of porDia) {
-      out.push({ kind: 'section', key: `sec-${clave}`, label: rotuloDia(clave) || 'Antes' });
-      grupo.forEach((n, i) => {
-        const anterior = grupo[i - 1];
-        out.push({ kind: 'item', key: n.id, item: n, divisor: n.read && !!anterior?.read });
-      });
-    }
-    return out;
-  }, [notifications]);
-
-  const renderRow = useCallback(({ item: row }: { item: ListRow }) => {
-    if (row.kind === 'section') return <Text style={s.rotulo}>{row.label}</Text>;
-    return (
-      <NotifRow
-        item={row.item}
-        divisor={row.divisor}
-        onPress={handlePress}
-        onMarkRead={marcarUna}
-        onRemove={borrarUna}
-        onAccion={ejecutar}
-        c={c}
-        s={s}
-      />
-    );
-  }, [s, c, handlePress, marcarUna, borrarUna, ejecutar]);
-
-  // Una sola acción no merece un menú de tres puntos: va como texto en el header.
-  const header = (
-    <ScreenHeader
-      scrollable
-      showBack
-      backTo={Routes.mas}
-      title="Avisos"
-      right={sinLeer > 0 ? (
-        <PressableScale
-          onPress={() => { haptic.medium(); void markAllRead(); }}
-          style={s.marcarBtn}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Marcar todos los avisos como leídos"
-        >
-          <Text style={s.marcarBtnText}>Marcar leídos</Text>
-        </PressableScale>
-      ) : undefined}
-    />
+  const marcarTodos = useCallback(() => { haptic.success(); void markAllRead(); }, [markAllRead]);
+  const derecha = useMemo(
+    () => (nuevos.length > 0 ? <HeaderButton label="Marcar leídos" onPress={marcarTodos} /> : undefined),
+    [nuevos.length, marcarTodos],
   );
 
+  const subtitulo = nuevos.length > 0
+    ? `${nuevos.length} sin leer`
+    : avisos.length > 0 ? 'Todo leído' : undefined;
+
+  const filas = (lista: Aviso[]) => lista.map((a) => (
+    <FilaAviso
+      key={a.item.id}
+      aviso={a}
+      onPress={handlePress}
+      onMarkRead={marcarAviso}
+      onRemove={borrarAviso}
+      onAccion={ejecutar}
+      c={c}
+    />
+  ));
+
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: pie, flexGrow: 1 }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={loading && notifications.length > 0} onRefresh={refresh} tintColor={c.brand} colors={[c.brand]} />}
+    >
+      <ScreenHeader title="Avisos" large backTo={Routes.mas} subtitle={subtitulo} right={derecha} />
+
       {loading && notifications.length === 0 ? (
-        <View>
-          {header}
-          {/* Misma silueta que la lista real: rótulo, dos filas sin leer con
-              fondo y tres leídas planas. */}
-          <View style={s.lista}>
-            <Skeleton width={40} height={12} style={s.rotuloSkeleton} />
-            {Array.from({ length: 2 }).map((_, i) => (
-              <View key={`u${i}`} style={[s.fila, s.filaSinLeer]}>
-                <Skeleton width={AVATAR} height={AVATAR} borderRadius={radius.thumb} />
-                <View style={s.cuerpoSkeleton}>
-                  <Skeleton width="60%" height={15} />
-                  <Skeleton width="90%" height={13} />
-                  <Skeleton width="45%" height={13} />
-                </View>
+        <View style={[st.esqueleto, { backgroundColor: c.surface }]}>
+          {[0, 1, 2, 3].map((i) => (
+            <View key={i} style={st.fila}>
+              <View style={st.puntoHueco} />
+              <Skeleton width={AVATAR} height={AVATAR} borderRadius={AVATAR / 2} />
+              <View style={[st.cuerpo, { gap: 6 }]}>
+                <Skeleton width="45%" height={16} />
+                <Skeleton width="85%" height={14} />
               </View>
-            ))}
-            <Skeleton width={40} height={12} style={s.rotuloSkeleton} />
-            {Array.from({ length: 3 }).map((_, i) => (
-              <View key={`r${i}`} style={[s.fila, s.filaLeida]}>
-                <Skeleton width={AVATAR} height={AVATAR} borderRadius={radius.thumb} />
-                <View style={s.cuerpoSkeleton}>
-                  <Skeleton width="65%" height={14} />
-                  <Skeleton width="25%" height={12} />
-                </View>
-              </View>
-            ))}
-          </View>
+            </View>
+          ))}
         </View>
       ) : isError && notifications.length === 0 ? (
-        <View>{header}<ErrorState onRetry={() => refresh()} /></View>
+        <ErrorState onRetry={() => refresh()} />
       ) : notifications.length === 0 ? (
-        <View>
-          {header}
-          <EmptyState
-            icon="notifications-outline"
-            title="Sin avisos"
-            message="Cuando haya actividad en tus caballos, aparece acá."
-          />
-        </View>
+        <EmptyState
+          icon="notifications-outline"
+          title="Sin avisos"
+          message="Cuando haya algo de tus caballos, aparece acá."
+        />
       ) : (
-        // Entra la lista entera, una vez.
-        <Animated.View entering={entradaLista()} style={s.flex}>
-          <FlatList
-            data={rows}
-            keyExtractor={(r) => r.key}
-            contentContainerStyle={[s.lista, { paddingBottom: pie }]}
-            showsVerticalScrollIndicator={false}
-            ListHeaderComponent={header}
-            refreshControl={
-              <RefreshControl refreshing={loading} onRefresh={refresh} tintColor={c.brand} colors={[c.brand]} />
-            }
-            renderItem={renderRow}
-            initialNumToRender={10}
-            maxToRenderPerBatch={8}
-            windowSize={9}
-          />
-        </Animated.View>
+        <>
+          {nuevos.length > 0 ? (
+            <Section header="Nuevos" separatorIndent={84}>{filas(nuevos)}</Section>
+          ) : null}
+          {anteriores.length > 0 ? (
+            <Section
+              header="Anteriores"
+              separatorIndent={84}
+              footer="Cada caballo tiene un aviso por tema, que se actualiza solo."
+            >
+              {filas(anteriores)}
+            </Section>
+          ) : (
+            <Text style={[ios.footnote, st.pie, { color: c.textMuted }]}>
+              Cada caballo tiene un aviso por tema, que se actualiza solo.
+            </Text>
+          )}
+        </>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  flex: { flex: 1 },
-
-  marcarBtn: { minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space[1] },
-  marcarBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: c.brand },
-
-  // La lista respira menos que la pantalla (space[2]) porque la fila sin leer
-  // ya lleva su propio relleno y así el fondo verde no queda como un chicle
-  // angosto en el medio.
-  lista: { paddingHorizontal: space[2] },
-
-  rotulo: {
-    fontSize: text.xs,
-    fontWeight: weight.semibold,
-    color: c.textFaint,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-    paddingHorizontal: space[2],
-    paddingTop: space[5],
-    paddingBottom: space[2],
-  },
-  rotuloSkeleton: { marginHorizontal: space[2], marginTop: space[5], marginBottom: space[2] },
-
-  /* La fila vive directo sobre c.bg; solo la sin leer lleva fondo */
+const st = StyleSheet.create({
   fila: {
-    flexDirection: 'row',
-    gap: space[3],
-    paddingHorizontal: space[2] + 2,
-    borderRadius: radius.lg,
+    flexDirection: 'row', alignItems: 'flex-start',
+    paddingVertical: 11, paddingRight: 16, minHeight: ui.rowMinSub,
   },
-  filaSinLeer: {
-    alignItems: 'flex-start',
-    paddingVertical: space[3],
-    backgroundColor: c.brandSoft,
-    marginTop: space[1] + 2,
-  },
-  filaLeida: {
-    alignItems: 'flex-start',
-    paddingVertical: space[3],
-  },
-  divisor: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: c.border,
-    // Arranca donde arranca el texto, como los separadores de Mail.
-    marginLeft: space[2] + 2 + AVATAR + space[3],
-    marginRight: space[2],
-  },
-
-  cuerpo: { flex: 1, minWidth: 0 },
-  cuerpoSkeleton: { flex: 1, gap: space[1] + 2, paddingTop: space[1] },
-  cabecera: { flexDirection: 'row', alignItems: 'baseline', gap: space[2] },
-  titulo: {
-    flex: 1,
-    fontSize: text.base,
-    fontWeight: weight.bold,
-    color: c.text,
-    letterSpacing: -0.2,
-  },
-  momento: { fontSize: text.xs, color: c.textMuted, flexShrink: 0, fontVariant: ['tabular-nums'] },
-  mensaje: {
-    fontSize: text.sm,
-    color: c.textMuted,
-    lineHeight: 20,
-    marginTop: space[1] / 2,
-  },
-  tituloLeido: {
-    flex: 1,
-    fontSize: text.base,
-    fontWeight: weight.medium,
-    color: c.textMuted,
-    letterSpacing: -0.2,
-  },
-  momentoLeido: { fontSize: text.xs, color: c.textFaint, flexShrink: 0, fontVariant: ['tabular-nums'] },
-  mensajeLeido: {
-    fontSize: text.sm,
-    color: c.textFaint,
-    lineHeight: 20,
-    marginTop: space[1] / 2,
-  },
-
-  /* Botones de la fila: píldoras bajas, solo donde el aviso pide algo */
-  acciones: { flexDirection: 'row', gap: space[2], marginTop: space[2] + 2 },
-  boton: {
-    height: space[8],
-    paddingHorizontal: space[3] + 1,
-    borderRadius: radius.full,
-    justifyContent: 'center',
-  },
-  boton_primario: { backgroundColor: c.text },
-  boton_aceptar: { backgroundColor: c.brand },
-  boton_secundario: { backgroundColor: c.surface },
-  boton_suave: { backgroundColor: c.surface },
-  botonTexto: { fontSize: text.sm, fontWeight: weight.semibold },
-  botonTexto_primario: { color: c.bg },
-  botonTexto_aceptar: { color: colors.white },
-  botonTexto_secundario: { color: c.text },
-  botonTexto_suave: { color: c.textMuted },
-
-  /* Avatar */
-  avatarWrap: { width: AVATAR, height: AVATAR, flexShrink: 0 },
-  avatarFoto: { width: AVATAR, height: AVATAR, borderRadius: radius.thumb },
-  avatarLeido: { opacity: 0.75 },
-  avatarIniciales: {
-    width: AVATAR, height: AVATAR, borderRadius: radius.thumb,
-    backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center',
-  },
-  avatarInicialesLeido: { backgroundColor: c.surfaceAlt },
-  avatarInicialesTexto: { fontSize: text.base, fontWeight: weight.bold, color: c.brand },
-  avatarInicialesTextoLeido: { fontSize: text.sm, color: c.textFaint },
-  avatarCajita: {
-    width: AVATAR, height: AVATAR, borderRadius: radius.thumb,
-    backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-  insignia: {
-    position: 'absolute', right: -(INSIGNIA / 4), bottom: -(INSIGNIA / 4),
-    width: INSIGNIA, height: INSIGNIA, borderRadius: radius.full,
-    borderWidth: ANILLO,
+  // Canaleta del punto de "sin leer": 28 px, el avatar arranca siempre igual.
+  puntoHueco: { width: 28, alignItems: 'center', paddingTop: 18 },
+  punto: { width: 8, height: 8, borderRadius: 4 },
+  cuerpo: { flex: 1, minWidth: 0, marginLeft: 12 },
+  cabecera: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  mini: {
+    position: 'absolute', right: -4, bottom: -4,
+    width: MINI + 4, height: MINI + 4, borderRadius: 8, borderWidth: 2,
     alignItems: 'center', justifyContent: 'center',
   },
-
-  punto: {
-    width: space[2], height: space[2], borderRadius: radius.full,
-    backgroundColor: c.brand, marginTop: space[1] + 2, flexShrink: 0,
-  },
+  esqueleto: { marginHorizontal: ui.inset, marginTop: 20, borderRadius: ui.groupRadius, overflow: 'hidden' },
+  pie: { paddingHorizontal: 20 + ui.inset, marginTop: 8 },
 });

@@ -1,22 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { View, Text, StyleSheet, TextInput, Alert, KeyboardAvoidingView, Platform, Keyboard, Pressable } from 'react-native';
 import SignatureScreen, { type SignatureViewRef } from 'react-native-signature-canvas';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, ChevronRight, ShieldCheck } from 'lucide-react-native';
+import { Check, ShieldCheck } from 'lucide-react-native';
 import { useContracts, useSignContract } from '../../../hooks/use-contracts';
 import { useAuth } from '../../../lib/auth';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { Skeleton } from '../../../components/Skeleton';
-import { PressableScale } from '../../../components/PressableScale';
 import { haptic } from '../../../lib/haptics';
-import { colors } from '../../../lib/colors';
 import { fechaHumana } from '../../../lib/fechas';
-import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { space, text, radius, weight, touch, shadow, brandShadow } from '../../../styles/tokens';
-import { entradaFila } from '../../../styles/motion';
+import { useTheme } from '../../../lib/theme';
 import { useToast } from '../../../components/Toast';
+import { Card, Button, ios, ui } from '../../../components/ui';
 
 export default function FirmarContratoScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -25,7 +21,6 @@ export default function FirmarContratoScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const { data: contracts, isLoading } = useContracts();
   const signContract = useSignContract();
   const toast = useToast();
@@ -33,16 +28,15 @@ export default function FirmarContratoScreen() {
   const contract = contracts?.find((ct) => ct.id === id) ?? null;
 
   const [signedName, setSignedName] = useState(user?.name ?? '');
-  // El texto entra recortado (el contrato completo tapa el pad de firma) y se
-  // despliega acá mismo: mandar al usuario a otra pantalla en medio de la
-  // firma le haría perder el trazo.
+  // El texto entra recortado (el contrato completo tapa el pad) y se despliega
+  // acá mismo: ir a otra pantalla en medio de la firma haría perder el trazo.
   const [textoAbierto, setTextoAbierto] = useState(false);
   const signatureRef = useRef<SignatureViewRef>(null);
 
   const submitSignature = async (signature: string) => {
     if (!contract) return;
     if (!signature || signature === 'data:,') {
-      Alert.alert('Firma requerida', 'Dibujá tu firma en el recuadro antes de confirmar.');
+      Alert.alert('Falta la firma', 'Dibujá tu firma en el recuadro antes de confirmar.');
       return;
     }
     try {
@@ -65,96 +59,87 @@ export default function FirmarContratoScreen() {
   `, [c]);
 
   if (isLoading || !contract) {
-    // Misma silueta que la pantalla real: tarjeta de texto, filas y pad.
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Firmar" />
-        <View style={s.body}>
-          <Skeleton width="100%" height={150} borderRadius={radius.card} />
-          <View style={{ height: space[5] }} />
-          <Skeleton width="60%" height={16} />
-          <View style={{ height: space[5] }} />
-          <Skeleton width="100%" height={176} borderRadius={radius.card} />
-        </View>
+      <View style={{ flex: 1, backgroundColor: c.bg, paddingHorizontal: ui.inset, paddingTop: 16, gap: 20 }}>
+        <ScreenHeader title="Firmar" />
+        <Skeleton width="100%" height={150} borderRadius={ui.groupRadius} />
+        <Skeleton width="100%" height={200} borderRadius={ui.groupRadius} />
       </View>
     );
   }
 
   const estabFirmo = !!contract.establishment_signed_at;
-  const filas = [
-    {
-      Icon: Check,
-      texto: estabFirmo ? 'Firmó la caballeriza' : 'La caballeriza no firmó todavía',
-      detalle: estabFirmo ? fechaHumana(contract.establishment_signed_at) : '',
-      tinta: estabFirmo ? c.brand : c.textFaint,
-    },
-    ...(contract.body_hash ? [{
-      Icon: ShieldCheck, texto: 'Texto protegido', detalle: 'No se puede cambiar', tinta: c.brand,
-    }] : []),
-  ];
 
   return (
     <KeyboardAvoidingView
-      style={[s.root, { paddingTop: insets.top }]}
+      style={{ flex: 1, backgroundColor: c.bg }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScreenHeader scrollable showBack title="Firmar" subtitle={contract.title} />
+      <ScreenHeader title="Firmar" />
 
-      <View style={s.body}>
+      <View style={st.body}>
         {/* Qué estás por firmar */}
-        <View style={s.tarjetaTexto}>
-          <Text style={s.bodyText} numberOfLines={textoAbierto ? undefined : 5}>{contract.body}</Text>
-          {!textoAbierto && (
-            <PressableScale
-              style={s.leerTodo}
+        <Card>
+          <Text style={[ios.headline, { color: c.text }]} numberOfLines={1}>{contract.title}</Text>
+          <Text style={[ios.subhead, { color: c.textMuted, marginTop: 6, lineHeight: 21 }]} numberOfLines={textoAbierto ? undefined : 4}>
+            {contract.body}
+          </Text>
+          {!textoAbierto ? (
+            <Pressable
               onPress={() => { haptic.selection(); setTextoAbierto(true); }}
+              hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Leer todo el contrato"
+              style={{ marginTop: 8 }}
             >
-              <Text style={s.leerTodoText}>Leer todo</Text>
-              <ChevronRight size={15} color={c.brand} strokeWidth={2.2} />
-            </PressableScale>
-          )}
+              <Text style={[ios.body, { color: c.brand }]}>Leer todo</Text>
+            </Pressable>
+          ) : null}
+        </Card>
+
+        <View style={st.estados}>
+          <View style={st.estado}>
+            <Check size={16} color={estabFirmo ? c.success : c.textFaint} strokeWidth={2.6} />
+            <Text style={[ios.footnote, { color: c.textMuted, flex: 1 }]}>
+              {estabFirmo ? `Firmó la caballeriza · ${fechaHumana(contract.establishment_signed_at)}` : 'La caballeriza todavía no firmó'}
+            </Text>
+          </View>
+          {contract.body_hash ? (
+            <View style={st.estado}>
+              <ShieldCheck size={16} color={c.success} strokeWidth={2.4} />
+              <Text style={[ios.footnote, { color: c.textMuted, flex: 1 }]}>Texto protegido: no se puede cambiar</Text>
+            </View>
+          ) : null}
         </View>
 
-        {filas.map((f, i) => (
-          <Animated.View key={f.texto} entering={entradaFila(i)} style={[s.estadoFila, i < filas.length - 1 && s.estadoDivisor]}>
-            <f.Icon size={19} color={f.tinta} strokeWidth={2.2} />
-            <Text style={s.estadoTexto}>{f.texto}</Text>
-            {!!f.detalle && <Text style={s.estadoDetalle}>{f.detalle}</Text>}
-          </Animated.View>
-        ))}
-
-        <View style={s.padHeader}>
-          <Text style={s.grupo}>Firmá con el dedo</Text>
-          <PressableScale
+        <View style={st.padHeader}>
+          <Text style={[ios.subhead, { color: c.text, fontWeight: '600' }]}>Firmá con el dedo</Text>
+          <Pressable
             onPress={() => { haptic.light(); signatureRef.current?.clearSignature(); }}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Borrar la firma"
           >
-            <Text style={s.borrarLink}>Borrar</Text>
-          </PressableScale>
+            <Text style={[ios.body, { color: c.brand }]}>Borrar</Text>
+          </Pressable>
         </View>
 
-        {/* Sin ScrollView alrededor: el pad captura el gesto de trazo completo,
-            sin conflicto de scroll robando el toque a mitad de firma. */}
-        <Animated.View entering={FadeIn.duration(280)} style={s.signPad} onTouchStart={() => Keyboard.dismiss()}>
+        {/* Sin ScrollView alrededor: el pad captura el trazo completo. */}
+        <View style={[st.signPad, { backgroundColor: c.surface }]} onTouchStart={() => Keyboard.dismiss()}>
           <SignatureScreen
             ref={signatureRef}
             onOK={submitSignature}
-            onEmpty={() => Alert.alert('Firma requerida', 'Dibujá tu firma en el recuadro antes de confirmar.')}
+            onEmpty={() => Alert.alert('Falta la firma', 'Dibujá tu firma en el recuadro antes de confirmar.')}
             webStyle={signatureWebStyle}
             penColor={c.text}
             backgroundColor="transparent"
             autoClear={false}
             descriptionText=""
           />
-          <View style={s.padLinea} />
-          {/* El nombre va como campo, no como rótulo: es lo que se guarda como
-              firmante y el usuario puede corregirlo. */}
+          <View style={[st.padLinea, { backgroundColor: c.border }]} />
+          {/* El nombre es lo que se guarda como firmante: se puede corregir. */}
           <TextInput
-            style={s.padNombre}
+            style={[ios.subhead, st.padNombre, { color: c.textMuted }]}
             value={signedName}
             onChangeText={setSignedName}
             placeholder="Tu nombre completo"
@@ -163,54 +148,30 @@ export default function FirmarContratoScreen() {
             textContentType="name"
             returnKeyType="done"
           />
-        </Animated.View>
+        </View>
       </View>
 
-      {/* Un solo CTA: el back del header ya cancela */}
-      <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <PressableScale
-          style={[s.submitBtn, (!signedName.trim() || signContract.isPending) && { opacity: 0.5 }]}
-          disabled={!signedName.trim() || signContract.isPending}
+      <View style={{ paddingHorizontal: ui.inset, paddingTop: 10, paddingBottom: insets.bottom + 12 }}>
+        <Button
+          title="Firmar el contrato"
           onPress={() => { haptic.medium(); signatureRef.current?.readSignature(); }}
-          accessibilityRole="button"
-          accessibilityLabel="Firmar el contrato"
-        >
-          {signContract.isPending
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={s.submitBtnText}>Firmar el contrato</Text>
-          }
-        </PressableScale>
-        <Text style={s.pie}>Al firmar queda cerrado para las dos partes</Text>
+          disabled={!signedName.trim()}
+          loading={signContract.isPending}
+        />
+        <Text style={[ios.footnote, { color: c.textMuted, textAlign: 'center', marginTop: 8 }]}>
+          Al firmar queda cerrado para las dos partes.
+        </Text>
       </View>
     </KeyboardAvoidingView>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  body: { flex: 1, paddingHorizontal: space[4], paddingTop: space[2] },
-
-  tarjetaTexto: { backgroundColor: c.surface, borderRadius: radius.card, padding: space[4] + 2, ...(c.isDark ? {} : shadow.md) },
-  bodyText: { fontSize: text.sm, color: c.textMuted, lineHeight: 22 },
-  leerTodo: { flexDirection: 'row', alignItems: 'center', gap: space[2], marginTop: space[2] + 2, minHeight: touch.min - 20 },
-  leerTodoText: { fontSize: text.base, fontWeight: weight.semibold, color: c.brand },
-
-  estadoFila: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3], marginTop: space[1] },
-  estadoDivisor: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  estadoTexto: { flex: 1, fontSize: text.base, color: c.text },
-  estadoDetalle: { fontSize: text.sm, color: c.textFaint },
-
-  padHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space[5] },
-  grupo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
-  borrarLink: { fontSize: text.base, fontWeight: weight.semibold, color: c.brand },
-
-  signPad: { flex: 1, marginTop: space[3], borderRadius: radius.card, backgroundColor: c.surface, overflow: 'hidden', minHeight: 200, ...(c.isDark ? {} : shadow.md) },
-  padLinea: { height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginHorizontal: space[6] },
-  padNombre: { height: touch.min, marginHorizontal: space[6] - space[3], paddingHorizontal: space[3], fontSize: text.sm, color: c.textMuted },
-
-  // Footer sin borde: solo aire, como eventos/nuevo.
-  footer: { paddingHorizontal: space[4], paddingTop: space[3] },
-  submitBtn: { height: touch.button, justifyContent: 'center', borderRadius: radius.button, backgroundColor: c.brand, alignItems: 'center', ...(c.isDark ? {} : brandShadow(c.brand)) },
-  submitBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
-  pie: { textAlign: 'center', fontSize: text.sm, color: c.textFaint, marginTop: space[3] },
+const st = StyleSheet.create({
+  body: { flex: 1, paddingHorizontal: ui.inset, paddingTop: 8 },
+  estados: { paddingHorizontal: 4, paddingTop: 10, gap: 6 },
+  estado: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  padHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4, marginTop: 18, marginBottom: 8 },
+  signPad: { flex: 1, borderRadius: ui.groupRadius, overflow: 'hidden', minHeight: 200 },
+  padLinea: { height: StyleSheet.hairlineWidth, marginHorizontal: 24 },
+  padNombre: { height: 44, marginHorizontal: 12, paddingHorizontal: 12 },
 });

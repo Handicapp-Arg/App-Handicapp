@@ -1,25 +1,22 @@
-import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, ActivityIndicator,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput } from 'react-native';
 import { useState, useMemo, useRef } from 'react';
-import { ShieldCheck, Check, Camera, ChevronRight } from 'lucide-react-native';
+import { BadgeCheck, Camera } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../../lib/auth';
 import api from '../../../lib/api';
 import { haptic } from '../../../lib/haptics';
-import { colors } from '../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { space, text, radius, weight } from '../../../styles/tokens';
 import { useToast } from '../../../components/Toast';
 import { AppImage } from '../../../components/AppImage';
 import { ScreenHeader } from '../../../components/ScreenHeader';
+import { Section, Row, Button, Pill, ios } from '../../../components/ui';
 
-type LicenseMeta = { label: string; color: string; bg: string };
+type LicenseMeta = { label: string; color: string; bg: string; detalle: string };
 const makeLicenseStatus = (c: ThemeColors): Record<string, LicenseMeta> => ({
-  none:     { label: 'Sin cargar', color: c.textMuted, bg: c.surfaceAlt },
-  pending:  { label: 'Pendiente',  color: c.warning,   bg: c.warningSoft },
-  approved: { label: 'Aprobada',   color: c.success,   bg: c.successSoft },
-  rejected: { label: 'Rechazada',  color: c.danger,    bg: c.dangerSoft },
+  none:     { label: 'Sin cargar', color: c.textMuted, bg: c.surfaceAlt, detalle: 'Cargá tu matrícula para emitir certificados.' },
+  pending:  { label: 'En revisión', color: c.warning, bg: c.warningSoft, detalle: 'La revisa a mano el equipo de HandicApp.' },
+  approved: { label: 'Aprobada', color: c.success, bg: c.successSoft, detalle: 'Validada a mano por HandicApp.' },
+  rejected: { label: 'Rechazada', color: c.danger, bg: c.dangerSoft, detalle: 'Revisá los datos y volvé a enviarla.' },
 });
 
 export default function MatriculaScreen() {
@@ -39,6 +36,7 @@ export default function MatriculaScreen() {
   const status = user.vet_license_status ?? 'none';
   const licenseStatus = makeLicenseStatus(c);
   const badge = licenseStatus[status] ?? licenseStatus.none;
+  const fotoActual = photoUri ?? user.vet_license_url ?? null;
 
   const pickPhoto = async () => {
     const { status: perm } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -47,11 +45,13 @@ export default function MatriculaScreen() {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (!result.canceled) setPhotoUri(result.assets[0].uri);
+    if (!result.canceled) { haptic.selection(); setPhotoUri(result.assets[0].uri); }
   };
 
   const handleSubmit = async () => {
+    if (saving) return;
     if (!number.trim() || !province.trim()) {
+      haptic.error();
       toast.error('Ingresá el número de matrícula y la provincia.');
       return;
     }
@@ -67,8 +67,10 @@ export default function MatriculaScreen() {
       await api.post('/auth/vet-license', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       await refreshUser();
       setPhotoUri(null);
+      haptic.success();
       toast.success('Matrícula enviada. Un administrador va a validarla.');
     } catch {
+      haptic.error();
       toast.error('No se pudo enviar la matrícula. Intentá de nuevo.');
     } finally {
       setSaving(false);
@@ -76,151 +78,91 @@ export default function MatriculaScreen() {
   };
 
   return (
-    <View style={s.root}>
-      <ScreenHeader showBack title="Matrícula profesional" />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: 120 }}
-        showsVerticalScrollIndicator={false}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-      >
-        <View style={s.section}>
-          <View style={s.card}>
-            <View style={s.statusRow}>
-              <View style={s.rowIconWrap}>
-                <ShieldCheck size={20} color={c.text} strokeWidth={1.7} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.statusLabel}>Estado de tu matrícula</Text>
-                <Text style={s.statusSub}>Se valida manualmente por un administrador.</Text>
-              </View>
-              <View style={[s.badge, { backgroundColor: badge.bg }]}>
-                {status === 'approved'
-                  ? <Check size={12} color={badge.color} strokeWidth={3.2} />
-                  : <View style={[s.badgeDot, { backgroundColor: badge.color }]} />}
-                <Text style={[s.badgeText, { color: badge.color }]}>{badge.label}</Text>
-              </View>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: 48 }}
+      showsVerticalScrollIndicator={false}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+    >
+      <ScreenHeader title="Matrícula" />
+
+      <Section>
+        <Row
+          title="Estado"
+          subtitle={badge.detalle}
+          left={(
+            <View style={[s.tile, { backgroundColor: badge.bg }]}>
+              <BadgeCheck size={24} color={badge.color} strokeWidth={2.2} />
             </View>
+          )}
+          right={<Pill label={badge.label} color={badge.color} bg={badge.bg} />}
+        />
+      </Section>
 
-            <TextInput
-              style={s.input}
-              value={number}
-              onChangeText={setNumber}
-              placeholder="Número de matrícula"
-              placeholderTextColor={c.textFaint}
-              autoCapitalize="none"
-              returnKeyType="next"
-              onSubmitEditing={() => provinceRef.current?.focus()}
-              blurOnSubmit={false}
-            />
-            <TextInput
-              ref={provinceRef}
-              style={s.input}
-              value={province}
-              onChangeText={setProvince}
-              placeholder="Provincia"
-              placeholderTextColor={c.textFaint}
-              autoCapitalize="words"
-              returnKeyType="go"
-              onSubmitEditing={handleSubmit}
-            />
-
-            {(photoUri || user.vet_license_url) && (
-              <View style={s.previewRow}>
-                <AppImage source={{ uri: photoUri ?? user.vet_license_url ?? undefined }} style={s.previewImg} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.accountRowLabel}>{photoUri ? 'Nueva foto seleccionada' : 'Foto cargada'}</Text>
-                  <Text style={s.accountRowSub}>{photoUri ? 'Se enviará al validar.' : 'Ya guardada en tu perfil.'}</Text>
-                </View>
-              </View>
-            )}
-
-            <TouchableOpacity
-              style={s.photoRow}
-              onPress={pickPhoto}
-              activeOpacity={0.6}
-              accessibilityRole="button"
-              accessibilityLabel={photoUri || user.vet_license_url ? 'Cambiar foto de la matrícula' : 'Subir foto de la matrícula'}
-            >
-              <View style={s.rowIconWrap}>
-                <Camera size={20} color={c.text} strokeWidth={1.7} />
-              </View>
-              <Text style={s.photoRowText}>
-                {photoUri || user.vet_license_url ? 'Cambiar foto' : 'Subir foto de la matrícula'}
-              </Text>
-              <ChevronRight size={16} color={c.textFaint} strokeWidth={2} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[s.saveBtn, saving && s.saveBtnDisabled]}
-              onPress={handleSubmit}
-              disabled={saving}
-              activeOpacity={0.85}
-            >
-              {saving
-                ? <ActivityIndicator color={colors.white} size="small" />
-                : <Text style={s.saveBtnText}>Enviar para validación</Text>}
-            </TouchableOpacity>
-          </View>
+      <Section header="Datos" footer="Si cambiás algún dato, la matrícula vuelve a revisión.">
+        <View style={s.campo}>
+          <Text style={[ios.body, s.etiqueta, { color: c.text }]}>Número</Text>
+          <TextInput
+            style={[ios.body, s.input, { color: c.text }]}
+            value={number}
+            onChangeText={setNumber}
+            placeholder="MP 4.812"
+            placeholderTextColor={c.textFaint}
+            autoCapitalize="characters"
+            returnKeyType="next"
+            onSubmitEditing={() => provinceRef.current?.focus()}
+            blurOnSubmit={false}
+            accessibilityLabel="Número de matrícula"
+          />
         </View>
-      </ScrollView>
-    </View>
+        <View style={s.campo}>
+          <Text style={[ios.body, s.etiqueta, { color: c.text }]}>Provincia</Text>
+          <TextInput
+            ref={provinceRef}
+            style={[ios.body, s.input, { color: c.text }]}
+            value={province}
+            onChangeText={setProvince}
+            placeholder="Buenos Aires"
+            placeholderTextColor={c.textFaint}
+            autoCapitalize="words"
+            returnKeyType="go"
+            onSubmitEditing={handleSubmit}
+            accessibilityLabel="Provincia"
+          />
+        </View>
+      </Section>
+
+      <Section header="Foto del carnet" footer={photoUri ? 'La foto nueva se envía junto con los datos.' : undefined}>
+        {fotoActual ? (
+          <Row
+            title={photoUri ? 'Foto nueva' : 'Foto cargada'}
+            subtitle={photoUri ? 'Sin enviar todavía' : 'Ya guardada en tu perfil'}
+            left={<AppImage source={{ uri: fotoActual }} style={s.preview} />}
+          />
+        ) : null}
+        <Row
+          title={fotoActual ? 'Cambiar foto' : 'Subir foto del carnet'}
+          tinted
+          left={<Camera size={22} color={c.brand} strokeWidth={2.2} />}
+          onPress={pickPhoto}
+        />
+      </Section>
+
+      <View style={s.pie}>
+        <Button title="Enviar para validación" onPress={handleSubmit} loading={saving} />
+      </View>
+    </ScrollView>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-
-  section: { paddingHorizontal: space[5], marginTop: space[5] },
-  card: { gap: space[3] },
-
-  accountRowLabel: { fontSize: text.md, fontWeight: weight.regular, color: c.text, letterSpacing: -0.2 },
-  accountRowSub: { fontSize: text.xs, color: c.textFaint, marginTop: 2 },
-
-  rowIconWrap: { width: 28, alignItems: 'center', flexShrink: 0 },
-  statusRow: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    minHeight: 52, paddingBottom: space[2],
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border,
-  },
-  statusLabel: { fontSize: text.md, fontWeight: weight.regular, color: c.text, letterSpacing: -0.2 },
-  statusSub: { fontSize: text.xs, color: c.textFaint, marginTop: 2 },
-  badge: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    borderRadius: radius.full, paddingHorizontal: space[2] + 2, paddingVertical: space[1] + 1,
-  },
-  badgeDot: { width: 6, height: 6, borderRadius: 3 },
-  badgeText: { fontSize: text.xs, fontWeight: weight.bold },
-
-  input: {
-    borderWidth: 1, borderColor: 'transparent', borderRadius: radius.lg,
-    paddingHorizontal: space[4], paddingVertical: space[3],
-    fontSize: text.base, color: c.text, backgroundColor: c.surfaceAlt,
-  },
-
-  previewRow: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    minHeight: 52, paddingVertical: space[2],
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border,
-  },
-  previewImg: { width: 52, height: 52, borderRadius: radius.sm, backgroundColor: c.border },
-
-  photoRow: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    minHeight: 52,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border,
-  },
-  photoRowText: { flex: 1, fontSize: text.md, fontWeight: weight.regular, color: c.text, letterSpacing: -0.2 },
-
-  saveBtn: {
-    backgroundColor: c.brand, borderRadius: radius.lg,
-    paddingVertical: space[4], alignItems: 'center', justifyContent: 'center',
-    marginTop: space[2],
-  },
-  saveBtnDisabled: { opacity: 0.6 },
-  saveBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
+  tile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  campo: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 16 },
+  etiqueta: { width: 100 },
+  input: { flex: 1, paddingVertical: 12, textAlign: 'right' },
+  preview: { width: 44, height: 44, borderRadius: 8, backgroundColor: c.surfaceAlt },
+  pie: { paddingHorizontal: 16, marginTop: 24 },
 });

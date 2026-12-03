@@ -1,11 +1,8 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, TextInput,
-  ActivityIndicator, Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert, Pressable } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Plus, Trash2, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Plus, Check, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react-native';
 import { useCreateBill } from '../../hooks/use-billing';
 import { useHorses } from '../../hooks/use-horses';
 import { formatMoney } from '../../lib/currency';
@@ -13,31 +10,23 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { FormSheet } from '../../components/FormSheet';
 import { BottomSheet } from '../../components/BottomSheet';
 import { ActionSheet, type Accion } from '../../components/ActionSheet';
-import { FilaSelector } from '../../components/FilaSelector';
+import { SwipeableRow } from '../../components/SwipeableRow';
 import { Routes } from '../../lib/routes';
 import { haptic } from '../../lib/haptics';
-import { colors } from '../../lib/colors';
-import { useTheme, type ThemeColors } from '../../lib/theme';
-import { space, text, radius, weight, touch, brandShadow } from '../../styles/tokens';
+import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/Toast';
-import { PressableScale } from '../../components/PressableScale';
+import { Section, Row, Button, IconTile, ios, ui } from '../../components/ui';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 const CURRENCY_LABELS: Record<'ARS' | 'USD', string> = {
-  ARS: '$ ARS — Pesos',
-  USD: 'US$ USD — Dólares',
+  ARS: 'Pesos ($)',
+  USD: 'Dólares (US$)',
 };
-
-/** Alto del área de notas: tres líneas cómodas sin que el formulario se estire. */
-const ALTO_NOTAS = 100;
 
 interface DraftItem { description: string; quantity: number; unit_price: number }
 
-/**
- * Hoja simple de período: flechas de año arriba y grilla plana de meses.
- * El mes elegido se marca con un Check en cuero — sin chips de color.
- */
+/** Hoja de período: flechas de año arriba y grilla de meses con tilde en el elegido. */
 function PeriodoSheet({ visible, onClose, month, year, onChangeMonth, onChangeYear }: {
   visible: boolean;
   onClose: () => void;
@@ -47,45 +36,46 @@ function PeriodoSheet({ visible, onClose, month, year, onChangeMonth, onChangeYe
   onChangeYear: (y: number) => void;
 }) {
   const { c } = useTheme();
-  const s = useMemo(() => makePeriodoStyles(c), [c]);
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Período">
-      <View style={s.yearRow}>
-        <PressableScale
-          style={s.yearBtn}
+      <View style={st.yearRow}>
+        <Pressable
+          style={st.yearBtn}
           onPress={() => { haptic.selection(); onChangeYear(year - 1); }}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Año anterior"
         >
-          <ChevronLeft size={20} color={c.textMuted} strokeWidth={2} />
-        </PressableScale>
-        <Text style={s.yearText}>{year}</Text>
-        <PressableScale
-          style={s.yearBtn}
+          <ChevronLeft size={22} color={c.brand} strokeWidth={2.4} />
+        </Pressable>
+        <Text style={[ios.headline, { color: c.text, minWidth: 64, textAlign: 'center', fontVariant: ['tabular-nums'] }]}>{year}</Text>
+        <Pressable
+          style={st.yearBtn}
           onPress={() => { haptic.selection(); onChangeYear(year + 1); }}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Año siguiente"
         >
-          <ChevronRight size={20} color={c.textMuted} strokeWidth={2} />
-        </PressableScale>
+          <ChevronRight size={22} color={c.brand} strokeWidth={2.4} />
+        </Pressable>
       </View>
-      <View style={s.mesGrid}>
+      <View style={st.mesGrid}>
         {MESES.map((m, idx) => {
           const activo = idx + 1 === month;
           return (
-            <PressableScale
+            <Pressable
               key={m}
-              style={s.mesCelda}
+              style={st.mesCelda}
               onPress={() => { haptic.selection(); onChangeMonth(idx + 1); onClose(); }}
               accessibilityRole="button"
               accessibilityState={{ selected: activo }}
               accessibilityLabel={m}
             >
-              {activo && <Check size={16} color={c.brand} strokeWidth={2.5} />}
-              <Text style={[s.mesText, activo && s.mesTextActivo]}>{m.slice(0, 3)}</Text>
-            </PressableScale>
+              <View style={[st.mesPill, activo && { backgroundColor: c.brandSoft }]}>
+                {activo ? <Check size={15} color={c.brand} strokeWidth={2.6} /> : null}
+                <Text style={[ios.body, { color: activo ? c.brand : c.text, fontWeight: activo ? '600' : '400' }]}>{m.slice(0, 3)}</Text>
+              </View>
+            </Pressable>
           );
         })}
       </View>
@@ -93,29 +83,13 @@ function PeriodoSheet({ visible, onClose, month, year, onChangeMonth, onChangeYe
   );
 }
 
-const makePeriodoStyles = (c: ThemeColors) => StyleSheet.create({
-  yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[4], paddingVertical: space[1] },
-  yearBtn: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
-  // Ancho fijo para que las flechas no se muevan al cambiar de año.
-  yearText: { fontSize: text.md, fontWeight: weight.semibold, color: c.text, minWidth: space[16], textAlign: 'center', fontVariant: ['tabular-nums'] },
-  mesGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: space[2] },
-  mesCelda: { width: '25%', minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[1] },
-  mesText: { fontSize: text.md, color: c.textMuted },
-  mesTextActivo: { color: c.text, fontWeight: weight.semibold },
-});
-
-/**
- * Hoja chica de 3 campos — acción rápida legítima de FormSheet, aunque el
- * formulario padre sea pantalla completa. Los campos siguen la anatomía de
- * `FormularioTurno`: rótulo arriba, campo alto y relleno, sin borde.
- */
-function AddItemSheet({ visible, onClose, onAdd, c }: {
+/** Hoja chica para agregar un ítem: campos dentro de una lista agrupada. */
+function AddItemSheet({ visible, onClose, onAdd }: {
   visible: boolean;
   onClose: () => void;
   onAdd: (item: DraftItem) => void;
-  c: ThemeColors;
 }) {
-  const s = useMemo(() => makeItemStyles(c), [c]);
+  const { c } = useTheme();
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [unitPrice, setUnitPrice] = useState('');
@@ -123,7 +97,6 @@ function AddItemSheet({ visible, onClose, onAdd, c }: {
   const precioRef = useRef<TextInput>(null);
 
   const reset = () => { setDescription(''); setQuantity('1'); setUnitPrice(''); };
-
   const canAdd = description.trim().length > 0 && parseFloat(unitPrice || '0') > 0;
 
   const handleAdd = () => {
@@ -134,46 +107,36 @@ function AddItemSheet({ visible, onClose, onAdd, c }: {
     onClose();
   };
 
+  const campo = [ios.body, st.campoInput, { color: c.text }];
+
   return (
     <FormSheet
       visible={visible}
       onClose={() => { reset(); onClose(); }}
       title="Agregar ítem"
-      footer={
-        <PressableScale
-          style={[s.submitBtn, !canAdd && s.submitBtnOff]}
-          disabled={!canAdd}
-          onPress={handleAdd}
-          accessibilityRole="button"
-          accessibilityLabel="Agregar el ítem a la factura"
-        >
-          <Text style={s.submitBtnText}>Agregar</Text>
-        </PressableScale>
-      }
+      footer={<Button title="Agregar" onPress={handleAdd} disabled={!canAdd} style={{ flex: 1 }} />}
     >
-      <View style={s.campo}>
-        <Text style={s.rotulo}>Concepto</Text>
+      <View style={[st.grupoHoja, { backgroundColor: c.surface }]}>
         <TextInput
-          style={s.input}
+          style={campo}
           value={description}
           onChangeText={setDescription}
-          placeholder="Concepto, ej: Pensión mensual"
+          placeholder="Concepto (ej: pensión mensual)"
           placeholderTextColor={c.textFaint}
           returnKeyType="next"
           onSubmitEditing={() => cantidadRef.current?.focus()}
           blurOnSubmit={false}
           autoFocus
         />
-      </View>
-      <View style={s.filaDoble}>
-        <View style={[s.campo, { flex: 1 }]}>
-          <Text style={s.rotulo}>Cantidad</Text>
+        <View style={[st.sep, { backgroundColor: c.border }]} />
+        <View style={st.campoFila}>
+          <Text style={[ios.body, { color: c.text }]}>Cantidad</Text>
           <TextInput
             ref={cantidadRef}
-            style={s.input}
+            style={[ios.body, st.campoDerecha, { color: c.text }]}
             value={quantity}
             onChangeText={setQuantity}
-            placeholder="Cantidad"
+            placeholder="1"
             placeholderTextColor={c.textFaint}
             keyboardType="decimal-pad"
             returnKeyType="next"
@@ -181,14 +144,15 @@ function AddItemSheet({ visible, onClose, onAdd, c }: {
             blurOnSubmit={false}
           />
         </View>
-        <View style={[s.campo, { flex: 1 }]}>
-          <Text style={s.rotulo}>Precio unitario</Text>
+        <View style={[st.sep, { backgroundColor: c.border }]} />
+        <View style={st.campoFila}>
+          <Text style={[ios.body, { color: c.text }]}>Precio unitario</Text>
           <TextInput
             ref={precioRef}
-            style={s.input}
+            style={[ios.body, st.campoDerecha, { color: c.text }]}
             value={unitPrice}
             onChangeText={setUnitPrice}
-            placeholder="Precio unitario"
+            placeholder="0"
             placeholderTextColor={c.textFaint}
             keyboardType="decimal-pad"
             returnKeyType="done"
@@ -200,31 +164,11 @@ function AddItemSheet({ visible, onClose, onAdd, c }: {
   );
 }
 
-const makeItemStyles = (c: ThemeColors) => StyleSheet.create({
-  campo: { gap: space[2] },
-  filaDoble: { flexDirection: 'row', gap: space[3] },
-  rotulo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
-  input: {
-    height: touch.field, borderRadius: radius.field,
-    paddingHorizontal: space[4], backgroundColor: c.surfaceAlt,
-    fontSize: text.md, color: c.text,
-  },
-  submitBtn: {
-    flex: 1, height: touch.button, borderRadius: radius.button,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.brand,
-    ...(c.isDark ? {} : brandShadow(c.brand)),
-  },
-  submitBtnOff: { opacity: 0.45 },
-  submitBtnText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
-});
-
 export default function NuevaFacturaScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const { data: horses } = useHorses();
   const createBill = useCreateBill();
   const toast = useToast();
@@ -249,8 +193,7 @@ export default function NuevaFacturaScreen() {
   const canSubmit = !!horseId && !!ownerId && items.length > 0 && !createBill.isPending;
   const isDirty = !!horseId || items.length > 0 || !!notes.trim();
 
-  // Intercepta salir (back del header, gesto o botón físico) y confirma solo
-  // si hay formulario sucio.
+  // Confirma al salir (atrás, gesto o botón físico) solo si hay cambios.
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
       if (!isDirty) return;
@@ -285,128 +228,94 @@ export default function NuevaFacturaScreen() {
   };
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={s.content}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        <ScreenHeader scrollable title="Nueva factura" showBack />
+        <ScreenHeader title="Nueva factura" />
 
-        {/* Selección: filas planas patrón Ajustes de iOS (como eventos/nuevo) */}
-        <View>
-          <FilaSelector
-            primera
-            label="Caballo"
-            valor={selectedHorse?.name}
-            placeholder={boardedHorses.length === 0 ? 'No tenés caballos en pensión' : 'Elegir'}
+        <Section style={{ marginTop: 8 }}>
+          <Row
+            title="Caballo"
+            value={selectedHorse?.name ?? (boardedHorses.length === 0 ? 'Ninguno en pensión' : 'Elegir')}
+            valueStyle={selectedHorse ? { color: c.textMuted } : { color: c.textFaint }}
+            chevron
             onPress={() => { if (boardedHorses.length > 0) setSheet('caballo'); }}
           />
-          <FilaSelector
-            label="Período"
-            valor={`${MESES[month - 1]} ${year}`}
-            onPress={() => setSheet('periodo')}
+          <Row title="Período" value={`${MESES[month - 1]} ${year}`} chevron onPress={() => setSheet('periodo')} />
+          <Row title="Moneda" value={CURRENCY_LABELS[currency]} chevron onPress={() => setSheet('moneda')} />
+          <Row
+            title="Propietario"
+            value={selectedHorse?.owner?.name ?? 'Sale del caballo'}
+            valueStyle={selectedHorse?.owner?.name ? undefined : { color: c.textFaint }}
           />
-          <FilaSelector
-            label="Moneda"
-            valor={CURRENCY_LABELS[currency]}
-            onPress={() => setSheet('moneda')}
-          />
-        </View>
+        </Section>
 
-        {/* Propietario (auto) */}
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>Propietario</Text>
-          <View style={s.ownerBox}>
-            <Text style={selectedHorse?.owner?.name ? s.ownerName : s.ownerPlaceholder}>
-              {selectedHorse?.owner?.name ?? 'Se completa al elegir el caballo'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Ítems */}
-        <View style={s.section}>
-          <View style={s.itemsHeader}>
-            <Text style={s.sectionTitle}>Ítems</Text>
-            {/* Secundario en campo neutro: el verde queda para el CTA de abajo. */}
-            <PressableScale
+        <Section header="Ítems" footer={items.length ? 'Deslizá un ítem para quitarlo.' : undefined}>
+          {[
+            ...items.map((item, i) => (
+              <SwipeableRow
+                key={`i${i}`}
+                acciones={[{
+                  label: 'Quitar', Icon: Trash2, color: c.sys.red,
+                  onPress: () => removeItem(i),
+                  accessibilityLabel: `Quitar ${item.description}`,
+                }]}
+              >
+                <Row
+                  title={item.description}
+                  subtitle={`${item.quantity} × ${formatMoney(item.unit_price, currency)}`}
+                  value={formatMoney(item.quantity * item.unit_price, currency)}
+                  valueStyle={{ color: c.text, fontVariant: ['tabular-nums'] }}
+                  style={{ backgroundColor: c.surface }}
+                />
+              </SwipeableRow>
+            )),
+            <Row
+              key="agregar"
+              title="Agregar ítem"
+              tinted
+              left={
+                <IconTile color={c.brand} size={24} radius={12}>
+                  <Plus size={16} color={c.onBrand} strokeWidth={2.8} />
+                </IconTile>
+              }
               onPress={() => { haptic.light(); setAddingItem(true); }}
-              style={s.addItemBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Agregar ítem"
-            >
-              <Plus size={16} color={c.text} strokeWidth={2.5} />
-              <Text style={s.addItemText}>Agregar ítem</Text>
-            </PressableScale>
-          </View>
-          {items.length === 0 ? (
-            <Text style={s.mutedNote}>Todavía no agregaste ítems.</Text>
-          ) : (
-            items.map((item, i) => (
-              <View key={i} style={[s.itemRow, i < items.length - 1 && s.itemRowDivider]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.itemDesc} numberOfLines={1}>{item.description}</Text>
-                  <Text style={s.itemMeta}>{item.quantity} × {formatMoney(item.unit_price, currency)}</Text>
-                </View>
-                <Text style={s.itemTotal}>{formatMoney(item.quantity * item.unit_price, currency)}</Text>
-                <PressableScale
-                  style={s.removeItemBtn}
-                  onPress={() => removeItem(i)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Eliminar ítem ${item.description}`}
-                  hitSlop={8}
-                >
-                  <Trash2 size={16} color={c.textFaint} strokeWidth={2} />
-                </PressableScale>
-              </View>
-            ))
-          )}
-        </View>
+            />,
+          ]}
+        </Section>
 
-        {/* Notas */}
-        <View style={s.section}>
-          <Text style={s.sectionTitle}>Notas (opcional)</Text>
+        <Section header="Notas">
           <TextInput
-            style={s.textarea}
+            style={[ios.body, st.notas, { color: c.text }]}
             value={notes}
             onChangeText={setNotes}
             multiline
-            numberOfLines={3}
-            placeholder="Notas para el propietario..."
+            placeholder="Notas para el propietario (opcional)"
             placeholderTextColor={c.textFaint}
           />
-        </View>
+        </Section>
       </ScrollView>
 
-      {/* Footer fijo: el total vive pegado al CTA para que se lea antes de
-          confirmar, sin tener que scrollear hasta el final. */}
-      <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <View style={s.totalFila}>
-          <Text style={s.totalRotulo}>Total</Text>
-          <Text style={s.totalValor}>{formatMoney(total, currency)}</Text>
+      {/* El total vive pegado al botón para leerlo antes de confirmar. */}
+      <View style={[st.footer, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={st.totalFila}>
+          <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Total</Text>
+          <Text style={[ios.title2, { color: c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(total, currency)}</Text>
         </View>
-        <PressableScale
-          style={[s.submitBtn, !canSubmit && s.submitBtnOff]}
-          disabled={!canSubmit}
-          onPress={() => { void handleSubmit(); }}
-          accessibilityRole="button"
-          accessibilityLabel="Crear el borrador de la factura"
-        >
-          {createBill.isPending
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={s.submitBtnText}>Crear borrador</Text>
-          }
-        </PressableScale>
+        <Button title="Crear borrador" onPress={() => { void handleSubmit(); }} disabled={!canSubmit} loading={createBill.isPending} />
       </View>
 
       <AddItemSheet
         visible={addingItem}
         onClose={() => setAddingItem(false)}
         onAdd={(item) => setItems((prev) => [...prev, item])}
-        c={c}
       />
 
       <ActionSheet
@@ -436,39 +345,18 @@ export default function NuevaFacturaScreen() {
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  content: { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[8], gap: space[6] },
-  section: { gap: space[2] },
-  sectionTitle: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
-  mutedNote: { fontSize: text.base, color: c.textFaint },
-
-  ownerBox: { minHeight: touch.field, justifyContent: 'center', borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], backgroundColor: c.surfaceAlt },
-  ownerName: { fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  ownerPlaceholder: { fontSize: text.md, color: c.textFaint },
-
-  itemsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  addItemBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: space[1],
-    height: touch.min, paddingHorizontal: space[3],
-    borderRadius: radius.field, backgroundColor: c.surfaceAlt,
-  },
-  addItemText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingVertical: space[2] },
-  itemRowDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  itemDesc: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  itemMeta: { fontSize: text.xs, color: c.textFaint, marginTop: space[1], fontVariant: ['tabular-nums'] },
-  itemTotal: { fontSize: text.base, fontWeight: weight.bold, color: c.text, fontVariant: ['tabular-nums'] },
-  removeItemBtn: { width: touch.min, height: touch.min, justifyContent: 'center', alignItems: 'center' },
-
-  textarea: { borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], fontSize: text.md, color: c.text, backgroundColor: c.surfaceAlt, height: ALTO_NOTAS, textAlignVertical: 'top' },
-
-  // Footer sin borde ni sombra: solo aire, como eventos/nuevo.
-  footer: { paddingHorizontal: space[4], paddingTop: space[3], gap: space[3], backgroundColor: c.bg },
-  totalFila: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  totalRotulo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
-  totalValor: { fontSize: text.xl, fontWeight: weight.bold, color: c.text, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
-  submitBtn: { backgroundColor: c.brand, borderRadius: radius.button, height: touch.button, justifyContent: 'center', alignItems: 'center', ...(c.isDark ? {} : brandShadow(c.brand)) },
-  submitBtnOff: { opacity: 0.45 },
-  submitBtnText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
+const st = StyleSheet.create({
+  yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, paddingVertical: 4 },
+  yearBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  mesGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 8 },
+  mesCelda: { width: '25%', height: 52, alignItems: 'center', justifyContent: 'center' },
+  mesPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 36, borderRadius: 18 },
+  grupoHoja: { borderRadius: ui.groupRadius, overflow: 'hidden' },
+  campoInput: { minHeight: ui.rowMin, paddingHorizontal: 16 },
+  campoFila: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingLeft: 16 },
+  campoDerecha: { flex: 1, textAlign: 'right', paddingHorizontal: 16, minHeight: ui.rowMin },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  notas: { minHeight: 100, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, textAlignVertical: 'top' },
+  footer: { paddingHorizontal: ui.inset, paddingTop: 10, gap: 10 },
+  totalFila: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4 },
 });

@@ -2,43 +2,39 @@
  * Formulario de turno, compartido por el alta (`agenda/nuevo`) y la edición
  * (`agenda/[id]/editar`).
  *
- * POR QUÉ existe: las dos pantallas eran un clon de 500 líneas la una de la
- * otra (grilla de tipos, carrusel de caballos, hora, avisos y los mismos
- * estilos). Cualquier ajuste había que hacerlo dos veces y se desincronizaban.
- * Acá vive TODO lo visual y la lógica del formulario; la pantalla solo aporta
- * los valores iniciales, la mutación y a dónde ir después de guardar.
+ * Sistema "Nativo": es una lista agrupada como el alta de evento de Calendario
+ * de iOS. Caballo y tipo arriba (con su foto y su tile de color), después el
+ * detalle, el cuándo (píldoras de fecha y hora que despliegan el selector
+ * nativo en la misma celda), el aviso y las notas. "Guardar" va en la barra de
+ * navegación. Tipo y aviso se eligen con el menú nativo del sistema
+ * (ActionSheet); el caballo, con una hoja con buscador.
  *
- * El componente dibuja la pantalla completa (header, scroll, CTA, hoja de
- * selección) porque el formulario ES la pantalla: no tiene sentido que cada
- * una vuelva a armar el esqueleto de root + footer.
+ * La pantalla solo aporta los valores iniciales, la mutación y a dónde ir
+ * después de guardar.
  */
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert, Platform,
+  View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert, Platform, Pressable,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import {
-  Clock, Stethoscope, Hammer, Trophy, Bug, Syringe, Dumbbell, MoreHorizontal,
-  Check, ChevronRight, Search,
+  Stethoscope, Hammer, Trophy, Bug, Syringe, Dumbbell, MoreHorizontal, Check, Search,
   type LucideIcon,
 } from 'lucide-react-native';
 import { APPOINTMENT_TYPES, AVISOS, AVISO_DEFAULT, type AppointmentInput } from '../hooks/use-agenda';
 import { useHorses } from '../hooks/use-horses';
 import { DatePicker } from './DatePicker';
-import { ScreenHeader } from './ScreenHeader';
+import { ScreenHeader, HeaderButton } from './ScreenHeader';
 import { AppImage } from './AppImage';
-import { PressableScale } from './PressableScale';
 import { BottomSheet } from './BottomSheet';
-import { HorseshoeH } from './icons/equine';
+import { ActionSheet } from './ActionSheet';
+import { Section, Row, IconTile, HorseGlyph, ios, ui } from './ui';
 import { haptic } from '../lib/haptics';
-import { colors } from '../lib/colors';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, radius, weight, touch, shadow, brandShadow } from '../styles/tokens';
 import { hora } from '../lib/fechas';
 
-/** Un ícono por tipo de turno: la grilla se elige de un vistazo, sin leer. */
+/** Un ícono por tipo de turno. */
 const ICONO_TIPO: Record<string, LucideIcon> = {
   veterinario: Stethoscope,
   herrador: Hammer,
@@ -49,32 +45,20 @@ const ICONO_TIPO: Record<string, LucideIcon> = {
   otro: MoreHorizontal,
 };
 
+/** Color del tile de cada tipo (colores del sistema, como las categorías de evento). */
+export const colorTileTurno = (tipo: string, c: ThemeColors): string => ({
+  veterinario: c.sys.pink,
+  vacuna: c.sys.pink,
+  desparasitacion: c.sys.teal,
+  herrador: c.sys.orange,
+  entrenamiento: c.sys.green,
+  competencia: c.sys.indigo,
+} as Record<string, string>)[tipo] ?? c.sys.gray;
+
 const TIPOS = Object.keys(APPOINTMENT_TYPES);
 
-/**
- * Hasta acá el carrusel de fotos es lo más rápido para elegir. Pasado este
- * número, arrastrar buscando una foto se vuelve peor que buscar por nombre.
- */
-const TOPE_CARRUSEL = 6;
-
-/**
- * Medidas propias de este formulario que no existen en la escala de tokens.
- * Van juntas y con nombre para que no queden números sueltos en los estilos.
- * Se exportan para que el esqueleto de carga de la edición tenga la misma silueta.
- */
-export const MEDIDA_TURNO = {
-  /** Celda de la grilla de tipos: ícono + rótulo de una línea. */
-  celdaTipo: 78,
-  /** Tarjeta del carrusel de caballos: entra un nombre corto sin cortarse. */
-  tarjetaCaballo: 108,
-  /** Foto dentro de la tarjeta, apaisada. */
-  fotoCaballo: 58,
-  /** Tope de la lista de la hoja de búsqueda: deja lugar al teclado. */
-  listaPicker: 340,
-} as const;
-
-/** Grosor del anillo de selección de la tarjeta de caballo. */
-const ANILLO = 2;
+/** Con más caballos que esto, la hoja de elegir muestra el buscador. */
+const TOPE_SIN_BUSCADOR = 6;
 
 /** Lo que el formulario recibe para arrancar y contra lo que compara para saber si está sucio. */
 export type ValoresTurno = {
@@ -87,6 +71,8 @@ export type ValoresTurno = {
   date: string;
   /** Solo importan la hora y los minutos. */
   timeDate: Date;
+  /** Notas libres (opcional; el backend ya acepta `notes`). */
+  notes?: string;
 };
 
 const horaPorDefecto = () => { const d = new Date(); d.setHours(9, 0, 0, 0); return d; };
@@ -97,7 +83,7 @@ const horaPorDefecto = () => { const d = new Date(); d.setHours(9, 0, 0, 0); ret
  */
 export const VALORES_TURNO_VACIO: ValoresTurno = {
   horseId: '', type: 'veterinario', title: '', professional: '',
-  aviso: AVISO_DEFAULT, date: '', timeDate: horaPorDefecto(),
+  aviso: AVISO_DEFAULT, date: '', timeDate: horaPorDefecto(), notes: '',
 };
 
 /** Día + hora del formulario como un solo instante, o null si falta el día. */
@@ -109,9 +95,9 @@ function armarFecha(date: string, timeDate: Date): Date | null {
 }
 
 type Props = {
-  /** Título del header ("Nuevo turno" / "Editar turno"). */
+  /** Título de la barra ("Nuevo turno" / "Editar turno"). */
   titulo: string;
-  /** Texto del CTA verde. */
+  /** Texto accesible del botón Guardar de la barra. */
   textoBoton: string;
   /** Valores con los que arranca. En el alta, `VALORES_TURNO_VACIO`. */
   inicial: ValoresTurno;
@@ -138,9 +124,7 @@ export function FormularioTurno({
   descarte, errorGuardar, pendiente, onSubmit, onGuardado,
 }: Props) {
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const { data: horses } = useHorses();
 
   const [horseId, setHorseId] = useState(inicial.horseId);
@@ -150,13 +134,18 @@ export function FormularioTurno({
   const [type, setType] = useState(inicial.type);
   const [title, setTitle] = useState(inicial.title);
   const [professional, setProfessional] = useState(inicial.professional);
+  const [notes, setNotes] = useState(inicial.notes ?? '');
   const [aviso, setAviso] = useState<number | null>(inicial.aviso);
   const [date, setDate] = useState(inicial.date);
   const [timeDate, setTimeDate] = useState(inicial.timeDate);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [menu, setMenu] = useState<'tipo' | 'aviso' | null>(null);
   const [error, setError] = useState('');
 
   const timeStr = hora(timeDate.toISOString());
+  const etiquetaTipo = APPOINTMENT_TYPES[type]?.label ?? 'Turno';
+  const etiquetaAviso = AVISOS.find((a) => a.horas === aviso)?.label
+    ?? (aviso ? `${aviso} h antes` : 'No avisar');
 
   // En el alta no hay caballo elegido: se toma el primero apenas llega la lista.
   useEffect(() => {
@@ -176,6 +165,7 @@ export function FormularioTurno({
     type !== inicial.type ||
     title !== inicial.title ||
     professional !== inicial.professional ||
+    notes !== (inicial.notes ?? '') ||
     aviso !== inicial.aviso ||
     (fechaArmada?.getTime() ?? null) !== fechaInicial;
 
@@ -202,7 +192,7 @@ export function FormularioTurno({
     setError('');
     // El título no es obligatorio en la UI: si no se escribe nada, vale el
     // nombre del tipo elegido ("Veterinario"). El backend igual recibe un title.
-    const tituloTurno = title.trim() || APPOINTMENT_TYPES[type]?.label || 'Turno';
+    const tituloTurno = title.trim() || etiquetaTipo;
     try {
       await onSubmit({
         horse_id: horseId,
@@ -210,6 +200,7 @@ export function FormularioTurno({
         title: tituloTurno,
         scheduled_at: fechaArmada.toISOString(),
         professional: professional.trim() || null,
+        notes: notes.trim() || null,
         remind_hours_before: aviso,
       });
       haptic.success();
@@ -221,381 +212,255 @@ export function FormularioTurno({
     }
   };
 
+  // Ref para que el botón de la barra no se rearme con cada tecla.
+  const submitRef = useRef(handleSubmit);
+  submitRef.current = handleSubmit;
+  const botonBarra = useMemo(() => (
+    pendiente
+      ? <ActivityIndicator color={c.brand} />
+      : (
+        <View accessibilityLabel={textoBoton}>
+          <HeaderButton label="Guardar" disabled={!canSubmit} onPress={() => submitRef.current()} />
+        </View>
+      )
+  ), [pendiente, canSubmit, c.brand, textoBoton]);
+
+  const IconoTipo = ICONO_TIPO[type] ?? MoreHorizontal;
+  const filtro = buscaCaballo.trim().toLowerCase();
+  const caballosFiltrados = (horses ?? []).filter((h) => h.name.toLowerCase().includes(filtro));
+
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader scrollable showBack title={titulo} />
+    <>
       <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={s.body}
-        showsVerticalScrollIndicator={false}
+        style={{ flex: 1, backgroundColor: c.bg }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: 48 }}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {/* ─── Para qué: grilla de tipos, la decisión que ordena todo lo demás ── */}
-        <View style={s.seccion}>
-          <Text style={s.rotulo}>Para qué</Text>
-          <View style={s.grillaTipos}>
-            {TIPOS.map((t) => {
-              const Icono = ICONO_TIPO[t] ?? MoreHorizontal;
-              const activo = type === t;
-              return (
-                <PressableScale
-                  key={t}
-                  style={[s.tipo, activo && s.tipoActivo]}
-                  onPress={() => { haptic.selection(); setType(t); }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: activo }}
-                  accessibilityLabel={APPOINTMENT_TYPES[t].label}
-                >
-                  <Icono size={21} color={activo ? c.bg : c.textMuted} strokeWidth={1.9} />
-                  <Text style={[s.tipoTexto, activo && s.tipoTextoActivo]} numberOfLines={1}>
-                    {APPOINTMENT_TYPES[t].label}
-                  </Text>
-                </PressableScale>
-              );
-            })}
-          </View>
-        </View>
+        <ScreenHeader title={titulo} right={botonBarra} />
 
-        {/* ─── Para qué caballo ───────────────────────────────────────────────
-            Con pocos caballos se eligen por la foto, que es lo más rápido.
-            Pasado ese número el carrusel obliga a arrastrar a ciegas buscando
-            una foto, así que se cambia por una fila que abre una hoja con
-            buscador: elegir entre veinte es un problema distinto al de elegir
-            entre tres. */}
-        <View style={s.seccion}>
-          <Text style={s.rotulo}>Para qué caballo</Text>
+        {/* ─── Caballo y tipo ─────────────────────────────────────────────── */}
+        <Section separatorIndent={58} style={{ marginTop: 12 }}>
+          <Row
+            title="Caballo"
+            value={caballoElegido?.name ?? nombreCaballoInicial ?? 'Elegir'}
+            valueStyle={!caballoElegido && !nombreCaballoInicial ? { color: c.textFaint } : undefined}
+            left={caballoElegido?.image_url ? (
+              <AppImage source={{ uri: caballoElegido.image_url }} style={[st.foto, { backgroundColor: c.surfaceAlt }]} />
+            ) : (
+              <IconTile color={c.sys.gray}><HorseGlyph size={18} color="#fff" /></IconTile>
+            )}
+            chevron
+            onPress={() => setPickerCaballo(true)}
+            accessibilityLabel={`Caballo: ${caballoElegido?.name ?? 'sin elegir'}`}
+          />
+          <Row
+            title="Tipo"
+            value={etiquetaTipo}
+            left={<IconTile color={colorTileTurno(type, c)}><IconoTipo size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            chevron
+            onPress={() => setMenu('tipo')}
+            accessibilityLabel={`Tipo: ${etiquetaTipo}`}
+          />
+        </Section>
 
-          {(horses ?? []).length > TOPE_CARRUSEL ? (
-            <PressableScale
-              style={s.elegirCaballo}
-              onPress={() => { haptic.selection(); setPickerCaballo(true); }}
-              accessibilityRole="button"
-              accessibilityLabel="Elegir el caballo"
-            >
-              {caballoElegido?.image_url ? (
-                <AppImage source={{ uri: caballoElegido.image_url }} style={s.elegirFoto} />
-              ) : (
-                <View style={[s.elegirFoto, s.caballoFotoVacia]}>
-                  <HorseshoeH size={20} color={c.textFaint} />
-                </View>
-              )}
-              <Text style={[s.elegirTexto, !caballoElegido && s.elegirPlaceholder]} numberOfLines={1}>
-                {caballoElegido?.name ?? nombreCaballoInicial ?? 'Elegí un caballo'}
-              </Text>
-              <ChevronRight size={18} color={c.textFaint} strokeWidth={2.2} />
-            </PressableScale>
-          ) : (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={s.filaCaballos}
-            >
-              {(horses ?? []).map((h) => {
-                const activo = horseId === h.id;
-                return (
-                  <PressableScale
-                    key={h.id}
-                    style={[s.caballo, activo && s.caballoActivo]}
-                    onPress={() => { haptic.selection(); setHorseId(h.id); }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: activo }}
-                    accessibilityLabel={h.name}
-                  >
-                    {/* El contenedor tiene que estirarse: la foto pide el 100%
-                        del ancho del padre, y si el padre se encoge al contenido
-                        la imagen se queda sin ancho y no se ve nada. */}
-                    <View style={s.caballoFotoWrap}>
-                      {h.image_url ? (
-                        <AppImage source={{ uri: h.image_url }} style={s.caballoFoto} />
-                      ) : (
-                        <View style={[s.caballoFoto, s.caballoFotoVacia]}>
-                          <HorseshoeH size={26} color={c.textFaint} />
-                        </View>
-                      )}
-                      {/* El check dice "es este" sin discutirle el color a la
-                          foto; el borde duro competía con la imagen. */}
-                      {activo && (
-                        <View style={s.caballoCheck}>
-                          <Check size={12} color={colors.white} strokeWidth={3} />
-                        </View>
-                      )}
-                    </View>
-                    <Text style={[s.caballoNombre, activo && s.caballoNombreActivo]} numberOfLines={1}>
-                      {h.name}
-                    </Text>
-                  </PressableScale>
-                );
-              })}
-            </ScrollView>
-          )}
-        </View>
+        {/* ─── Detalle ────────────────────────────────────────────────────── */}
+        <Section>
+          <CampoTexto
+            value={title}
+            onChangeText={setTitle}
+            placeholder={`Título (${etiquetaTipo})`}
+            accessibilityLabel="Título"
+            c={c}
+          />
+          <CampoTexto
+            value={professional}
+            onChangeText={setProfessional}
+            placeholder="Quién atiende"
+            accessibilityLabel="Profesional"
+            maxLength={120}
+            c={c}
+          />
+        </Section>
 
-        {/* ─── Cuándo ─────────────────────────────────────────────────────────── */}
-        <View style={s.seccion}>
-          <Text style={s.rotulo}>Cuándo</Text>
+        {/* ─── Cuándo ─────────────────────────────────────────────────────── */}
+        <Section>
           <DatePicker label="Día" value={date} onChange={setDate} />
-
-          <PressableScale
-            onPress={() => { haptic.selection(); setShowTimePicker(true); }}
-            style={s.horaBtn}
-            accessibilityRole="button"
-            accessibilityLabel={`Hora: ${timeStr}`}
-          >
-            <Text style={s.horaLabel}>Hora</Text>
-            <Text style={s.horaValor}>{timeStr}</Text>
-            <Clock size={18} color={c.textFaint} strokeWidth={1.8} />
-          </PressableScale>
-
-          {showTimePicker && (
-            <DateTimePicker
-              value={timeDate}
-              mode="time"
-              is24Hour
-              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-              onChange={(_, selected) => {
-                // En Android la hoja nativa se cierra sola; en iOS el spinner
-                // queda montado hasta que el usuario sale de la sección.
-                setShowTimePicker(Platform.OS === 'ios');
-                if (selected) setTimeDate(selected);
-              }}
-            />
-          )}
-        </View>
-
-        {/* ─── Aviso previo ───────────────────────────────────────────────────
-            Cuatro opciones fijas en vez de un número libre: nadie piensa el
-            recordatorio en horas, lo piensa en "un rato antes" o "el día
-            anterior". "No avisar" es una opción explícita, no la ausencia de
-            elección. */}
-        <View style={s.seccion}>
-          <Text style={s.rotulo}>Avisarme</Text>
-          <View style={s.filaAvisos}>
-            {AVISOS.map((a) => {
-              const activo = aviso === a.horas;
-              return (
-                <PressableScale
-                  key={a.label}
-                  style={[s.aviso, activo && s.avisoActivo]}
-                  onPress={() => { haptic.selection(); setAviso(a.horas); }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: activo }}
-                  accessibilityLabel={a.label}
-                >
-                  <Text style={[s.avisoTexto, activo && s.avisoTextoActivo]} numberOfLines={1}>
-                    {a.label}
-                  </Text>
-                </PressableScale>
-              );
-            })}
+          <View>
+            <View style={st.campoFila}>
+              <Text style={[ios.body, { color: c.text, flex: 1 }]}>Hora</Text>
+              <Pressable
+                onPress={() => { haptic.selection(); setShowTimePicker((v) => !v); }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={`Hora: ${timeStr}`}
+                accessibilityState={{ expanded: showTimePicker }}
+                style={[st.pill, { backgroundColor: c.surfaceAlt }]}
+              >
+                <Text style={[ios.body, { color: showTimePicker ? c.brand : c.text, fontVariant: ['tabular-nums'] }]}>{timeStr}</Text>
+              </Pressable>
+            </View>
+            {showTimePicker && (
+              <DateTimePicker
+                value={timeDate}
+                mode="time"
+                is24Hour
+                locale="es-AR"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                textColor={c.text}
+                themeVariant={c.isDark ? 'dark' : 'light'}
+                onChange={(e, selected) => {
+                  // En Android el diálogo se cierra solo; en iOS el spinner
+                  // queda desplegado hasta que se toca de nuevo la píldora.
+                  if (Platform.OS !== 'ios') setShowTimePicker(false);
+                  if (selected && (Platform.OS === 'ios' || e.type === 'set')) setTimeDate(selected);
+                }}
+              />
+            )}
           </View>
-        </View>
+        </Section>
 
-        {/* Campos libres, sin rótulo: el placeholder describe. Son opcionales. */}
-        <TextInput
-          style={s.input}
-          value={professional}
-          onChangeText={setProfessional}
-          placeholder="Quién atiende (opcional)"
-          placeholderTextColor={c.textFaint}
-          returnKeyType="done"
-          maxLength={120}
-        />
+        {/* ─── Aviso ──────────────────────────────────────────────────────── */}
+        <Section footer="Te mandamos un aviso antes del turno.">
+          <Row title="Aviso" value={etiquetaAviso} chevron onPress={() => setMenu('aviso')} />
+        </Section>
 
-        <TextInput
-          style={s.input}
-          value={title}
-          onChangeText={setTitle}
-          placeholder="Qué detalle (opcional)"
-          placeholderTextColor={c.textFaint}
-          returnKeyType="done"
-        />
+        {/* ─── Notas ──────────────────────────────────────────────────────── */}
+        <Section>
+          <TextInput
+            style={[ios.body, st.notas, { color: c.text }]}
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="Notas"
+            placeholderTextColor={c.textFaint}
+            multiline
+            textAlignVertical="top"
+            accessibilityLabel="Notas"
+          />
+        </Section>
 
-        {error ? <Text style={s.errorText}>{error}</Text> : null}
+        {error ? (
+          <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
       </ScrollView>
 
-      {/* Un solo CTA verde: el acento de la pantalla vive acá y en ningún otro lado. */}
-      <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <PressableScale
-          style={[s.submitBtn, !canSubmit && s.submitBtnOff]}
-          disabled={!canSubmit}
-          onPress={handleSubmit}
-          accessibilityRole="button"
-          accessibilityLabel={textoBoton}
-        >
-          {pendiente
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={s.submitBtnText}>{textoBoton}</Text>
-          }
-        </PressableScale>
-      </View>
+      {/* Menú nativo para tipo y aviso. */}
+      <ActionSheet
+        visible={menu !== null}
+        onClose={() => setMenu(null)}
+        title={menu === 'tipo' ? 'Tipo de turno' : 'Avisarme'}
+        acciones={menu === 'tipo'
+          ? TIPOS.map((t) => ({
+            label: APPOINTMENT_TYPES[t].label,
+            Icon: ICONO_TIPO[t],
+            onPress: () => setType(t),
+          }))
+          : menu === 'aviso'
+            ? AVISOS.map((a) => ({ label: a.label, onPress: () => setAviso(a.horas) }))
+            : []}
+      />
 
-      {/* Hoja de selección, solo para cuando hay muchos caballos. */}
+      {/* Hoja para elegir el caballo (con buscador si son muchos). */}
       <BottomSheet
         visible={pickerCaballo}
         onClose={() => { setPickerCaballo(false); setBuscaCaballo(''); }}
         title="Elegí el caballo"
+        avoidKeyboard
       >
-        <View style={s.buscador}>
-          <Search size={18} color={c.textFaint} strokeWidth={1.9} />
-          <TextInput
-            style={s.buscadorInput}
-            value={buscaCaballo}
-            onChangeText={setBuscaCaballo}
-            placeholder="Buscar por nombre"
-            placeholderTextColor={c.textFaint}
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-        </View>
-
-        <ScrollView style={s.pickerLista} keyboardShouldPersistTaps="handled">
-          {(horses ?? [])
-            .filter((h) => h.name.toLowerCase().includes(buscaCaballo.trim().toLowerCase()))
-            .map((h) => {
+        {(horses ?? []).length > TOPE_SIN_BUSCADOR ? (
+          <View style={[st.buscador, { backgroundColor: c.surfaceAlt }]}>
+            <Search size={17} color={c.textFaint} strokeWidth={2.2} />
+            <TextInput
+              style={[ios.body, { flex: 1, color: c.text, padding: 0 }]}
+              value={buscaCaballo}
+              onChangeText={setBuscaCaballo}
+              placeholder="Buscar"
+              placeholderTextColor={c.textFaint}
+              autoCorrect={false}
+              returnKeyType="search"
+            />
+          </View>
+        ) : null}
+        <ScrollView style={st.pickerLista} keyboardShouldPersistTaps="handled">
+          <View style={{ backgroundColor: c.surface, borderRadius: ui.groupRadius, overflow: 'hidden' }}>
+            {caballosFiltrados.map((h, i) => {
               const activo = horseId === h.id;
               return (
-                <PressableScale
-                  key={h.id}
-                  style={s.pickerFila}
-                  onPress={() => {
-                    haptic.selection();
-                    setHorseId(h.id);
-                    setPickerCaballo(false);
-                    setBuscaCaballo('');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: activo }}
-                  accessibilityLabel={h.name}
-                >
-                  {h.image_url ? (
-                    <AppImage source={{ uri: h.image_url }} style={s.pickerFoto} />
-                  ) : (
-                    <View style={[s.pickerFoto, s.caballoFotoVacia]}>
-                      <HorseshoeH size={20} color={c.textFaint} />
-                    </View>
-                  )}
-                  <Text style={s.pickerNombre} numberOfLines={1}>{h.name}</Text>
-                  {activo && <Check size={19} color={c.brand} strokeWidth={2.6} />}
-                </PressableScale>
+                <View key={h.id}>
+                  {i > 0 ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: 64 }} /> : null}
+                  <Row
+                    title={h.name}
+                    left={h.image_url ? (
+                      <AppImage source={{ uri: h.image_url }} style={[st.fotoLista, { backgroundColor: c.surfaceAlt }]} />
+                    ) : (
+                      <View style={[st.fotoLista, st.centro, { backgroundColor: c.surfaceAlt }]}>
+                        <HorseGlyph size={20} color={c.textFaint} />
+                      </View>
+                    )}
+                    right={activo ? <Check size={20} color={c.brand} strokeWidth={2.6} /> : undefined}
+                    onPress={() => {
+                      setHorseId(h.id);
+                      setPickerCaballo(false);
+                      setBuscaCaballo('');
+                    }}
+                    accessibilityLabel={activo ? `${h.name}, elegido` : h.name}
+                  />
+                </View>
               );
             })}
+          </View>
+          {!caballosFiltrados.length ? (
+            <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center', paddingVertical: 20 }]}>
+              No hay caballos con ese nombre.
+            </Text>
+          ) : null}
         </ScrollView>
       </BottomSheet>
+    </>
+  );
+}
+
+/** Campo de texto de una línea dentro de una lista agrupada (como Ajustes). */
+function CampoTexto({
+  value, onChangeText, placeholder, accessibilityLabel, maxLength, c,
+}: {
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder: string;
+  accessibilityLabel: string;
+  maxLength?: number;
+  c: ThemeColors;
+}) {
+  return (
+    <View style={st.campoFila}>
+      <TextInput
+        style={[ios.body, { flex: 1, color: c.text, padding: 0 }]}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={c.textFaint}
+        returnKeyType="done"
+        maxLength={maxLength}
+        accessibilityLabel={accessibilityLabel}
+      />
     </View>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  // `space[4] + 2` es el gutter horizontal de toda la app (índices, fichas, formularios).
-  body: { paddingHorizontal: space[4] + 2, paddingTop: space[2], paddingBottom: space[10], gap: space[6] },
-  seccion: { gap: space[3] },
-  rotulo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint },
-
-  /* ─── Grilla de tipos ──────────────────────────────────────────────────── */
-  grillaTipos: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  tipo: {
-    // Cuatro por fila: 23% deja lugar a los tres gaps sin que la cuarta caiga.
-    width: '23%',
-    height: MEDIDA_TURNO.celdaTipo, borderRadius: radius.button,
-    alignItems: 'center', justifyContent: 'center', gap: space[2],
-    paddingHorizontal: space[1],
-    backgroundColor: c.surface,
-    ...(c.isDark ? {} : shadow.sm),
-  },
-  // Selección invertida (negro), no verde: el verde es guardar.
-  tipoActivo: { backgroundColor: c.text },
-  tipoTexto: { fontSize: text.xs, fontWeight: weight.medium, color: c.textMuted },
-  tipoTextoActivo: { color: c.bg, fontWeight: weight.semibold },
-
-  /* ─── Caballos ─────────────────────────────────────────────────────────── */
-  filaCaballos: { gap: space[3], paddingVertical: space[1] },
-  caballo: {
-    width: MEDIDA_TURNO.tarjetaCaballo, borderRadius: radius.button, padding: space[2], gap: space[2],
-    alignItems: 'center', backgroundColor: c.surface,
-    // El anillo se reserva transparente desde el principio (como el foco de
-    // los inputs): al seleccionar solo cambia el color y la tarjeta no salta.
-    borderWidth: ANILLO, borderColor: 'transparent',
-    ...(c.isDark ? {} : shadow.sm),
-  },
-  // Anillo verde y fino, no negro y grueso: el negro duro pegado a una foto se
-  // lee como un error de recorte.
-  caballoActivo: { borderColor: c.brand },
-  caballoCheck: {
-    position: 'absolute', top: -space[1], right: -space[1],
-    width: space[5], height: space[5], borderRadius: radius.full,
-    backgroundColor: c.brand,
-    alignItems: 'center', justifyContent: 'center',
-  },
-
-  /* Fila selectora, para cuando hay demasiados caballos para un carrusel. */
-  elegirCaballo: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    minHeight: touch.field, paddingHorizontal: space[4],
-    borderRadius: radius.field, backgroundColor: c.surfaceAlt,
-  },
-  elegirFoto: { width: space[10], height: space[10], borderRadius: radius.md, backgroundColor: c.surface },
-  elegirTexto: { flex: 1, fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  elegirPlaceholder: { fontWeight: weight.regular, color: c.textFaint },
-
-  /* Hoja de selección */
+const st = StyleSheet.create({
+  foto: { width: ui.tile, height: ui.tile, borderRadius: 8 },
+  fotoLista: { width: 36, height: 36, borderRadius: 10 },
+  centro: { alignItems: 'center', justifyContent: 'center' },
+  campoFila: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingVertical: 8, paddingHorizontal: 16, gap: 12 },
+  pill: { borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6 },
+  notas: { minHeight: 110, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 },
   buscador: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    height: touch.min, borderRadius: radius.field,
-    backgroundColor: c.surfaceAlt, paddingHorizontal: space[4],
-    marginBottom: space[2],
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    height: 40, borderRadius: 12, paddingHorizontal: 12, marginBottom: 12,
   },
-  buscadorInput: { flex: 1, fontSize: text.base, color: c.text, padding: 0 },
-  pickerLista: { maxHeight: MEDIDA_TURNO.listaPicker },
-  pickerFila: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    paddingVertical: space[3],
-  },
-  pickerFoto: { width: touch.min, height: touch.min, borderRadius: radius.md, backgroundColor: c.surfaceAlt },
-  pickerNombre: { flex: 1, fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  caballoFotoWrap: { alignSelf: 'stretch' },
-  caballoFoto: { width: '100%', height: MEDIDA_TURNO.fotoCaballo, borderRadius: radius.thumb },
-  caballoFotoVacia: { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  caballoNombre: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
-  caballoNombreActivo: { color: c.text, fontWeight: weight.semibold },
-
-  /* ─── Hora ─────────────────────────────────────────────────────────────── */
-  horaBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    minHeight: touch.field, borderRadius: radius.field,
-    paddingHorizontal: space[4], backgroundColor: c.surfaceAlt,
-  },
-  horaLabel: { flex: 1, fontSize: text.base, color: c.textMuted },
-  horaValor: { fontSize: text.base, fontWeight: weight.semibold, color: c.text, fontVariant: ['tabular-nums'] },
-
-  /* ─── Aviso previo ─────────────────────────────────────────────────────── */
-  filaAvisos: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  aviso: {
-    paddingHorizontal: space[4], height: touch.min,
-    borderRadius: radius.field, justifyContent: 'center',
-    backgroundColor: c.surfaceAlt,
-  },
-  // Misma inversión que la grilla de tipos: el seleccionado es negro, no verde.
-  avisoActivo: { backgroundColor: c.text },
-  avisoTexto: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
-  avisoTextoActivo: { color: c.bg, fontWeight: weight.semibold },
-
-  input: {
-    height: touch.field, borderRadius: radius.field,
-    paddingHorizontal: space[4], backgroundColor: c.surfaceAlt,
-    fontSize: text.md, color: c.text,
-  },
-  errorText: { fontSize: text.sm, color: c.danger },
-
-  footer: { paddingHorizontal: space[4] + 2, paddingTop: space[3] },
-  submitBtn: {
-    height: touch.button, borderRadius: radius.button,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: c.brand,
-    ...(c.isDark ? {} : brandShadow(c.brand)),
-  },
-  submitBtnOff: { opacity: 0.45 },
-  submitBtnText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white, letterSpacing: -0.2 },
+  pickerLista: { maxHeight: 380 },
 });

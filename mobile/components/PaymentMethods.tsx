@@ -1,4 +1,4 @@
-import { View, type ViewStyle, type StyleProp } from 'react-native';
+import { View, StyleSheet, type ViewStyle, type StyleProp } from 'react-native';
 import Svg, {
   Text as SvgText,
   Rect,
@@ -9,7 +9,6 @@ import Svg, {
   Defs,
 } from 'react-native-svg';
 import { useTheme } from '../lib/theme';
-import { shadow } from '../styles/tokens';
 
 /**
  * Logos OFICIALES de medios de pago (react-native-svg), en chips blancos.
@@ -177,14 +176,15 @@ export function PaymentMethods({
   const chip: ViewStyle = {
     height: chipH,
     minWidth: chipH * 1.55,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: c.isDark ? 'rgba(255,255,255,0.2)' : '#e5e7eb',
-    borderRadius: 7,
+    // Fondo blanco fijo: los logos oficiales son de marca y van sobre blanco
+    // también en oscuro. El borde sale del theme (separador de iOS).
+    backgroundColor: '#FFFFFF',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.border,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 9,
-    ...shadow.sm,
   };
 
   return (

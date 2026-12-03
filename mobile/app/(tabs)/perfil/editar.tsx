@@ -1,37 +1,27 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, ActivityIndicator, Alert,
-} from 'react-native';
-import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert, ActivityIndicator } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 
 import { useAuth } from '../../../lib/auth';
-import { ScreenHeader } from '../../../components/ScreenHeader';
+import { ScreenHeader, HeaderButton } from '../../../components/ScreenHeader';
 import { Avatar } from '../../../components/Avatar';
+import { Section, ios, ui } from '../../../components/ui';
 import { haptic } from '../../../lib/haptics';
-import { colors } from '../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { useCommonStyles } from '../../../styles/common';
-import { entradaFila } from '../../../styles/motion';
-import { space, text } from '../../../styles/tokens';
 
-/** Editar datos personales — pantalla empujada, patrón Ajustes de iOS. */
+/** Editar nombre y correo — pantalla empujada, como Ajustes de iOS. */
 export default function EditarPerfilScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const { c } = useTheme();
-  const { input: inputStyle, button, typography } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
   const { user, updateProfile } = useAuth();
 
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
-  const [focus, setFocus] = useState<'name' | 'email' | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const emailRef = useRef<TextInput>(null);
   // Al guardar con éxito salimos con back: el guardia de descarte no debe interceptar.
   const guardado = useRef(false);
 
@@ -51,6 +41,7 @@ export default function EditarPerfilScreen() {
   }, [navigation, isDirty]);
 
   const handleSave = async () => {
+    if (!canSubmit) return;
     if (!name.trim()) { setError('El nombre no puede estar vacío'); haptic.error(); return; }
     if (!/\S+@\S+\.\S+/.test(email)) { setError('Email inválido'); haptic.error(); return; }
     setError('');
@@ -68,85 +59,76 @@ export default function EditarPerfilScreen() {
     }
   };
 
+  const guardar = useMemo(
+    () => (saving
+      ? <ActivityIndicator color={c.brand} />
+      : <HeaderButton label="Guardar" onPress={handleSave} disabled={!canSubmit} />),
+    // handleSave lee el estado actual: se rearma cuando cambian los campos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [saving, canSubmit, name, email, c.brand],
+  );
+
   if (!user) return null;
 
   return (
-    <View style={s.root}>
-      <ScreenHeader showBack title="Mis datos" />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={s.body}
-        showsVerticalScrollIndicator={false}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-      >
-        {/* El avatar acompaña lo que se está tipeando (las iniciales cambian
-            con el nombre). La foto no se sube: el back solo guarda el color,
-            que se elige en la pantalla anterior. */}
-        <Animated.View entering={entradaFila(0)} style={s.avatarRow}>
-          <Avatar name={name || user.name} avatarColor={user.avatar_color} size={74} />
-          <Text style={s.avatarHint}>Tus iniciales y tu color son cómo te ve el resto.</Text>
-        </Animated.View>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: 48 }}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+    >
+      <ScreenHeader title="Nombre y correo" right={guardar} />
 
-        <Animated.View entering={entradaFila(1)} style={s.campos}>
-          <Text style={typography.sectionEyebrow}>Quién sos</Text>
+      {/* Las iniciales cambian con el nombre: así te ve el resto. */}
+      <View style={s.avatarWrap}>
+        <Avatar name={name || user.name} avatarColor={user.avatar_color} size={76} />
+      </View>
+
+      <Section footer={error ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text> : 'Tus iniciales y tu color son cómo te ve el resto.'}>
+        <View style={s.campoFila}>
+          <Text style={[ios.body, s.etiqueta, { color: c.text }]}>Nombre</Text>
           <TextInput
-            style={[inputStyle.base, focus === 'name' && inputStyle.focused]}
+            style={[ios.body, s.input, { color: c.text }]}
             value={name}
             onChangeText={setName}
-            onFocus={() => setFocus('name')}
-            onBlur={() => setFocus(null)}
-            placeholder="Nombre"
+            placeholder="Tu nombre"
             placeholderTextColor={c.textFaint}
             autoCapitalize="words"
             textContentType="name"
             returnKeyType="next"
+            onSubmitEditing={() => emailRef.current?.focus()}
+            submitBehavior="submit"
+            accessibilityLabel="Nombre"
           />
+        </View>
+        <View style={s.campoFila}>
+          <Text style={[ios.body, s.etiqueta, { color: c.text }]}>Correo</Text>
           <TextInput
-            style={[inputStyle.base, focus === 'email' && inputStyle.focused]}
+            ref={emailRef}
+            style={[ios.body, s.input, { color: c.text }]}
             value={email}
             onChangeText={setEmail}
-            onFocus={() => setFocus('email')}
-            onBlur={() => setFocus(null)}
-            placeholder="Email"
+            placeholder="nombre@correo.com"
             placeholderTextColor={c.textFaint}
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
             textContentType="emailAddress"
-            returnKeyType="go"
+            returnKeyType="done"
             onSubmitEditing={handleSave}
+            accessibilityLabel="Correo"
           />
-          {error ? <Text style={s.errorText}>{error}</Text> : null}
-        </Animated.View>
-      </ScrollView>
-
-      {/* Un solo CTA: el verde vive acá y en ningún otro lado */}
-      <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <TouchableOpacity
-          style={[button.primary, !canSubmit && { opacity: 0.5 }]}
-          disabled={!canSubmit}
-          onPress={handleSave}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Guardar cambios del perfil"
-        >
-          {saving
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={button.primaryText}>Guardar</Text>
-          }
-        </TouchableOpacity>
-      </View>
-    </View>
+        </View>
+      </Section>
+    </ScrollView>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  body: { paddingHorizontal: space[5], paddingTop: space[4], paddingBottom: space[8] },
-  avatarRow: { flexDirection: 'row', alignItems: 'center', gap: space[4] },
-  avatarHint: { flex: 1, fontSize: text.sm, color: c.textMuted, lineHeight: 20 },
-  campos: { marginTop: space[7], gap: space[3] },
-  errorText: { fontSize: text.sm, color: c.danger },
-  footer: { paddingHorizontal: space[5], paddingTop: space[3] },
+const makeStyles = (_c: ThemeColors) => StyleSheet.create({
+  avatarWrap: { alignItems: 'center', marginTop: 12 },
+  campoFila: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingHorizontal: 16 },
+  etiqueta: { width: 92 },
+  input: { flex: 1, paddingVertical: 14 },
 });

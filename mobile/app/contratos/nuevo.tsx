@@ -1,19 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView,
-  TextInput, ActivityIndicator, Alert,
-} from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useNavigation } from 'expo-router';
-import { Check } from 'lucide-react-native';
+import { Check, X } from 'lucide-react-native';
 import { useCreateContract, useLookupUserByEmail } from '../../hooks/use-contracts';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { haptic } from '../../lib/haptics';
-import { colors } from '../../lib/colors';
-import { useTheme, type ThemeColors } from '../../lib/theme';
-import { space, text, radius, weight, touch, brandShadow } from '../../styles/tokens';
+import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/Toast';
-import { PressableScale } from '../../components/PressableScale';
+import { Section, Row, Button, IconTile, ios, ui } from '../../components/ui';
 
 const DEFAULT_BODY = `CONTRATO DE PENSIÓN EQUINA
 
@@ -32,7 +27,6 @@ export default function NuevoContratoScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const createContract = useCreateContract();
   const toast = useToast();
 
@@ -47,8 +41,7 @@ export default function NuevoContratoScreen() {
 
   const isDirty = ownerEmail.trim().length > 0 || title.trim() !== 'Contrato de Pensión' || body !== DEFAULT_BODY;
 
-  // Dispara la búsqueda del propietario sola, con debounce de 600ms, cuando el
-  // email tipeado ya tiene forma válida.
+  // Busca al propietario sola, con debounce de 600 ms, cuando el email tiene forma válida.
   useEffect(() => {
     const trimmed = ownerEmail.trim();
     if (!trimmed.includes('@') || trimmed.length < 5) return;
@@ -58,8 +51,7 @@ export default function NuevoContratoScreen() {
 
   const canSubmit = !!foundUser && !!title.trim() && !createContract.isPending;
 
-  // Intercepta cualquier forma de salir (Cancelar, back del header, gesto o
-  // botón físico) y confirma solo si hay texto tipeado.
+  // Confirma al salir solo si hay texto tipeado.
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
       if (!isDirty) return;
@@ -86,111 +78,98 @@ export default function NuevoContratoScreen() {
     }
   };
 
+  const buscado = !!emailToSearch && !searchingUser;
+
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader scrollable showBack title="Nuevo contrato" />
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={s.body}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {/* La búsqueda corre sola con debounce: no hace falta botón Buscar */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+        <ScreenHeader title="Nuevo contrato" />
+
+        <Section
+          header="Propietario"
+          footer={!foundUser && !emailToSearch ? 'Escribí el mail del propietario: lo buscamos solos.' : undefined}
+          separatorIndent={58}
+        >
+          <View style={st.campoFila}>
+            <TextInput
+              style={[ios.body, st.campo, { color: c.text }]}
+              value={ownerEmail}
+              onChangeText={setOwnerEmail}
+              placeholder="Mail del propietario"
+              placeholderTextColor={c.textFaint}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              textContentType="emailAddress"
+              returnKeyType="search"
+              onSubmitEditing={() => setEmailToSearch(ownerEmail.trim())}
+            />
+            {searchingUser ? <ActivityIndicator color={c.textFaint} size="small" style={{ marginRight: 16 }} /> : null}
+          </View>
+          {buscado ? (
+            foundUser ? (
+              <Row
+                title={foundUser.name}
+                subtitle={foundUser.role ? foundUser.role.charAt(0).toUpperCase() + foundUser.role.slice(1) : undefined}
+                left={<IconTile color={c.sys.green}><Check size={18} color="#FFFFFF" strokeWidth={2.8} /></IconTile>}
+              />
+            ) : (
+              <Row
+                title="No encontramos a nadie con ese mail"
+                titleStyle={{ color: c.danger }}
+                numberOfLines={2}
+                left={<IconTile color={c.sys.red}><X size={18} color="#FFFFFF" strokeWidth={2.8} /></IconTile>}
+              />
+            )
+          ) : null}
+        </Section>
+
+        <Section header="Contrato" footer="El propietario lo firma o lo rechaza desde su app.">
           <TextInput
-            style={[s.input, { flex: 1, height: touch.field }]}
-            value={ownerEmail}
-            onChangeText={setOwnerEmail}
-            placeholder="Email del propietario"
+            style={[ios.body, st.campo, { color: c.text }]}
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Título"
             placeholderTextColor={c.textFaint}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            textContentType="emailAddress"
-            returnKeyType="search"
-            onSubmitEditing={() => setEmailToSearch(ownerEmail.trim())}
+            returnKeyType="next"
+            onSubmitEditing={() => bodyRef.current?.focus()}
+            blurOnSubmit={false}
           />
-          {searchingUser && <ActivityIndicator color={c.textFaint} size="small" />}
-        </View>
-
-        {!!emailToSearch && !searchingUser && (
-          foundUser ? (
-            <View style={s.userFound}>
-              <Check size={18} color={c.success} strokeWidth={2.5} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.userFoundName}>{foundUser.name}</Text>
-                <Text style={s.userFoundRole}>{foundUser.role}</Text>
-              </View>
-            </View>
-          ) : (
-            <View style={s.userNotFound}>
-              <Text style={s.userNotFoundText}>No se encontró ningún usuario con ese email.</Text>
-            </View>
-          )
-        )}
-        {!foundUser && !emailToSearch && (
-          <Text style={s.hint}>Buscá y confirmá el propietario para poder crear el contrato.</Text>
-        )}
-
-        <TextInput
-          style={[s.input, { height: touch.field, marginTop: space[3] }]}
-          value={title}
-          onChangeText={setTitle}
-          placeholder="Título"
-          placeholderTextColor={c.textFaint}
-          returnKeyType="next"
-          onSubmitEditing={() => bodyRef.current?.focus()}
-          blurOnSubmit={false}
-        />
-
-        <TextInput
-          ref={bodyRef}
-          style={[s.input, s.bodyInput, { marginTop: space[3] }]}
-          value={body}
-          onChangeText={setBody}
-          multiline
-          placeholder="Cuerpo del contrato"
-          placeholderTextColor={c.textFaint}
-        />
-        <Text style={s.hint}>El propietario podrá firmar o rechazar el contrato desde su app.</Text>
-        {error ? <Text style={s.errorText}>{error}</Text> : null}
+          <TextInput
+            ref={bodyRef}
+            style={[ios.subhead, st.cuerpo, { color: c.text }]}
+            value={body}
+            onChangeText={setBody}
+            multiline
+            placeholder="Texto del contrato"
+            placeholderTextColor={c.textFaint}
+          />
+        </Section>
+        {error ? <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 20, marginTop: 8 }]}>{error}</Text> : null}
       </ScrollView>
 
-      {/* Un solo CTA: el back del header ya cancela */}
-      <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <PressableScale
-          style={[s.submitBtn, !canSubmit && { opacity: 0.5 }]}
+      <View style={{ paddingHorizontal: ui.inset, paddingTop: 10, paddingBottom: insets.bottom + 12 }}>
+        <Button
+          title="Crear contrato"
+          onPress={() => { void submit(); }}
           disabled={!canSubmit}
-          onPress={() => { haptic.medium(); void submit(); }}
-          accessibilityRole="button"
-          accessibilityLabel="Crear el contrato"
-        >
-          {createContract.isPending
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={s.submitBtnText}>Crear contrato</Text>
-          }
-        </PressableScale>
+          loading={createContract.isPending}
+        />
       </View>
     </View>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  body: { paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[8], gap: space[2] },
-  fieldLabel: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  input: { borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3], fontSize: text.base, color: c.text, backgroundColor: c.surfaceAlt },
-  bodyInput: { height: 220, textAlignVertical: 'top', paddingTop: space[3] },
-  hint: { fontSize: text.sm, color: c.textFaint, marginTop: space[2] },
-  errorText: { fontSize: text.sm, color: c.danger, marginTop: space[2] },
-  userFound: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.successSoft, borderRadius: radius.field, padding: space[3] },
-  userFoundName: { fontSize: text.base, fontWeight: weight.bold, color: c.success },
-  userFoundRole: { fontSize: text.xs, color: c.textMuted, textTransform: 'capitalize' },
-  userNotFound: { backgroundColor: c.dangerSoft, borderRadius: radius.field, padding: space[3] },
-  userNotFoundText: { fontSize: text.sm, color: c.danger },
-  // Footer sin borde: solo aire, como eventos/nuevo.
-  footer: { paddingHorizontal: space[4], paddingTop: space[3] },
-  submitBtn: { height: touch.button, justifyContent: 'center', borderRadius: radius.button, backgroundColor: c.brand, alignItems: 'center', ...(c.isDark ? {} : brandShadow(c.brand)) },
-  submitBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
+
+const st = StyleSheet.create({
+  campoFila: { flexDirection: 'row', alignItems: 'center' },
+  campo: { flex: 1, minHeight: ui.rowMin, paddingHorizontal: 16 },
+  cuerpo: { minHeight: 240, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, textAlignVertical: 'top' },
 });

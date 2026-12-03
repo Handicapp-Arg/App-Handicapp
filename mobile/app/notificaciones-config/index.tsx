@@ -1,19 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Switch, Linking } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, ActivityIndicator, Linking, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronRight, Bell } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Bell, Users } from 'lucide-react-native';
 import * as SecureStore from '../../lib/secure-storage';
 import * as Notifications from 'expo-notifications';
 import api from '../../lib/api';
 import { registerForPushNotifications } from '../../lib/push-notifications';
 import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
-import { colors } from '../../lib/colors';
 import { Routes, nav } from '../../lib/routes';
-import { useTheme, type ThemeColors } from '../../lib/theme';
-import { space, text, radius, weight, touch } from '../../styles/tokens';
+import { useTheme } from '../../lib/theme';
+import { colors } from '../../lib/colors';
+import { usePieConBarra } from '../../lib/barra';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Section, Row, IconTile, Toggle } from '../../components/ui';
 import { useNotificationSettings, useEventTypes } from '../../hooks/use-notification-settings';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -31,7 +31,7 @@ const ROLE_NAMES = ['propietario', 'establecimiento', 'veterinario', 'admin', 's
 /* ─── Interruptor personal de push (visible para TODOS los usuarios) ───
  * Apagarlo borra el token en el servidor: se deja de recibir de verdad, no es
  * un mute local. Prenderlo vuelve a pedir permiso y re-registra. */
-function PushMasterSwitch({ c, s }: { c: ThemeColors; s: Styles }) {
+function usePushMaestro() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,10 +43,9 @@ function PushMasterSwitch({ c, s }: { c: ThemeColors; s: Styles }) {
     })();
   }, []);
 
-  const onToggle = async () => {
+  const toggle = async () => {
     if (busy || enabled === null) return;
     setBusy(true);
-    haptic.selection();
     try {
       if (enabled) {
         await api.post('/auth/push-token', { token: null });
@@ -58,6 +57,7 @@ function PushMasterSwitch({ c, s }: { c: ThemeColors; s: Styles }) {
           await api.post('/auth/push-token', { token });
           await SecureStore.setItemAsync('push_enabled', 'on');
           setEnabled(true);
+          haptic.success();
         } else {
           // Permiso denegado a nivel sistema: solo se revierte desde Ajustes.
           Linking.openSettings();
@@ -70,46 +70,17 @@ function PushMasterSwitch({ c, s }: { c: ThemeColors; s: Styles }) {
     }
   };
 
-  return (
-    <View style={s.masterRow}>
-      <View style={s.masterLeft}>
-        <View style={s.masterIcon}>
-          <Bell size={19} color={c.brand} strokeWidth={2} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.masterTitle}>Notificaciones push</Text>
-          <Text style={s.masterDesc}>
-            {enabled === false
-              ? 'No vas a recibir avisos en este teléfono.'
-              : 'Avisos de eventos, turnos y actividad en este teléfono.'}
-          </Text>
-        </View>
-      </View>
-      {enabled === null || busy ? (
-        <ActivityIndicator size="small" color={c.brand} />
-      ) : (
-        <Switch
-          value={enabled}
-          onValueChange={onToggle}
-          trackColor={{ true: c.brand, false: c.borderStrong }}
-          thumbColor={colors.white}
-          accessibilityRole="switch"
-          accessibilityLabel="Notificaciones push"
-          accessibilityState={{ checked: enabled }}
-        />
-      )}
-    </View>
-  );
+  return { enabled, busy, toggle };
 }
 
 export default function NotificacionesConfigScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { user } = useAuth();
   const { data: settings, isLoading: loadingSettings } = useNotificationSettings();
   const { data: eventTypes = [], isLoading: loadingTypes } = useEventTypes();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const push = usePushMaestro();
 
   const isAdmin = user?.role === 'admin';
   const isLoading = isAdmin && (loadingSettings || loadingTypes);
@@ -123,69 +94,56 @@ export default function NotificacionesConfigScreen() {
     }
   }
 
+  const dispositivo = Platform.OS === 'ios' ? 'En este iPhone' : 'En este teléfono';
+
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <>
       <ScreenHeader showBack title="Notificaciones" backTo={Routes.mas} />
+      <ScrollView
+        style={{ flex: 1, backgroundColor: c.bg }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: pie }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Section
+          header="Por dónde"
+          separatorIndent={58}
+          footer="Aunque apagues Push, todo queda en Avisos."
+        >
+          <Row
+            left={<IconTile color={c.sys.red}><Bell size={18} color={colors.white} strokeWidth={2.4} /></IconTile>}
+            title="Push"
+            subtitle={push.enabled === false ? 'No vas a recibir avisos acá' : dispositivo}
+            right={push.enabled === null || push.busy
+              ? <ActivityIndicator color={c.brand} />
+              : <Toggle value={push.enabled} onValueChange={() => { void push.toggle(); }} />}
+            accessibilityLabel="Notificaciones push"
+          />
+        </Section>
 
-      {isLoading ? (
-        <View style={s.centered}>
-          <ActivityIndicator color={c.brand} />
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={s.list} showsVerticalScrollIndicator={false}>
-          <PushMasterSwitch c={c} s={s} />
-
-          {isAdmin && (
-            <View style={s.rolesList}>
-              <Text style={s.rolesTitle}>Por tipo de evento y rol</Text>
-              {ROLE_NAMES.map((role) => {
-                const activos = settingsByRole[role]?.length ?? 0;
-                return (
-                  <TouchableOpacity
-                    key={role}
-                    style={s.roleRow}
-                    onPress={() => { haptic.selection(); nav.push(router, Routes.notificacionesConfigRol(role)); }}
-                    activeOpacity={0.6}
-                    accessibilityRole="button"
-                    accessibilityLabel={ROLE_LABELS[role] ?? role}
-                  >
-                    <Text style={s.roleLabel}>{ROLE_LABELS[role] ?? role}</Text>
-                    <Text style={s.roleValue}>{activos} de {eventTypes.length} activos</Text>
-                    <ChevronRight size={16} color={c.textFaint} strokeWidth={2} />
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          )}
-        </ScrollView>
-      )}
-    </View>
+        {isAdmin ? (
+          isLoading ? (
+            <ActivityIndicator color={c.brand} style={{ marginTop: 32 }} />
+          ) : (
+            <Section
+              header="Por tipo de evento y rol"
+              separatorIndent={58}
+              footer="Qué eventos le avisan a cada rol cuando se cargan."
+            >
+              {ROLE_NAMES.map((role) => (
+                <Row
+                  key={role}
+                  left={<IconTile color={c.sys.blue}><Users size={17} color={colors.white} strokeWidth={2.4} /></IconTile>}
+                  title={ROLE_LABELS[role] ?? role}
+                  value={`${settingsByRole[role]?.length ?? 0} de ${eventTypes.length}`}
+                  chevron
+                  onPress={() => nav.push(router, Routes.notificacionesConfigRol(role))}
+                />
+              ))}
+            </Section>
+          )
+        ) : null}
+      </ScrollView>
+    </>
   );
 }
-
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: space[4], gap: space[6], paddingBottom: space[10] },
-
-  masterRow: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  masterLeft: { flexDirection: 'row', alignItems: 'center', gap: space[3], flex: 1 },
-  masterIcon: {
-    width: 40, height: 40, borderRadius: radius.full,
-    backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center',
-  },
-  masterTitle: { fontSize: text.base, fontWeight: weight.bold, color: c.text, letterSpacing: -0.2 },
-  masterDesc: { fontSize: text.sm, color: c.textMuted, marginTop: 2, lineHeight: 19 },
-
-  rolesList: { gap: space[1] },
-  rolesTitle: { fontSize: text.sm, fontWeight: weight.bold, color: c.textFaint, marginBottom: space[2], textTransform: 'uppercase', letterSpacing: 0.3 },
-  roleRow: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    minHeight: touch.min + 8,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border,
-  },
-  roleLabel: { flex: 1, fontSize: text.md, fontWeight: weight.regular, color: c.text, letterSpacing: -0.2 },
-  roleValue: { fontSize: text.sm, color: c.textFaint },
-});

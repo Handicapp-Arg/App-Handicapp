@@ -1,8 +1,9 @@
 import { useMemo, useState, useEffect } from 'react';
 import type { ComponentType } from 'react';
 import {
-  ScrollView, View, Text, StyleSheet, ActivityIndicator, Pressable, Linking,
+  ScrollView, View, Text, StyleSheet, ActivityIndicator, Pressable, Linking, Image,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
 import {
   Check, Rocket, Zap, Crown, Building2, Lock, ArrowRight,
@@ -17,7 +18,7 @@ import { haptic } from '../lib/haptics';
 import { colors } from '../lib/colors';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { space, text, radius, weight, shadow } from '../styles/tokens';
-import { useCommonStyles } from '../styles/common';
+import { Section, Row, ios, ui } from '../components/ui';
 import { entradaFila } from '../styles/motion';
 import { Routes } from '../lib/routes';
 import { formatMoney } from '../lib/currency';
@@ -27,7 +28,7 @@ import {
 import { FormSheet } from '../components/FormSheet';
 import { vence } from '../lib/fechas';
 import { usePieConBarra } from '../lib/barra';
-import { VENDE_PLANES } from '../lib/tienda';
+import { VENDE_PLANES, LIMITE_PLAN_NEUTRO } from '../lib/tienda';
 
 /** Extrae un mensaje de error legible de una respuesta de axios. */
 function errMessage(err: unknown, fallback: string): string {
@@ -405,7 +406,6 @@ export default function MiPlanScreen() {
   const { user } = useAuth();
   const pie = usePieConBarra();
   const { c } = useTheme();
-  const { typography } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
 
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
@@ -418,135 +418,116 @@ export default function MiPlanScreen() {
     .filter((p) => p.role_target === roleTarget)
     .sort((a, b) => a.tier - b.tier);
 
-  // Plan actual (para derivar identidad del tier del bloque superior).
   const currentPlan = myPlans.find((p) => p.tier_key === status?.plan);
-  const currentMeta = currentPlan
-    ? tierMetaOf(tierKindOf(currentPlan), c)
-    : tierMetaOf('free', c);
 
   const usagePct = status && status.horse_limit
     ? Math.min(1, status.horse_count / status.horse_limit)
-    : 0;
+    : status ? 1 : 0;
 
-  const expires = status?.plan_expires_at
-    ? vence(status.plan_expires_at)
-    : null;
+  const expires = status?.plan_expires_at ? vence(status.plan_expires_at) : null;
 
   // El tope de equipo lo sabe el CATÁLOGO, no el status: el recuento real de
   // gente no lo expone ningún endpoint, así que mostramos el tope y nada más.
   const staffLimit = currentPlan?.staff_limit ?? null;
 
   return (
-    <View style={s.root}>
+    <>
       <ScreenHeader title="Mi plan" showBack backTo={Routes.mas} />
-      <ScrollView contentContainerStyle={[s.content, { paddingBottom: pie }]} showsVerticalScrollIndicator={false}>
-
-        {/* Hero invertido: el dato hero es el nombre del plan, nada más.
-            `c.text` de fondo y `c.bg` de tinta se dan vuelta solos en oscuro. */}
+      <ScrollView
+        style={s.root}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingTop: 8, paddingBottom: pie }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Tarjeta del plan: tinte de la app, como la tarjeta de un pase de Wallet. */}
         {loadingStatus || !status ? (
-          // Misma silueta que la tarjeta real: si no, al cargar salta todo.
-          <Skeleton height={168} borderRadius={radius.sheet} />
+          <View style={{ marginHorizontal: ui.inset }}>
+            <Skeleton height={186} borderRadius={ui.groupRadius} />
+          </View>
         ) : (
-          <Animated.View entering={entradaFila(0)} style={s.heroCard}>
-            <View style={s.heroTop}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.heroEyebrow}>Tu plan</Text>
-                <Text style={s.heroPlan} numberOfLines={1}>{status.label}</Text>
-              </View>
-              <View style={s.heroChip}>
-                <Text style={s.heroChipText}>
-                  {status.price_ars > 0 ? 'Activo' : 'Gratis'}
-                </Text>
-              </View>
-            </View>
-
+          <Animated.View entering={entradaFila(0)} style={[s.hero, { backgroundColor: c.brand }]}>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.10)', 'rgba(0,0,0,0.28)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Image
+              source={require('../assets/isotipo.png')}
+              style={[s.heroMarca, { tintColor: c.onBrand }]}
+              resizeMode="contain"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            />
+            <Text style={[ios.subhead, s.heroEyebrow, { color: c.onBrand }]}>Tu plan</Text>
+            <Text style={[ios.largeTitle, { color: c.onBrand }]} numberOfLines={1}>{status.label}</Text>
             {/* En iOS no se muestran precios (App Store 3.1.1, ver lib/tienda). */}
-            {VENDE_PLANES && status.price_ars > 0 && (
-              <View style={s.heroPrecioRow}>
-                <Text style={s.heroPrecio}>{formatMoney(status.price_ars)}</Text>
-                <Text style={s.heroPrecioUnidad}>por mes</Text>
-              </View>
-            )}
-            {expires ? <Text style={s.heroVence}>{expires}</Text> : null}
-          </Animated.View>
-        )}
+            {VENDE_PLANES && status.price_ars > 0 ? (
+              <Text style={[ios.subhead, { color: c.onBrand, opacity: 0.85 }]}>
+                {formatMoney(status.price_ars)} por mes
+              </Text>
+            ) : null}
 
-        {/* Lo que estás usando */}
-        {status && (
-          <Animated.View entering={entradaFila(1)} style={s.bloque}>
-            <Text style={typography.sectionEyebrow}>Lo que estás usando</Text>
-
-            <View style={s.usoItem}>
-              <View style={s.usageRow}>
-                <Text style={s.usageLabel}>Caballos</Text>
-                <Text style={s.usageValue}>
-                  {status.horse_limit == null
-                    ? `${status.horse_count} · sin tope`
-                    : `${status.horse_count} de ${status.horse_limit}`}
-                </Text>
-              </View>
-              <View style={s.progressTrack}>
-                <View
-                  style={[
-                    s.progressFill,
-                    {
-                      width: status.horse_limit == null ? '100%' : `${Math.round(usagePct * 100)}%`,
-                      backgroundColor: status.is_limited ? c.danger : c.brand,
-                    },
-                  ]}
-                />
-              </View>
-              {status.is_limited && (
-                <Text style={s.limitWarn}>Alcanzaste el límite de caballos de tu plan.</Text>
-              )}
+            <View style={s.heroUso}>
+              <Text style={[ios.headline, { color: c.onBrand, flex: 1 }]}>Caballos</Text>
+              <Text style={[ios.headline, { color: c.onBrand, fontVariant: ['tabular-nums'] }]}>
+                {status.horse_limit == null
+                  ? `${status.horse_count} · sin tope`
+                  : `${status.horse_count} de ${status.horse_limit}`}
+              </Text>
             </View>
-
-            {staffLimit != null && staffLimit > 0 && (
-              <View style={s.usoItem}>
-                <View style={s.usageRow}>
-                  <Text style={s.usageLabel}>Gente en tu equipo</Text>
-                  <Text style={s.usageValue}>hasta {staffLimit}</Text>
+            <View style={s.heroPista}>
+              <View style={[s.heroRelleno, { width: `${Math.round(usagePct * 100)}%`, backgroundColor: c.onBrand }]} />
+            </View>
+            {status.is_limited ? (
+              <View style={s.heroAviso}>
+                <View style={[s.heroAvisoPunto, { backgroundColor: c.sys.orange }]}>
+                  <Text style={s.heroAvisoBang}>!</Text>
                 </View>
+                <Text style={[ios.footnote, { color: c.onBrand, fontWeight: '500' }]}>{LIMITE_PLAN_NEUTRO}</Text>
               </View>
-            )}
+            ) : null}
+            {expires ? (
+              <Text style={[ios.footnote, { color: c.onBrand, opacity: 0.85, marginTop: 6 }]}>{expires}</Text>
+            ) : null}
           </Animated.View>
         )}
 
-        {/* Incluye */}
-        {status && (
-          <Animated.View entering={entradaFila(2)} style={s.bloque}>
-            <Text style={typography.sectionEyebrow}>Incluye</Text>
-            {status.features.length > 0 ? (
-              <View style={{ gap: space[3] }}>
-                {status.features.map((f) => (
-                  <FeatureRow
-                    key={f} label={featureLabel(f)} featureKey={f}
-                    accent={currentMeta.accent} soft={currentMeta.soft} textColor={c.text} s={s}
-                  />
-                ))}
-              </View>
-            ) : (
-              <Text style={s.emptyText}>Tu plan actual no incluye funciones adicionales.</Text>
-            )}
-          </Animated.View>
-        )}
+        {/* Qué incluye: lista agrupada. En iOS cierra con el texto neutro. */}
+        {status ? (
+          <Section
+            header="Incluye"
+            footer={VENDE_PLANES ? undefined : 'Los cambios de plan no están disponibles en la app.'}
+          >
+            <Row
+              left={<Tilde c={c} />}
+              title={status.horse_limit == null ? 'Caballos ilimitados' : `Hasta ${status.horse_limit} caballos`}
+              value={`${status.horse_count} en uso`}
+            />
+            {staffLimit != null && staffLimit > 0 ? (
+              <Row left={<Tilde c={c} />} title={`Hasta ${staffLimit} en el equipo`} />
+            ) : null}
+            {status.features.map((f) => (
+              <Row key={f} left={<Tilde c={c} />} title={featureLabel(f)} />
+            ))}
+          </Section>
+        ) : null}
 
         {/* Catálogo del rol, con precios y compra. En iOS no existe: ahí la app
             solo muestra el plan actual, el uso y lo que incluye. */}
         {VENDE_PLANES && (
         <View style={s.bloque}>
-          <Text style={typography.sectionEyebrow}>Planes disponibles</Text>
+          <Text style={[ios.subhead, s.bloqueTitulo, { color: c.text }]}>Planes disponibles</Text>
           {loadingCatalog ? (
-            // Dos tarjetas fantasma con la altura de las reales.
-            <View style={{ gap: space[3] }}>
-              <Skeleton height={230} borderRadius={radius.xl} />
-              <Skeleton height={230} borderRadius={radius.xl} />
+            <View style={{ gap: 12 }}>
+              <Skeleton height={230} borderRadius={ui.groupRadius} />
+              <Skeleton height={230} borderRadius={ui.groupRadius} />
             </View>
           ) : myPlans.length === 0 ? (
             <Text style={s.emptyText}>No hay planes disponibles para tu rol por ahora.</Text>
           ) : (
             <>
-              <View style={{ gap: space[3] }}>
+              <View style={{ gap: 12 }}>
                 {myPlans.map((p, i) => (
                   <Animated.View key={p.id} entering={entradaFila(i + 3)}>
                     <PlanCard
@@ -559,7 +540,6 @@ export default function MiPlanScreen() {
                 ))}
               </View>
 
-              {/* Sello de confianza: medios de pago */}
               <View style={s.trustSeal}>
                 <PaymentMethods size="sm" style={{ justifyContent: 'center' }} />
                 <Text style={s.payHint}>Pagás con tarjeta vía MercadoPago</Text>
@@ -571,57 +551,44 @@ export default function MiPlanScreen() {
       </ScrollView>
 
       {VENDE_PLANES && <CheckoutSheet visible={!!checkoutPlan} plan={checkoutPlan} onClose={() => setCheckoutPlan(null)} c={c} s={s} />}
+    </>
+  );
+}
+
+/** Tilde chica de "incluido": círculo suave del tinte con ✓. */
+function Tilde({ c }: { c: ThemeColors }) {
+  return (
+    <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center' }}>
+      <Check size={13} color={c.brand} strokeWidth={3.2} />
     </View>
   );
 }
+
 
 type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   masBeneficios: { fontSize: text.sm, color: c.textFaint, marginTop: 2, marginLeft: 30 },
   root: { flex: 1, backgroundColor: c.bg },
-  content: { paddingHorizontal: space[5], paddingTop: space[3] },
+
+  /* Tarjeta del plan (tinte), radio 26 como las listas. */
+  hero: {
+    marginHorizontal: ui.inset, borderRadius: 28, padding: 20, paddingTop: 18,
+    overflow: 'hidden',
+  },
+  heroMarca: { position: 'absolute', right: -18, top: -14, width: 150, height: 150, opacity: 0.12 },
+  heroEyebrow: { fontWeight: '600', opacity: 0.85 },
+  heroUso: { flexDirection: 'row', alignItems: 'baseline', marginTop: 18 },
+  heroPista: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden', marginTop: 10 },
+  heroRelleno: { height: 8, borderRadius: 4 },
+  heroAviso: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
+  heroAvisoPunto: { width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  heroAvisoBang: { color: '#fff', fontSize: 11, fontWeight: '800', lineHeight: 13 },
+  bloqueTitulo: { fontWeight: '600', paddingLeft: 20 },
 
   emptyText: { fontSize: text.sm, color: c.textFaint },
 
-  /* Hero invertido: un solo dato grande, el nombre del plan. */
-  heroCard: {
-    backgroundColor: c.text, borderRadius: radius.sheet,
-    padding: space[5], gap: space[1],
-  },
-  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
-  heroEyebrow: { fontSize: text.xs, color: c.textMuted },
-  heroPlan: {
-    fontSize: text.display, fontWeight: weight.bold, color: c.bg,
-    letterSpacing: -1.4, marginTop: 3,
-  },
-  // Chip sobre superficie invertida: fondo del color del fondo de pantalla,
-  // texto en verde. Se da vuelta solo en oscuro, igual que la tarjeta.
-  heroChip: {
-    height: 28, paddingHorizontal: space[3],
-    borderRadius: radius.full, backgroundColor: c.bg,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  heroChipText: { fontSize: text.xs, fontWeight: weight.bold, color: c.brand },
-  heroPrecioRow: { flexDirection: 'row', alignItems: 'baseline', gap: space[1] + 2, marginTop: space[4] },
-  heroPrecio: {
-    fontSize: text.xl, fontWeight: weight.bold, color: c.bg,
-    letterSpacing: -1, fontVariant: ['tabular-nums'],
-  },
-  heroPrecioUnidad: { fontSize: text.sm, color: c.textMuted },
-  heroVence: { fontSize: text.xs, color: c.textMuted, marginTop: space[1] + 2 },
-
-  bloque: { marginTop: space[7], gap: space[3] },
-  usoItem: { gap: space[2] },
-  usageRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space[3] },
-  usageLabel: { flex: 1, fontSize: text.md, fontWeight: weight.medium, color: c.text },
-  usageValue: { fontSize: text.base, color: c.textMuted, fontVariant: ['tabular-nums'] },
-  progressTrack: {
-    height: 8, borderRadius: radius.full, backgroundColor: c.border, overflow: 'hidden',
-  },
-  progressFill: { height: '100%', borderRadius: radius.full },
-  limitWarn: { fontSize: text.xs, fontWeight: weight.medium, color: c.danger },
-
+  bloque: { marginTop: 28, gap: 8, marginHorizontal: ui.inset },
   /* ─── Plan cards: superficie + sombra suave, sin franjas ni badges flotantes ─── */
   planCard: {
     backgroundColor: c.surface, borderRadius: radius.xl,

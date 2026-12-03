@@ -1,486 +1,305 @@
-import { useState, useMemo, useRef, useCallback, memo } from 'react';
-import {
-  View, Text, StyleSheet, FlatList, RefreshControl, ScrollView, Alert,
-} from 'react-native';
-import Animated from 'react-native-reanimated';
+import { useState, useMemo, useRef, useCallback, type ReactNode } from 'react';
+import { View, Text, StyleSheet, FlatList, RefreshControl, Alert, Pressable } from 'react-native';
 import { useScrollToTop } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import { Check, List, CalendarDays, Trash2, Plus, Pencil } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAgenda, useCompleteAppointment, useDeleteAppointment, APPOINTMENT_TYPES, makeAppointmentTypeColors, type ServiceAppointment } from '../../../hooks/use-agenda';
+import { Check, Trash2, Plus, Pencil, CalendarDays, CalendarCheck } from 'lucide-react-native';
+import { useAgenda, useCompleteAppointment, useDeleteAppointment, APPOINTMENT_TYPES, type ServiceAppointment } from '../../../hooks/use-agenda';
 import { useHorses } from '../../../hooks/use-horses';
-import { AppImage } from '../../../components/AppImage';
 import { MonthCalendar } from '../../../components/MonthCalendar';
-import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
 import { Skeleton } from '../../../components/Skeleton';
-import { PressableScale } from '../../../components/PressableScale';
+import { ScreenHeader } from '../../../components/ScreenHeader';
+import { ActionSheet } from '../../../components/ActionSheet';
+import { FilaTurno } from '../../../components/agenda/FilaTurno';
+import { Section, Segmented, Button, Card, ios, ui } from '../../../components/ui';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { space, text, radius, weight, shadow } from '../../../styles/tokens';
 import { usePieConBarra } from '../../../lib/barra';
-import { entradaLista } from '../../../styles/motion';
-import { hora, fechaHumana, diaLargo } from '../../../lib/fechas';
-import { ActionSheet } from '../../../components/ActionSheet';
-import { SwipeableRow } from '../../../components/SwipeableRow';
+import { diaLargo, diaISO } from '../../../lib/fechas';
 import { esRolDeCampo } from '../../../lib/pestanas';
 import { useAuth } from '../../../lib/auth';
 import { AgendaCampo } from '../../../components/campo/AgendaCampo';
 import { Routes, nav } from '../../../lib/routes';
 
-/**
- * El color de la barrita de cada turno sale del THEME vía
- * `makeAppointmentTypeColors`: un solo mapeo tipo -> token semántico para toda
- * la app, que se lee igual en claro y en oscuro sin escribir un hexadecimal.
- */
-const colorDeTipo = (tipo: string, c: ThemeColors) => {
-  const paleta = makeAppointmentTypeColors(c);
-  return (paleta[tipo] ?? paleta.otro).text;
-};
+type Grupo = { clave: string; titulo: string; turnos: ServiceAppointment[] };
 
-/** Etiquetas relativas: son las únicas que justifican repetir el día abajo. */
-const RELATIVAS = new Set(['Hoy', 'Mañana', 'Ayer']);
+const ymd = (iso: string) => diaISO(new Date(iso));
+const capital = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
-type Grupo = { clave: string; titulo: string; detalle: string; turnos: ServiceAppointment[] };
-
-/**
- * Fila de turno: hora, barrita de color y TÍTULO SOLO.
- *
- * No lleva subtítulo a propósito (pedido del dueño): la agenda se mira de
- * reojo para saber qué hay, y una segunda línea por fila convierte la pestaña
- * en un bloque de texto. El caballo y el tipo se ven al tocar la fila.
- */
-const FilaTurno = memo(function FilaTurno({
-  appt, fotoCaballo, onComplete, onDelete, onAbrirMenu, isLast, c, s,
-}: {
-  appt: ServiceAppointment;
-  /** Foto del caballo del turno. La respuesta de agenda no la trae: se cruza
-   *  en la pantalla contra el listado de caballos, que sí la tiene. */
-  fotoCaballo?: string | null;
-  onComplete: (id: string) => void;
-  onDelete: (id: string) => void;
-  onAbrirMenu: (appt: ServiceAppointment) => void;
-  isLast?: boolean;
-  c: ThemeColors;
-  s: Styles;
-}) {
-  // Las acciones del swipe se memorizan: si fueran un array literal nuevo en
-  // cada render, `SwipeableRow` rearmaría su contenido derecho cada vez.
-  const acciones = useMemo(() => [
-    ...(appt.completed ? [] : [{
-      label: 'Completar',
-      Icon: Check,
-      color: c.success,
-      onPress: () => onComplete(appt.id),
-      accessibilityLabel: 'Marcar turno como completado',
-    }]),
-    {
-      label: 'Eliminar',
-      Icon: Trash2,
-      color: c.danger,
-      onPress: () => onDelete(appt.id),
-      accessibilityLabel: 'Eliminar turno',
-    },
-  ], [appt.completed, appt.id, c.success, c.danger, onComplete, onDelete]);
-
-  const abrir = useCallback(() => { haptic.selection(); onAbrirMenu(appt); }, [appt, onAbrirMenu]);
-
-  const subtitulo = [appt.horse?.name, appt.professional?.trim()]
-    .filter(Boolean)
-    .join(' · ');
-
-  // El ActionSheet NO vive acá: uno por fila significaba montar un BottomSheet
-  // por turno (5 useSharedValue, 2 useAnimatedStyle y un Gesture.Pan cada uno)
-  // aunque estuviera cerrado. Ahora hay UNO solo a nivel de pantalla.
+/** Botón de ícono para la barra nativa (en iOS 26 la barra lo pone sobre vidrio). */
+function BotonBarra({ onPress, label, children }: { onPress: () => void; label: string; children: ReactNode }) {
   return (
-    <SwipeableRow acciones={acciones}>
-      <PressableScale
-        style={[s.fila, !isLast && s.filaDivisor, appt.completed && s.filaCompletada]}
-        onPress={abrir}
-        accessibilityRole="button"
-        accessibilityLabel={`Turno ${appt.title}`}
-      >
-        <Text style={s.filaHora}>{hora(appt.scheduled_at)}</Text>
-        <View style={[s.filaBarra, { backgroundColor: colorDeTipo(appt.type, c) }]} />
-
-        <View style={s.filaTexto}>
-          <Text style={s.filaTitulo} numberOfLines={1}>{appt.title}</Text>
-          {/* De qué caballo es el turno y, si se cargó, con quién:
-              "Malbec · Dr. García". El separador aparece SOLO cuando hay las
-              dos partes; los turnos viejos no tienen profesional y no pueden
-              quedar con un " · " colgando.
-              Sin esta línea, "Veterinario a las 14:30" no dice a cuál de tus
-              caballos: es la pregunta central de la pantalla, no un adorno. */}
-          {!!subtitulo && <Text style={s.filaSub} numberOfLines={1}>{subtitulo}</Text>}
-        </View>
-
-        {/* La foto va al final, como sello: si se intercala antes del texto,
-            empuja el título y las filas dejan de arrancar a la misma altura. */}
-        {fotoCaballo ? (
-          <AppImage source={{ uri: fotoCaballo }} style={s.filaFoto} contentFit="cover" />
-        ) : appt.horse ? (
-          <View style={[s.filaFoto, s.filaFotoVacia]}>
-            <Text style={s.filaFotoInicial}>{appt.horse.name.charAt(0).toUpperCase()}</Text>
-          </View>
-        ) : null}
-      </PressableScale>
-    </SwipeableRow>
-  );
-});
-
-/** Misma silueta que la fila real (hora + barrita + una sola línea de título). */
-function FilaTurnoSkeleton({ s }: { s: Styles }) {
-  return (
-    <View style={s.fila}>
-      <Skeleton width={40} height={15} />
-      <View style={s.filaBarraHueco}>
-        <Skeleton width={3} height={38} borderRadius={radius.full} />
-      </View>
-      <View style={{ flex: 1, gap: 6 }}>
-        <Skeleton height={15} width="55%" />
-        <Skeleton height={12} width="32%" />
-      </View>
-      <Skeleton width={38} height={38} borderRadius={radius.md + 1} />
-    </View>
+    <Pressable
+      onPress={() => { haptic.selection(); onPress(); }}
+      hitSlop={8}
+      style={st.botonBarra}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      {children}
+    </Pressable>
   );
 }
 
+/**
+ * Agenda (propietario, establecimiento, encargado, veterinario): título grande,
+ * calendario semanal/mensual en tarjeta, el día elegido ("Hoy" por defecto) y
+ * la lista de turnos agrupada por día con segmentado Próximos/Todos.
+ * Deslizar una fila: "Hecho" (completar) y "Eliminar". Tocar: menú nativo.
+ */
 function AgendaScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const pie = usePieConBarra();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
+  const hoy = diaISO(new Date());
+
   const [upcoming, setUpcoming] = useState(true);
-  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const [monthCursor, setMonthCursor] = useState(() => new Date());
-  const { data: appointments, isLoading, isError, refetch, isRefetching } = useAgenda(viewMode === 'list' ? upcoming : false);
+  const [modoCal, setModoCal] = useState<'week' | 'month'>('week');
+  const [selectedDay, setSelectedDay] = useState<string>(hoy);
+  const [cursor, setCursor] = useState(() => new Date());
+
+  // Próximos y todos: el calendario y el día elegido necesitan también los
+  // pasados; la lista muestra lo que pide el segmentado.
+  const proximos = useAgenda(true);
+  const todos = useAgenda(false);
+  const lista = upcoming ? proximos : todos;
   const caballos = useHorses();
   const complete = useCompleteAppointment();
   const deleteAppt = useDeleteAppointment();
   const listRef = useRef<FlatList<Grupo>>(null);
   useScrollToTop(listRef);
-  // Un solo turno abierto a la vez: el menú es de la pantalla, no de la fila.
   const [turnoAbierto, setTurnoAbierto] = useState<ServiceAppointment | null>(null);
 
-  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-  /**
-   * Grupos por día en el orden en que vienen del backend (ya ordenados).
-   * El título es la fecha humana ("Hoy", "Mañana", "vie 5 sep") y el detalle
-   * repite el día largo SOLO cuando el título es relativo: "Hoy · jueves 19"
-   * ubica; "vie 5 sep · viernes 5 de septiembre" es ruido.
-   */
   const grupos = useMemo<Grupo[]>(() => {
     const salida: Grupo[] = [];
-    for (const a of appointments ?? []) {
+    for (const a of lista.data ?? []) {
       if (!a) continue;
-      const clave = ymd(new Date(a.scheduled_at));
+      const clave = ymd(a.scheduled_at);
       const ultimo = salida[salida.length - 1];
       if (ultimo?.clave === clave) { ultimo.turnos.push(a); continue; }
-      const titulo = fechaHumana(a.scheduled_at);
-      salida.push({
-        clave,
-        titulo,
-        detalle: RELATIVAS.has(titulo) ? diaLargo(a.scheduled_at) : '',
-        turnos: [a],
-      });
+      salida.push({ clave, titulo: capital(diaLargo(a.scheduled_at)), turnos: [a] });
     }
     return salida;
-  }, [appointments]);
+  }, [lista.data]);
 
   const markedDays = useMemo(
-    () => new Set((appointments ?? []).filter(Boolean).map((a) => ymd(new Date(a.scheduled_at)))),
-    [appointments],
+    () => new Set((todos.data ?? []).filter(Boolean).map((a) => ymd(a.scheduled_at))),
+    [todos.data],
   );
-  const dayAppts = (appointments ?? []).filter((a) => !!a && ymd(new Date(a.scheduled_at)) === selectedDay);
+  const delDia = useMemo(
+    () => (todos.data ?? []).filter((a) => !!a && ymd(a.scheduled_at) === selectedDay),
+    [todos.data, selectedDay],
+  );
+  const cantProximos = (proximos.data ?? []).filter((a) => a && !a.completed).length;
 
   /**
-   * Los tres callbacks que bajan a cada fila se estabilizan con useCallback:
-   * antes `onComplete={(id) => complete.mutate(id)}` creaba una función nueva
-   * por fila en cada render, lo que rompía cualquier memoización posible.
+   * La respuesta de agenda trae del caballo solo `{ id, name }`: la foto se
+   * cruza contra el listado de caballos, que ya está cacheado.
    */
-  const handleDelete = useCallback((id: string) => {
-    Alert.alert('Eliminar turno', '¿Querés eliminar este turno?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => { haptic.medium(); deleteAppt.mutate(id); } },
-    ]);
-    // `mutate` es estable en react-query; el objeto de la mutación no lo es.
-  }, [deleteAppt.mutate]);
-
-  /**
-   * La respuesta de agenda trae del caballo solo `{ id, name }`, sin la foto.
-   * En vez de pedirle al backend un campo más, se cruza contra el listado de
-   * caballos, que la app ya tiene cargado y cacheado: misma foto, cero
-   * consultas extra.
-   */
-  const fotosPorCaballo = useMemo(() => {
+  const fotos = useMemo(() => {
     const m: Record<string, string | null> = {};
     for (const h of caballos.data ?? []) m[h.id] = h.image_url;
     return m;
   }, [caballos.data]);
 
+  const handleDelete = useCallback((id: string) => {
+    Alert.alert('Eliminar turno', '¿Querés eliminar este turno?', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Eliminar', style: 'destructive', onPress: () => { haptic.medium(); deleteAppt.mutate(id); } },
+    ]);
+  }, [deleteAppt.mutate]);
   const handleComplete = useCallback((id: string) => { complete.mutate(id); }, [complete.mutate]);
   const abrirMenu = useCallback((appt: ServiceAppointment) => setTurnoAbierto(appt), []);
-  const cerrarMenu = useCallback(() => setTurnoAbierto(null), []);
 
   const irANuevo = () => { haptic.medium(); nav.push(router, Routes.agendaNuevo); };
+  const irAEditar = useCallback((appt: ServiceAppointment) => nav.push(router, Routes.agendaEditar(appt.id)), [router]);
 
-  // El ActionSheet ya cierra la hoja y recién después dispara la acción, así
-  // que acá solo queda navegar: la transición del stack no compite con el
-  // fondo oscuro de la hoja.
-  const irAEditar = useCallback((appt: ServiceAppointment) => {
-    nav.push(router, Routes.agendaEditar(appt.id));
-  }, [router]);
+  const refrescar = () => { void proximos.refetch(); void todos.refetch(); };
 
-  /**
-   * `renderItem` estable: si fuera una closure nueva en cada render, la
-   * FlatList re-renderizaría todas sus celdas montadas ante cualquier cambio
-   * de estado de la pantalla (abrir el menú, tirar para refrescar).
-   */
-  const renderGrupo = useCallback(({ item }: { item: Grupo }) => (
-    <View style={s.grupo}>
-      <View style={s.grupoHead}>
-        <Text style={s.grupoTitulo}>{item.titulo}</Text>
-        {item.detalle ? <Text style={s.grupoDetalle}>{item.detalle}</Text> : null}
-      </View>
-      {item.turnos.map((appt, i) => (
-        <FilaTurno
-          key={appt.id}
-          appt={appt}
-          fotoCaballo={appt.horse ? fotosPorCaballo[appt.horse.id] : null}
-          onComplete={handleComplete}
-          onDelete={handleDelete}
-          onAbrirMenu={abrirMenu}
-          isLast={i === item.turnos.length - 1}
-          c={c} s={s}
-        />
-      ))}
+  const elegirDia = (dia: string) => {
+    setSelectedDay(dia);
+    setCursor(new Date(`${dia}T12:00:00`));
+  };
+
+  const fila = (appt: ServiceAppointment) => (
+    <FilaTurno
+      key={appt.id}
+      appt={appt}
+      foto={appt.horse ? fotos[appt.horse.id] : null}
+      onPress={abrirMenu}
+      onComplete={handleComplete}
+      onDelete={handleDelete}
+    />
+  );
+
+  // Memorizado: ScreenHeader vuelve a configurar la barra cuando cambia `right`.
+  const botonesBarra = useMemo(() => (
+    <View style={st.barraDerecha}>
+      <BotonBarra
+        onPress={() => setModoCal((m) => (m === 'week' ? 'month' : 'week'))}
+        label={modoCal === 'week' ? 'Ver el mes' : 'Ver la semana'}
+      >
+        <CalendarDays size={22} color={c.text} strokeWidth={2} />
+      </BotonBarra>
+      <BotonBarra onPress={irANuevo} label="Nuevo turno">
+        <Plus size={24} color={c.brand} strokeWidth={2.4} />
+      </BotonBarra>
     </View>
-  ), [s, c, handleComplete, handleDelete, abrirMenu]);
+  ), [modoCal, c.text, c.brand]);
 
-  /**
-   * Encabezado propio (título grande + dos acciones cuadradas), igual que la
-   * lista de caballos: es el índice de una pestaña, no una pantalla empujada.
-   * El `+` va en negro (`c.text`) porque el verde es la acción de guardar, no
-   * la de navegar.
-   */
+  const tituloDia = selectedDay === hoy ? 'Hoy' : capital(diaLargo(selectedDay));
+
   const encabezado = (
-    <View style={s.header}>
-      <Text style={s.titulo}>Agenda</Text>
-      <View style={s.headerAcciones}>
-        <PressableScale
-          style={s.btnSecundario}
-          onPress={() => { haptic.selection(); setViewMode(viewMode === 'list' ? 'calendar' : 'list'); }}
-          accessibilityRole="button"
-          accessibilityLabel={viewMode === 'list' ? 'Ver como calendario' : 'Ver como lista'}
-        >
-          {viewMode === 'list'
-            ? <CalendarDays size={20} color={c.text} strokeWidth={1.9} />
-            : <List size={20} color={c.text} strokeWidth={1.9} />}
-        </PressableScale>
-        <PressableScale
-          style={s.btnMas}
-          onPress={irANuevo}
-          accessibilityRole="button"
-          accessibilityLabel="Nuevo turno"
-        >
-          <Plus size={24} color={c.bg} strokeWidth={2.2} />
-        </PressableScale>
+    <View>
+      <ScreenHeader
+        title="Agenda"
+        large
+        right={botonesBarra}
+      />
+      {proximos.data ? (
+        <Text style={[ios.subhead, s.sub]}>
+          {cantProximos === 0 ? 'Sin turnos próximos' : `${cantProximos} turno${cantProximos === 1 ? '' : 's'} próximo${cantProximos === 1 ? '' : 's'}`}
+        </Text>
+      ) : null}
+
+      <View style={{ marginTop: 10 }}>
+        <MonthCalendar
+          monthCursor={cursor}
+          onMonthChange={setCursor}
+          selectedDay={selectedDay}
+          onSelectDay={elegirDia}
+          markedDays={markedDays}
+          mode={modoCal}
+          onToggleMode={() => setModoCal((m) => (m === 'week' ? 'month' : 'week'))}
+        />
       </View>
+
+      {/* El día elegido (por defecto, hoy). */}
+      {todos.isLoading ? null : delDia.length ? (
+        <Section header={tituloDia}>
+          {delDia.map(fila)}
+        </Section>
+      ) : (
+        <View style={{ marginTop: 20 }}>
+          <Text style={[ios.subhead, s.encabezadoGrupo]} accessibilityRole="header">{tituloDia}</Text>
+          <Card style={s.libre}>
+            <CalendarCheck size={44} color={c.textFaint} strokeWidth={1.8} />
+            <Text style={[ios.title3, { color: c.text, marginTop: 10 }]}>Día libre</Text>
+            <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>
+              {selectedDay === hoy ? 'No hay turnos para hoy.' : 'No hay turnos para este día.'}
+            </Text>
+            <Button
+              title="Agendar"
+              kind="secondary"
+              small
+              icon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
+              onPress={irANuevo}
+              style={{ marginTop: 14 }}
+            />
+          </Card>
+        </View>
+      )}
+
+      <View style={s.turnosHead}>
+        <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">Turnos</Text>
+        <Segmented
+          options={[{ value: 'proximos', label: 'Próximos' }, { value: 'todos', label: 'Todos' }] as const}
+          value={upcoming ? 'proximos' : 'todos'}
+          onChange={(v) => setUpcoming(v === 'proximos')}
+          style={{ width: 164 }}
+          height={32}
+        />
+      </View>
+
+      {lista.isLoading ? (
+        <Section>
+          {[1, 2, 3].map((i) => (
+            <View key={i} style={s.esqueleto}>
+              <Skeleton width={44} height={17} />
+              <Skeleton width={4} height={38} borderRadius={2} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <Skeleton height={16} width="60%" />
+                <Skeleton height={12} width="40%" />
+              </View>
+            </View>
+          ))}
+        </Section>
+      ) : lista.isError ? (
+        <ErrorState onRetry={refrescar} />
+      ) : !grupos.length ? (
+        <Text style={[ios.subhead, s.vacio]}>
+          {upcoming ? 'No tenés turnos próximos.' : 'Todavía no hay turnos.'}
+        </Text>
+      ) : null}
     </View>
   );
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      {viewMode === 'calendar' ? (
-        <ScrollView
-          contentContainerStyle={{ paddingBottom: pie }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
-        >
-          {encabezado}
-          {isError ? (
-            <ErrorState onRetry={() => refetch()} />
-          ) : (
-            <>
-              <MonthCalendar
-                monthCursor={monthCursor}
-                onMonthChange={setMonthCursor}
-                selectedDay={selectedDay}
-                onSelectDay={setSelectedDay}
-                markedDays={markedDays}
-              />
-              {/* El fade es del bloque del día (key = día), no de cada fila. */}
-              <Animated.View key={selectedDay ?? 'sin-dia'} entering={entradaLista()} style={s.calCuerpo}>
-                {!selectedDay ? (
-                  <Text style={s.calHint}>Tocá un día para ver sus turnos</Text>
-                ) : dayAppts.length === 0 ? (
-                  <Text style={s.calHint}>Sin turnos para este día</Text>
-                ) : (
-                  /*
-                   * Los turnos de UN día caben en pantalla (rara vez pasan de
-                   * una docena), así que el ScrollView + map se queda: meter
-                   * una FlatList anidada dentro de un ScrollView vertical es
-                   * peor que no virtualizar. Lo que sí se va es el `entering`
-                   * por fila: anima el bloque entero, no cada turno.
-                   */
-                  dayAppts.map((appt, index) => (
-                    <FilaTurno
-                      key={appt!.id}
-                      appt={appt!}
-                      fotoCaballo={appt!.horse ? fotosPorCaballo[appt!.horse.id] : null}
-                      onComplete={handleComplete}
-                      onDelete={handleDelete}
-                      onAbrirMenu={abrirMenu}
-                      isLast={index === dayAppts.length - 1}
-                      c={c} s={s}
-                    />
-                  ))
-                )}
-              </Animated.View>
-            </>
-          )}
-        </ScrollView>
-      ) : isLoading ? (
-        <View>
-          {encabezado}
-          <View style={s.esqueleto}>
-            <Skeleton width={90} height={17} />
-            {[1, 2, 3].map((i) => <FilaTurnoSkeleton key={i} s={s} />)}
-            <Skeleton width={110} height={17} style={{ marginTop: space[5] }} />
-            {[4, 5].map((i) => <FilaTurnoSkeleton key={i} s={s} />)}
-          </View>
-        </View>
-      ) : isError ? (
-        <View>
-          {encabezado}
-          <ErrorState onRetry={() => refetch()} />
-        </View>
-      ) : !grupos.length ? (
-        <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
-          {encabezado}
-          <EmptyState
-            icon="calendar-outline"
-            title={upcoming ? 'No hay turnos próximos' : 'Sin turnos registrados'}
-            message={upcoming ? 'No tenés turnos programados. Creá el primero.' : 'Los turnos veterinarios y de servicio aparecerán aquí.'}
-            actionLabel="Crear turno"
-            onAction={irANuevo}
+    <>
+      <FlatList
+        ref={listRef}
+        style={{ flex: 1, backgroundColor: c.bg }}
+        contentInsetAdjustmentBehavior="automatic"
+        ListHeaderComponent={encabezado}
+        data={lista.isLoading || lista.isError ? [] : grupos}
+        keyExtractor={(g) => g.clave}
+        renderItem={({ item }) => (
+          <Section header={item.titulo} style={{ marginTop: 14 }}>
+            {item.turnos.map(fila)}
+          </Section>
+        )}
+        contentContainerStyle={{ paddingBottom: pie }}
+        refreshControl={(
+          <RefreshControl
+            refreshing={proximos.isRefetching || todos.isRefetching}
+            onRefresh={refrescar}
+            tintColor={c.brand}
+            colors={[c.brand]}
           />
-        </ScrollView>
-      ) : (
-        // La entrada la hace la lista entera, una sola vez, no cada celda.
-        <Animated.View entering={entradaLista()} style={{ flex: 1 }}>
-          <FlatList
-            ref={listRef}
-            ListHeaderComponent={encabezado}
-            data={grupos}
-            keyExtractor={(g) => g.clave}
-            contentContainerStyle={{ paddingBottom: pie }}
-            renderItem={renderGrupo}
-            refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
-            showsVerticalScrollIndicator={false}
-            // Cada celda es un día entero (varios turnos): pocas de golpe y
-            // ventana chica alcanzan, y soltar las de fuera de pantalla saca
-            // sus gestos nativos de memoria.
-            initialNumToRender={6}
-            maxToRenderPerBatch={5}
-            windowSize={7}
-            ListFooterComponent={
-              <PressableScale
-                style={s.pasadosLink}
-                onPress={() => { haptic.selection(); setUpcoming(!upcoming); }}
-                accessibilityRole="button"
-                accessibilityLabel={upcoming ? 'Ver turnos anteriores' : 'Ver solo los próximos'}
-              >
-                <Text style={s.pasadosLinkText}>{upcoming ? 'Ver turnos anteriores' : 'Solo próximos'}</Text>
-              </PressableScale>
-            }
-          />
-        </Animated.View>
-      )}
+        )}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        maxToRenderPerBatch={5}
+        windowSize={7}
+      />
 
-      {/* UN solo menú de acciones para toda la agenda (antes: uno por fila). */}
+      {/* Un solo menú de acciones para toda la agenda (nativo en iOS). */}
       <ActionSheet
         visible={!!turnoAbierto}
-        onClose={cerrarMenu}
+        onClose={() => setTurnoAbierto(null)}
         title={turnoAbierto
           ? `${turnoAbierto.horse?.name ? `${turnoAbierto.horse.name} · ` : ''}${APPOINTMENT_TYPES[turnoAbierto.type]?.label ?? 'Turno'}`
           : undefined}
         acciones={turnoAbierto ? [
           ...(turnoAbierto.completed ? [] : [{
-            label: 'Marcar como completado',
+            label: 'Marcar como hecho',
             Icon: Check,
-            onPress: () => handleComplete(turnoAbierto.id),
+            onPress: () => { haptic.success(); handleComplete(turnoAbierto.id); },
           }]),
-          {
-            label: 'Editar turno',
-            Icon: Pencil,
-            onPress: () => irAEditar(turnoAbierto),
-          },
-          {
-            label: 'Eliminar turno',
-            Icon: Trash2,
-            destructiva: true,
-            onPress: () => handleDelete(turnoAbierto.id),
-          },
+          { label: 'Editar turno', Icon: Pencil, onPress: () => irAEditar(turnoAbierto) },
+          { label: 'Eliminar turno', Icon: Trash2, destructiva: true, onPress: () => handleDelete(turnoAbierto.id) },
         ] : []}
       />
-    </View>
+    </>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
+const st = StyleSheet.create({
+  barraDerecha: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  botonBarra: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+});
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  esqueleto: { paddingHorizontal: space[4] + 2, paddingTop: space[3] },
-
-  /* ─── Encabezado ───────────────────────────────────────────────────────── */
-  header: {
+  sub: { color: c.textMuted, paddingHorizontal: 20, marginTop: 2 },
+  encabezadoGrupo: { color: c.text, fontWeight: '600', paddingHorizontal: 20, marginBottom: 8 },
+  libre: { marginHorizontal: ui.inset, alignItems: 'center', paddingVertical: 24 },
+  turnosHead: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: space[4] + 2, paddingTop: space[3], paddingBottom: space[2],
+    paddingLeft: 20, paddingRight: ui.inset, marginTop: 28, marginBottom: 0,
   },
-  titulo: { fontSize: text['2xl'], fontWeight: weight.bold, color: c.text, letterSpacing: -1.1 },
-  headerAcciones: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  btnSecundario: {
-    width: 46, height: 46, borderRadius: radius.thumb,
-    backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center',
-    ...(c.isDark ? {} : shadow.sm),
-  },
-  btnMas: {
-    width: 46, height: 46, borderRadius: radius.thumb,
-    backgroundColor: c.text, alignItems: 'center', justifyContent: 'center',
-  },
-
-  /* ─── Grupos por día ───────────────────────────────────────────────────── */
-  grupo: { paddingHorizontal: space[4] + 2, marginTop: space[6] },
-  grupoHead: { flexDirection: 'row', alignItems: 'baseline', gap: space[2] },
-  grupoTitulo: { fontSize: text.md, fontWeight: weight.bold, color: c.text, letterSpacing: -0.4, textTransform: 'capitalize' },
-  grupoDetalle: { fontSize: text.sm, color: c.textFaint, flexShrink: 1 },
-
-  /* ─── Fila ─────────────────────────────────────────────────────────────── */
-  fila: { flexDirection: 'row', alignItems: 'center', gap: space[3] + 2, paddingVertical: space[3] + 2 },
-  filaDivisor: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  filaCompletada: { opacity: 0.45 },
-  filaHora: { width: 52, fontSize: text.md, fontWeight: weight.bold, color: c.text, fontVariant: ['tabular-nums'] },
-  filaBarra: { width: 3, height: 38, borderRadius: radius.full, flexShrink: 0 },
-  filaFoto: { width: 38, height: 38, borderRadius: radius.md + 1, backgroundColor: c.surfaceAlt, flexShrink: 0 },
-  filaFotoVacia: { alignItems: 'center', justifyContent: 'center' },
-  filaFotoInicial: { fontSize: text.base, fontWeight: weight.bold, color: c.textFaint },
-  // El esqueleto necesita ocupar el mismo ancho que la barrita real.
-  filaBarraHueco: { width: 3, flexShrink: 0 },
-  filaTexto: { flex: 1, minWidth: 0 },
-  filaTitulo: { fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  filaSub: { fontSize: text.sm, color: c.textMuted, marginTop: 2 },
-
-  /* ─── Calendario ───────────────────────────────────────────────────────── */
-  calCuerpo: { paddingHorizontal: space[4] + 2, marginTop: space[2] },
-  calHint: { fontSize: text.sm, color: c.textFaint, textAlign: 'center', paddingVertical: space[6] },
-
-  pasadosLink: { alignItems: 'center', paddingVertical: space[6], marginTop: space[2] },
-  pasadosLinkText: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
+  esqueleto: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 66 },
+  vacio: { color: c.textMuted, textAlign: 'center', paddingVertical: 28, paddingHorizontal: 32 },
 });
 
 /**

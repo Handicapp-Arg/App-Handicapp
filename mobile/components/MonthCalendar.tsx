@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { colors } from '../lib/colors';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react-native';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, radius, weight, touch } from '../styles/tokens';
+import { haptic } from '../lib/haptics';
+import { ios, ui } from './ui/type';
 
-const WEEKDAYS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa', 'Do'];
+const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const MONTHS = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
@@ -18,94 +18,142 @@ function ymd(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-interface Props {
-  monthCursor: Date;                 // cualquier fecha dentro del mes a mostrar
-  onMonthChange: (d: Date) => void;
-  selectedDay: string | null;        // YYYY-MM-DD
-  onSelectDay: (day: string) => void;
-  markedDays: Set<string>;           // días con turnos
+/** Lunes de la semana de `d` (a las 12 para no correrse por el huso). */
+function lunesDe(d: Date): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
 }
 
-/** Calendario mensual: navegación por mes, puntito en días con turnos, día seleccionado resaltado. */
-export function MonthCalendar({ monthCursor, onMonthChange, selectedDay, onSelectDay, markedDays }: Props) {
+interface Props {
+  /** Cualquier fecha dentro del mes (o de la semana, en modo semana) a mostrar. */
+  monthCursor: Date;
+  onMonthChange: (d: Date) => void;
+  /** Día elegido, YYYY-MM-DD. */
+  selectedDay: string | null;
+  onSelectDay: (day: string) => void;
+  /** Días con turnos (puntito). */
+  markedDays: Set<string>;
+  /** Semana (tira de 7 días) o mes completo. Por defecto, mes. */
+  mode?: 'week' | 'month';
+  /** Tocar el nombre del mes alterna semana/mes. */
+  onToggleMode?: () => void;
+}
+
+/**
+ * Calendario en tarjeta (Calendario de iOS): mes + chevron para expandir,
+ * flechas de anterior/siguiente en tinte, iniciales de la semana (la de hoy en
+ * tinte), día elegido en círculo verde y puntito gris en días con turnos.
+ * En modo semana muestra solo la fila de la semana del cursor.
+ */
+export function MonthCalendar({
+  monthCursor, onMonthChange, selectedDay, onSelectDay, markedDays, mode = 'month', onToggleMode,
+}: Props) {
   const today = ymd(new Date());
+  const hoyDow = (new Date().getDay() + 6) % 7;
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
 
   const cells = useMemo(() => {
+    if (mode === 'week') {
+      const lunes = lunesDe(monthCursor);
+      return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(lunes);
+        d.setDate(lunes.getDate() + i);
+        return { d, fuera: d.getMonth() !== monthCursor.getMonth() };
+      });
+    }
     const year = monthCursor.getFullYear();
     const month = monthCursor.getMonth();
-    const first = new Date(year, month, 1);
+    const first = new Date(year, month, 1, 12);
     const startWeekday = (first.getDay() + 6) % 7; // Lunes = 0
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const arr: (Date | null)[] = [];
+    const arr: ({ d: Date; fuera: boolean } | null)[] = [];
     for (let i = 0; i < startWeekday; i++) arr.push(null);
-    for (let d = 1; d <= daysInMonth; d++) arr.push(new Date(year, month, d));
+    for (let d = 1; d <= daysInMonth; d++) arr.push({ d: new Date(year, month, d, 12), fuera: false });
     while (arr.length % 7 !== 0) arr.push(null);
     return arr;
-  }, [monthCursor]);
+  }, [monthCursor, mode]);
 
-  const prevMonth = () => onMonthChange(new Date(monthCursor.getFullYear(), monthCursor.getMonth() - 1, 1));
-  const nextMonth = () => onMonthChange(new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 1));
+  const mover = (dir: 1 | -1) => {
+    haptic.selection();
+    if (mode === 'week') {
+      const d = new Date(monthCursor);
+      d.setDate(d.getDate() + 7 * dir);
+      onMonthChange(d);
+    } else {
+      onMonthChange(new Date(monthCursor.getFullYear(), monthCursor.getMonth() + dir, 1, 12));
+    }
+  };
+
+  const titulo = `${MONTHS[monthCursor.getMonth()]} ${monthCursor.getFullYear()}`;
 
   return (
-    <View style={s.wrap}>
+    <View style={s.card}>
       <View style={s.header}>
-        <TouchableOpacity
-          onPress={prevMonth}
-          hitSlop={10}
-          style={s.navBtn}
-          activeOpacity={0.7}
+        <Pressable
+          onPress={() => { if (onToggleMode) { haptic.selection(); onToggleMode(); } }}
+          disabled={!onToggleMode}
+          hitSlop={8}
+          style={s.mesBtn}
           accessibilityRole="button"
-          accessibilityLabel="Mes anterior"
+          accessibilityLabel={`${titulo}. ${mode === 'week' ? 'Ver el mes' : 'Ver la semana'}`}
         >
-          <ChevronLeft size={20} color={c.textMuted} strokeWidth={2.2} />
-        </TouchableOpacity>
-        <Text style={s.monthLabel} accessibilityRole="header">{MONTHS[monthCursor.getMonth()]} {monthCursor.getFullYear()}</Text>
-        <TouchableOpacity
-          onPress={nextMonth}
-          hitSlop={10}
-          style={s.navBtn}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Mes siguiente"
-        >
-          <ChevronRight size={20} color={c.textMuted} strokeWidth={2.2} />
-        </TouchableOpacity>
+          <Text style={[ios.headline, { color: c.text }]}>{titulo}</Text>
+          {onToggleMode ? (
+            <ChevronDown
+              size={16}
+              color={c.brand}
+              strokeWidth={2.6}
+              style={{ transform: [{ rotate: mode === 'month' ? '180deg' : '0deg' }] }}
+            />
+          ) : null}
+        </Pressable>
+        <View style={s.flechas}>
+          <Pressable onPress={() => mover(-1)} hitSlop={10} style={s.flecha} accessibilityRole="button" accessibilityLabel={mode === 'week' ? 'Semana anterior' : 'Mes anterior'}>
+            <ChevronLeft size={22} color={c.brand} strokeWidth={2.4} />
+          </Pressable>
+          <Pressable onPress={() => mover(1)} hitSlop={10} style={s.flecha} accessibilityRole="button" accessibilityLabel={mode === 'week' ? 'Semana siguiente' : 'Mes siguiente'}>
+            <ChevronRight size={22} color={c.brand} strokeWidth={2.4} />
+          </Pressable>
+        </View>
       </View>
 
       <View style={s.weekRow}>
-        {WEEKDAYS.map((w, i) => <Text key={i} style={s.weekDay}>{w}</Text>)}
+        {WEEKDAYS.map((w, i) => (
+          <Text key={i} style={[s.weekDay, { color: i === hoyDow ? c.brand : c.textMuted }]}>{w}</Text>
+        ))}
       </View>
 
       <View style={s.grid}>
-        {cells.map((d, i) => {
-          if (!d) return <View key={i} style={s.cell} />;
+        {cells.map((cell, i) => {
+          if (!cell) return <View key={i} style={s.cell} />;
+          const { d, fuera } = cell;
           const key = ymd(d);
           const isSelected = key === selectedDay;
           const isToday = key === today;
           const hasMark = markedDays.has(key);
           return (
-            <TouchableOpacity
-              key={i}
+            <Pressable
+              key={key}
               style={s.cell}
-              onPress={() => onSelectDay(key)}
-              activeOpacity={0.7}
+              onPress={() => { haptic.selection(); onSelectDay(key); }}
               accessibilityRole="button"
               accessibilityLabel={`${d.getDate()} de ${MONTHS[d.getMonth()]}${hasMark ? ', con turnos' : ''}`}
               accessibilityState={{ selected: isSelected }}
             >
-              <View style={[s.dayCircle, isSelected && s.daySelected]}>
+              <View style={[s.dayCircle, isSelected && { backgroundColor: c.brand }]}>
                 <Text style={[
                   s.dayText,
-                  isToday && !isSelected && s.dayTextToday,
-                  isSelected && s.dayTextSelected,
+                  { color: fuera ? c.textFaint : c.text },
+                  isToday && !isSelected && { color: c.brand, fontWeight: '700' },
+                  isSelected && { color: c.onBrand, fontWeight: '700' },
                 ]}>
                   {d.getDate()}
                 </Text>
               </View>
-              <View style={[s.dot, hasMark && s.dotOn, isSelected && hasMark && s.dotOnSelected]} />
-            </TouchableOpacity>
+              <View style={[s.dot, hasMark && { backgroundColor: c.textFaint }]} />
+            </Pressable>
           );
         })}
       </View>
@@ -113,23 +161,20 @@ export function MonthCalendar({ monthCursor, onMonthChange, selectedDay, onSelec
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  wrap: { paddingHorizontal: space[4], paddingTop: space[1], paddingBottom: space[3] },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space[3] },
-  navBtn: { width: 34, height: 34, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surfaceAlt },
-  monthLabel: { fontSize: text.lg, fontWeight: weight.extrabold, color: c.text, textTransform: 'capitalize', letterSpacing: -0.3 },
-  weekRow: { flexDirection: 'row', marginBottom: space[1] },
-  weekDay: { flex: 1, textAlign: 'center', fontSize: text.xs, fontWeight: weight.semibold, color: c.textFaint },
+  card: {
+    marginHorizontal: ui.inset, backgroundColor: c.surface, borderRadius: ui.groupRadius,
+    paddingHorizontal: 12, paddingTop: 14, paddingBottom: 10,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, marginBottom: 10 },
+  mesBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  flechas: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  flecha: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  weekRow: { flexDirection: 'row', marginBottom: 2 },
+  weekDay: { flex: 1, textAlign: 'center', fontSize: 13, lineHeight: 18, fontWeight: '600' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, minHeight: touch.min, alignItems: 'center', justifyContent: 'center', paddingVertical: space[1] },
-  dayCircle: { width: 34, height: 34, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  daySelected: { backgroundColor: c.brand },
-  dayText: { fontSize: text.sm, color: c.text, fontWeight: weight.medium },
-  dayTextToday: { color: c.brand, fontWeight: weight.bold },
-  dayTextSelected: { color: colors.white, fontWeight: weight.bold },
+  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3 },
+  dayCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  dayText: { fontSize: 20, lineHeight: 25, fontWeight: '400', fontVariant: ['tabular-nums'] },
   dot: { width: 5, height: 5, borderRadius: 3, marginTop: 2, backgroundColor: 'transparent' },
-  dotOn: { backgroundColor: c.brand },
-  dotOnSelected: { backgroundColor: colors.white },
 });

@@ -1,23 +1,15 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, ActivityIndicator, Alert, Switch,
-} from 'react-native';
-import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useState, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert, ActivityIndicator } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { Check, Circle, ScanFace } from 'lucide-react-native';
 
 import { useAuth } from '../../../lib/auth';
-import { ScreenHeader } from '../../../components/ScreenHeader';
+import { ScreenHeader, HeaderButton } from '../../../components/ScreenHeader';
 import { useToast } from '../../../components/Toast';
+import { Section, Row, IconTile, Toggle, ios, ui } from '../../../components/ui';
 import { haptic } from '../../../lib/haptics';
-import { colors } from '../../../lib/colors';
 import { biometriaDisponible, hayCredencialesGuardadas, borrarCredencialesBiometricas } from '../../../lib/biometria';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { useCommonStyles } from '../../../styles/common';
-import { entradaFila } from '../../../styles/motion';
-import { space, text, radius, weight, shadow } from '../../../styles/tokens';
 
 /**
  * Fuerza de la contraseña. Son PISTAS, no requisitos: el mínimo real que valida
@@ -33,13 +25,11 @@ const REQUISITOS = [
 
 const FUERZA_LABEL = ['Muy débil', 'Débil', 'Aceptable', 'Buena', 'Fuerte'];
 
-/** Cambiar contraseña — pantalla empujada, patrón Ajustes de iOS. */
+/** Cambiar contraseña — pantalla empujada, como Ajustes de iOS. */
 export default function CambiarContrasenaScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
   const { c } = useTheme();
-  const { input: inputStyle, button, typography } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
   const { changePassword } = useAuth();
   const toast = useToast();
@@ -47,9 +37,10 @@ export default function CambiarContrasenaScreen() {
   const [current, setCurrent] = useState('');
   const [newPass, setNewPass] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [focus, setFocus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const nuevaRef = useRef<TextInput>(null);
+  const confirmarRef = useRef<TextInput>(null);
   // Al guardar con éxito salimos con back: el guardia de descarte no debe interceptar.
   const guardado = useRef(false);
 
@@ -86,6 +77,7 @@ export default function CambiarContrasenaScreen() {
   }, [navigation, isDirty]);
 
   const handleSave = async () => {
+    if (saving) return;
     if (!current || !newPass || !confirm) { setError('Completá todos los campos'); haptic.error(); return; }
     if (newPass.length < 6) { setError('La nueva contraseña debe tener al menos 6 caracteres'); haptic.error(); return; }
     if (newPass !== confirm) { setError('Las contraseñas no coinciden'); haptic.error(); return; }
@@ -106,7 +98,6 @@ export default function CambiarContrasenaScreen() {
   };
 
   const handleBio = async (next: boolean) => {
-    haptic.selection();
     if (next) {
       // No guardamos credenciales sin verificar: se activa sola al entrar.
       toast.info('Se activa sola la próxima vez que entres con tu contraseña');
@@ -117,169 +108,108 @@ export default function CambiarContrasenaScreen() {
     toast.success('Face ID desactivado');
   };
 
+  const guardar = useMemo(
+    () => (saving
+      ? <ActivityIndicator color={c.brand} />
+      : <HeaderButton label="Guardar" onPress={handleSave} disabled={!canSubmit} />),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [saving, canSubmit, current, newPass, confirm, c.brand],
+  );
+
   const cumplidos = REQUISITOS.filter((r) => r.test(newPass));
   const fuerza = newPass ? cumplidos.length : 0;
-  const colorFuerza = fuerza >= 3 ? c.brand : fuerza === 2 ? c.warning : c.danger;
+  const colorFuerza = fuerza >= 3 ? c.success : fuerza === 2 ? c.warning : c.danger;
+
+  const campo = (
+    ref: RefObject<TextInput | null> | null,
+    value: string,
+    onChange: (v: string) => void,
+    placeholder: string,
+    tipo: 'password' | 'newPassword',
+    onSubmit: () => void,
+    ultimo = false,
+  ) => (
+    <View style={s.campoFila}>
+      <TextInput
+        ref={ref ?? undefined}
+        style={[ios.body, s.input, { color: c.text }]}
+        value={value}
+        onChangeText={onChange}
+        secureTextEntry
+        placeholder={placeholder}
+        placeholderTextColor={c.textFaint}
+        autoComplete="off"
+        textContentType={tipo}
+        returnKeyType={ultimo ? 'go' : 'next'}
+        onSubmitEditing={onSubmit}
+        submitBehavior={ultimo ? 'blurAndSubmit' : 'submit'}
+        accessibilityLabel={placeholder}
+      />
+    </View>
+  );
 
   return (
-    <View style={s.root}>
-      <ScreenHeader showBack title="Contraseña" />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={s.body}
-        showsVerticalScrollIndicator={false}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: 48 }}
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+    >
+      <ScreenHeader title="Contraseña" right={guardar} />
+
+      <Section header="La de ahora">
+        {campo(null, current, setCurrent, 'Contraseña actual', 'password', () => nuevaRef.current?.focus())}
+      </Section>
+
+      <Section
+        header="La nueva"
+        footer={error ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text> : 'Mínimo 6 caracteres.'}
       >
-        <Animated.View entering={entradaFila(0)} style={s.bloque}>
-          <Text style={typography.sectionEyebrow}>La de ahora</Text>
-          <TextInput
-            style={[inputStyle.base, focus === 'actual' && inputStyle.focused]}
-            value={current}
-            onChangeText={setCurrent}
-            onFocus={() => setFocus('actual')}
-            onBlur={() => setFocus(null)}
-            secureTextEntry
-            placeholder="Contraseña actual"
-            placeholderTextColor={c.textFaint}
-            autoComplete="off"
-            textContentType="password"
-            returnKeyType="next"
-          />
-        </Animated.View>
+        {campo(nuevaRef, newPass, setNewPass, 'Nueva contraseña', 'newPassword', () => confirmarRef.current?.focus())}
+        {campo(confirmarRef, confirm, setConfirm, 'Repetir la nueva', 'newPassword', handleSave, true)}
+      </Section>
 
-        <Animated.View entering={entradaFila(1)} style={s.bloque}>
-          <Text style={typography.sectionEyebrow}>La nueva</Text>
-          <TextInput
-            style={[inputStyle.base, focus === 'nueva' && inputStyle.focused]}
-            value={newPass}
-            onChangeText={setNewPass}
-            onFocus={() => setFocus('nueva')}
-            onBlur={() => setFocus(null)}
-            secureTextEntry
-            placeholder="Nueva contraseña"
-            placeholderTextColor={c.textFaint}
-            autoComplete="off"
-            textContentType="newPassword"
-            returnKeyType="next"
-          />
-
-          {/* Medidor: cuatro barras, una por pista cumplida. */}
-          <View style={s.medidor}>
-            {REQUISITOS.map((r, i) => (
-              <View
-                key={r.key}
-                style={[s.medidorBarra, { backgroundColor: i < fuerza ? colorFuerza : c.border }]}
-              />
-            ))}
-          </View>
-          {newPass ? (
-            <Text style={[s.fuerzaLabel, { color: colorFuerza }]}>{FUERZA_LABEL[fuerza]}</Text>
-          ) : null}
-
-          <View style={s.checklist}>
-            {REQUISITOS.map((r) => {
-              const ok = r.test(newPass);
-              return (
-                <View key={r.key} style={s.checkRow}>
-                  {ok
-                    ? <Check size={17} color={c.brand} strokeWidth={2.4} />
-                    : <Circle size={17} color={c.borderStrong} strokeWidth={2.4} />}
-                  <Text style={[s.checkText, !ok && s.checkTextOff]}>{r.label}</Text>
-                </View>
-              );
-            })}
-          </View>
-
-          <TextInput
-            style={[inputStyle.base, focus === 'confirmar' && inputStyle.focused, s.confirmar]}
-            value={confirm}
-            onChangeText={setConfirm}
-            onFocus={() => setFocus('confirmar')}
-            onBlur={() => setFocus(null)}
-            secureTextEntry
-            placeholder="Repetir la nueva"
-            placeholderTextColor={c.textFaint}
-            autoComplete="off"
-            textContentType="newPassword"
-            returnKeyType="go"
-            onSubmitEditing={handleSave}
-          />
-          {error ? <Text style={s.errorText}>{error}</Text> : null}
-        </Animated.View>
-
-        {bioDisponible && (
-          <Animated.View entering={entradaFila(2)} style={s.bioCard}>
-            <View style={s.bioIcon}>
-              <ScanFace size={19} color={c.brand} strokeWidth={1.7} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.bioTitulo}>Entrar con Face ID</Text>
-              <Text style={s.bioSub}>
-                {bioActiva ? 'Así no la escribís cada vez' : 'Se activa cuando entrés con tu contraseña'}
-              </Text>
-            </View>
-            <Switch
-              value={bioActiva}
-              onValueChange={handleBio}
-              trackColor={{ false: c.borderStrong, true: c.brand }}
+      {/* Medidor: cuatro barras, una por pista cumplida, y las pistas. */}
+      <Section header="Qué tan segura es" headerRight={newPass ? <Text style={[ios.subhead, { color: colorFuerza, fontWeight: '600' }]}>{FUERZA_LABEL[fuerza]}</Text> : undefined}>
+        <View style={s.medidor}>
+          {REQUISITOS.map((r, i) => (
+            <View key={r.key} style={[s.medidorBarra, { backgroundColor: i < fuerza ? colorFuerza : c.surfaceAlt }]} />
+          ))}
+        </View>
+        {REQUISITOS.map((r) => {
+          const ok = r.test(newPass);
+          return (
+            <Row
+              key={r.key}
+              title={r.label}
+              titleStyle={{ color: ok ? c.text : c.textMuted }}
+              left={ok
+                ? <Check size={20} color={c.success} strokeWidth={2.6} />
+                : <Circle size={20} color={c.borderStrong} strokeWidth={2.2} />}
+              minHeight={44}
             />
-          </Animated.View>
-        )}
-      </ScrollView>
+          );
+        })}
+      </Section>
 
-      {/* Un solo CTA: el verde vive acá y en ningún otro lado */}
-      <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <TouchableOpacity
-          style={[button.primary, !canSubmit && { opacity: 0.5 }]}
-          disabled={!canSubmit}
-          onPress={handleSave}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Cambiar la contraseña"
-        >
-          {saving
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={button.primaryText}>Cambiar la contraseña</Text>
-          }
-        </TouchableOpacity>
-      </View>
-    </View>
+      {bioDisponible ? (
+        <Section footer={bioActiva ? 'Así no la escribís cada vez.' : 'Se activa cuando entrés con tu contraseña.'} separatorIndent={58}>
+          <Row
+            title="Entrar con Face ID"
+            left={<IconTile color={c.sys.green}><ScanFace size={18} color="#FFFFFF" strokeWidth={2.2} /></IconTile>}
+            right={<Toggle value={bioActiva} onValueChange={handleBio} />}
+          />
+        </Section>
+      ) : null}
+    </ScrollView>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  body: { paddingHorizontal: space[5], paddingTop: space[4], paddingBottom: space[8] },
-  bloque: { gap: space[3], marginBottom: space[6] },
-  errorText: { fontSize: text.sm, color: c.danger },
-
-  medidor: { flexDirection: 'row', gap: space[1] + 2, marginTop: space[1] },
-  medidorBarra: { flex: 1, height: 5, borderRadius: radius.full },
-  fuerzaLabel: { fontSize: text.sm, fontWeight: weight.semibold, marginTop: -space[1] },
-
-  checklist: { gap: space[2] + 1, marginTop: space[1] },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] + 2 },
-  checkText: { fontSize: text.base, color: c.textMuted },
-  checkTextOff: { color: c.textFaint },
-
-  confirmar: { marginTop: space[2] },
-
-  // Tarjeta blanca sobre el crema: la única pieza elevada de la pantalla.
-  bioCard: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    backgroundColor: c.surface, borderRadius: radius.card,
-    padding: space[4],
-    // En oscuro la sombra no se ve: la jerarquia la da surface sobre bg.
-    ...(c.isDark ? {} : shadow.sm),
-  },
-  bioIcon: {
-    width: 40, height: 40, borderRadius: radius.thumb,
-    backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center',
-  },
-  bioTitulo: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  bioSub: { fontSize: text.xs, color: c.textMuted, marginTop: 2 },
-
-  footer: { paddingHorizontal: space[5], paddingTop: space[3] },
+const makeStyles = (_c: ThemeColors) => StyleSheet.create({
+  campoFila: { minHeight: ui.rowMin, paddingHorizontal: 16, justifyContent: 'center' },
+  input: { paddingVertical: 14 },
+  medidor: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingVertical: 14 },
+  medidorBarra: { flex: 1, height: 5, borderRadius: 3 },
 });
