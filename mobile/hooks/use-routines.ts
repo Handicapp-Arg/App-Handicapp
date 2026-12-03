@@ -24,6 +24,7 @@ export interface DailyRoutine {
 /** Alias corto usado por el Modo Peón. */
 export type Routine = DailyRoutine;
 
+/** @deprecated La UI usa `hooks/use-rutina.ts` (servicio aislado, listo para rutina-v2). */
 export const ROUTINE_ITEMS = [
   { key: 'morning_feed',   label: 'Comida mañana', emoji: '🌅' },
   { key: 'afternoon_feed', label: 'Comida tarde',  emoji: '☀️' },
@@ -34,6 +35,7 @@ export const ROUTINE_ITEMS = [
   { key: 'health_check',   label: 'Salud',         emoji: '❤️' },
 ] as const;
 
+/** @deprecated La UI usa `hooks/use-rutina.ts` (servicio aislado, listo para rutina-v2). */
 export function useRoutines(horseId: string) {
   return useQuery<DailyRoutine[]>({
     queryKey: ['routines', horseId],
@@ -43,6 +45,7 @@ export function useRoutines(horseId: string) {
 }
 
 /**
+ * @deprecated Usar `useRutinaDelDia` de `hooks/use-rutina.ts`.
  * Rutina de UN día concreto (`YYYY-MM-DD`). Usada por el Modo Peón para saber
  * qué tareas ya se hicieron hoy. Reutiliza el listado de rutinas recientes.
  */
@@ -57,6 +60,7 @@ export function useRoutine(horseId: string, date: string) {
   });
 }
 
+/** @deprecated La UI usa `hooks/use-rutina.ts` (servicio aislado, listo para rutina-v2). */
 export function useUpsertRoutine(horseId: string) {
   const qc = useQueryClient();
   return useMutation({

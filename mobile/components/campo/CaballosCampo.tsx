@@ -1,8 +1,13 @@
-import { View } from 'react-native';
-import { useTheme } from '../../lib/theme';
+import { useAuth } from '../../lib/auth';
+import { CaballosPeon } from './CaballosPeon';
+import { CaballosJinete } from './CaballosJinete';
 
-// TODO(cierre-v1): lista de caballos del peón (nativo-peon-caballos) y del jinete (nativo-jinete-caballos).
+/**
+ * Pestaña Caballos de los roles de campo. El peón ve la rutina del día
+ * (nativo-peon-caballos); el jinete, sus caballos con el entrenamiento de hoy
+ * (nativo-jinete-caballos).
+ */
 export function CaballosCampo() {
-  const { c } = useTheme();
-  return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  const { user } = useAuth();
+  return user?.role === 'jinete' ? <CaballosJinete /> : <CaballosPeon />;
 }

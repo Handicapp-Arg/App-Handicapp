@@ -1,8 +1,294 @@
-import { View } from 'react-native';
-import { useTheme } from '../../lib/theme';
+import { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable } from 'react-native';
+import { useRouter } from 'expo-router';
+import { addDays, addWeeks, format, isSameDay, startOfWeek } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { Activity, CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { useHorses } from '../../hooks/use-horses';
+import { useAgenda, APPOINTMENT_TYPES, type ServiceAppointment } from '../../hooks/use-agenda';
+import { useCampoEntrenamientos } from '../../hooks/use-campo-entrenamientos';
+import { useAuth } from '../../lib/auth';
+import { useTheme, type ThemeColors } from '../../lib/theme';
+import { haptic } from '../../lib/haptics';
+import { usePieConBarra } from '../../lib/barra';
+import { diaISO, hora } from '../../lib/fechas';
+import { ErrorState } from '../ErrorState';
+import { Skeleton } from '../Skeleton';
+import { Button, Card, GlassButton, IconTile, LargeTitle, Row, Section, SectionTitle, ios, ui } from '../ui';
+import { BarraCampo } from './piezas';
+import { capitalizar, horaCorta, km, respuestaDe, resumenMonta } from './campo-util';
+import type { Horse } from '../../../packages/shared/src';
 
-// TODO(cierre-v1): agenda del jinete (nativo-jinete-agenda) y del peón.
+const INICIALES = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+/** Color de la barrita de cada tipo de turno (sistema iOS). */
+function colorTurno(tipo: string, c: ThemeColors): string {
+  switch (tipo) {
+    case 'herrador': return c.sys.orange;
+    case 'veterinario': case 'vacuna': case 'desparasitacion': return c.sys.pink;
+    case 'competencia': return c.sys.purple;
+    case 'entrenamiento': return c.sys.green;
+    default: return c.sys.gray;
+  }
+}
+
+/**
+ * Agenda de los roles de campo (render nativo-jinete-agenda). Semana con
+ * puntitos, entrenamientos del día por caballo (jinete) y los turnos de sus
+ * caballos (solo lectura, mismo `useAgenda` que la agenda general).
+ */
 export function AgendaCampo() {
   const { c } = useTheme();
-  return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  const router = useRouter();
+  const pie = usePieConBarra();
+  const { user } = useAuth();
+  const esJinete = user?.role === 'jinete';
+
+  const hoyD = new Date();
+  const hoy = diaISO(hoyD);
+  const [semana, setSemana] = useState(() => startOfWeek(hoyD, { weekStartsOn: 1 }));
+  const [dia, setDia] = useState(hoy);
+
+  const { data: horses, isLoading: cargandoCaballos, refetch: refetchCaballos } = useHorses();
+  const ids = useMemo(() => (horses ?? []).map((h) => h.id), [horses]);
+  const ent = useCampoEntrenamientos(esJinete ? ids : []);
+  const { data: turnos, isLoading: cargandoTurnos, isError, refetch, isRefetching } = useAgenda();
+
+  const dias = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(semana, i)), [semana]);
+  const isoSemana = dias.map(diaISO);
+  const esEstaSemana = isoSemana.includes(hoy);
+
+  // Turnos de SUS caballos (el backend ya filtra por acceso; acá se asegura).
+  const misTurnos = useMemo(() => {
+    const set = new Set(ids);
+    return (turnos ?? [])
+      .filter((t) => !ids.length || set.has(t.horse_id))
+      .sort((a, b) => (a.scheduled_at < b.scheduled_at ? -1 : 1));
+  }, [turnos, ids]);
+  const diasConTurno = useMemo(() => new Set(misTurnos.map((t) => diaISO(new Date(t.scheduled_at)))), [misTurnos]);
+  const diasConMonta = useMemo(() => {
+    const s = new Set<string>();
+    Object.values(ent.porCaballo).forEach((l) => l.forEach((it) => it.date && s.add(it.date.slice(0, 10))));
+    return s;
+  }, [ent.porCaballo]);
+
+  // Turnos de la semana visible (desde hoy si es la actual), agrupados por día.
+  const desde = esEstaSemana ? hoy : isoSemana[0];
+  const grupos = useMemo(() => {
+    const out: { dia: string; turnos: ServiceAppointment[] }[] = [];
+    for (const t of misTurnos) {
+      const d = diaISO(new Date(t.scheduled_at));
+      if (d < desde || d > isoSemana[6]) continue;
+      const g = out[out.length - 1];
+      if (g?.dia === d) g.turnos.push(t); else out.push({ dia: d, turnos: [t] });
+    }
+    return out;
+  }, [misTurnos, desde, isoSemana]);
+
+  // Entrenamientos del día elegido, por caballo.
+  const filasDia = (horses ?? []).map((h) => ({ horse: h, montas: ent.delDia(h.id, dia) }));
+  const hechosDia = filasDia.filter((f) => f.montas.length).length;
+  const pendientesHoy = (horses ?? []).filter((h) => !ent.delDia(h.id, hoy).length).length;
+
+  // Resumen de la semana visible.
+  const semanaStats = useMemo(() => {
+    let n = 0; let k = 0;
+    Object.values(ent.porCaballo).forEach((l) => l.forEach((it) => {
+      const d = it.date?.slice(0, 10);
+      if (d && d >= isoSemana[0] && d <= isoSemana[6]) { n += 1; k += Number(it.distance_km) || 0; }
+    }));
+    return { n, k };
+  }, [ent.porCaballo, isoSemana]);
+
+  const caballoDe = (id: string): Horse | undefined => horses?.find((h) => h.id === id);
+  const abrirCaballo = (id: string) => router.push((esJinete ? `/(tabs)/caballos/${id}/historial` : `/(tabs)/caballos/${id}/rutina`) as never);
+  const registrar = (id: string) => router.push(`/nuevo-entrenamiento?horse_id=${id}` as never);
+
+  const irAHoy = () => { setSemana(startOfWeek(new Date(), { weekStartsOn: 1 })); setDia(hoy); };
+  const mover = (n: number) => { haptic.selection(); setSemana((s) => addWeeks(s, n)); };
+
+  const subtitulo = esJinete
+    ? (pendientesHoy === 0 ? 'Entrenaste a todos hoy' : `${pendientesHoy} ${pendientesHoy === 1 ? 'entrenamiento pendiente' : 'entrenamientos pendientes'} hoy`)
+    : 'Turnos de tus caballos';
+
+  const mesLabel = capitalizar(format(addDays(semana, 3), 'LLLL yyyy', { locale: es }));
+  const cargando = cargandoCaballos || cargandoTurnos;
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{ paddingBottom: pie }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); refetchCaballos(); ent.refetch(); }} tintColor={c.brand} />}
+    >
+      <BarraCampo>
+        <GlassButton onPress={irAHoy} accessibilityLabel="Ir a hoy">
+          <CalendarDays size={20} color={c.text} strokeWidth={2.2} />
+        </GlassButton>
+      </BarraCampo>
+      <LargeTitle title="Agenda" subtitle={cargando ? undefined : subtitulo} />
+
+      {/* ─── Semana ─── */}
+      <Card style={st.semana}>
+        <View style={st.semanaTop}>
+          <Text style={[ios.headline, { color: c.text }]}>{mesLabel}</Text>
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            <Pressable onPress={() => mover(-1)} hitSlop={8} style={st.flecha} accessibilityRole="button" accessibilityLabel="Semana anterior">
+              <ChevronLeft size={22} color={c.brand} strokeWidth={2.6} />
+            </Pressable>
+            <Pressable onPress={() => mover(1)} hitSlop={8} style={st.flecha} accessibilityRole="button" accessibilityLabel="Semana siguiente">
+              <ChevronRight size={22} color={c.brand} strokeWidth={2.6} />
+            </Pressable>
+          </View>
+        </View>
+        <View style={st.dias}>
+          {dias.map((d, i) => {
+            const iso = isoSemana[i];
+            const esHoy = isSameDay(d, hoyD);
+            const sel = esJinete && iso === dia;
+            const pasado = iso < hoy;
+            return (
+              <Pressable
+                key={iso}
+                disabled={!esJinete}
+                onPress={() => { haptic.selection(); setDia(iso); }}
+                accessibilityRole={esJinete ? 'button' : undefined}
+                accessibilityState={{ selected: sel }}
+                accessibilityLabel={format(d, "EEEE d 'de' MMMM", { locale: es })}
+                style={st.dia}
+              >
+                <Text style={[ios.caption, { fontWeight: '600', color: esHoy ? c.brand : c.textMuted }]}>{INICIALES[i]}</Text>
+                <View style={[st.num, sel || (!esJinete && esHoy) ? { backgroundColor: c.brand } : null]}>
+                  <Text style={[st.numTxt, { color: sel || (!esJinete && esHoy) ? c.onBrand : pasado ? c.textMuted : c.text, fontWeight: esHoy ? '700' : '500' }]}>
+                    {format(d, 'd')}
+                  </Text>
+                </View>
+                <View style={st.puntos}>
+                  {esJinete && diasConMonta.has(iso) ? <View style={[st.punto, { backgroundColor: c.sys.green }]} /> : null}
+                  {diasConTurno.has(iso) ? <View style={[st.punto, { backgroundColor: c.sys.red }]} /> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={st.leyenda}>
+          {esJinete ? (
+            <View style={st.leyendaItem}><View style={[st.punto, { backgroundColor: c.sys.green }]} /><Text style={[ios.caption, { color: c.textMuted }]}>Entrenamientos</Text></View>
+          ) : null}
+          <View style={st.leyendaItem}><View style={[st.punto, { backgroundColor: c.sys.red }]} /><Text style={[ios.caption, { color: c.textMuted }]}>Turnos</Text></View>
+        </View>
+      </Card>
+
+      {cargando ? (
+        <View style={{ paddingHorizontal: ui.inset, marginTop: 20, gap: 12 }}>
+          <Skeleton height={180} borderRadius={ui.groupRadius} />
+          <Skeleton height={120} borderRadius={ui.groupRadius} />
+        </View>
+      ) : (
+        <>
+          {/* ─── Entrenamientos del día (jinete) ─── */}
+          {esJinete && filasDia.length ? (
+            <Section
+              header={dia === hoy ? 'Hoy' : capitalizar(format(new Date(`${dia}T12:00:00`), "EEEE d 'de' MMMM", { locale: es }))}
+              headerRight={<Text style={[ios.subhead, { color: c.textMuted }]}>{hechosDia} de {filasDia.length} {hechosDia === 1 ? 'hecho' : 'hechos'}</Text>}
+              separatorIndent={88}
+            >
+              {filasDia.map(({ horse, montas }) => {
+                const m = montas[0];
+                const resp = m ? respuestaDe(m.description) : null;
+                return (
+                  <Row
+                    key={horse.id}
+                    minHeight={64}
+                    onPress={() => abrirCaballo(horse.id)}
+                    left={(
+                      <View style={st.horaCol}>
+                        <Text style={[ios.subhead, { color: m ? c.text : c.textMuted, fontWeight: '600' }]}>{m ? (horaCorta(m.event_time) || 'Hecho') : '—'}</Text>
+                        <View style={[st.barrita, { backgroundColor: m ? c.sys.green : c.border }]} />
+                      </View>
+                    )}
+                    title={m ? resumenMonta(m) : 'Entrenamiento'}
+                    subtitle={`${horse.name} · ${m ? (resp ? `Respondió: ${resp}` : (montas.length > 1 ? `${montas.length} montas` : 'Hecho')) : 'Pendiente'}`}
+                    right={m ? (
+                      <View style={[st.tilde, { backgroundColor: c.sys.green }]}><Check size={14} color="#fff" strokeWidth={3.4} /></View>
+                    ) : dia === hoy ? (
+                      <Button title="Registrar" kind="secondary" small onPress={() => registrar(horse.id)} />
+                    ) : undefined}
+                    accessibilityLabel={`${horse.name}: ${m ? resumenMonta(m) : 'pendiente'}`}
+                  />
+                );
+              })}
+            </Section>
+          ) : null}
+
+          {/* ─── Turnos ─── */}
+          <SectionTitle title="Turnos" style={{ marginBottom: 0 }} />
+          <Text style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 20, marginTop: -4 }]}>
+            {esEstaSemana ? 'De tus caballos, esta semana' : 'De tus caballos, esa semana'}
+          </Text>
+          {isError && !turnos ? (
+            <ErrorState onRetry={refetch} />
+          ) : grupos.length === 0 ? (
+            <Section style={{ marginTop: 12 }}>
+              <Row title={esEstaSemana ? 'No hay turnos lo que queda de la semana' : 'No hay turnos esa semana'} titleStyle={{ color: c.textMuted }} />
+            </Section>
+          ) : (
+            grupos.map((g) => (
+              <Section key={g.dia} header={capitalizar(format(new Date(`${g.dia}T12:00:00`), "EEEE d 'de' MMMM", { locale: es }))} separatorIndent={88}>
+                {g.turnos.map((t) => {
+                  const h = caballoDe(t.horse_id);
+                  const tipo = APPOINTMENT_TYPES[t.type]?.label ?? 'Turno';
+                  return (
+                    <Row
+                      key={t.id}
+                      minHeight={64}
+                      onPress={() => abrirCaballo(t.horse_id)}
+                      chevron
+                      left={(
+                        <View style={st.horaCol}>
+                          <Text style={[ios.subhead, { color: c.text, fontWeight: '600' }]}>{hora(t.scheduled_at)}</Text>
+                          <View style={[st.barrita, { backgroundColor: colorTurno(t.type, c) }]} />
+                        </View>
+                      )}
+                      title={t.title || tipo}
+                      subtitle={[h?.name ?? t.horse?.name, t.professional || tipo, t.completed ? 'Hecho' : null].filter(Boolean).join(' · ')}
+                    />
+                  );
+                })}
+              </Section>
+            ))
+          )}
+
+          {/* ─── Semana del jinete ─── */}
+          {esJinete ? (
+            <Section header={esEstaSemana ? 'Esta semana' : 'Esa semana'} separatorIndent={58}>
+              <Row
+                title="Entrenamientos"
+                left={<IconTile color={c.sys.green}><Activity size={17} color="#fff" strokeWidth={2.4} /></IconTile>}
+                value={`${semanaStats.n}${semanaStats.k > 0 ? ` · ${km(semanaStats.k)} km` : ''}`}
+              />
+            </Section>
+          ) : null}
+        </>
+      )}
+    </ScrollView>
+  );
 }
+
+const st = StyleSheet.create({
+  semana: { marginHorizontal: ui.inset, marginTop: 16, paddingHorizontal: 12, paddingTop: 14, paddingBottom: 12 },
+  semanaTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, marginBottom: 8 },
+  flecha: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  dias: { flexDirection: 'row' },
+  dia: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 4 },
+  num: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  numTxt: { fontSize: 20, lineHeight: 24 },
+  puntos: { flexDirection: 'row', gap: 3, height: 6 },
+  punto: { width: 6, height: 6, borderRadius: 3 },
+  leyenda: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 8 },
+  leyendaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  horaCol: { width: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  barrita: { width: 4, height: 36, borderRadius: 2 },
+  tilde: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+});
