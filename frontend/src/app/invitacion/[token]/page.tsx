@@ -1,6 +1,7 @@
 'use client';
 
-import { use } from 'react';
+import { getErrorMessage } from '@/lib/errors';
+import { use, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useInvitationByToken, useAcceptInvitation, ROLE_LABELS } from '@/hooks/use-organizations';
@@ -13,6 +14,7 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
   // El endpoint es público: mostramos la info aunque no haya sesión iniciada.
   const { data: invitation, isLoading, error } = useInvitationByToken(token);
   const accept = useAcceptInvitation();
+  const [acceptError, setAcceptError] = useState<string | null>(null);
 
   if (authLoading || isLoading) {
     return (
@@ -111,8 +113,14 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
   }
 
   const handleAccept = async () => {
-    await accept.mutateAsync(token);
-    router.replace('/organizacion');
+    setAcceptError(null);
+    try {
+      await accept.mutateAsync(token);
+      router.replace('/organizacion');
+    } catch (err) {
+      // Vencida, ya aceptada o de otro email: que se vea el motivo.
+      setAcceptError(getErrorMessage(err, 'No pudimos aceptar la invitación'));
+    }
   };
 
   return (
@@ -143,6 +151,9 @@ export default function InvitationPage({ params }: { params: Promise<{ token: st
           >
             {accept.isPending ? 'Aceptando...' : 'Aceptar invitación'}
           </button>
+          {acceptError && (
+            <p role="alert" className="text-sm text-red-600">{acceptError}</p>
+          )}
           <button
             onClick={() => router.replace('/')}
             className="w-full rounded-xl border border-gray-200 py-3 text-sm font-medium text-gray-600 cursor-pointer hover:bg-gray-50 transition"

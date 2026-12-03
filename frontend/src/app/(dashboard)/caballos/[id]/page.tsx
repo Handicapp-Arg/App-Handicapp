@@ -8,9 +8,9 @@ import { createPortal } from 'react-dom';
 import { useHorse, useHorseOwnership, useDeleteHorse, useTransferHorse, usePropietarios, useHorseVets, useAssignVet, useRemoveVet, useVeterinarios, useHorseAssignees, useHorseOrgMembers, useAssignMember, useRemoveMember, useHorseDocuments, useUploadDocument, useDeleteDocument, useWeightRecords, useAddWeightRecord, useDeleteWeightRecord, useHorseMovements, type HorseMovement } from '@/hooks/use-horses';
 import { useEventsByHorse, useCreateEvent, useUpdateEvent, useDeleteEvent, useShareEvent } from '@/hooks/use-events';
 import { useFinancialSummary } from '@/hooks/use-financial-summary';
-import { useRoutines, useUpsertRoutine, type DailyRoutine } from '@/hooks/use-routines';
+import { useRoutines, useSetRoutineTask, type DailyRoutine } from '@/hooks/use-routines';
 import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTIVITY_TYPES } from '@/hooks/use-activity-photos';
-import { resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
+import { hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
 import { useMedicalRecords, useAddMedicalRecord, useDeleteMedicalRecord, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/hooks/use-event-comments';
@@ -22,6 +22,7 @@ import PedigreeSection from '@/components/pedigree/PedigreeSection';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/lib/toast-context';
+import { getErrorMessage } from '@/lib/errors';
 import ConfirmDialog from '@/components/confirm-dialog';
 import ImagePicker from '@/components/image-picker';
 import { cldTransform } from '@/lib/cloudinary';
@@ -438,7 +439,7 @@ function CreateEventModal({
   const [mode, setMode] = useState<EventMode>('now');
   const [type, setType] = useState('salud');
   const [description, setDescription] = useState('');
-  const today = new Date().toISOString().split('T')[0];
+  const today = hoyISO();
   const [date, setDate] = useState(today);
   const [eventTime, setEventTime] = useState(() => {
     const n = new Date();
@@ -1022,7 +1023,7 @@ function FinancialDashboard({
       <div className="rounded-2xl border border-dashed border-gray-200 bg-[var(--surface-card)] p-8 shadow-sm text-center">
         <Banknote className="mx-auto h-8 w-8 text-gray-400 dark:text-gray-500" strokeWidth={1.5} />
         <p className="mt-2 text-sm font-medium text-gray-500">Sin gastos registrados</p>
-        <p className="mt-1 text-xs text-gray-400">Los gastos de tipo "Gasto" aparecerán aquí con su categoría</p>
+        <p className="mt-1 text-xs text-gray-400">Los gastos de tipo &ldquo;Gasto&rdquo; aparecerán aquí con su categoría</p>
       </div>
     );
   }
@@ -1130,11 +1131,11 @@ function FinancialDashboard({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-800 truncate">{exp.description}</p>
                     <p className="text-[11px] text-gray-400">
-                      {new Date(exp.date + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      {new Date(String(exp.date).slice(0, 10) + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })}
                       {cat && <> · <span style={{ color: CATEGORY_COLORS[exp.expense_category ?? ''] ?? '#6b7280' }}>{cat.label}</span></>}
                     </p>
                   </div>
-                  <span className="shrink-0 text-sm font-bold text-gray-900">{formatMoney(exp.amount)}</span>
+                  <span className="shrink-0 text-sm font-bold text-gray-900">{formatMoney(exp.amount, exp.currency === 'USD' ? 'USD' : 'ARS')}</span>
                 </div>
               );
             })}
@@ -1297,15 +1298,22 @@ const ROUTINE_HISTORY_ITEMS = [
   { key: 'afternoon_feed', short: 'Comida tarde' },
   { key: 'evening_feed',   short: 'Comida noche' },
   { key: 'water_ok',       short: 'Agua' },
+  { key: 'box_cleaned',    short: 'Box limpio' },
+  { key: 'groomed',        short: 'Cepillado' },
   { key: 'paddock',        short: 'Paddock' },
   { key: 'trained',        short: 'Entrenamiento' },
   { key: 'health_check',   short: 'Revisión salud' },
 ] as const;
 
+/** Quién tildó por última vez y a qué hora (cada tarea guarda su autor y hora). */
 function fillerLine(r: DailyRoutine): string | null {
-  if (!r.filler) return null;
-  const hora = new Date(r.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
-  return `${r.filler.name} · ${hora}`;
+  const tildes = Object.values(r.task_log ?? {}).filter(Boolean);
+  const ultima = tildes.sort((a, b) => b!.at.localeCompare(a!.at))[0];
+  const nombre = ultima?.by_name ?? r.filler?.name;
+  if (!nombre) return null;
+  const hora = new Date(ultima?.at ?? r.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  const otros = new Set(tildes.map((t) => t!.by)).size - 1;
+  return `${nombre}${otros > 0 ? ` y ${otros} más` : ''} · ${hora}`;
 }
 
 function RoutineHistory({ routines, todayISO }: { routines: DailyRoutine[] | undefined; todayISO: string }) {
@@ -1375,7 +1383,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const addWeight = useAddWeightRecord(id);
   const deleteWeight = useDeleteWeightRecord(id);
   const { data: routines } = useRoutines(id, 7);
-  const upsertRoutine = useUpsertRoutine(id);
+  const setRoutineTask = useSetRoutineTask(id);
   const { data: activityPhotos } = useActivityPhotos(id);
   const uploadActivityPhoto = useUploadActivityPhoto(id);
   const { data: movements } = useHorseMovements(id);
@@ -1383,7 +1391,8 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const { data: medicalRecords } = useMedicalRecords(id);
   const addMedical = useAddMedicalRecord(id);
   const deleteMedical = useDeleteMedicalRecord(id);
-  const todayISO = new Date().toISOString().split('T')[0];
+  // Día en hora argentina: con toISOString(), después de las 21 se marcaba mañana.
+  const todayISO = hoyISO();
   const todayRoutine = routines?.find((r) => r.date === todayISO);
   const deleteHorse = useDeleteHorse();
   const deleteEvent = useDeleteEvent();
@@ -1406,7 +1415,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const [activityPhotoType, setActivityPhotoType] = useState('otro');
   const [showAddWeight, setShowAddWeight] = useState(false);
   const [newWeight, setNewWeight] = useState('');
-  const [newWeightDate, setNewWeightDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [newWeightDate, setNewWeightDate] = useState(() => hoyISO());
   const [newBodyCondition, setNewBodyCondition] = useState('');
   const [newWeightNotes, setNewWeightNotes] = useState('');
   const [showQR, setShowQR] = useState(false);
@@ -1420,7 +1429,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const shareEvent = useShareEvent();
   const [showAddMedical, setShowAddMedical] = useState(false);
   const [medicalForm, setMedicalForm] = useState<CreateMedicalRecordDto>({
-    type: 'vacuna', name: '', date: new Date().toISOString().split('T')[0],
+    type: 'vacuna', name: '', date: hoyISO(),
   });
 
   const canEdit = can('horses', 'update');
@@ -1434,16 +1443,23 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
     { key: 'afternoon_feed', label: 'Comida tarde' },
     { key: 'evening_feed',   label: 'Comida noche' },
     { key: 'water_ok',       label: 'Agua' },
+    { key: 'box_cleaned',    label: 'Box limpio' },
+    { key: 'groomed',        label: 'Cepillado' },
     { key: 'paddock',        label: 'Paddock' },
     { key: 'trained',        label: 'Entrenamiento' },
     { key: 'health_check',   label: 'Revisión salud' },
   ] as const;
 
-  const canFillRoutine = ['establecimiento', 'veterinario', 'propietario', 'admin'].includes(user?.role ?? '');
+  // Tildan peón, jinete, encargado, establecimiento y propietario; el veterinario no.
+  const canFillRoutine = ['peon', 'jinete', 'encargado', 'establecimiento', 'propietario', 'admin'].includes(user?.role ?? '');
 
+  // Cada tilde se guarda sola (optimista): no hay botón de guardar.
   const toggleRoutineItem = (key: typeof ROUTINE_ITEMS[number]['key']) => {
     const current = todayRoutine?.[key] ?? false;
-    upsertRoutine.mutate({ date: todayISO, [key]: !current });
+    setRoutineTask.mutate(
+      { date: todayISO, task: key, done: !current },
+      { onError: (err) => toast.error(getErrorMessage(err, 'No se pudo guardar la tarea')) },
+    );
   };
   const canDelete = can('horses', 'delete');
   const canCreateEvent = can('events', 'create');
@@ -2054,7 +2070,8 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {m.role && <RoleBadge role={m.role} size="sm" />}
+                      {/* m.role es el vínculo con el caballo ('assignee'); el rol a mostrar es el de la persona. */}
+                      <RoleBadge role={m.user?.role ?? m.role ?? 'assignee'} size="sm" />
                       {canEdit && (
                         <button
                           onClick={() => removeMember.mutate(m.user_id)}
@@ -2489,11 +2506,11 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             showForm={showAddMedical}
             form={medicalForm}
             onOpenForm={() => setShowAddMedical(true)}
-            onCloseForm={() => { setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: new Date().toISOString().split('T')[0] }); }}
+            onCloseForm={() => { setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
             onFormChange={(f) => setMedicalForm((prev) => ({ ...prev, ...f }))}
-            onSubmit={async () => { await addMedical.mutateAsync(medicalForm); setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: new Date().toISOString().split('T')[0] }); }}
+            onSubmit={async () => { await addMedical.mutateAsync(medicalForm); setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
             onDelete={(rid) => deleteMedical.mutate(rid)}
-            onCertify={(name) => { setMedicalForm({ type: 'sanidad', name, date: new Date().toISOString().split('T')[0] }); setShowAddMedical(true); }}
+            onCertify={(name) => { setMedicalForm({ type: 'sanidad', name, date: hoyISO() }); setShowAddMedical(true); }}
             isPending={addMedical.isPending}
             horseId={id}
             horseName={horse.name}
@@ -2704,7 +2721,8 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {m.role && <RoleBadge role={m.role} size="sm" />}
+                        {/* m.role es el vínculo con el caballo ('assignee'); el rol a mostrar es el de la persona. */}
+                      <RoleBadge role={m.user?.role ?? m.role ?? 'assignee'} size="sm" />
                         {canEdit && (
                           <button
                             onClick={() => removeMember.mutate(m.user_id)}
@@ -3065,11 +3083,11 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
           showForm={showAddMedical}
           form={medicalForm}
           onOpenForm={() => setShowAddMedical(true)}
-          onCloseForm={() => { setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: new Date().toISOString().split('T')[0] }); }}
+          onCloseForm={() => { setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
           onFormChange={(f) => setMedicalForm((prev) => ({ ...prev, ...f }))}
-          onSubmit={async () => { await addMedical.mutateAsync(medicalForm); setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: new Date().toISOString().split('T')[0] }); }}
+          onSubmit={async () => { await addMedical.mutateAsync(medicalForm); setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
           onDelete={(rid) => deleteMedical.mutate(rid)}
-          onCertify={(name) => { setMedicalForm({ type: 'sanidad', name, date: new Date().toISOString().split('T')[0] }); setShowAddMedical(true); }}
+          onCertify={(name) => { setMedicalForm({ type: 'sanidad', name, date: hoyISO() }); setShowAddMedical(true); }}
           isPending={addMedical.isPending}
           horseId={id}
           horseName={horse.name}

@@ -6,6 +6,7 @@ export interface RecentExpense {
   date: string;
   description: string;
   amount: number;
+  currency?: 'ARS' | 'USD';
   expense_category: string | null;
 }
 

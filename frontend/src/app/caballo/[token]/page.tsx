@@ -1,5 +1,6 @@
 'use client';
 
+import { hoyISO } from '../../../../../packages/shared/src/sanidad';
 import { use } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
@@ -101,11 +102,14 @@ export default function PublicProfilePage({ params }: { params: Promise<{ token:
     );
   }
 
+  const hoy = hoyISO();
+  // Edad en años cumplidos, comparando fechas YYYY-MM-DD (sin zona ni Date.now en el render).
   const age = data.birth_date
-    ? Math.floor((Date.now() - new Date(data.birth_date + 'T12:00:00').getTime()) / (1000 * 60 * 60 * 24 * 365.25))
+    ? Number(hoy.slice(0, 4)) - Number(String(data.birth_date).slice(0, 4)) -
+      (hoy.slice(5) < String(data.birth_date).slice(5, 10) ? 1 : 0)
     : null;
 
-  const upcomingVaccines = data.medical.filter((m) => m.next_due && new Date(m.next_due) >= new Date());
+  const upcomingVaccines = data.medical.filter((m) => m.next_due && String(m.next_due).slice(0, 10) >= hoy);
   const publicFeed = data.events.filter((ev) => ev.is_public && ev.photos.length > 0);
   const lastWeight = data.weights[0] ?? null;
 

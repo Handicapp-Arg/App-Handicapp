@@ -203,7 +203,7 @@ function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onAcceptBoarding,
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <p className="flex-1 text-[15px] font-medium leading-snug tracking-tight text-gray-500">{n.title}</p>
-            <span className="shrink-0 text-xs text-gray-400 tabular-nums">{timeOf(n.created_at)}</span>
+            <span className="shrink-0 text-xs text-gray-400 tabular-nums">{timeOf(n.updated_at ?? n.created_at)}</span>
           </div>
           {n.message && <p className="mt-0.5 text-sm leading-5 text-gray-400">{n.message}</p>}
         </div>
@@ -225,7 +225,7 @@ function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onAcceptBoarding,
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <p className="flex-1 text-[15px] font-bold leading-snug tracking-tight text-gray-900">{n.title}</p>
-          <span className="shrink-0 text-xs text-gray-500 tabular-nums">{timeOf(n.created_at)}</span>
+          <span className="shrink-0 text-xs text-gray-500 tabular-nums">{timeOf(n.updated_at ?? n.created_at)}</span>
         </div>
         <p className="mt-0.5 text-sm leading-5 text-gray-600">{n.message}</p>
         {actions && <div className="mt-2.5 flex flex-wrap gap-2">{actions}</div>}
@@ -267,10 +267,10 @@ export default function NotificacionesPage() {
   // Secciones por día, más nuevo primero. Se recalcula solo si cambia la lista.
   const sections = useMemo(() => {
     const todayStart = startOfDay(new Date());
-    const sorted = [...(notifications ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const sorted = [...(notifications ?? [])].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
     const out: { label: string; items: NotificationItem[] }[] = [];
     for (const n of sorted) {
-      const label = dayLabel(n.created_at, todayStart);
+      const label = dayLabel(n.updated_at ?? n.created_at, todayStart);
       const last = out[out.length - 1];
       if (last?.label === label) last.items.push(n);
       else out.push({ label, items: [n] });

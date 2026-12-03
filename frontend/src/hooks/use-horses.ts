@@ -215,7 +215,7 @@ export function useRemoveVet(horseId: string) {
 /* ─── Equipo asignado (jinete / peón / encargado) ─── */
 
 export function useHorseAssignees(horseId: string) {
-  return useQuery<{ id: string; user_id: string; role: string; user: { id: string; name: string; email: string } }[]>({
+  return useQuery<{ id: string; user_id: string; role: string; user: { id: string; name: string; email: string; role?: string } }[]>({
     queryKey: ['horses', horseId, 'assignees'],
     queryFn: async () => {
       const { data } = await api.get(`/horses/${horseId}/assignees`);

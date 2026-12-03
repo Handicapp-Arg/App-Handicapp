@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageLoader, SkeletonStat } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { HorseHead } from '@/components/icons/equine';
+import { AvanceRutina } from '@/components/avance-rutina';
 
 /* ─── Stat card ─── */
 
@@ -159,6 +160,8 @@ export default function SupervisionPage() {
       )}
 
       {!isLoading && isError && <ErrorState onRetry={() => refetch()} />}
+
+      {!isLoading && !isError && <AvanceRutina />}
 
       {!isLoading && !isError && encargado && <SupervisionView data={encargado} />}
 
