@@ -90,9 +90,16 @@ export class NotificationsGateway
     }
   }
 
-  // Envía WebSocket en tiempo real + push si el usuario no está conectado
-  async sendToUser(userId: string, notification: Notification): Promise<void> {
-    this.server.to(`user:${userId}`).emit('notification', notification);
+  // Envía WebSocket en tiempo real + push si el usuario no está conectado.
+  // `push: false` avisa solo en vivo (lo usan los avisos de tema cuando ya
+  // salió un push por ese tema hace poco).
+  async sendToUser(
+    userId: string,
+    notification: Notification,
+    opts: { push?: boolean } = {},
+  ): Promise<void> {
+    this.server?.to(`user:${userId}`).emit('notification', notification);
+    if (opts.push === false) return;
 
     // Si el usuario no tiene ningún socket activo, enviar push
     const isOnline = (this.userSockets.get(userId)?.size ?? 0) > 0;

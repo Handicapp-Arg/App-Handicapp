@@ -90,7 +90,7 @@ export function HorseTable({ horses }: HorseTableProps) {
                   {h.birth_date && (
                     <p className="text-sm text-gray-600">
                       <span className="font-medium text-gray-500">Nacimiento: </span>
-                      {dateFormatterLong.format(new Date(h.birth_date))}
+                      {dateFormatterLong.format(new Date(String(h.birth_date).slice(0, 10) + 'T12:00:00'))}
                     </p>
                   )}
                   <p className="text-sm text-gray-600">

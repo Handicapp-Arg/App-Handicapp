@@ -1,4 +1,4 @@
-import { IsEnum, IsDateString, IsOptional, IsNumberString, IsNotEmpty, IsIn, IsBoolean } from 'class-validator';
+import { IsEnum, IsDateString, IsOptional, IsNotEmpty, IsIn, IsBoolean, Matches } from 'class-validator';
 import { EventType, ExpenseCategory } from '../event.entity';
 
 export class UpdateEventDto {
@@ -14,8 +14,9 @@ export class UpdateEventDto {
   @IsDateString()
   date?: string;
 
+  // Monto positivo con hasta dos decimales: `IsNumberString` aceptaba "-500".
   @IsOptional()
-  @IsNumberString()
+  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'El monto tiene que ser un número positivo' })
   amount?: string;
 
   @IsOptional()

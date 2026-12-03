@@ -1,5 +1,5 @@
 import {
-  IsEnum, IsISO8601, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min,
+  IsEnum, IsISO8601, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { AppointmentType } from '../service-appointment.entity';
@@ -14,6 +14,8 @@ export class CreateAppointmentDto {
   // La columna es varchar(255): sin el tope, un título largo pasaba la
   // validación y reventaba en Postgres con un 500 en vez de un 400 claro.
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsNotEmpty({ message: 'Poné un título' })
   @MaxLength(255)
   title: string;
 

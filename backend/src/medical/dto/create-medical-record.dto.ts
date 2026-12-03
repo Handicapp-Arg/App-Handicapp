@@ -1,4 +1,5 @@
-import { IsEnum, IsDateString, IsString, IsOptional } from 'class-validator';
+import { IsEnum, IsDateString, IsString, IsOptional, IsNotEmpty } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { MedicalRecordType } from '../medical-record.entity';
 
 export class CreateMedicalRecordDto {
@@ -6,6 +7,8 @@ export class CreateMedicalRecordDto {
   type: MedicalRecordType;
 
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsNotEmpty({ message: 'Poné el nombre del registro' })
   name: string;
 
   @IsDateString()

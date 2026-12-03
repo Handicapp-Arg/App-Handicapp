@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { montoParaApi } from '../../../lib/currency';
 import {
   View, Text, StyleSheet, ScrollView, Pressable,
   TextInput, ActivityIndicator, Alert, useWindowDimensions, Platform,
@@ -23,7 +24,7 @@ import { FilaSelector } from '../../../components/FilaSelector';
 import { PressableScale } from '../../../components/PressableScale';
 import { HorseshoeH } from '../../../components/icons/equine';
 import { haptic } from '../../../lib/haptics';
-import { hora } from '../../../lib/fechas';
+import { hora, diaISO } from '../../../lib/fechas';
 import { CURRENCY_OPTIONS, type Currency } from '../../../lib/currency';
 import { colors, makeEventTypeColors } from '../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
@@ -93,7 +94,7 @@ export default function NuevoEventoScreen() {
   const [horseId, setHorseId] = useState(horses?.[0]?.id ?? '');
   const [type, setType] = useState<string>(() => defaultTypeForRole(user?.role));
   const [description, setDescription] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => diaISO(new Date()));
   // La hora arranca en "ahora": casi siempre se carga lo que acaba de pasar.
   // Hasta ahora el formulario nunca la mandaba y TODOS los eventos quedaban sin
   // hora, aunque la columna y el DTO ya existían.
@@ -148,12 +149,13 @@ export default function NuevoEventoScreen() {
   const handleSubmit = async () => {
     if (!horseId) { setError('Elegí un caballo'); haptic.error(); return; }
     if (!description.trim()) { setError('Contá qué pasó'); haptic.error(); return; }
+    if (type === 'gasto' && amount.trim() && !montoParaApi(amount)) { setError('Revisá el monto'); haptic.error(); return; }
     setError('');
     try {
       await createEvent.mutateAsync({
         type, description, date, horse_id: horseId,
         event_time: timeStr,
-        amount: type === 'gasto' && amount ? String(parseFloat(amount) || 0) : undefined,
+        amount: type === 'gasto' && amount ? montoParaApi(amount) : undefined,
         expense_category: type === 'gasto' && expenseCategory ? expenseCategory : undefined,
         currency: type === 'gasto' ? currency : undefined,
         photoUris: photoUris.length > 0 ? photoUris : undefined,

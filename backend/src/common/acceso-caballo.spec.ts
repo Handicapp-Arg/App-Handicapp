@@ -14,7 +14,7 @@ function managerCon(
 ) {
   const query = jest.fn((sql: string) =>
     Promise.resolve(
-      sql.includes('FROM organizations')
+      sql.includes('SELECT status FROM organizations')
         ? [{ status: estadoOrg }]
         : [
             {
@@ -139,6 +139,38 @@ describe('assertAccesoCaballo', () => {
         role: 'propietario',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('dueño de la organización', () => {
+  it('cuenta como admin de su caballeriza aunque no figure en organization_members', async () => {
+    // La consulta resuelve rol_org = 'admin' por organizations.owner_id.
+    const m = managerCon({ rol_org: 'admin' });
+    await expect(
+      assertAccesoCaballo(
+        m,
+        { ...caballo, establishment_id: null },
+        { id: 'duenoOrg', role: 'establecimiento' },
+      ),
+    ).resolves.toBeUndefined();
+    const sql = (m.query.mock.calls[0] as [string])[0];
+    expect(sql).toContain('o.owner_id = $2');
+  });
+
+  it('en los listados también: la condición SQL incluye las organizaciones que posee', () => {
+    const { sql } = condicionAccesoCaballo('horse', {
+      id: 'u',
+      role: 'establecimiento',
+    });
+    expect(sql).toContain('acc_o.owner_id = :accUid');
+  });
+
+  it('jinete y peón no heredan nada por ser dueños (no aplica a su rol)', () => {
+    const { sql } = condicionAccesoCaballo('horse', {
+      id: 'u',
+      role: 'jinete',
+    });
+    expect(sql).not.toContain('organizations');
   });
 });
 

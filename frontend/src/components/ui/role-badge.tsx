@@ -54,6 +54,13 @@ const ROLES: Record<string, RoleStyle> = {
     Icon: Wrench,
     cls: 'bg-stone-100 text-stone-700 ring-stone-200 dark:bg-stone-500/15 dark:text-stone-300 dark:ring-stone-500/25',
   },
+  // Vínculo persona–caballo del backend (`horse_users.role = 'assignee'`):
+  // nunca mostrar la palabra en inglés.
+  assignee: {
+    label: 'Responsable',
+    Icon: ClipboardList,
+    cls: 'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-500/15 dark:text-slate-300 dark:ring-slate-500/25',
+  },
 };
 
 // Alias de roles de organización → mismo estilo que su equivalente.

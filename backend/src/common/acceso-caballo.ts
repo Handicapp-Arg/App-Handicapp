@@ -15,8 +15,9 @@ import type { EntityManager } from 'typeorm';
  *  - tiene una fila en `horse_users` (copropietario, veterinario asignado,
  *    equipo asignado, acceso del establecimiento) que NO sea `prev_owner`:
  *    el dueño anterior queda en el historial, pero ya no entra al caballo;
- *  - administra la caballeriza del caballo: es miembro de su organización con
- *    rol `admin`, `staff` o `encargado`. Los demás roles de la organización
+ *  - administra la caballeriza del caballo: es su dueño (`organizations.owner_id`,
+ *    cuenta como admin aunque no figure en `organization_members`) o es miembro
+ *    de su organización con rol `admin`, `staff` o `encargado`. Los demás roles de la organización
  *    (propietario invitado, veterinario, jinete, peón) ven SOLO lo suyo o lo
  *    que les asignaron, nunca la caballeriza entera.
  */
@@ -93,8 +94,13 @@ export async function assertAccesoCaballo(
       `SELECT
        (SELECT hu.role FROM horse_users hu
          WHERE hu.horse_id = $1 AND hu.user_id = $2 LIMIT 1) AS rol_caballo,
-       (SELECT om.role_in_org FROM organization_members om
-         WHERE om.organization_id = $3 AND om.user_id = $2 LIMIT 1) AS rol_org`,
+       -- El dueño de la organización es su admin aunque no tenga fila en
+       -- organization_members (la crea el onboarding o el seed sin membresía).
+       COALESCE(
+         (SELECT 'admin' FROM organizations o WHERE o.id = $3 AND o.owner_id = $2),
+         (SELECT om.role_in_org FROM organization_members om
+           WHERE om.organization_id = $3 AND om.user_id = $2 LIMIT 1)
+       ) AS rol_org`,
       [horse.id, user.id, horse.organization_id ?? null],
     );
   const fila = filas[0];
@@ -140,7 +146,9 @@ export function condicionAccesoCaballo(
     partes.push(
       `${alias}.organization_id IN (SELECT acc_om.organization_id FROM organization_members acc_om
                                      WHERE acc_om.user_id = :accUid
-                                       AND acc_om.role_in_org IN (:...accRolesOrg))`,
+                                       AND acc_om.role_in_org IN (:...accRolesOrg))
+       OR ${alias}.organization_id IN (SELECT acc_o.id FROM organizations acc_o
+                                        WHERE acc_o.owner_id = :accUid)`,
     );
   }
   return {

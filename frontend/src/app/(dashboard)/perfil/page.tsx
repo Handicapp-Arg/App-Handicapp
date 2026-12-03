@@ -682,7 +682,7 @@ function DeleteAccountSection() {
       logout();
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
-      setError(status === 401 ? 'La contraseña es incorrecta' : getErrorMessage(err, 'No pudimos eliminar la cuenta'));
+      setError(status === 401 || status === 403 ? 'La contraseña es incorrecta' : getErrorMessage(err, 'No pudimos eliminar la cuenta'));
       setDeleting(false);
     }
   };

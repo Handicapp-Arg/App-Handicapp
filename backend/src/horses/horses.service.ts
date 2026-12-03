@@ -191,7 +191,7 @@ export class HorsesService implements OnModuleInit {
     await this.syncHorseUsers(saved);
     await this.logMovement(saved.id, 'created', 'Caballo registrado en HandicApp', user.id);
 
-    const birthYear = dto.birth_date ? new Date(dto.birth_date).getFullYear() : undefined;
+    const birthYear = dto.birth_date ? Number(String(dto.birth_date).slice(0, 4)) || undefined : undefined;
     const { items: record_matches } = await this.horseRecordsService.search({
       name: dto.name,
       birth_year: birthYear,
@@ -304,12 +304,15 @@ export class HorsesService implements OnModuleInit {
       return horses.map((h) => this.attachCoOwners(h));
     }
 
-    // Resolver IDs de organizaciones donde el usuario es miembro
-    // Solo las caballerizas que el usuario GESTIONA (admin/staff/encargado): ser
-    // propietario invitado, veterinario, jinete o peón de una organización no
-    // abre los caballos ajenos de esa organización (misma regla que assertAccess).
+    // Caballerizas que el usuario GESTIONA: miembro admin/staff/encargado o
+    // dueño de la organización (el dueño no siempre figura en
+    // organization_members: lo crea el onboarding o el seed sin membresía, y
+    // sin el UNION el establecimiento veía la lista vacía). Ser propietario
+    // invitado, veterinario, jinete o peón no abre los caballos ajenos de la
+    // organización (misma regla que assertAccess, common/acceso-caballo.ts).
     const memberRows: { organization_id: string }[] = await this.horseRepository.query(
-      `SELECT organization_id FROM organization_members WHERE user_id = $1 AND role_in_org = ANY($2::text[])`,
+      `SELECT organization_id FROM organization_members WHERE user_id = $1 AND role_in_org = ANY($2::text[])
+       UNION SELECT id AS organization_id FROM organizations WHERE owner_id = $1`,
       [user.id, [...ROLES_ORG_GESTION]],
     );
     const orgIds = user.role === 'veterinario' ? [] : memberRows.map((r) => r.organization_id);
@@ -490,7 +493,7 @@ export class HorsesService implements OnModuleInit {
 
     const recentExpenses: { id: string; date: string; description: string; amount: string; currency: string | null; expense_category: string | null }[] =
       await this.horseRepository.query(
-        `SELECT id, date, description, amount::text, currency, expense_category
+        `SELECT id, date::text AS date, description, amount::text, currency, expense_category
          FROM events
          WHERE horse_id = $1 AND type = 'gasto' AND amount IS NOT NULL AND deleted_at IS NULL
          ORDER BY date DESC
@@ -1077,7 +1080,10 @@ export class HorsesService implements OnModuleInit {
 
     if (horse.organization_id) {
       const rows: { role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
+        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2
+         UNION ALL
+         SELECT 'admin' AS role_in_org FROM organizations WHERE id = $1 AND owner_id = $2
+         LIMIT 1`,
         [horse.organization_id, user.id],
       );
       const roleInOrg = rows[0]?.role_in_org;

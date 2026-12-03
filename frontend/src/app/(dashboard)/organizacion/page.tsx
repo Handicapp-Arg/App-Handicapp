@@ -1,5 +1,6 @@
 'use client';
 
+import { getErrorMessage } from '@/lib/errors';
 import { useState } from 'react';
 import {
   CheckCircle2, Copy, KeyRound, MessageCircle, Plus, Sparkles, UserMinus,
@@ -161,7 +162,7 @@ function InviteModal({
       const inv = await create.mutateAsync({ email: trimmed, role_in_org: role });
       setCreatedLink(`${window.location.origin}/invitacion/${inv.token}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No pudimos generar la invitación';
+      const msg = getErrorMessage(err, 'No pudimos generar la invitación');
       setSubmitError(msg);
     }
   };
@@ -451,7 +452,7 @@ function JoinOrgCard() {
       setCode('');
       toast.success('Solicitud enviada, esperá la aprobación');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No pudimos enviar la solicitud';
+      const msg = getErrorMessage(err, 'No pudimos enviar la solicitud');
       setError(msg);
     }
   };

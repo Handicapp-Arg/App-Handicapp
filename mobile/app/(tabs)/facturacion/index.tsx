@@ -87,7 +87,12 @@ export default function FacturacionScreen() {
     return {
       pendientes: pend,
       aprobadas: apro,
-      totalPendiente: pend.reduce((acc, b) => acc + (b.total ?? 0), 0),
+      // `total` es decimal y llega como texto ("1500.00"): sumarlo sin Number()
+      // concatenaba y daba NaN. Pesos y dólares no se suman entre sí.
+      totalPendiente: {
+        ars: pend.filter((b) => b.currency !== 'USD').reduce((acc, b) => acc + (Number(b.total) || 0), 0),
+        usd: pend.filter((b) => b.currency === 'USD').reduce((acc, b) => acc + (Number(b.total) || 0), 0),
+      },
     };
   }, [bills]);
 
@@ -150,7 +155,9 @@ export default function FacturacionScreen() {
             {pendientes.length > 0 && (
               <View style={s.hero}>
                 <Text style={s.heroRotulo}>{isEst ? 'Falta que te aprueben' : 'Te queda por aprobar'}</Text>
-                <Text style={s.heroMonto}>{formatMoney(totalPendiente, pendientes[0]?.currency)}</Text>
+                <Text style={s.heroMonto}>{totalPendiente.usd > 0 && totalPendiente.ars === 0
+                  ? formatMoney(totalPendiente.usd, 'USD')
+                  : `${formatMoney(totalPendiente.ars, 'ARS')}${totalPendiente.usd > 0 ? ` + ${formatMoney(totalPendiente.usd, 'USD')}` : ''}`}</Text>
                 <Text style={s.heroPie}>
                   {pendientes.length === 1 ? 'Una factura sin aprobar' : `${pendientes.length} facturas sin aprobar`}
                 </Text>

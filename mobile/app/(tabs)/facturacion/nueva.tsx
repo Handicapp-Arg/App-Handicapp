@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import { numeroAR } from '../../../lib/currency';
 import {
   View, Text, StyleSheet, ScrollView, TextInput,
   ActivityIndicator, Alert,
@@ -124,12 +125,12 @@ function AddItemSheet({ visible, onClose, onAdd, c }: {
 
   const reset = () => { setDescription(''); setQuantity('1'); setUnitPrice(''); };
 
-  const canAdd = description.trim().length > 0 && parseFloat(unitPrice || '0') > 0;
+  const canAdd = description.trim().length > 0 && numeroAR(unitPrice) > 0 && (numeroAR(quantity || '1') > 0);
 
   const handleAdd = () => {
     if (!canAdd) return;
     haptic.light();
-    onAdd({ description: description.trim(), quantity: parseFloat(quantity || '1'), unit_price: parseFloat(unitPrice) });
+    onAdd({ description: description.trim(), quantity: numeroAR(quantity || '1'), unit_price: numeroAR(unitPrice) });
     reset();
     onClose();
   };

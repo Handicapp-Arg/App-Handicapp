@@ -8,7 +8,7 @@ import { MedicalRecord } from '../medical/medical-record.entity';
 import { DailyRoutine } from '../routines/daily-routine.entity';
 import { ActivityPhoto } from '../activity-photos/activity-photo.entity';
 import { TrainingMetrics } from '../events/training-metrics.entity';
-import { diaEnZona, ZONA_AR } from '../common/fechas';
+import { diaEnZona, sumarDiasISO, ZONA_AR } from '../common/fechas';
 import { ServiceAppointment } from '../agenda/service-appointment.entity';
 import { Bill, BillStatus } from '../billing/bill.entity';
 import { HorsesService } from '../horses/horses.service';
@@ -261,7 +261,7 @@ export class DashboardService {
   async getForUser(user: User) {
     if (user.role === 'admin') return this.getAdminDashboard();
     if (user.role === 'propietario') return this.getPropietarioDashboard(user.id);
-    if (user.role === 'establecimiento') return this.getEstablecimientoDashboard(user.id);
+    if (user.role === 'establecimiento') return this.getEstablecimientoDashboard(user);
     if (user.role === 'veterinario') return this.getVeterinarioDashboard(user.id);
     if (user.role === 'encargado') return this.getEncargadoDashboard(user.id);
     return {};
@@ -289,8 +289,7 @@ export class DashboardService {
   }
 
   private async getPropietarioDashboard(userId: string) {
-    const now = new Date();
-    const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+    const firstOfMonth = primerDiaDelMes(diaEnZona(new Date()));
 
     const [horses, recentEvents, monthlySpend, spendByHorse, spendByCategory, recentExpenses] = await Promise.all([
       this.horseRepository.find({
@@ -371,28 +370,35 @@ export class DashboardService {
     };
   }
 
-  private async getEstablecimientoDashboard(userId: string) {
-    const now = new Date();
-    const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+  /**
+   * Panel del establecimiento. Los caballos salen del MISMO listado que la
+   * pantalla Caballos y que Hoy (`HorsesService.findAll`): antes se filtraba
+   * solo por `establishment_id` y los caballos de su caballeriza cargados por
+   * organización no aparecían ("Caballos en pensión: 0" con 3 caballos en Hoy).
+   */
+  private async getEstablecimientoDashboard(user: User) {
+    const firstOfMonth = primerDiaDelMes(diaEnZona(new Date()));
 
-    const [horses, recentEvents, monthlyEvents] = await Promise.all([
-      this.horseRepository.find({
-        where: { establishment_id: userId },
-        relations: ['owner', 'breed', 'activity'],
-        order: { created_at: 'DESC' },
-      }),
+    const horses = await this.horsesService.findAll(user);
+    const ids = horses.map((h) => h.id);
+    if (!ids.length) {
+      return { role: 'establecimiento', horses: [], recent_events: [], monthly_events_count: 0 };
+    }
+
+    const [recentEvents, monthlyEvents] = await Promise.all([
       this.eventRepository
         .createQueryBuilder('e')
         .leftJoin('e.horse', 'horse')
         .addSelect(['horse.id', 'horse.name'])
-        .where('horse.establishment_id = :uid', { uid: userId })
+        .where('e.horse_id IN (:...ids)', { ids })
+        .andWhere('e.deleted_at IS NULL')
         .orderBy('e.date', 'DESC')
         .limit(10)
         .getMany(),
       this.eventRepository
         .createQueryBuilder('e')
-        .leftJoin('e.horse', 'horse')
-        .where('horse.establishment_id = :uid', { uid: userId })
+        .where('e.horse_id IN (:...ids)', { ids })
+        .andWhere('e.deleted_at IS NULL')
         .andWhere('e.date >= :from', { from: firstOfMonth })
         .getCount(),
     ]);
@@ -419,10 +425,9 @@ export class DashboardService {
       };
     }
 
-    const today = new Date().toISOString().split('T')[0];
-    const in30Days = new Date();
-    in30Days.setDate(in30Days.getDate() + 30);
-    const in30DaysISO = in30Days.toISOString().split('T')[0];
+    // Días en hora argentina (el servidor corre en UTC).
+    const today = diaEnZona(new Date());
+    const in30DaysISO = sumarDiasISO(today, 30);
 
     const [horses, recentHealthEvents, upcomingMedical, totalSalud] = await Promise.all([
       this.horseRepository.find({
@@ -516,7 +521,7 @@ export class DashboardService {
       this.routineRepository
         .createQueryBuilder('r')
         .where('r.horse_id IN (:...horseIds)', { horseIds })
-        .orderBy('r.created_at', 'DESC')
+        .orderBy('r.updated_at', 'DESC')
         .limit(15)
         .getMany(),
       // Fotos de actividad
@@ -610,8 +615,10 @@ export class DashboardService {
         kind: 'rutina',
         horse_id: r.horse_id,
         horse_name: horseNameById.get(r.horse_id) ?? '',
-        author_name: r.filler?.name ?? null,
-        at: r.created_at.toISOString(),
+        // Con la rutina tarea por tarea, lo que importa es la ÚLTIMA tilde:
+        // quién y cuándo. Sin tildes registradas, quien creó el día.
+        author_name: ultimaTilde(r)?.by_name ?? r.filler?.name ?? null,
+        at: ultimaTilde(r)?.at ?? (r.updated_at ?? r.created_at).toISOString(),
         title: done.length ? done.join(', ') : 'Rutina',
         detail: r.observations ?? null,
         photo_url: null,
@@ -685,6 +692,20 @@ export class DashboardService {
       feed: merged,
     };
   }
+}
+
+/** La tilde más reciente de la rutina, si hay alguna. */
+function ultimaTilde(r: DailyRoutine): { by_name: string | null; at: string } | null {
+  let ultima: { by_name: string | null; at: string } | null = null;
+  for (const t of Object.values(r.task_log ?? {})) {
+    if (t && (!ultima || t.at > ultima.at)) ultima = t;
+  }
+  return ultima;
+}
+
+/** "YYYY-MM-01" del mes de ese día. */
+function primerDiaDelMes(dia: string): string {
+  return `${dia.slice(0, 7)}-01`;
 }
 
 /** Diferencia (ms) entre UTC y la hora argentina en ese instante. */

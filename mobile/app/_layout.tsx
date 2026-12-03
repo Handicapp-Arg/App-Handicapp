@@ -16,9 +16,10 @@ if (process.env.EXPO_PUBLIC_SENTRY_DSN) {
     tracesSampleRate: __DEV__ ? 1.0 : 0.2,
   });
 }
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as SplashScreen from 'expo-splash-screen';
 import { configurarRed } from '../lib/network';
+import { iniciarColaRutina } from '../lib/cola-rutina';
 
 // El splash nativo se queda hasta que la app está lista (fuentes cargadas).
 // Antes había DOS pantallas de marca —la nativa y un overlay animado con otro
@@ -41,7 +42,7 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { NotificationsProvider } from '../lib/notifications';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider, useTheme } from '../lib/theme';
-import { ToastProvider } from '../components/Toast';
+import { ToastProvider, avisoGlobal } from '../components/Toast';
 
 // Quita el contorno negro de foco de los inputs en la versión web (no afecta al celular real).
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -54,7 +55,26 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
   }
 }
 
+/**
+ * Red de seguridad para las mutaciones: muchas pantallas llaman `.mutate()`
+ * sin `onError` y, si el servidor decía que no, no pasaba nada en pantalla.
+ * Esto muestra el motivo del backend. Corre ANTES que los `onError` propios,
+ * así que una pantalla con su propio mensaje lo reemplaza (el toast es uno
+ * solo). `meta: { silencioso: true }` lo apaga para una mutación.
+ */
+const mutationCache = new MutationCache({
+  onError: (err, _vars, _ctx, mutation) => {
+    if (mutation.meta?.silencioso) return;
+    const res = (err as { response?: { status?: number; data?: { message?: string | string[] } } }).response;
+    if (res?.status === 401) return; // sesión vencida: lo resuelve auth
+    const m = res?.data?.message;
+    const texto = (Array.isArray(m) ? m[0] : m) || (res ? 'No se pudo completar. Probá de nuevo.' : 'Sin conexión. Probá de nuevo.');
+    avisoGlobal()?.error(texto);
+  },
+});
+
 const queryClient = new QueryClient({
+  mutationCache,
   defaultOptions: {
     queries: {
       // Con señal intermitente, un solo reintento inmediato casi nunca alcanza.
@@ -134,6 +154,8 @@ export default function RootLayout() {
     Inter_800ExtraBold,
   });
   useEffect(() => configurarRed(), []);
+  // Tildes de rutina que quedaron sin mandar por falta de señal.
+  useEffect(() => iniciarColaRutina(queryClient), []);
 
   useEffect(() => {
     if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});

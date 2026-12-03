@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,6 +39,15 @@ const ICONS = { success: Check, error: AlertCircle, info: Info } as const;
 
 const ToastContext = createContext<ToastApi | null>(null);
 
+/**
+ * El toast de la app para código que vive fuera de React (p. ej. el manejo
+ * global de errores de react-query en `_layout`). Lo registra el provider.
+ */
+let toastGlobal: ToastApi | null = null;
+export function avisoGlobal(): ToastApi | null {
+  return toastGlobal;
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastItem | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -65,6 +74,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     error: (m, a) => show(m, 'error', a),
     info: (m, a) => show(m, 'info', a),
   }), [show]);
+
+  useEffect(() => {
+    toastGlobal = api;
+    return () => { if (toastGlobal === api) toastGlobal = null; };
+  }, [api]);
 
   return (
     <ToastContext.Provider value={api}>

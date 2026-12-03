@@ -2,6 +2,7 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
+  ForbiddenException,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -110,8 +111,12 @@ export class AuthService {
     user: User,
     data: { number?: string; province?: string },
   ): Promise<User> {
-    if (data.number !== undefined) user.vet_license_number = data.number;
-    if (data.province !== undefined) user.vet_province = data.province;
+    if (data.number !== undefined) user.vet_license_number = data.number.trim().slice(0, 40) || null;
+    if (data.province !== undefined) user.vet_province = data.province.trim().slice(0, 80) || null;
+    // Sin número de matrícula no hay nada que revisar: no pasa a "pendiente".
+    if (!user.vet_license_number) {
+      throw new BadRequestException('Ingresá tu número de matrícula');
+    }
     user.vet_license_status = 'pending';
     await this.userRepository.save(user);
     return (await this.userRepository.findOne({ where: { id: user.id } })) ?? user;
@@ -498,7 +503,7 @@ export class AuthService {
       .getOne();
 
     if (!fullUser || !(await bcrypt.compare(dto.currentPassword, fullUser.password))) {
-      throw new UnauthorizedException('La contraseña actual es incorrecta');
+      throw new ForbiddenException('La contraseña actual es incorrecta');
     }
 
     const salt = await bcrypt.genSalt();
@@ -529,7 +534,9 @@ export class AuthService {
       .where('user.id = :id', { id: user.id })
       .getOne();
     if (!fullUser || !password || !(await bcrypt.compare(password, fullUser.password))) {
-      throw new UnauthorizedException('La contraseña es incorrecta');
+      // 403 y no 401: los clientes toman el 401 como token vencido, renuevan
+      // la sesión y reintentan el borrado (gastando el throttle).
+      throw new ForbiddenException('La contraseña es incorrecta');
     }
     if (fullUser.role === 'admin') {
       throw new BadRequestException('Una cuenta de administrador no se puede borrar desde la app');

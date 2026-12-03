@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, Check, Camera } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useHorse } from '../../hooks/use-horses';
-import { useRoutine, useUpsertRoutine, todayISO, type Routine } from '../../hooks/use-routines';
+import { useRoutine, useUpsertRoutine, useSetRoutineTask, todayISO, type Routine } from '../../hooks/use-routines';
 import { useCreateEvent } from '../../hooks/use-events';
 import { useUploadActivityPhoto } from '../../hooks/use-activity-photos';
 import { useTheme, type ThemeColors } from '../../lib/theme';
@@ -72,6 +72,7 @@ export default function PeonHorse() {
   const { data: horse } = useHorse(horseId);
   const { data: routine } = useRoutine(horseId, today);
   const upsert = useUpsertRoutine(horseId);
+  const setTask = useSetRoutineTask(horseId);
   const createEvent = useCreateEvent();
   const uploadPhoto = useUploadActivityPhoto(horseId);
 
@@ -85,10 +86,15 @@ export default function PeonHorse() {
     // Ya está hecho: no re-disparar el mutate ni el toast (evita re-tap accidental).
     if (routine?.[field]) return;
     haptic.success();
-    upsert.mutate(
-      { date: today, [field]: true } as Partial<Routine> & { date: string },
+    // Cada tilde se guarda sola, con quién y a qué hora. Sin señal queda en
+    // la cola del teléfono y se manda sola cuando vuelve: no se pierde.
+    setTask.mutate(
+      { date: today, task: field, done: true },
       {
-        onSuccess: () => toast.success(doneLabel),
+        onSuccess: (res) =>
+          res.resultado === 'en_cola'
+            ? toast.info(`${doneLabel}. Sin señal: se manda cuando vuelva`)
+            : toast.success(doneLabel),
         onError: () => { haptic.error(); toast.error('No se pudo guardar. Probá de nuevo.'); },
       },
     );

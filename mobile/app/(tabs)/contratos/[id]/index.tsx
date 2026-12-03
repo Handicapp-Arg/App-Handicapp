@@ -165,7 +165,8 @@ export default function ContratoDetailScreen() {
               style={s.cancelarBtn}
               onPress={() => Alert.alert('Cancelar contrato', '¿Querés cancelar este contrato?', [
                 { text: 'No', style: 'cancel' },
-                { text: 'Sí, cancelar', style: 'destructive', onPress: () => { haptic.light(); deleteContract.mutate(contract.id); router.back(); } },
+                { text: 'Sí, cancelar', style: 'destructive', // Volver recién cuando se borró: si falla, el error lo muestra el aviso global.
+                  onPress: () => { haptic.light(); deleteContract.mutate(contract.id, { onSuccess: () => router.back() }); } },
               ])}
               accessibilityRole="button"
               accessibilityLabel="Cancelar contrato"

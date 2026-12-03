@@ -72,6 +72,7 @@ export function useDeleteMedicalRecord(horseId: string) {
 
 export function useDownloadMedicalPdf(horseId: string, horseName: string) {
   const [loading, setLoading] = useState(false);
+  const toast = useToast();
 
   const download = async () => {
     setLoading(true);
@@ -83,7 +84,11 @@ export function useDownloadMedicalPdf(horseId: string, horseName: string) {
       a.href = url;
       a.download = `historial-medico-${safeName}.pdf`;
       a.click();
-      URL.revokeObjectURL(url);
+      // Revocar enseguida corta la descarga en Safari y Firefox.
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (err) {
+      // Un 403 (plan o matrícula) antes no mostraba nada.
+      toast.error(await mensajeDeBlob(err, 'No se pudo descargar el PDF'));
     } finally {
       setLoading(false);
     }
@@ -94,6 +99,7 @@ export function useDownloadMedicalPdf(horseId: string, horseName: string) {
 
 export function useDownloadHealthCertificate(horseId: string, horseName: string) {
   const [loading, setLoading] = useState(false);
+  const toast = useToast();
 
   const download = async () => {
     setLoading(true);
@@ -105,11 +111,28 @@ export function useDownloadHealthCertificate(horseId: string, horseName: string)
       a.href = url;
       a.download = `certificado-sanitario-${safeName}.pdf`;
       a.click();
-      URL.revokeObjectURL(url);
+      // Revocar enseguida corta la descarga en Safari y Firefox.
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (err) {
+      // Un 403 (plan o matrícula) antes no mostraba nada.
+      toast.error(await mensajeDeBlob(err, 'No se pudo descargar el PDF'));
     } finally {
       setLoading(false);
     }
   };
 
   return { download, loading };
+}
+
+/** Con `responseType: 'blob'` el error del servidor llega como Blob: se lee el mensaje. */
+async function mensajeDeBlob(err: unknown, fallback: string): Promise<string> {
+  const data = (err as { response?: { data?: unknown } })?.response?.data;
+  if (data instanceof Blob) {
+    try {
+      const json = JSON.parse(await data.text()) as { message?: string | string[] };
+      const m = Array.isArray(json.message) ? json.message[0] : json.message;
+      if (m) return m;
+    } catch { /* no era JSON */ }
+  }
+  return getErrorMessage(err, fallback);
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { hoyISO } from '../../../../../packages/shared/src/sanidad';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useHorses } from '@/hooks/use-horses';
@@ -346,7 +347,7 @@ function CreateEventModal({ horses, onClose }: { horses: { id: string; name: str
   );
   const [type, setType] = useState(() => defaultTypeForRole(user?.role));
   const [description, setDescription] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => hoyISO());
   const [amount, setAmount] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
 

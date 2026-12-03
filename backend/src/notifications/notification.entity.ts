@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { User } from '../auth/user.entity';
 import { Event } from '../events/event.entity';
@@ -39,6 +40,10 @@ export enum NotificationType {
 }
 
 @Entity('notifications')
+// Un aviso por destinatario y por tema (ver `topic_key`). El índice es parcial
+// (solo filas con tema) y lo crea la migración `CierreRutinaYAvisos`, después
+// de limpiar los duplicados viejos: por eso `synchronize: false`.
+@Index('uq_notifications_topic', { synchronize: false })
 export class Notification {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -97,6 +102,33 @@ export class Notification {
   @Column('varchar', { length: 120, nullable: true })
   ref_id: string | null;
 
+  /**
+   * Tema del aviso cuando es de los que se ACTUALIZAN en vez de repetirse:
+   * `salud_sin_registro:<horse_id>`, `vencimiento:<horse_id>`, `rutina:<horse_id>`.
+   * Hay a lo sumo una fila por destinatario y tema. Null en los avisos puntuales.
+   */
+  @Column('varchar', { length: 160, nullable: true })
+  topic_key: string | null;
+
+  /**
+   * Lo que hace "relevante" un cambio del tema (p. ej. la fecha del último
+   * registro de salud). Si cambia, el aviso vuelve a no leído; si solo cambia
+   * el texto ("hace 107 días" → "hace 108"), se actualiza en silencio.
+   */
+  @Column('varchar', { length: 200, nullable: true })
+  relevance_key: string | null;
+
+  /** Último push enviado por este tema: limita a uno cada N días. */
+  @Column({ type: 'timestamp', nullable: true })
+  pushed_at: Date | null;
+
   @CreateDateColumn()
   created_at: Date;
+
+  /**
+   * Última vez que el aviso cambió de verdad (alta o cambio relevante). Ordena
+   * la lista. No se toca cuando solo se reescribe el texto.
+   */
+  @Column({ type: 'timestamp', default: () => 'now()' })
+  updated_at: Date;
 }
