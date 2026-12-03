@@ -1,12 +1,12 @@
-import { useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, Text, ScrollView } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
 import { useHorse, labelSexo } from '../../../../hooks/use-horses';
 import { useAuth } from '../../../../lib/auth';
-import { useTheme, type ThemeColors } from '../../../../lib/theme';
+import { useTheme } from '../../../../lib/theme';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { PedigreeTab, PedigreeTreeSkeleton } from '../../../../components/PedigreeTab';
+import { ios } from '../../../../components/ui';
 import { PadronTabs } from '../../../padron/[id]/index';
 
 export default function PedigreeScreen() {
@@ -14,26 +14,22 @@ export default function PedigreeScreen() {
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const { can, user } = useAuth();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
 
   const { data: horse, isLoading } = useHorse(id);
 
-  // Mientras carga se mantiene el MISMO encabezado y la misma silueta de árbol
-  // que va a haber después: si el esqueleto tuviera otra forma, al resolver la
-  // pantalla entera saltaría de lugar.
+  // Mientras carga: misma barra y misma silueta de árbol que después.
   if (isLoading || !horse) {
     return (
-      <View style={s.root}>
-        <ScreenHeader showBack title="Pedigrí" />
-        <PedigreeTreeSkeleton />
-      </View>
+      <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
+        <ScreenHeader title="Genealogía" />
+        <View style={{ marginTop: 20 }}><PedigreeTreeSkeleton /></View>
+      </ScrollView>
     );
   }
 
   const canEdit = can('horses', 'update') || (user?.role === 'propietario' && horse.owner_id === user.id) || user?.role === 'admin';
 
-  // Vitales del caballo bajo el nombre: "2021 · macho · sangre pura de carrera".
-  // En minúscula porque es una descripción corrida, no una lista de rótulos.
+  // "2021 · macho · sangre pura de carrera": descripción corrida, en minúscula.
   const vitales = [
     horse.birth_date ? horse.birth_date.slice(0, 4) : null,
     labelSexo(horse.sex)?.toLowerCase() ?? null,
@@ -41,18 +37,24 @@ export default function PedigreeScreen() {
   ].filter(Boolean).join(' · ');
 
   return (
-    <View style={s.root}>
-      <ScreenHeader showBack title={horse.name} subtitle={vitales || 'Pedigrí'} />
-      {/* Las tres caras del registro (Pedigrí / Hijos / Datos) viven en el
-          padrón: son las mismas píldoras, así que se reusa `PadronTabs` en vez
-          de clonarlas. Solo aparecen si el caballo está vinculado — sin
-          registro no hay ni progenie ni datos oficiales adónde ir. */}
-      {!!horse.horse_record_id && <PadronTabs id={horse.horse_record_id} active="pedigree" />}
-      <PedigreeTab horseId={horse.id} horseName={horse.name} canEdit={canEdit} />
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScreenHeader title="Genealogía" />
+      <PedigreeTab
+        horseId={horse.id}
+        horseName={horse.name}
+        canEdit={canEdit}
+        header={(
+          <View style={{ paddingTop: 8 }}>
+            <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+              <Text style={[ios.title2, { color: c.text }]} numberOfLines={1}>{horse.name}</Text>
+              {vitales ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>{vitales}</Text> : null}
+            </View>
+            {/* Las tres caras del registro (Pedigrí / Hijos / Datos) viven en el
+                padrón: solo si el caballo está vinculado. */}
+            {horse.horse_record_id ? <PadronTabs id={horse.horse_record_id} active="pedigree" /> : null}
+          </View>
+        )}
+      />
     </View>
   );
 }
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-});

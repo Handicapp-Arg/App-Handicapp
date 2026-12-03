@@ -3,49 +3,45 @@ import {
   View, Text, StyleSheet, ScrollView,
   TextInput, ActivityIndicator, Alert,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { ShieldCheck, Camera, ChevronRight } from 'lucide-react-native';
-import Animated from 'react-native-reanimated';
+import { ShieldCheck, Camera } from 'lucide-react-native';
 
 import {
   useHorse, useUpdateHorse, useDeleteHorse, useUploadHorseImage,
-  SEXOS, labelSexo, type Sexo,
+  SEXOS, type Sexo,
 } from '../../../../hooks/use-horses';
 import { useActividades } from '../../../../hooks/use-catalog';
 import { useEstablecimientos } from '../../../../hooks/use-establecimientos';
 import { useAuth } from '../../../../lib/auth';
 import { DatePicker } from '../../../../components/DatePicker';
-import { ScreenHeader } from '../../../../components/ScreenHeader';
+import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
 import { PressableScale } from '../../../../components/PressableScale';
-import { FilaSelector } from '../../../../components/FilaSelector';
+import { CampoFila } from '../../../../components/caballo/CampoFila';
+import { IconTile, Row, Section, ios, ui } from '../../../../components/ui';
+import { SegmentoOpcional } from '../../../../components/caballo/Campos';
+import { usePieConBarra } from '../../../../lib/barra';
 import { ActionSheet, type Accion } from '../../../../components/ActionSheet';
 import { AppImage } from '../../../../components/AppImage';
 import { useToast } from '../../../../components/Toast';
 import { Skeleton } from '../../../../components/Skeleton';
 import { haptic } from '../../../../lib/haptics';
-import { colors } from '../../../../lib/colors';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { space, text, radius, weight, touch, shadow, brandShadow } from '../../../../styles/tokens';
-import { entradaFila } from '../../../../styles/motion';
 import { Routes, nav } from '../../../../lib/routes';
-import { useCommonStyles } from '../../../../styles/common';
 
-const FOTO = 96;
+const FOTO = 112;
 
 /** Qué hoja de opciones está abierta (una sola a la vez). */
-type Hoja = 'disciplina' | 'sexo' | 'donde' | null;
+type Hoja = 'disciplina' | 'donde' | null;
 
 export default function EditarCaballoScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { can } = useAuth();
   const { c } = useTheme();
-  const { input: inputStyle } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
   const toast = useToast();
 
@@ -92,7 +88,6 @@ export default function EditarCaballoScreen() {
   const dondeLabel =
     establecimientos?.find((e) => e.id === establishmentId)?.name
     ?? (establishmentId && establishmentId === horse?.establishment_id ? horse?.establishment?.name : undefined);
-  const sexoLabel = labelSexo(sex);
 
   const isDirty = !!horse && precargado && (
     name !== horse.name ||
@@ -186,186 +181,133 @@ export default function EditarCaballoScreen() {
     );
   };
 
+  const header = (
+    <ScreenHeader
+      title="Editar caballo"
+      right={<HeaderButton label={updateHorse.isPending ? 'Guardando…' : 'Guardar'} onPress={handleSave} disabled={!canSubmit} />}
+    />
+  );
+
   if (isLoading || !horse) {
-    // Silueta real: foto cuadrada + botón, y después los campos.
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Editar" />
-        <View style={{ paddingHorizontal: space[4], paddingTop: space[5], flexDirection: 'row', gap: space[4], alignItems: 'center' }}>
-          <Skeleton width={FOTO} height={FOTO} borderRadius={radius.sheet} />
-          <View style={{ flex: 1, gap: space[2] }}>
-            <Skeleton width={150} height={touch.min} borderRadius={radius.full} />
-            <Skeleton width="60%" height={13} />
-          </View>
+      <ScrollView style={s.root} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
+        {header}
+        <View style={{ alignItems: 'center', paddingTop: 16 }}>
+          <Skeleton width={FOTO} height={FOTO} borderRadius={FOTO / 2} />
         </View>
-        <View style={{ paddingHorizontal: space[4], marginTop: space[6], gap: space[4] }}>
-          {[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} height={touch.field} borderRadius={radius.field} />)}
+        <View style={{ paddingHorizontal: ui.inset, marginTop: 24, gap: 20 }}>
+          <Skeleton height={ui.rowMin} borderRadius={ui.groupRadius} />
+          <Skeleton height={36} borderRadius={999} />
+          <Skeleton height={ui.rowMin * 4} borderRadius={ui.groupRadius} />
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
   const puedeEliminar = can('horses', 'delete');
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader scrollable showBack title="Editar" subtitle={horse.name} />
+    <View style={s.root}>
+      {header}
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={s.body}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
         {/* ─── Foto ─── */}
-        <Animated.View entering={entradaFila(0)} style={s.fotoRow}>
-          {horse.image_url
-            ? <AppImage source={{ uri: horse.image_url }} style={s.foto} />
-            : <View style={[s.foto, s.fotoVacia]}><Camera size={26} color={c.textFaint} strokeWidth={1.8} /></View>}
-          <View style={{ flex: 1, gap: space[2] }}>
-            <PressableScale
-              style={s.fotoBtn}
-              disabled={uploadImage.isPending}
-              onPress={cambiarFoto}
-              accessibilityRole="button"
-              accessibilityLabel="Cambiar la foto del caballo"
-            >
-              {uploadImage.isPending
-                ? <ActivityIndicator size="small" color={c.text} />
-                : <Text style={s.fotoBtnText}>Cambiar la foto</Text>}
-            </PressableScale>
-            <Text style={s.fotoAyuda}>Es la que se ve en la ficha y en el listado.</Text>
-          </View>
-        </Animated.View>
-
-        <TextInput
-          style={inputStyle.base}
-          value={name}
-          onChangeText={setName}
-          placeholder="Nombre del caballo"
-          placeholderTextColor={c.textFaint}
-          autoCapitalize="words"
-          textContentType="name"
-          returnKeyType="next"
-        />
-
-        {/* Filas de selección, patrón Ajustes de iOS. */}
-        <View>
-          <DatePicker label="Nació el" value={birthDate} onChange={setBirthDate} maxDate={new Date()} />
+        <View style={s.fotoWrap}>
+          <PressableScale
+            scaleTo={0.96}
+            disabled={uploadImage.isPending}
+            onPress={cambiarFoto}
+            accessibilityRole="button"
+            accessibilityLabel="Cambiar la foto del caballo"
+            style={s.foto}
+          >
+            {horse.image_url
+              ? <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} />
+              : <Camera size={30} color={c.textMuted} strokeWidth={2} />}
+            {uploadImage.isPending ? (
+              <View style={[StyleSheet.absoluteFill, s.fotoCargando]}><ActivityIndicator color="#fff" /></View>
+            ) : null}
+          </PressableScale>
+          <Text style={[ios.headline, { color: c.brand, marginTop: 10 }]} onPress={cambiarFoto} accessibilityRole="button">
+            Cambiar foto
+          </Text>
         </View>
 
-        <TextInput
-          style={inputStyle.base}
-          value={microchip}
-          onChangeText={(v) => setMicrochip(v.replace(/\D/g, '').slice(0, 15))}
-          placeholder="Microchip (15 dígitos)"
-          placeholderTextColor={c.textFaint}
-          keyboardType="numeric"
-          returnKeyType="done"
-        />
+        <Section header="Nombre">
+          <CampoFila
+            value={name}
+            onChange={setName}
+            placeholder="Nombre del caballo"
+            autoCapitalize="words"
+            textContentType="name"
+            returnKeyType="done"
+          />
+        </Section>
 
-        {/* ─── Lo que define al caballo ───────────────────────────────────────
-            Disciplina, sexo y dónde está van como filas de selección (patrón
-            Ajustes de iOS) porque su valor sale de una lista cerrada; el
-            pelaje es texto libre, así que sigue siendo un campo. */}
-        <View style={s.grupo}>
-          <FilaSelector
-            primera
-            label="Disciplina"
-            valor={disciplinaLabel ?? undefined}
-            placeholder="Sin definir"
-            onPress={() => setHoja('disciplina')}
-          />
-          <FilaSelector
-            label="Sexo"
-            valor={sexoLabel}
-            placeholder="Sin definir"
-            onPress={() => setHoja('sexo')}
-          />
-          <FilaSelector
-            label="Dónde está"
-            valor={dondeLabel ?? undefined}
-            placeholder="Sin definir"
-            onPress={() => setHoja('donde')}
-          />
+        {/* Sexo: control segmentado; "Quitar" lo vuelve a dejar sin definir. */}
+        <View style={{ marginTop: 20, marginHorizontal: ui.inset }}>
+          <View style={s.rotuloRow}>
+            <Text style={[ios.subhead, { color: c.text, fontWeight: '600' }]}>Sexo</Text>
+            {sex ? (
+              <Text style={[ios.subhead, { color: c.brand }]} onPress={() => { haptic.selection(); setSex(null); }} accessibilityRole="button">
+                Quitar
+              </Text>
+            ) : null}
+          </View>
+          <SegmentoOpcional opciones={SEXOS} valor={sex ?? ''} onChange={(v) => setSex(v)} />
         </View>
 
-        <TextInput
-          style={inputStyle.base}
-          value={color}
-          onChangeText={setColor}
-          placeholder="Pelaje (zaino, alazán, tordillo…)"
-          placeholderTextColor={c.textFaint}
-          autoCapitalize="words"
-          returnKeyType="done"
-        />
+        <Section header="Datos">
+          <DatePicker label="Nacimiento" value={birthDate} onChange={setBirthDate} placeholder="Opcional" maxDate={new Date()} />
+          <CampoFila label="Pelaje" value={color} onChange={setColor} placeholder="Ej: zaino, alazán" autoCapitalize="words" returnKeyType="done" />
+          <Row title="Disciplina" value={disciplinaLabel ?? 'Sin definir'} chevron onPress={() => setHoja('disciplina')} />
+          <Row title="Dónde está" value={dondeLabel ?? 'Sin definir'} chevron onPress={() => setHoja('donde')} />
+          <CampoFila
+            label="Microchip"
+            value={microchip}
+            onChange={(v) => setMicrochip(v.replace(/\D/g, '').slice(0, 15))}
+            placeholder="15 dígitos"
+            keyboardType="numeric"
+            returnKeyType="done"
+          />
+        </Section>
 
-        {/* ─── Padrón ───────────────────────────────────────────────────────
-            Si ya está vinculado, muestra el número. Si no, ofrece vincularlo:
-            el alta manda a esa pantalla al crear el caballo, pero un caballo
-            registrado antes se quedaba sin ninguna puerta para hacerlo. */}
-        {horse.registration_number ? (
-          <View style={s.padron}>
-            <View style={s.padronIcono}>
-              <ShieldCheck size={19} color={c.brand} strokeWidth={1.9} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.padronTitulo}>En el padrón</Text>
-              <Text style={s.padronNumero} numberOfLines={1}>{horse.registration_number}</Text>
-            </View>
-          </View>
-        ) : (
-          <PressableScale
-            style={s.padron}
-            onPress={() => { haptic.selection(); nav.push(router, Routes.vincularPadron(horse.id)); }}
-            accessibilityRole="button"
-            accessibilityLabel="Vincular al padrón"
-          >
-            <View style={s.padronIcono}>
-              <ShieldCheck size={19} color={c.textMuted} strokeWidth={1.9} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={s.padronTitulo}>Vincularlo al padrón</Text>
-              <Text style={s.padronNumero} numberOfLines={1}>Traés su pedigrí y su número oficial</Text>
-            </View>
-            <ChevronRight size={17} color={c.textFaint} strokeWidth={2.2} />
-          </PressableScale>
-        )}
+        {/* ─── Padrón ─── Si ya está vinculado muestra el número; si no, ofrece vincularlo. */}
+        <Section header="Padrón" separatorIndent={58}>
+          {horse.registration_number ? (
+            <Row
+              title="En el padrón"
+              value={horse.registration_number}
+              left={<IconTile color={c.sys.green}><ShieldCheck size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            />
+          ) : (
+            <Row
+              title="Vincular al padrón"
+              subtitle="Traés su pedigrí y su número oficial"
+              left={<IconTile color={c.sys.gray}><ShieldCheck size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+              chevron
+              onPress={() => nav.push(router, Routes.vincularPadron(horse.id))}
+            />
+          )}
+        </Section>
 
-        {error ? <Text style={s.errorText}>{error}</Text> : null}
+        {error ? <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]}>{error}</Text> : null}
 
-        {puedeEliminar && (
-          <PressableScale
-            style={s.eliminar}
-            disabled={deleteHorse.isPending}
-            onPress={eliminarCaballo}
-            accessibilityRole="button"
-            accessibilityLabel="Eliminar este caballo"
-          >
-            <Text style={s.eliminarText}>Eliminar este caballo</Text>
-          </PressableScale>
-        )}
+        {puedeEliminar ? (
+          <Section>
+            <Row title="Eliminar caballo" destructive disabled={deleteHorse.isPending} onPress={eliminarCaballo} />
+          </Section>
+        ) : null}
       </ScrollView>
 
-      {/* Un solo CTA: el verde vive acá y en ningún otro lado. */}
-      <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>
-        <PressableScale
-          style={[s.cta, !canSubmit && { opacity: 0.5 }]}
-          disabled={!canSubmit}
-          onPress={handleSave}
-          accessibilityRole="button"
-          accessibilityLabel="Guardar los cambios del caballo"
-        >
-          {updateHorse.isPending
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={s.ctaText}>Guardar los cambios</Text>}
-        </PressableScale>
-      </View>
-
-      {/* ─── Hojas de opciones ───
-          "Sin definir" primero en cada una: un caballo puede no tener el dato,
-          y tiene que poder volver a vaciarse si se cargó por error. */}
+      {/* ─── Hojas de opciones ─── "Sin definir" primero: el dato se puede vaciar. */}
       <ActionSheet
         visible={hoja === 'disciplina'}
         onClose={() => setHoja(null)}
@@ -373,15 +315,6 @@ export default function EditarCaballoScreen() {
         acciones={[
           { label: 'Sin definir', onPress: () => setActivityId(null) },
           ...(disciplinas ?? []).map((d): Accion => ({ label: d.name, onPress: () => setActivityId(d.id) })),
-        ]}
-      />
-      <ActionSheet
-        visible={hoja === 'sexo'}
-        onClose={() => setHoja(null)}
-        title="Sexo"
-        acciones={[
-          { label: 'Sin definir', onPress: () => setSex(null) },
-          ...SEXOS.map((op): Accion => ({ label: op.label, onPress: () => setSex(op.value) })),
         ]}
       />
       <ActionSheet
@@ -399,48 +332,11 @@ export default function EditarCaballoScreen() {
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  body: { paddingHorizontal: space[4], paddingTop: space[4], paddingBottom: space[8], gap: space[5] },
-
-  /* Foto */
-  fotoRow: { flexDirection: 'row', alignItems: 'center', gap: space[4] },
-  foto: { width: FOTO, height: FOTO, borderRadius: radius.sheet + 2, backgroundColor: c.surfaceAlt },
-  fotoVacia: { alignItems: 'center', justifyContent: 'center' },
-  fotoBtn: {
-    alignSelf: 'flex-start', height: touch.min, paddingHorizontal: space[4] + 2,
-    borderRadius: radius.full, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center',
+  fotoWrap: { alignItems: 'center', paddingTop: 12 },
+  foto: {
+    width: FOTO, height: FOTO, borderRadius: FOTO / 2, overflow: 'hidden',
+    backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center',
   },
-  fotoBtnText: { fontSize: text.base - 1, fontWeight: weight.semibold, color: c.text },
-  fotoAyuda: { fontSize: text.sm - 1, color: c.textFaint },
-
-  /* Grupo de filas de selección: una sola caja, líneas finas adentro. */
-  grupo: {
-    backgroundColor: c.surface, borderRadius: radius.button,
-    paddingHorizontal: space[4] - 2,
-    ...(c.isDark ? {} : shadow.md),
-  },
-
-  /* Padrón: es una tarjeta de contenido real, así que sí lleva superficie. */
-  padron: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    backgroundColor: c.surface, borderRadius: radius.button, padding: space[4] - 2,
-    ...(c.isDark ? {} : shadow.md),
-  },
-  padronIcono: { width: 40, height: 40, borderRadius: radius.thumb - 2, backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center' },
-  padronTitulo: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  padronNumero: { fontSize: text.sm - 1, color: c.textMuted, marginTop: 2, fontVariant: ['tabular-nums'] },
-
-  eliminar: {
-    alignSelf: 'flex-start', height: 48, paddingHorizontal: space[4] + 2,
-    borderRadius: radius.full, backgroundColor: c.dangerSoft, alignItems: 'center', justifyContent: 'center',
-  },
-  eliminarText: { fontSize: text.base - 1, fontWeight: weight.semibold, color: c.danger },
-
-  errorText: { fontSize: text.sm, color: c.danger },
-  footer: { paddingHorizontal: space[4], paddingTop: space[3] },
-  cta: {
-    height: touch.button, borderRadius: radius.button, backgroundColor: c.brand,
-    alignItems: 'center', justifyContent: 'center',
-    ...(c.isDark ? {} : brandShadow(c.brand)),
-  },
-  ctaText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
+  fotoCargando: { backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
+  rotuloRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, marginBottom: 8 },
 });

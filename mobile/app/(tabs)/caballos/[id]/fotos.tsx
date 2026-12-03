@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, FlatList, Linking } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ShieldCheck } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,11 +9,12 @@ import { useHorse } from '../../../../hooks/use-horses';
 import { useActivityPhotos, useUploadActivityPhoto, PHOTO_FILTERS, type ActivityPhoto } from '../../../../hooks/use-activity-photos';
 import { haptic } from '../../../../lib/haptics';
 import { useToast } from '../../../../components/Toast';
-import { colors } from '../../../../lib/colors';
 import { fechaHumana, hora } from '../../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { space, text, touch, radius, weight, shadow, photoScrim } from '../../../../styles/tokens';
-import { ScreenHeader } from '../../../../components/ScreenHeader';
+import { photoScrim } from '../../../../styles/tokens';
+import { usePieConBarra } from '../../../../lib/barra';
+import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
+import { Segmented, ios, ui } from '../../../../components/ui';
 import { PressableScale } from '../../../../components/PressableScale';
 import { AppImage } from '../../../../components/AppImage';
 import { EmptyState } from '../../../../components/EmptyState';
@@ -41,7 +41,7 @@ const POR_FILA = 2;
 export default function FotosScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
-  const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { c } = useTheme();
   const toast = useToast();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -113,79 +113,75 @@ export default function FotosScreen() {
     }
   };
 
+  const header = (
+    <ScreenHeader
+      title="Fotos"
+      right={horse ? (
+        <HeaderButton
+          label={uploadActivityPhoto.isPending ? 'Subiendo…' : 'Sacar foto'}
+          icon={Camera}
+          disabled={uploadActivityPhoto.isPending}
+          onPress={sacarFoto}
+        />
+      ) : undefined}
+    />
+  );
+
   if (isError && !horse) {
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Fotos" />
+      <View style={s.root}>
+        {header}
         <ErrorState onRetry={refetch} />
       </View>
     );
   }
 
   if (isLoading || !horse) {
-    // Silueta real: chips arriba y la grilla de dos columnas con el mismo radio.
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Fotos" />
-        <View style={s.chipsRow}>
-          {[62, 96, 84].map((w, i) => <Skeleton key={i} width={w} height={36} borderRadius={radius.full} />)}
+      <ScrollView style={s.root} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
+        {header}
+        <View style={{ paddingHorizontal: ui.inset, paddingTop: 12 }}>
+          <Skeleton height={36} borderRadius={999} />
         </View>
-        <View style={[s.grilla, { marginTop: space[6] }]}>
-          {[1, 2, 3, 4].map((i) => <Skeleton key={i} width="48%" height={168} borderRadius={radius.card} />)}
+        <View style={[s.grilla, { marginTop: 24 }]}>
+          {[1, 2, 3, 4].map((i) => <Skeleton key={i} width="48%" height={168} borderRadius={ui.groupRadius} />)}
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
   const totalFotos = activityPhotos?.length ?? 0;
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader
-        scrollable
-        showBack
-        title="Fotos"
-        subtitle={`${horse.name}${totalFotos > 0 ? ` · ${totalFotos} con sello` : ''}`}
-      />
-
-      {/* ─── Filtros por actividad ─── */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.chipsRow}
-        keyboardShouldPersistTaps="handled"
-      >
-        {PHOTO_FILTERS.map((f) => {
-          const activo = filtro === f.key;
-          return (
-            <PressableScale
-              key={f.key}
-              style={[s.chip, activo ? s.chipActivo : s.chipInactivo]}
-              onPress={() => { haptic.selection(); setFiltro(f.key); }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activo }}
-              accessibilityLabel={`Filtrar por ${f.label}`}
-            >
-              <Text style={[s.chipText, activo ? s.chipTextActivo : s.chipTextInactivo]}>{f.label}</Text>
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
-
+    <View style={s.root}>
+      {header}
       <FlatList
         style={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="automatic"
         data={items}
         keyExtractor={(it) => it.key}
-        contentContainerStyle={{ paddingBottom: insets.bottom + space[20], paddingTop: space[5] }}
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         initialNumToRender={6}
         windowSize={7}
+        ListHeaderComponent={
+          <View style={{ paddingHorizontal: ui.inset, paddingTop: 8, paddingBottom: 4 }}>
+            <Segmented
+              options={PHOTO_FILTERS.map((f) => ({ value: f.key, label: f.label }))}
+              value={filtro}
+              onChange={setFiltro}
+            />
+            {totalFotos > 0 ? (
+              <Text style={[ios.footnote, { color: c.textMuted, marginTop: 10, paddingHorizontal: 4 }]}>
+                {horse.name} · {totalFotos} {totalFotos === 1 ? 'foto con sello' : 'fotos con sello'}
+              </Text>
+            ) : null}
+          </View>
+        }
         renderItem={({ item }) => {
-          if (item.tipo === 'dia') return <Text style={s.diaLabel}>{item.label}</Text>;
+          if (item.tipo === 'dia') return <Text style={[ios.subhead, s.diaLabel]}>{item.label}</Text>;
           return (
-            // Sin animación de entrada por foto: la lista recicla celdas al
-            // scrollear y el `entering` se volvería a disparar sobre vistas
-            // reusadas, justo mientras el dedo arrastra.
+            // Sin animación de entrada por foto: la lista recicla celdas.
             <View style={[s.grilla, !item.ultimaDelDia && s.grillaFila]}>
               {item.fotos.map((p) => {
                 const autor = p.photographer?.name;
@@ -201,12 +197,7 @@ export default function FotosScreen() {
                     >
                       <AppImage source={{ uri: p.url }} style={s.fotoImg} />
                       {(autor || horaFoto) && (
-                        // El sello va sobre un degradado, no sobre una barra
-                        // opaca: se lee sin tapar la parte de abajo de la foto.
-                        <LinearGradient
-                          colors={[...photoScrim]}
-                          style={s.sello}
-                        >
+                        <LinearGradient colors={[...photoScrim]} style={s.sello}>
                           {!!autor && <Text style={s.selloAutor} numberOfLines={1}>{autor}</Text>}
                           {!!horaFoto && <Text style={s.selloHora}>{horaFoto}</Text>}
                         </LinearGradient>
@@ -219,85 +210,40 @@ export default function FotosScreen() {
           );
         }}
         ListEmptyComponent={
-          <View style={{ paddingHorizontal: space[4] }}>
+          <View style={{ paddingHorizontal: ui.inset, paddingTop: 32 }}>
             <EmptyState
               icon="paw-outline"
-              title={filtro === 'todas' ? 'Sin fotos verificadas' : 'Nada en este filtro'}
-              message="Las fotos tomadas desde la app guardan quién la sacó y cuándo."
+              title={filtro === 'todas' ? 'Sin fotos' : 'Nada en este filtro'}
+              message="Las fotos que sacás desde la app guardan quién la sacó y cuándo."
+              actionLabel={filtro === 'todas' ? 'Sacar foto' : undefined}
+              onAction={filtro === 'todas' ? sacarFoto : undefined}
             />
           </View>
         }
         ListFooterComponent={
           items.length ? (
             <View style={s.nota}>
-              <ShieldCheck size={15} color={c.textFaint} strokeWidth={1.9} />
-              <Text style={s.notaText}>Cada foto guarda quién la sacó y cuándo</Text>
+              <ShieldCheck size={15} color={c.textMuted} strokeWidth={2} />
+              <Text style={[ios.footnote, { color: c.textMuted }]}>Cada foto guarda quién la sacó y cuándo.</Text>
             </View>
           ) : null
         }
       />
-
-      {/* ─── CTA fijo ─── */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={['transparent', c.bg]}
-        style={[s.velo, { height: insets.bottom + space[20] }]}
-      />
-      <View style={[s.ctaWrap, { paddingBottom: insets.bottom + space[4] }]}>
-        <PressableScale
-          style={s.cta}
-          disabled={uploadActivityPhoto.isPending}
-          onPress={sacarFoto}
-          accessibilityRole="button"
-          accessibilityLabel="Sacar una foto con sello"
-        >
-          <Camera size={19} color={c.bg} strokeWidth={1.9} />
-          <Text style={s.ctaText}>{uploadActivityPhoto.isPending ? 'Subiendo…' : 'Sacar una foto'}</Text>
-        </PressableScale>
-      </View>
     </View>
   );
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-
-  /* Chips */
-  chipsRow: { flexDirection: 'row', gap: space[2], paddingHorizontal: space[4], paddingVertical: space[1] },
-  chip: { height: 36, paddingHorizontal: space[4] - 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  chipActivo: { backgroundColor: c.text },
-  chipInactivo: { backgroundColor: c.surfaceAlt },
-  chipText: { fontSize: text.sm },
-  chipTextActivo: { color: c.bg, fontWeight: weight.semibold },
-  chipTextInactivo: { color: c.textMuted, fontWeight: weight.medium },
-
-  /* Grilla por día */
-  diaLabel: {
-    fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint,
-    paddingHorizontal: space[4], marginBottom: space[3], marginTop: space[3],
-  },
-  grilla: { flexDirection: 'row', flexWrap: 'wrap', gap: space[3], paddingHorizontal: space[4] },
-  // Cada fila de la grilla es ahora un item de la lista: el aire vertical que
-  // antes daba el `gap` del wrap lo pone este margen, para que el espaciado
-  // entre filas quede exactamente igual que antes.
-  grillaFila: { marginBottom: space[3] },
+  diaLabel: { fontWeight: '600', color: c.text, paddingHorizontal: 20, marginBottom: 8, marginTop: 20 },
+  grilla: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: ui.inset },
+  grillaFila: { marginBottom: 12 },
   celda: { width: '48%' },
-  foto: { borderRadius: radius.card, overflow: 'hidden', height: 168, backgroundColor: c.surfaceAlt },
+  foto: { borderRadius: ui.groupRadius, overflow: 'hidden', height: 168, backgroundColor: c.surfaceAlt },
   fotoImg: { width: '100%', height: '100%' },
-  sello: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: space[7], paddingHorizontal: space[3], paddingBottom: space[2] + 2 },
-  selloAutor: { fontSize: text.xs, fontWeight: weight.semibold, color: colors.white },
-  selloHora: { fontSize: text.xs - 1, color: 'rgba(255,255,255,0.8)', fontVariant: ['tabular-nums'] },
-
-  nota: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2], marginTop: space[5], paddingHorizontal: space[4] },
-  notaText: { fontSize: text.sm - 1, color: c.textFaint },
-
-  /* CTA */
-  velo: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  ctaWrap: { position: 'absolute', left: space[4], right: space[4], bottom: 0 },
-  cta: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2] + 1,
-    height: touch.button, borderRadius: radius.button, backgroundColor: c.text,
-    ...(c.isDark ? {} : shadow.lg),
-  },
-  ctaText: { fontSize: text.base, fontWeight: weight.semibold, color: c.bg },
+  sello: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 28, paddingHorizontal: 14, paddingBottom: 12 },
+  // Sobre la foto: blanco fijo.
+  selloAutor: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: '#fff' },
+  selloHora: { fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.85)', fontVariant: ['tabular-nums'] },
+  nota: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20, paddingHorizontal: ui.inset },
 });
