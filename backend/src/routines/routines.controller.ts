@@ -19,7 +19,9 @@ export class RoutinesController {
     @GetUser() user: User,
     @Query('limit') limit?: string,
   ) {
-    return this.routinesService.findByHorse(horseId, user, limit ? parseInt(limit) : 30);
+    // Tope de 100: sin él, ?limit=1000000 hacía traer toda la tabla.
+    const n = Math.min(Math.max(parseInt(limit ?? '', 10) || 30, 1), 100);
+    return this.routinesService.findByHorse(horseId, user, n);
   }
 
   @Post()

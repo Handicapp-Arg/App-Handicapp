@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { User } from './user.entity';
@@ -38,10 +38,13 @@ const ORG_ROLE_TO_USER_ROLE: Record<OrgMemberRole, string> = {
   admin: 'establecimiento',
 };
 
-/** El token de reseteo se guarda hasheado: el que viaja por email es el único en claro. */
-export function hashResetToken(token: string): string {
+/** Tokens de un uso (reseteo, refresh): en la base va su SHA-256, nunca el valor. */
+export function hashToken(token: string): string {
   return createHash('sha256').update(String(token)).digest('hex');
 }
+
+/** El token de reseteo se guarda hasheado: el que viaja por email es el único en claro. */
+export const hashResetToken = hashToken;
 
 @Injectable()
 export class AuthService {
@@ -121,7 +124,8 @@ export class AuthService {
     const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 días
 
     await this.refreshTokenRepository.save(
-      this.refreshTokenRepository.create({ token, user_id: user.id, expires_at: expires }),
+      // Se guarda el hash: con un volcado de la tabla no se pueden abrir sesiones.
+      this.refreshTokenRepository.create({ token: hashToken(token), user_id: user.id, expires_at: expires }),
     );
 
     return { accessToken, refreshToken: token };
@@ -253,8 +257,11 @@ export class AuthService {
   }
 
   async refreshTokens(token: string): Promise<{ accessToken: string; refreshToken: string }> {
+    // `In([hash, token])`: las sesiones abiertas antes de guardar hashes tienen
+    // el token en claro; siguen valiendo hasta que roten (la primera renovación
+    // ya las guarda hasheadas).
     const record = await this.refreshTokenRepository.findOne({
-      where: { token },
+      where: { token: In([hashToken(token), token]) },
       relations: ['user'],
     });
 
@@ -269,7 +276,7 @@ export class AuthService {
   }
 
   async revokeRefreshToken(token: string): Promise<void> {
-    await this.refreshTokenRepository.delete({ token });
+    await this.refreshTokenRepository.delete({ token: In([hashToken(token), token]) });
   }
 
   async updateProfile(user: User, dto: UpdateProfileDto): Promise<User> {

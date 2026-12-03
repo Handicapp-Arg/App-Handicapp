@@ -1,6 +1,6 @@
 import * as bcrypt from 'bcrypt';
 import { BadRequestException } from '@nestjs/common';
-import { AuthService, hashResetToken } from './auth.service';
+import { AuthService, hashResetToken, hashToken } from './auth.service';
 import { tokenVigente } from './token-vigente';
 import type { User } from './user.entity';
 
@@ -133,5 +133,25 @@ describe('AuthService.changePassword', () => {
     });
     expect(out.accessToken).toBe('jwt-nuevo');
     expect(out.refreshToken).toEqual(expect.any(String));
+  });
+});
+
+describe('AuthService: refresh tokens', () => {
+  it('se guardan hasheados y el que vuelve al cliente es el valor en claro', async () => {
+    const password = await bcrypt.hash('clave1234', 4);
+    const { svc, refreshTokenRepository } = armar({
+      id: 'u1',
+      role: 'propietario',
+      password,
+    });
+    const { refreshToken } = await svc.login({
+      email: 'a@b.com',
+      password: 'clave1234',
+    });
+    const guardado = (
+      refreshTokenRepository.create.mock.calls[0] as unknown[]
+    )[0] as { token: string };
+    expect(guardado.token).toBe(hashToken(refreshToken));
+    expect(guardado.token).not.toBe(refreshToken);
   });
 });
