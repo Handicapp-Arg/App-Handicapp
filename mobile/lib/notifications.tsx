@@ -46,7 +46,7 @@ function deepLinkFor(payload: PushPayload): string | null {
   // sección; el detalle exacto se resuelve desde la lista de avisos.
   switch (payload.type) {
     case 'event_created':
-      return '/(tabs)/eventos';
+      return '/eventos';
     case 'health_reminder':
       return '/(tabs)/caballos?atencion=1';
     case 'appointment_reminder':
@@ -66,10 +66,10 @@ function deepLinkFor(payload: PushPayload): string | null {
       return '/(tabs)/caballos';
     case 'contract_signed':
     case 'contract_rejected':
-      return '/(tabs)/contratos';
+      return '/contratos';
     case 'bill_created':
     case 'bill_disputed':
-      return '/(tabs)/facturacion';
+      return '/facturacion';
     case 'activity_photo':
     case 'routine_filled':
       return '/supervision';

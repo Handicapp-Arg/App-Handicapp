@@ -23,6 +23,9 @@ import { entradaLista } from '../../../styles/motion';
 import { hora, fechaHumana, diaLargo } from '../../../lib/fechas';
 import { ActionSheet } from '../../../components/ActionSheet';
 import { SwipeableRow } from '../../../components/SwipeableRow';
+import { esRolDeCampo } from '../../../lib/pestanas';
+import { useAuth } from '../../../lib/auth';
+import { AgendaCampo } from '../../../components/campo/AgendaCampo';
 import { Routes, nav } from '../../../lib/routes';
 
 /**
@@ -142,7 +145,7 @@ function FilaTurnoSkeleton({ s }: { s: Styles }) {
   );
 }
 
-export default function AgendaScreen() {
+function AgendaScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const pie = usePieConBarra();
@@ -479,3 +482,11 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   pasadosLink: { alignItems: 'center', paddingVertical: space[6], marginTop: space[2] },
   pasadosLinkText: { fontSize: text.sm, fontWeight: weight.medium, color: c.textMuted },
 });
+
+/**
+ * Peón y jinete tienen su propia versión (modo de campo, components/campo).
+ */
+export default function AgendaScreenRol() {
+  const { user } = useAuth();
+  return esRolDeCampo(user?.role) ? <AgendaCampo /> : <AgendaScreen />;
+}

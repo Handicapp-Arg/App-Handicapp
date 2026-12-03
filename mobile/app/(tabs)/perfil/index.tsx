@@ -19,7 +19,7 @@ import { ScreenHeader } from '../../../components/ScreenHeader';
 import { PressableScale } from '../../../components/PressableScale';
 import { Skeleton } from '../../../components/Skeleton';
 import { BottomSheet } from '../../../components/BottomSheet';
-import { useTheme, type ThemeColors, type ThemePreference } from '../../../lib/theme';
+import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { useCommonStyles } from '../../../styles/common';
 import { entradaFila } from '../../../styles/motion';
 import { space, text, radius, weight, touch } from '../../../styles/tokens';
@@ -36,12 +36,6 @@ const LICENSE_LABELS: Record<string, string> = {
   approved: 'Aprobada',
   rejected: 'Rechazada',
 };
-
-const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: 'auto', label: 'Automático' },
-  { value: 'light', label: 'Claro' },
-  { value: 'dark', label: 'Oscuro' },
-];
 
 /** Versión que muestra el pie: la del `app.json`, nunca una constante a mano. */
 const APP_VERSION = Constants.expoConfig?.version ?? '';
@@ -84,11 +78,10 @@ export default function PerfilScreen() {
   const insets = useSafeAreaInsets();
   const pie = usePieConBarra();
   const router = useRouter();
-  const { c, preference, setPreference } = useTheme();
+  const { c } = useTheme();
   const { typography } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
   const { data: planStatus, isLoading: cargandoPlan } = usePlanStatus();
-  const [themeSheet, setThemeSheet] = useState(false);
   const [eliminarSheet, setEliminarSheet] = useState(false);
 
   if (!user) return null;
@@ -98,8 +91,6 @@ export default function PerfilScreen() {
   const showPlan = puedeVer(user.role, 'miPlan');
 
   const goto = (path: string) => { haptic.selection(); router.push(`/perfil/${path}` as never); };
-
-  const themeLabel = THEME_OPTIONS.find((o) => o.value === preference)?.label;
 
   // Filas de la lista, armadas antes de pintar para que el escalonado use un
   // índice corrido aunque el rol saque filas del medio.
@@ -121,11 +112,6 @@ export default function PerfilScreen() {
       onPress: () => goto('matricula'),
     }] : []),
     // "Gestión de planes" (admin) salió de acá: el superadmin es solo web.
-    {
-      key: 'apariencia', Icon: Sun, label: 'Apariencia',
-      valor: themeLabel,
-      onPress: () => { haptic.selection(); setThemeSheet(true); },
-    },
   ];
 
   return (
@@ -250,27 +236,6 @@ export default function PerfilScreen() {
 
       <EliminarCuentaSheet visible={eliminarSheet} onClose={() => setEliminarSheet(false)} />
 
-      <BottomSheet visible={themeSheet} onClose={() => setThemeSheet(false)} title="Apariencia">
-        <View style={s.themeLista}>
-          {THEME_OPTIONS.map((opt, i) => {
-            const active = preference === opt.value;
-            return (
-              <TouchableOpacity
-                key={opt.value}
-                style={[s.themeItem, i > 0 && s.themeItemBorde]}
-                onPress={() => { haptic.selection(); setPreference(opt.value); setThemeSheet(false); }}
-                activeOpacity={0.6}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Tema ${opt.label}`}
-              >
-                <Text style={s.themeItemText}>{opt.label}</Text>
-                {active && <Check size={19} color={c.brand} strokeWidth={2.4} />}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </BottomSheet>
     </View>
   );
 }

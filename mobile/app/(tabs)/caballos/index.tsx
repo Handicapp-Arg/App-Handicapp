@@ -25,6 +25,8 @@ import { AppImage } from '../../../components/AppImage';
 import { space, text, radius, weight, shadow, touch } from '../../../styles/tokens';
 import { usePieConBarra } from '../../../lib/barra';
 import { entradaLista } from '../../../styles/motion';
+import { esRolDeCampo } from '../../../lib/pestanas';
+import { CaballosCampo } from '../../../components/campo/CaballosCampo';
 import { HorseshoeH } from '../../../components/icons/equine';
 
 /**
@@ -424,7 +426,7 @@ const CabezaCaballos = memo(function CabezaCaballos({
   );
 });
 
-export default function CaballosScreen() {
+function CaballosScreen() {
   const { can } = useAuth();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -640,3 +642,11 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   cardSpendLabel: { fontSize: text.xs, color: c.textFaint },
 });
+
+/**
+ * Peón y jinete tienen su propia versión (modo de campo, components/campo).
+ */
+export default function CaballosScreenRol() {
+  const { user } = useAuth();
+  return esRolDeCampo(user?.role) ? <CaballosCampo /> : <CaballosScreen />;
+}

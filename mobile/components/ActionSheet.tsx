@@ -1,5 +1,5 @@
-import { useMemo, type ComponentType } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { useEffect, useMemo, useRef, type ComponentType } from 'react';
+import { View, Text, Pressable, StyleSheet, ActionSheetIOS, Platform } from 'react-native';
 import { haptic } from '../lib/haptics';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { BottomSheet } from './BottomSheet';
@@ -30,8 +30,36 @@ export function ActionSheet({
   acciones: Accion[];
   title?: string;
 }) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
+
+  // iOS: menú NATIVO del sistema (UIAlertController en estilo hoja). Misma API
+  // para todas las pantallas; en Android y web sigue la hoja propia.
+  const abierta = useRef(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    if (!visible || abierta.current) return;
+    abierta.current = true;
+    const visibles = acciones.filter((a) => !a.disabled);
+    const destructiva = visibles.findIndex((a) => a.destructiva);
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title,
+        options: [...visibles.map((a) => a.label), 'Cancelar'],
+        cancelButtonIndex: visibles.length,
+        destructiveButtonIndex: destructiva >= 0 ? destructiva : undefined,
+        tintColor: c.brand,
+        userInterfaceStyle: scheme,
+      },
+      (i) => {
+        abierta.current = false;
+        onClose();
+        const a = visibles[i];
+        if (a) { haptic.selection(); setTimeout(a.onPress, 50); }
+      },
+    );
+  }, [visible, acciones, title, onClose, c.brand, scheme]);
+  if (Platform.OS === 'ios') return null;
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title={title}>

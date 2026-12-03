@@ -634,7 +634,7 @@ export default function HorseDetailScreen() {
                 <QRCode
                   value={`${PUBLIC_BASE}/caballo/${horse.public_token}`}
                   size={QR_TAMANO}
-                  color={colors.espresso}
+                  color="#000000"
                   backgroundColor={colors.white}
                   ecl="H"
                   logo={require('../../../../assets/isotipo.png')}

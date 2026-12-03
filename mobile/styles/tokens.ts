@@ -57,15 +57,15 @@ export const radius = {
   full: 999,
 
   /** Tarjetas y hojas. */
-  card: 22,
+  card: 26,
   /** Campos de formulario y botones secundarios. */
-  field: 18,
+  field: 12,
   /** Botón principal. */
-  button: 20,
+  button: 999,
   /** Miniaturas, avatares cuadrados e iconos en cajita. */
-  thumb: 16,
+  thumb: 10,
   /** Hojas que suben desde abajo. */
-  sheet: 28,
+  sheet: 34,
 } as const;
 
 /**
@@ -73,14 +73,14 @@ export const radius = {
  * el crema, no llevar un contorno gris. El color no es negro puro sino la tinta
  * de la marca, para que la sombra no ensucie el fondo cálido.
  */
-const INK = '#15140f';
+const INK = '#000000';
 
 export const shadow = {
   /** Apoyada: filas y chips. */
   sm: {
     shadowColor: INK,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0,
     shadowRadius: 10,
     elevation: 2,
   },
@@ -88,7 +88,7 @@ export const shadow = {
   md: {
     shadowColor: INK,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
+    shadowOpacity: 0,
     shadowRadius: 16,
     elevation: 4,
   },
@@ -96,7 +96,7 @@ export const shadow = {
   lg: {
     shadowColor: INK,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.09,
+    shadowOpacity: 0.08,
     shadowRadius: 22,
     elevation: 8,
   },
@@ -109,7 +109,7 @@ export const brandShadow = (brand: string) => ({
   // Bajo a propósito: la sombra tiene que dar apoyo, no brillo. Con más
   // opacidad el verde rebota sobre el fondo y el botón se lee como un neón,
   // que es justo lo que hace ver una app hecha con plantilla.
-  shadowOpacity: 0.14,
+  shadowOpacity: 0,
   shadowRadius: 14,
   elevation: 4,
 });
@@ -130,7 +130,7 @@ export const weight = {
  * Va con `LinearGradient` y no con un color plano porque apagar la foto entera
  * para leer dos líneas es desperdiciarla.
  */
-export const photoScrim = ['transparent', 'rgba(21,20,15,0.2)', 'rgba(21,20,15,0.78)'] as const;
+export const photoScrim = ['transparent', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.62)'] as const;
 
 /**
  * Ancho exacto de una celda en una grilla de N columnas.

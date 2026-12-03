@@ -4,6 +4,7 @@ import * as SecureStore from './secure-storage';
 import { borrarCredencialesBiometricas } from './biometria';
 import api, { saveToken, clearToken, getToken, setAuthFailureCallback } from './api';
 import { registerForPushNotifications, savePushToken } from './push-notifications';
+import { esRolDeCampo, pestanaInicial } from './pestanas';
 import type { User } from '../../packages/shared/src';
 
 interface AuthContextType {
@@ -59,26 +60,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const inAuth = segments[0] === '(auth)';
     // La pantalla de invitación es accesible sin sesión (para poder registrarse desde el link).
     const inInvite = segments[0] === 'invitacion';
-    const inPeon = segments[0] === 'peon';
-    const inJinete = segments[0] === 'jinete';
     if (!user && !inAuth && !inInvite) { router.replace('/(auth)/login'); return; }
-    // Modo Peón: experiencia simplificada. El peón vive dentro de /peon y no
-    // debe ver la app normal (tabs). Si aparece fuera de /peon, lo reenviamos.
-    const isPeon = user?.role === 'peon';
-    if (user && isPeon) {
-      if (inAuth || !inPeon) router.replace('/peon');
-      return;
-    }
-    // Modo Jinete: experiencia propia (registrar montas + progreso). El jinete
-    // vive dentro de /jinete. Si aparece fuera, lo reenviamos.
-    const isJinete = user?.role === 'jinete';
-    if (user && isJinete) {
-      if (inAuth || !inJinete) router.replace('/jinete');
-      return;
-    }
-    // Otros roles: si un no-peón/no-jinete cae en /peon o /jinete, lo mandamos a la app normal.
-    if (user && (inPeon || inJinete)) { router.replace('/(tabs)'); return; }
-    if (user && inAuth) router.replace('/(tabs)');
+    if (!user) return;
+    // Cada rol arranca en su barra de pestañas (lib/pestanas). El superadmin
+    // tiene la suya, app/(admin). Peón y jinete no tienen "Hoy": viven en Caballos.
+    const grupo = segments[0] as string | undefined;
+    const esAdmin = user.role === 'admin';
+    const inicio = esAdmin ? '/(admin)/panel' : pestanaInicial(user.role);
+    if (inAuth || !grupo) { router.replace(inicio as never); return; }
+    if (esAdmin && grupo === '(tabs)') { router.replace(inicio as never); return; }
+    if (!esAdmin && grupo === '(admin)') { router.replace(inicio as never); return; }
+    if (esRolDeCampo(user.role) && grupo === '(tabs)' && (segments as string[])[1] === 'inicio') { router.replace(inicio as never); return; }
   }, [user, loading, segments]);
 
   const login = async (email: string, password: string) => {

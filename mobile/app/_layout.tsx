@@ -42,6 +42,7 @@ import { NotificationsProvider } from '../lib/notifications';
 import { StatusBar } from 'expo-status-bar';
 import { ThemeProvider, useTheme } from '../lib/theme';
 import { ToastProvider } from '../components/Toast';
+import { stackOptions, sheetOptions } from '../lib/nav-options';
 
 // Quita el contorno negro de foco de los inputs en la versión web (no afecta al celular real).
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -72,26 +73,16 @@ function InnerLayout() {
   return (
     <ToastProvider>
       <NotificationsProvider userId={user?.id}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: c.bg },
-            // Transición nativa de iOS: la pantalla entra desde la derecha y la
-            // anterior se desplaza detrás. Habilita además el gesto de volver
-            // deslizando desde el borde, que en iOS se espera que exista.
-            animation: 'slide_from_right',
-            gestureEnabled: true,
-            animationDuration: 280,
-          }}
-        >
-          {/* "peon" y "jinete" son carpetas sin _layout, así que sus rutas
-              reales son peon/index, peon/[id], etc. Declararlas por el nombre
-              de la carpeta hacía que expo-router avisara por consola en CADA
-              render del stack: en una sesión de navegación normal eran más de
-              cien warnings cruzando el puente, y eso se siente como tirones.
-              No hace falta declararlas: el stack las toma del sistema de
-              archivos igual. */}
-          <Stack.Screen name="supervision" />
+        <Stack screenOptions={stackOptions(c)}>
+          {/* Grupos con navegación propia */}
+          <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+          <Stack.Screen name="(admin)" options={{ animation: 'fade' }} />
+          <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+          {/* Hojas nativas (UISheetPresentationController) */}
+          <Stack.Screen name="nuevo-evento" options={sheetOptions(c, [1])} />
+          <Stack.Screen name="nuevo-entrenamiento" options={sheetOptions(c, [0.85, 1])} />
+          <Stack.Screen name="certificar" options={sheetOptions(c, [1])} />
+          <Stack.Screen name="agregar-caballo" options={sheetOptions(c, [1])} />
         </Stack>
       </NotificationsProvider>
     </ToastProvider>
@@ -126,13 +117,15 @@ function ThemedStatusBar() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({
+  // iOS usa SF Pro del sistema: Inter solo se carga en Android y web.
+  const [interCargada] = useFonts(Platform.OS === 'ios' ? {} : {
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
     Inter_800ExtraBold,
   });
+  const fontsLoaded = Platform.OS === 'ios' || interCargada;
   useEffect(() => configurarRed(), []);
 
   useEffect(() => {

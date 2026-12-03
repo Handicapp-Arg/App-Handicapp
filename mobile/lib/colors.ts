@@ -1,60 +1,49 @@
-export const colors = {
-  primary: '#0f1f3d',
-  primaryLight: '#1a3366',
-  // Marca HandicApp — verde campo
-  brand: '#17715a',
-  brand300: '#5fc08f',
-  brand400: '#2f9472',
-  brand600: '#0f4e3d',
-  espresso: '#15140f',   // fondo oscuro (login/auth)
-  white: '#ffffff',
-  gray50: '#f9fafb',
-  gray100: '#f3f4f6',
-  gray200: '#e5e7eb',
-  gray300: '#d1d5db',
-  gray400: '#9ca3af',
-  gray500: '#6b7280',
-  gray600: '#4b5563',
-  gray700: '#374151',
-  gray800: '#1f2937',
-  gray900: '#111827',
-  red50: '#fef2f2',
-  red500: '#ef4444',
-  red700: '#b91c1c',
-  yellow50: '#fefce8',
-  yellow700: '#a16207',
-  purple50: '#faf5ff',
-  purple700: '#7e22ce',
-  emerald50: '#ecfdf5',
-  emerald700: '#047857',
-  amber50: '#fffbeb',
-  amber600: '#d97706',
-  violet50: '#f5f3ff',
-  violet700: '#6d28d9',
-} as const;
-
 import type { ThemeColors } from './theme';
 
-export type EventTypeStyle = { bg: string; text: string; label: string };
+/**
+ * Colores FIJOS (no cambian con el modo claro/oscuro). Todo lo demás sale de
+ * `useTheme().c` (lib/theme.tsx). Acá solo queda el blanco, que se usa para
+ * texto e íconos SOBRE el tinte o sobre fotos, y el negro de los velos.
+ */
+export const colors = {
+  white: '#FFFFFF',
+  black: '#000000',
+} as const;
+
+export type EventTypeStyle = {
+  /** Fondo suave para chips/badges. */
+  bg: string;
+  /** Texto/ícono sobre `bg`. */
+  text: string;
+  /** Color sólido del tile de categoría (ícono blanco encima). */
+  solid: string;
+  label: string;
+};
 
 /**
- * Colores por tipo de evento, THEME-AWARE (light/dark legibles).
- * Identidad: cuero (c.brand) SOLO como acento real (gasto). Los tipos que no
- * expresan un estado real se NEUTRALIZAN (c.textMuted / c.surfaceAlt); los que
- * sí lo hacen usan el semántico del theme (aviso -> warning, salud -> info).
- *
- * API: `makeEventTypeColors(c)[type]` -> { bg, text, label }.
- * Usado por las pantallas de eventos.
+ * Categorías de evento con los colores del sistema iOS (SPEC "Nativo"):
+ * Entrenamiento verde · Salud rosa · Gasto azul · Tarea/herraje naranja ·
+ * Turno rojo · Nota gris · Carrera violeta · Aviso naranja.
  */
 export function makeEventTypeColors(c: ThemeColors): Record<string, EventTypeStyle> {
-  const neutral = { bg: c.surfaceAlt, text: c.textMuted };
+  const s = c.sys;
+  const soft = (hex: string) => hexAlpha(hex, c.isDark ? 0.22 : 0.14);
+  const mk = (solid: string, text: string, label: string): EventTypeStyle => ({ bg: soft(solid), text, solid, label });
   return {
-    salud:         { bg: c.infoSoft, text: c.info, label: 'Salud' },        // informativo -> semántico
-    entrenamiento: { ...neutral, label: 'Entrenamiento' },
-    gasto:         { bg: c.brandSoft, text: c.brand, label: 'Gasto' },      // acento cuero (identidad)
-    nota:          { ...neutral, label: 'Nota' },
-    carrera:       { ...neutral, label: 'Carrera' },
-    tarea:         { ...neutral, label: 'Tarea' },
-    aviso:         { bg: c.warningSoft, text: c.warning, label: 'Aviso' },  // atención -> semántico
+    salud:         mk(s.pink,   c.isDark ? s.pink : '#C9184A', 'Salud'),
+    entrenamiento: mk(s.green,  c.success, 'Entrenamiento'),
+    gasto:         mk(s.blue,   c.info, 'Gasto'),
+    nota:          mk(s.gray,   c.textMuted, 'Nota'),
+    carrera:       mk(s.purple, c.isDark ? s.purple : '#8E3BB5', 'Carrera'),
+    tarea:         mk(s.orange, c.warning, 'Tarea'),
+    aviso:         mk(s.orange, c.warning, 'Aviso'),
+    turno:         mk(s.red,    c.danger, 'Turno'),
   };
+}
+
+/** `#RRGGBB` + alfa → `rgba(...)`. */
+export function hexAlpha(hex: string, alpha: number): string {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
