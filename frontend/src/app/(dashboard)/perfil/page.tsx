@@ -1,28 +1,40 @@
 'use client';
 
-import { useState, useRef, Suspense, type ComponentType } from 'react';
+import { useState, useRef, Suspense, type ComponentType, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Rocket, Zap, Crown, Building2, Lock, ShieldCheck, Check, BarChart3, ClipboardPlus, Sprout, Camera, Eye, EyeOff, Mail, Star } from 'lucide-react';
+import { Rocket, Zap, Crown, Building2, Lock, Eye, EyeOff, Camera, Image as ImageIcon, LogOut, Trash2 } from 'lucide-react';
 import { WhatsApp } from '@/components/icons/whatsapp';
 import { useAuth } from '@/lib/auth-context';
-import { avatarGradient, initialsOf, AVATAR_PALETTE } from '@/lib/avatar-color';
+import { AVATAR_PALETTE } from '@/lib/avatar-color';
 import { useFeed } from '@/hooks/use-feed';
 import PostCard from '@/components/feed/PostCard';
 import api from '@/lib/api';
 import { formatMoney } from '@/lib/currency';
 import { Spinner } from '@/components/ui/skeleton';
-import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { getErrorMessage } from '@/lib/errors';
 import { isFeatureEnabled } from '@/lib/features';
 import { Container } from '@/components/ui/container';
 import { VetVerifiedBadge, isVetVerified } from '@/components/ui/verified-badge';
 import { Avatar } from '@/components/ui/avatar';
-import { RoleBadge } from '@/components/ui/role-badge';
 import { PaymentMethods } from '@/components/ui/payment-methods';
+import { GroupedList, ListRow, IconTile, FormGroup, FormRow } from '@/components/nativo/list';
+import { Segmented, Switch, EstadoChip, Progress } from '@/components/nativo/controls';
+import { Sheet } from '@/components/nativo/sheet';
+import { fechaLarga } from '@/components/nativo/caballo';
 import { usePlanStatus, usePlanCatalog, useSubscribe, type Plan, type PlanRoleTarget } from '@/hooks/use-plan';
+import { useUnreadCount } from '@/hooks/use-notifications';
 import { PLAN_LABELS } from '@/hooks/use-organizations';
+import { seccionesParaRol, tabsParaRol, type NavItem } from '@/lib/navegacion';
+import { cn } from '@/lib/cn';
+
+/* ─── Textos y mapas ─── */
+
+const ROL_LABEL: Record<string, string> = {
+  admin: 'Superadmin', propietario: 'Propietario', establecimiento: 'Establecimiento',
+  veterinario: 'Veterinario', encargado: 'Encargado', jinete: 'Jinete', peon: 'Peón',
+};
 
 /** Traducción de las keys de features del backend a labels legibles. */
 const FEATURE_LABELS: Record<string, string> = {
@@ -33,14 +45,6 @@ const FEATURE_LABELS: Record<string, string> = {
 };
 const featureLabel = (key: string) => FEATURE_LABELS[key] ?? key;
 
-/** Cada feature con SU ícono intencional (no un check genérico para todas).
- *  `whatsapp` se maneja aparte porque usa el logo de marca a color. */
-const FEATURE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  reportes: BarChart3,
-  libreta_digital: ClipboardPlus,
-  reproductivo: Sprout,
-};
-
 /** Rol del usuario → role_target del catálogo de planes. */
 function roleTargetFor(role?: string): PlanRoleTarget {
   if (role === 'veterinario') return 'veterinario';
@@ -49,151 +53,53 @@ function roleTargetFor(role?: string): PlanRoleTarget {
   return 'propietario';
 }
 
-const fmtPrice = (ars: number) =>
-  ars > 0 ? `${formatMoney(ars)}/mes` : 'Gratis';
-
 /** Contacto de ventas para planes Enterprise (a medida, sin checkout self-serve). */
 const SALES_MAILTO = 'mailto:ventas@handicapp.com?subject=Consulta%20plan%20Enterprise';
 
-/** Nombre visual del tier (badge) derivado del número de tier del plan.
- *  Usa el mapa canónico de labels de plan (una sola fuente de verdad). */
-const TIER_KEYS = ['free', 'pro', 'premium', 'enterprise'] as const;
-const tierName = (tier: number) => PLAN_LABELS[TIER_KEYS[tier]] ?? `Nivel ${tier + 1}`;
+/** Color de tile (sistema iOS) por ítem de navegación: cada sección con el suyo. */
+const TILE_SECCION: Record<string, string> = {
+  supervision: 'var(--sys-indigo)',
+  eventos: 'var(--sys-green)',
+  avisos: 'var(--sys-red)',
+  muro: 'var(--sys-blue)',
+  padron: 'var(--sys-orange)',
+  arbol: 'var(--sys-green)',
+  remates: 'var(--sys-orange)',
+  facturacion: 'var(--sys-blue)',
+  contratos: 'var(--sys-orange)',
+  caballeriza: 'var(--sys-pink)',
+  reportes: 'var(--sys-purple)',
+  'mi-plan': 'var(--sys-indigo)',
+  solicitudes: 'var(--sys-pink)',
+  directorio: 'var(--sys-blue)',
+  catalogo: 'var(--sys-gray)',
+};
+const TILE_RESERVA = ['var(--sys-blue)', 'var(--sys-purple)', 'var(--sys-orange)', 'var(--sys-pink)', 'var(--sys-gray)'];
 
-/* ─── Identidad visual por tier ───
-   Cada plan se reconoce de un vistazo: color, ícono, peso y personalidad
-   propios. Los tints son translúcidos (rgba / var) → dark-safe. */
-type TierId = 'free' | 'pro' | 'premium' | 'enterprise';
-
+/* ─── Identidad por tier: solo un tile de color del sistema ─── */
 interface TierStyle {
-  id: TierId;
-  label: string;
+  id: 'free' | 'pro' | 'premium' | 'enterprise';
   tagline: string;
-  Icon: ComponentType<{ className?: string }>;
-  accent: string; // color sólido del acento (íconos, checks, barra)
-  tint: string; // fondo translúcido del círculo del ícono
-  ring: string; // borde/anillo del tier
-  glow: string; // sombra de color en hover
-  bar: string; // franja superior de color
-  featured?: boolean; // Pro → card destacada + badge
-  badge?: string;
+  Icon: ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>;
+  color: string;
 }
 
-const TIER_STYLES: Record<TierId, TierStyle> = {
-  free: {
-    id: 'free',
-    label: 'Free',
-    tagline: 'Para empezar',
-    Icon: Rocket,
-    accent: '#64748b',
-    tint: 'rgba(100,116,139,0.14)',
-    ring: 'rgba(100,116,139,0.35)',
-    glow: 'rgba(100,116,139,0.22)',
-    bar: 'linear-gradient(90deg, #94a3b8, #64748b)',
-  },
-  pro: {
-    id: 'pro',
-    label: 'Pro',
-    tagline: 'El favorito de los profesionales',
-    Icon: Zap,
-    accent: 'var(--color-primary)',
-    tint: 'rgba(157,108,53,0.16)',
-    ring: 'var(--color-primary)',
-    glow: 'rgba(157,108,53,0.38)',
-    bar: 'linear-gradient(90deg, #d2aa78, #9d6c35)',
-    featured: true,
-    badge: 'Más elegido',
-  },
-  premium: {
-    id: 'premium',
-    label: 'Premium',
-    tagline: 'Todo lo que necesitás',
-    Icon: Crown,
-    accent: '#334155',
-    tint: 'rgba(51,65,85,0.14)',
-    ring: 'rgba(51,65,85,0.4)',
-    glow: 'rgba(51,65,85,0.28)',
-    bar: 'linear-gradient(90deg, #64748b, #334155)',
-  },
-  enterprise: {
-    id: 'enterprise',
-    label: 'Enterprise',
-    tagline: 'A la medida de tu operación',
-    Icon: Building2,
-    accent: '#475569',
-    tint: 'linear-gradient(135deg, #334155, #0f172a)',
-    ring: 'rgba(51,65,85,0.55)',
-    glow: 'rgba(30,41,59,0.45)',
-    bar: 'linear-gradient(90deg, #475569, #0f172a)',
-  },
+const TIERS: Record<TierStyle['id'], TierStyle> = {
+  free: { id: 'free', tagline: 'Para empezar', Icon: Rocket, color: 'var(--sys-gray)' },
+  pro: { id: 'pro', tagline: 'El más elegido', Icon: Zap, color: 'var(--sys-blue)' },
+  premium: { id: 'premium', tagline: 'Todo lo que necesitás', Icon: Crown, color: 'var(--sys-purple)' },
+  enterprise: { id: 'enterprise', tagline: 'A la medida de tu operación', Icon: Building2, color: 'var(--sys-indigo)' },
 };
 
 /** Deriva el tier visual del plan (tier_key con fallback al número de tier). */
 function resolveTier(plan: Pick<Plan, 'tier_key' | 'tier'>): TierStyle {
   const key = (plan.tier_key || '').toLowerCase();
-  if (/free|gratis|basic/.test(key)) return TIER_STYLES.free;
-  if (/enterprise|empresa|corp|haras/.test(key)) return TIER_STYLES.enterprise;
-  if (/premium|plus|full/.test(key)) return TIER_STYLES.premium;
-  if (/pro/.test(key)) return TIER_STYLES.pro;
-  const byNum: TierId[] = ['free', 'pro', 'premium', 'enterprise'];
-  return TIER_STYLES[byNum[plan.tier] ?? 'free'];
-}
-
-function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl bg-[var(--surface-card)] p-6 shadow-[var(--shadow-card)]">
-      <h2 className="mb-5 text-sm font-bold uppercase tracking-wider text-gray-400">{title}</h2>
-      {children}
-    </div>
-  );
-}
-
-/** Pestaña con las publicaciones del usuario (relación con el muro). */
-function MisPublicaciones({ userId }: { userId: string }) {
-  const { data, isLoading } = useFeed({ author_id: userId });
-  const posts = data?.pages.flatMap((p) => p.data) ?? [];
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        {[1, 2].map((i) => (
-          <div key={i} className="h-32 animate-pulse rounded-2xl bg-[var(--surface-card)] shadow-[var(--shadow-card)]" />
-        ))}
-      </div>
-    );
-  }
-  if (!posts.length) {
-    return (
-      <div className="rounded-2xl bg-[var(--surface-card)] p-10 text-center shadow-[var(--shadow-card)]">
-        <p className="text-sm font-semibold text-gray-700">Todavía no publicaste nada</p>
-        <p className="mt-1 text-sm text-gray-400">Cuando compartas algo en el muro, va a aparecer acá.</p>
-      </div>
-    );
-  }
-  return <div className="stagger-children space-y-4">{posts.map((p) => <PostCard key={p.id} post={p} />)}</div>;
-}
-
-/** Chip de feature (para plan actual y tarjetas del catálogo).
- *  `whatsapp` muestra el logo real de la marca en vez del check genérico. */
-function FeatureChip({ label, featureKey, active = true }: { label: string; featureKey?: string; active?: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-        active
-          ? 'bg-clay-50 text-clay-700 ring-1 ring-clay-100 dark:bg-clay-500/15 dark:text-clay-300 dark:ring-clay-500/25'
-          : 'bg-gray-50 text-gray-500 ring-1 ring-gray-100'
-      }`}
-    >
-      {featureKey === 'whatsapp' ? (
-        <WhatsApp size={13} />
-      ) : (
-        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-        </svg>
-      )}
-      {label}
-    </span>
-  );
+  if (/free|gratis|basic/.test(key)) return TIERS.free;
+  if (/enterprise|empresa|corp|haras/.test(key)) return TIERS.enterprise;
+  if (/premium|plus|full/.test(key)) return TIERS.premium;
+  if (/pro/.test(key)) return TIERS.pro;
+  const byNum: TierStyle['id'][] = ['free', 'pro', 'premium', 'enterprise'];
+  return TIERS[byNum[plan.tier] ?? 'free'];
 }
 
 /** Extrae un mensaje de error legible de una respuesta de axios. */
@@ -204,68 +110,86 @@ function errMessage(err: unknown, fallback: string): string {
   return m || fallback;
 }
 
-/** Fila de feature (listado estilo pricing). Cada feature muestra SU ícono
- *  con significado, en el color del tier; `whatsapp` usa el logo de marca. */
-function FeatureRow({ label, accent, featureKey }: { label: string; accent?: string; featureKey?: string }) {
-  if (featureKey === 'whatsapp') {
+/* ─── Piezas chicas ─── */
+
+/** Línea de resultado bajo un grupo: verde si salió bien, roja si no. */
+function Resultado({ ok, error }: { ok?: string; error?: string }) {
+  if (!ok && !error) return null;
+  return (
+    <p role={error ? 'alert' : 'status'} className={cn('px-5 text-[13px] leading-[18px]', error ? 'text-sys-red-text' : 'text-sys-green-text')}>
+      {error || ok}
+    </p>
+  );
+}
+
+/** Pie de un formulario: resultado + botón pastilla. */
+function PieForm({ ok, error, children }: { ok?: string; error?: string; children: ReactNode }) {
+  return (
+    <div className="mt-3 space-y-3">
+      <Resultado ok={ok} error={error} />
+      <div className="flex justify-end">{children}</div>
+    </div>
+  );
+}
+
+/** Tilde verde del sistema (features incluidas). */
+function Tilde() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-sys-green-text">
+      <path d="M5 12.5 10 17.5 19 7" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function PasswordInput({ id, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [show, setShow] = useState(false);
+  return (
+    <>
+      <input id={id} {...props} type={show ? 'text' : 'password'} className="field-input" />
+      <button
+        type="button"
+        onClick={() => setShow((v) => !v)}
+        aria-label={show ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+        className="ml-2 shrink-0 text-label-3 transition hover:text-label-2"
+      >
+        {show ? <EyeOff className="h-[18px] w-[18px]" aria-hidden /> : <Eye className="h-[18px] w-[18px]" aria-hidden />}
+      </button>
+    </>
+  );
+}
+
+/* ─── Publicaciones (relación con el muro) ─── */
+
+function MisPublicaciones({ userId }: { userId: string }) {
+  const { data, isLoading } = useFeed({ author_id: userId });
+  const posts = data?.pages.flatMap((p) => p.data) ?? [];
+
+  if (isLoading) {
     return (
-      <li className="flex items-center gap-2.5 text-sm text-gray-600 dark:text-gray-300">
-        <WhatsApp size={18} className="shrink-0" />
-        {label}
-      </li>
+      <div className="space-y-4">
+        {[1, 2].map((i) => <div key={i} className="h-32 animate-pulse rounded-[26px] bg-surface" />)}
+      </div>
     );
   }
-  const Icon = (featureKey && FEATURE_ICONS[featureKey]) || Check;
-  const isCheck = Icon === Check;
-  return (
-    <li className="flex items-center gap-2.5 text-sm text-gray-600 dark:text-gray-300">
-      <span
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-        style={accent ? { background: 'color-mix(in srgb, ' + accent + ' 18%, transparent)', color: accent } : undefined}
-      >
-        <Icon className="h-3 w-3" strokeWidth={isCheck ? 3.4 : 2.2} />
-      </span>
-      {label}
-    </li>
-  );
+  if (!posts.length) {
+    return (
+      <div className="rounded-[26px] bg-surface px-6 py-10 text-center">
+        <p className="text-[20px] font-semibold text-label">Todavía no publicaste nada</p>
+        <p className="mt-1 text-[15px] text-label-2">Lo que compartas en el muro aparece acá.</p>
+      </div>
+    );
+  }
+  return <div className="stagger-children space-y-4">{posts.map((p) => <PostCard key={p.id} post={p} />)}</div>;
 }
 
-/** Chip de límite (caballos / equipo) con el acento del tier. */
-function LimitChip({ label, accent }: { label: string; accent: string }) {
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
-      style={{ background: 'color-mix(in srgb, ' + accent + ' 14%, transparent)', color: accent }}
-    >
-      {label}
-    </span>
-  );
-}
+/* ─── Mi plan ─── */
 
-/** Badge de tier (Free / Pro / Premium…). */
-function TierBadge({ tier }: { tier: number }) {
-  const isFree = tier <= 0;
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ring-1 ${
-        isFree
-          ? 'bg-gray-50 text-gray-500 ring-gray-200'
-          : 'bg-clay-50 text-clay-700 ring-clay-100 dark:bg-clay-500/15 dark:text-clay-300 dark:ring-clay-500/25'
-      }`}
-    >
-      {tierName(tier)}
-    </span>
-  );
-}
-
-/** Tarjeta de un plan del catálogo — identidad visual propia por tier. */
 function PlanCard({
-  plan,
-  current,
-  onSubscribe,
+  plan, current, recommended, onSubscribe,
 }: {
   plan: Plan;
   current: boolean;
+  recommended: boolean;
   onSubscribe: (plan: Plan) => void;
 }) {
   const t = resolveTier(plan);
@@ -273,110 +197,59 @@ function PlanCard({
   const canSubscribe = !current && plan.price_ars > 0;
 
   return (
-    <div
-      style={
-        {
-          '--tier-ring': t.ring,
-          '--tier-glow': t.glow,
-        } as React.CSSProperties
-      }
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border-2 bg-[var(--surface-card)] p-6 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_20px_44px_-16px_var(--tier-glow)] ${
-        current
-          ? 'border-clay-500 shadow-[var(--shadow-lg)]'
-          : t.featured
-            ? 'border-clay-300 dark:border-clay-500/50 shadow-[var(--shadow-lg)] lg:scale-[1.03]'
-            : 'border-gray-200 dark:border-gray-700'
-      }`}
-    >
-      {/* Badge flotante: "Tu plan" (prioridad) o "Más elegido" (Pro) */}
-      {current ? (
-        <span className="absolute right-4 top-4 rounded-full bg-clay-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm">
-          Tu plan
-        </span>
-      ) : (
-        t.featured &&
-        t.badge && (
-          <span
-            className="absolute right-4 top-4 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-sm"
-            style={{ background: t.accent }}
-          >
-            {t.badge}
-          </span>
-        )
-      )}
-
-      {/* Nombre del plan (tipográfico, sin ícono ni círculo de color) */}
-      <div className="mt-1.5 min-w-0">
-        <h3 className="font-display text-lg font-extrabold leading-tight text-gray-900">{plan.name}</h3>
-        <p className="text-xs font-medium text-gray-400">{t.tagline}</p>
+    <div className="flex flex-col rounded-[26px] bg-surface p-5">
+      <div className="flex items-center gap-3">
+        <IconTile color={t.color} size={36}><t.Icon size={18} strokeWidth={2.2} aria-hidden /></IconTile>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-[17px] font-semibold leading-[22px] text-label">{plan.name}</h3>
+          <p className="truncate text-[13px] leading-[18px] text-label-2">{t.tagline}</p>
+        </div>
+        {current && <EstadoChip tono="ok">Tu plan</EstadoChip>}
       </div>
 
-      {/* Precio prominente */}
-      <div className="mt-5 flex items-baseline gap-1">
+      <div className="mt-4 flex items-baseline gap-1 text-label">
         {plan.price_ars > 0 ? (
           <>
-            <span className="text-[1.7rem] font-extrabold leading-none tracking-tight text-gray-900 tabular-nums">
-              {formatMoney(plan.price_ars)}
-            </span>
-            <span className="text-xs font-medium text-gray-400">/mes</span>
+            <span className="big-number">{formatMoney(plan.price_ars)}</span>
+            <span className="text-[15px] text-label-2">/mes</span>
           </>
         ) : (
-          <span className="text-[1.7rem] font-extrabold leading-none tracking-tight text-gray-900">Gratis</span>
+          <span className="big-number">{t.id === 'enterprise' ? 'A medida' : 'Gratis'}</span>
         )}
       </div>
 
-      {/* Límites como chips */}
-      <div className="mt-4 flex flex-wrap gap-1.5">
-        <LimitChip
-          accent={t.accent}
-          label={plan.horse_limit == null ? 'Caballos ilimitados' : `${plan.horse_limit} caballos`}
-        />
+      <ul className="mt-4 space-y-2.5 border-t border-separator pt-4 text-[15px] leading-5 text-label">
+        <li className="flex items-center gap-2.5"><Tilde />{plan.horse_limit == null ? 'Caballos ilimitados' : `Hasta ${plan.horse_limit} caballos`}</li>
         {plan.staff_limit != null && (
-          <LimitChip accent={t.accent} label={plan.staff_limit === 0 ? 'Sin equipo' : `${plan.staff_limit} en equipo`} />
+          <li className="flex items-center gap-2.5"><Tilde />{plan.staff_limit === 0 ? 'Sin equipo' : `${plan.staff_limit} en el equipo`}</li>
         )}
-      </div>
+        {plan.features.map((f) => (
+          <li key={f} className="flex items-center gap-2.5">
+            {f === 'whatsapp' ? <WhatsApp size={16} className="shrink-0" /> : <Tilde />}
+            {featureLabel(f)}
+          </li>
+        ))}
+      </ul>
 
-      {/* Features como checklist con el check del color del tier */}
-      {plan.features.length > 0 && (
-        <ul className="mt-5 space-y-2.5 border-t border-gray-100 pt-5">
-          {plan.features.map((f) => (
-            <FeatureRow key={f} label={featureLabel(f)} accent={t.accent} featureKey={f} />
-          ))}
-        </ul>
-      )}
-
-      {/* CTA — anclado al fondo para tarjetas parejas */}
-      <div className="mt-6 flex flex-1 items-end">
+      <div className="mt-5 flex flex-1 items-end">
         {current ? (
-          <div className="flex w-full cursor-default items-center justify-center gap-1.5 rounded-xl border border-clay-200 bg-clay-50 px-5 py-2.5 text-sm font-semibold text-clay-700 dark:border-clay-500/30 dark:bg-clay-500/10 dark:text-clay-300">
-            <Check className="h-4 w-4" strokeWidth={3} /> Tu plan actual
-          </div>
+          <span className="btn-secondary w-full cursor-default text-label-2">Tu plan actual</span>
         ) : t.id === 'enterprise' ? (
-          <a
-            href={SALES_MAILTO}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1c1917] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-black hover:shadow-md active:scale-95 cursor-pointer dark:bg-white dark:text-[#1c1917] dark:hover:bg-gray-100"
-          >
-            Contactar ventas
-          </a>
+          <a href={SALES_MAILTO} className="btn-secondary w-full">Contactar ventas</a>
         ) : canSubscribe ? (
-          <button
-            onClick={() => onSubscribe(plan)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1c1917] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-black hover:shadow-md active:scale-95 cursor-pointer dark:bg-white dark:text-[#1c1917] dark:hover:bg-gray-100"
-          >
+          <button type="button" onClick={() => onSubscribe(plan)} className={cn('w-full', recommended ? 'btn-primary' : 'btn-secondary')}>
             Suscribirme
           </button>
         ) : (
-          <div className="w-full cursor-default rounded-xl border border-gray-200 bg-gray-50 px-5 py-2.5 text-center text-sm font-semibold text-gray-400">
-            Incluido
-          </div>
+          <span className="btn-secondary w-full cursor-default text-label-3">Incluido</span>
         )}
       </div>
     </div>
   );
 }
 
-/* ─── Modal de checkout (resumen + medios de pago + pago seguro) ─── */
-function CheckoutModal({ plan, onClose }: { plan: Plan | null; onClose: () => void }) {
+/* Checkout: resumen + medios de pago + pago seguro (redirige a MercadoPago). */
+function CheckoutSheet({ plan, onClose }: { plan: Plan | null; onClose: () => void }) {
   const subscribe = useSubscribe();
   const [error, setError] = useState('');
 
@@ -392,98 +265,60 @@ function CheckoutModal({ plan, onClose }: { plan: Plan | null; onClose: () => vo
     }
   };
 
+  const close = () => { if (subscribe.isPending) return; setError(''); onClose(); };
   const t = plan ? resolveTier(plan) : null;
 
   return (
-    <Modal open={!!plan} onClose={onClose} title="Confirmar suscripción" size="md">
+    <Sheet
+      open={!!plan}
+      onClose={close}
+      title="Confirmar suscripción"
+      size="md"
+      dismissible={!subscribe.isPending}
+      footer={
+        <>
+          <Button variant="outline" size="lg" onClick={close} disabled={subscribe.isPending} className="hidden sm:inline-flex">Cancelar</Button>
+          <Button size="lg" fullWidth onClick={handlePay} loading={subscribe.isPending} iconLeft={subscribe.isPending ? undefined : <Lock className="h-4 w-4" aria-hidden />} className="sm:w-auto">
+            {subscribe.isPending ? 'Redirigiendo…' : 'Ir al pago seguro'}
+          </Button>
+        </>
+      }
+    >
       {plan && t && (
-        <div className="space-y-5">
-          {/* Resumen del plan */}
-          <div className="flex items-center gap-3 rounded-2xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] p-4">
-            <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-              style={{ background: 'color-mix(in srgb, ' + t.accent + ' 14%, transparent)', color: t.accent }}
-            >
-              <t.Icon className="h-5 w-5" />
-            </span>
+        <div className="space-y-6">
+          <div className="flex items-center gap-3 rounded-[26px] bg-surface p-4">
+            <IconTile color={t.color} size={36}><t.Icon size={18} strokeWidth={2.2} aria-hidden /></IconTile>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-base font-extrabold text-gray-900">{plan.name}</p>
-              <p className="text-xs font-medium text-gray-400">{t.tagline}</p>
+              <p className="truncate text-[17px] font-semibold text-label">{plan.name}</p>
+              <p className="truncate text-[13px] text-label-2">{t.tagline}</p>
             </div>
             <div className="text-right">
-              <div className="text-2xl font-extrabold leading-none tracking-tight text-gray-900 tabular-nums">
-                {formatMoney(plan.price_ars)}
-              </div>
-              <div className="text-xs font-medium text-gray-400">/mes</div>
+              <p className="text-[22px] font-bold leading-7 tracking-[-0.02em] text-label tabular-nums">{formatMoney(plan.price_ars)}</p>
+              <p className="text-[13px] text-label-2">por mes</p>
             </div>
           </div>
 
-          {/* Qué incluye */}
-          <ul className="space-y-2">
-            <FeatureRow
-              accent={t.accent}
-              label={plan.horse_limit == null ? 'Caballos ilimitados' : `Hasta ${plan.horse_limit} caballos`}
-            />
+          <GroupedList header="Incluye">
+            <ListRow leading={<Tilde />} title={plan.horse_limit == null ? 'Caballos ilimitados' : `Hasta ${plan.horse_limit} caballos`} />
             {plan.staff_limit != null && plan.staff_limit > 0 && (
-              <FeatureRow accent={t.accent} label={`Hasta ${plan.staff_limit} en el equipo`} />
+              <ListRow leading={<Tilde />} title={`Hasta ${plan.staff_limit} en el equipo`} />
             )}
             {plan.features.slice(0, 2).map((f) => (
-              <FeatureRow key={f} accent={t.accent} label={featureLabel(f)} featureKey={f} />
+              <ListRow key={f} leading={f === 'whatsapp' ? <WhatsApp size={16} /> : <Tilde />} title={featureLabel(f)} />
             ))}
-          </ul>
+          </GroupedList>
 
-          {/* Medios de pago aceptados */}
-          <div className="rounded-2xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] p-4">
-            <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-gray-400">Medios de pago aceptados</p>
-            <PaymentMethods />
-          </div>
+          <GroupedList header="Medios de pago" footer="Pago seguro con MercadoPago. Tus datos de tarjeta no se guardan en HandicApp.">
+            <li className="px-4 py-3.5"><PaymentMethods /></li>
+          </GroupedList>
 
-          {/* Nota de seguridad */}
-          <div className="flex items-start gap-2.5 rounded-xl bg-emerald-50 px-3.5 py-3 text-emerald-700 dark:bg-emerald-500/12 dark:text-emerald-300">
-            <div className="mt-0.5 flex shrink-0 items-center gap-1">
-              <Lock className="h-4 w-4" />
-              <ShieldCheck className="h-4 w-4" />
-            </div>
-            <p className="text-xs font-medium leading-relaxed">
-              Pago seguro procesado por MercadoPago. Tus datos de tarjeta no se guardan en HandicApp.
-            </p>
-          </div>
-
-          {error && <p className="text-xs font-medium text-red-500">{error}</p>}
-
-          {/* Acciones — secundario neutro + CTA cuero */}
-          <div className="flex gap-3 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={subscribe.isPending}
-              className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 transition-all hover:bg-gray-50 disabled:opacity-50 cursor-pointer dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5"
-            >
-              Cancelar
-            </button>
-            <button
-              onClick={handlePay}
-              disabled={subscribe.isPending}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-clay-500 px-5 py-3 text-sm font-bold text-white shadow-sm transition-all hover:bg-clay-600 hover:shadow-md active:scale-95 disabled:opacity-50 cursor-pointer"
-            >
-              {subscribe.isPending ? (
-                <>
-                  <Spinner size="sm" color="white" /> Redirigiendo…
-                </>
-              ) : (
-                <>
-                  <Lock className="h-4 w-4" /> Ir al pago seguro
-                </>
-              )}
-            </button>
-          </div>
+          <Resultado error={error} />
         </div>
       )}
-    </Modal>
+    </Sheet>
   );
 }
 
-/** Vista "Mi Plan": plan actual + catálogo del rol + CTA informativo. */
 function MiPlan({ role }: { role?: string }) {
   const { data: status, isLoading: loadingStatus } = usePlanStatus();
   const { data: catalog, isLoading: loadingCatalog } = usePlanCatalog();
@@ -494,176 +329,145 @@ function MiPlan({ role }: { role?: string }) {
     .filter((p) => p.role_target === roleTarget)
     .sort((a, b) => a.tier - b.tier);
 
-  // Tier del plan actual (para el badge), derivado del catálogo.
-  const currentTier = myPlans.find((p) => p.tier_key === status?.plan)?.tier;
-
-  const usagePct = status && status.horse_limit
-    ? Math.min(100, Math.round((status.horse_count / status.horse_limit) * 100))
-    : 0;
-
-  const expires = status?.plan_expires_at
-    ? new Date(status.plan_expires_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' })
-    : null;
+  const currentTier = myPlans.find((p) => p.tier_key === status?.plan)?.tier ?? -1;
+  // Recomendado: el primer plan pago por encima del actual (sin contar Enterprise).
+  const recommendedId = myPlans.find((p) => p.tier > currentTier && p.price_ars > 0 && resolveTier(p).id !== 'enterprise')?.id;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-7">
       {/* Plan actual */}
-      <SectionCard title="Plan actual">
-        {loadingStatus || !status ? (
-          <div className="h-24 animate-pulse rounded-xl bg-gray-100" />
-        ) : (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-clay-400 to-clay-600 text-white shadow-sm">
-                  <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.664 1.319a.75.75 0 0 1 .672 0 41.06 41.06 0 0 1 8.198 5.424.75.75 0 0 1-.254 1.285 31.372 31.372 0 0 0-7.86 3.83.75.75 0 0 1-.84 0 31.508 31.508 0 0 0-2.08-1.287V9.394a.75.75 0 0 0-.293-.593 41.103 41.103 0 0 0-1.668-1.288.75.75 0 0 1 .619-1.318 41.7 41.7 0 0 1 3.328 1.81Z" /></svg>
-                </span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-display text-lg font-extrabold text-gray-900">{status.label}</p>
-                    {currentTier != null && <TierBadge tier={currentTier} />}
-                  </div>
-                  <p className="mt-0.5 text-xs text-gray-400">
-                    {status.price_ars > 0 ? fmtPrice(status.price_ars) : 'Plan gratuito'}
-                    {expires && ` · vence el ${expires}`}
-                  </p>
-                </div>
-              </div>
+      {loadingStatus || !status ? (
+        <div className="h-40 animate-pulse rounded-[26px] bg-surface" />
+      ) : (
+        <div className="grid gap-x-6 gap-y-7 lg:grid-cols-2">
+          <section className="rounded-[26px] bg-surface p-5">
+            <p className="text-[13px] font-semibold text-label-2">Tu plan</p>
+            <p className="title-2 mt-0.5">{status.label}</p>
+            <p className="mt-0.5 text-[15px] text-label-2">
+              {status.price_ars > 0 ? `${formatMoney(status.price_ars)}/mes` : 'Plan gratuito'}
+              {status.plan_expires_at && ` · vence el ${fechaLarga(status.plan_expires_at)}`}
+            </p>
+            <div className="mt-5 flex items-baseline justify-between text-[15px]">
+              <span className="font-semibold text-label">Caballos</span>
+              <span className="text-label-2 tabular-nums">
+                {status.horse_limit == null ? `${status.horse_count} · ilimitado` : `${status.horse_count} de ${status.horse_limit}`}
+              </span>
             </div>
+            <Progress
+              className="mt-2"
+              value={status.horse_limit == null ? 1 : status.horse_count}
+              max={status.horse_limit == null ? 1 : status.horse_limit}
+            />
+            {status.is_limited && (
+              <p className="mt-2 text-[13px] text-sys-red-text">Llegaste al límite de caballos de tu plan.</p>
+            )}
+          </section>
 
-            {/* Uso de caballos */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-sm">
-                <span className="font-semibold text-gray-700">Caballos</span>
-                <span className="text-gray-500">
-                  {status.horse_count}
-                  {status.horse_limit == null ? ' · ilimitado' : ` / ${status.horse_limit}`}
-                </span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-                <div
-                  className={`h-full rounded-full transition-all ${status.is_limited ? 'bg-red-500' : 'bg-clay-500'}`}
-                  style={{ width: status.horse_limit == null ? '100%' : `${usagePct}%` }}
-                />
-              </div>
-              {status.is_limited && (
-                <p className="mt-1.5 text-xs font-medium text-red-500">Alcanzaste el límite de caballos de tu plan.</p>
-              )}
-            </div>
-
-            {/* Features activas */}
-            <div>
-              <p className="mb-2 text-sm font-semibold text-gray-700">Funciones incluidas</p>
-              {status.features.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {status.features.map((f) => (
-                    <FeatureChip key={f} label={featureLabel(f)} featureKey={f} />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-400">Tu plan actual no incluye funciones adicionales.</p>
-              )}
-            </div>
-          </div>
-        )}
-      </SectionCard>
+          <GroupedList header="Incluye" footer={status.features.length ? undefined : 'Tu plan no incluye funciones adicionales.'}>
+            <ListRow
+              leading={<Tilde />}
+              title={status.horse_limit == null ? 'Caballos ilimitados' : `Hasta ${status.horse_limit} caballos`}
+              value={`${status.horse_count} en uso`}
+            />
+            {status.features.map((f) => (
+              <ListRow key={f} leading={f === 'whatsapp' ? <WhatsApp size={16} /> : <Tilde />} title={featureLabel(f)} />
+            ))}
+          </GroupedList>
+        </div>
+      )}
 
       {/* Catálogo del rol */}
-      <SectionCard title="Planes disponibles">
+      <section>
+        <h2 className="group-header">Planes</h2>
         {loadingCatalog ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            {[1, 2].map((i) => <div key={i} className="h-40 animate-pulse rounded-2xl bg-gray-100" />)}
+            {[1, 2].map((i) => <div key={i} className="h-72 animate-pulse rounded-[26px] bg-surface" />)}
           </div>
         ) : myPlans.length === 0 ? (
-          <p className="text-sm text-gray-400">No hay planes disponibles para tu rol por ahora.</p>
+          <p className="px-5 text-[15px] text-label-2">No hay planes para tu rol por ahora.</p>
         ) : (
           <>
-            <div
-              className={`grid gap-4 sm:grid-cols-2 ${
-                myPlans.length >= 4 ? 'xl:grid-cols-4' : myPlans.length === 3 ? 'xl:grid-cols-3' : ''
-              } items-stretch`}
-            >
+            <div className={cn('grid items-stretch gap-4 sm:grid-cols-2', myPlans.length >= 4 ? 'xl:grid-cols-4' : myPlans.length === 3 ? 'xl:grid-cols-3' : '')}>
               {myPlans.map((p) => (
                 <PlanCard
                   key={p.id}
                   plan={p}
                   current={status?.plan === p.tier_key}
+                  recommended={p.id === recommendedId}
                   onSubscribe={setCheckoutPlan}
                 />
               ))}
             </div>
-
-            {/* Sello de confianza — medios de pago */}
-            <div className="mt-6 flex flex-col items-center gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-center">
+            <div className="mt-5 flex flex-col items-center gap-2.5 sm:flex-row sm:justify-center sm:gap-4">
               <PaymentMethods />
-              <p className="flex items-center gap-1.5 text-xs font-medium text-gray-400">
-                <Lock className="h-3.5 w-3.5" />
-                Pagá con tarjeta de crédito/débito vía MercadoPago
+              <p className="flex items-center gap-1.5 text-[13px] text-label-2">
+                <Lock className="h-3.5 w-3.5" aria-hidden />
+                Tarjeta de crédito o débito vía MercadoPago
               </p>
             </div>
           </>
         )}
-      </SectionCard>
+      </section>
 
-      {/* Checkout / confirmación de suscripción */}
-      <CheckoutModal plan={checkoutPlan} onClose={() => setCheckoutPlan(null)} />
+      <CheckoutSheet plan={checkoutPlan} onClose={() => setCheckoutPlan(null)} />
     </div>
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-semibold text-gray-700">{label}</label>
-      {children}
-      {hint && <p className="text-xs text-gray-400">{hint}</p>}
-    </div>
-  );
-}
+/* ─── Secciones (celular): reemplaza al menú hamburguesa ─── */
 
-const inputCls = 'w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-900 transition focus:border-clay-500 focus:bg-[var(--surface-card)] focus:outline-none focus:ring-2 focus:ring-clay-500/12 sm:max-w-sm';
+function SeccionesMovil({ role }: { role?: string }) {
+  const { data: planStatus } = usePlanStatus();
+  const { data: unread } = useUnreadCount();
 
-function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative sm:max-w-sm">
-      <input {...props} type={show ? 'text' : 'password'} className={inputCls + ' pr-10'} />
-      <button
-        type="button"
-        onClick={() => setShow((v) => !v)}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition cursor-pointer"
-      >
-        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-      </button>
-    </div>
-  );
-}
+  const tabs = new Set(tabsParaRol(role).map((i) => i.key));
+  const items: NavItem[] = seccionesParaRol(role, { planFeatures: planStatus?.features })
+    .flatMap((s) => s.items)
+    .filter((i) => !tabs.has(i.key));
+  if (!items.length) return null;
 
-type AlertType = 'success' | 'error';
-function Alert({ type, message }: { type: AlertType; message: string }) {
+  const unreadCount = unread?.count ?? 0;
+  const valor = (key: string): ReactNode => {
+    if (key === 'avisos' && unreadCount > 0) {
+      return (
+        <span className="rounded-full bg-[var(--sys-red)] px-2 text-[13px] font-bold leading-[22px] text-white tabular-nums">
+          {unreadCount > 99 ? '99+' : unreadCount}
+        </span>
+      );
+    }
+    if (key === 'mi-plan' && planStatus) {
+      return planStatus.horse_limit == null ? planStatus.label : `${planStatus.label} · ${planStatus.horse_count} de ${planStatus.horse_limit}`;
+    }
+    return null;
+  };
+
   return (
-    <div className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium ${
-      type === 'success'
-        ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
-        : 'border-red-100 bg-red-50 text-red-600 dark:text-red-300'
-    }`}>
-      {type === 'success' ? (
-        <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-        </svg>
-      ) : (
-        <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-        </svg>
-      )}
-      {message}
-    </div>
+    <GroupedList header="Secciones" className="md:hidden">
+      {items.map((item, idx) => {
+        const Icon = item.icon;
+        const v = valor(item.key);
+        return (
+          <ListRow
+            key={item.key}
+            href={item.href}
+            title={item.label}
+            leading={
+              <IconTile color={TILE_SECCION[item.key] ?? TILE_RESERVA[idx % TILE_RESERVA.length]}>
+                <Icon size={18} strokeWidth={2.2} aria-hidden />
+              </IconTile>
+            }
+            value={typeof v === 'string' ? v : undefined}
+            trailing={typeof v === 'string' ? undefined : v}
+          />
+        );
+      })}
+    </GroupedList>
   );
 }
 
 /* ─── Eliminar cuenta ─── */
 
-function DeleteAccountSection() {
+function EliminarCuenta() {
   const { logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
@@ -688,83 +492,58 @@ function DeleteAccountSection() {
   };
 
   return (
-    <div className="rounded-2xl bg-[var(--surface-card)] p-6 shadow-[var(--shadow-card)]">
-      <h2 className="text-sm font-bold uppercase tracking-wider text-gray-400">Eliminar cuenta</h2>
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-gray-500">Borra tu cuenta y tus datos de forma permanente.</p>
-        <button
-          type="button"
+    <>
+      <GroupedList footer="Se borran tus caballos y tus datos. No se puede deshacer.">
+        <ListRow
+          destructive
           onClick={() => setOpen(true)}
-          className="shrink-0 rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 cursor-pointer dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10"
-        >
-          Eliminar cuenta
-        </button>
-      </div>
+          title="Eliminar cuenta"
+          leading={<IconTile color="var(--sys-red)"><Trash2 size={17} strokeWidth={2.2} aria-hidden /></IconTile>}
+        />
+      </GroupedList>
 
-      <Modal
+      <Sheet
         open={open}
         onClose={close}
         title="Eliminar cuenta"
         size="sm"
         dismissible={!deleting}
+        description="Se borran tus caballos y tus datos personales. No se puede deshacer."
         footer={
           <>
-            <Button variant="secondary" onClick={close} disabled={deleting}>Cancelar</Button>
-            <Button variant="danger" type="submit" form="delete-account-form" loading={deleting} disabled={!password}>
+            <Button variant="outline" size="lg" onClick={close} disabled={deleting} className="hidden sm:inline-flex">Cancelar</Button>
+            <Button variant="danger" size="lg" fullWidth type="submit" form="delete-account-form" loading={deleting} disabled={!password} className="sm:w-auto">
               Eliminar definitivamente
             </Button>
           </>
         }
       >
-        <form id="delete-account-form" onSubmit={handleDelete} className="space-y-4">
-          <p className="text-sm text-gray-600">
-            Se borran tus caballos y tus datos personales.<br />
-            No se puede deshacer.
-          </p>
-          <Field label="Tu contraseña">
-            <PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
-          </Field>
-          {error && <Alert type="error" message={error} />}
+        <form id="delete-account-form" onSubmit={handleDelete} className="space-y-3 pt-2">
+          <FormGroup>
+            <FormRow label="Contraseña" htmlFor="del-pass">
+              <PasswordInput id="del-pass" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Tu contraseña" />
+            </FormRow>
+          </FormGroup>
+          <Resultado error={error} />
         </form>
-      </Modal>
-    </div>
+      </Sheet>
+    </>
   );
 }
 
 /* ─── Matrícula profesional (solo veterinarios) ─── */
 
-type LicenseDot = 'gray' | 'amber' | 'emerald' | 'red';
-const LICENSE_BADGE: Record<string, { label: string; cls: string; dot: LicenseDot }> = {
-  none:     { label: 'Sin cargar', dot: 'gray',    cls: 'bg-gray-100 text-gray-500 ring-gray-200' },
-  pending:  { label: 'Pendiente',  dot: 'amber',   cls: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/25' },
-  approved: { label: 'Aprobada',   dot: 'emerald', cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/25' },
-  rejected: { label: 'Rechazada',  dot: 'red',     cls: 'bg-red-50 text-red-600 ring-red-200 dark:bg-red-500/15 dark:text-red-300 dark:ring-red-500/25' },
+const LICENCIA: Record<string, { label: string; tono: 'ok' | 'alerta' | 'aviso' | 'neutro' }> = {
+  none: { label: 'Sin cargar', tono: 'neutro' },
+  pending: { label: 'Pendiente', tono: 'aviso' },
+  approved: { label: 'Aprobada', tono: 'ok' },
+  rejected: { label: 'Rechazada', tono: 'alerta' },
 };
 
-const DOT_CLS: Record<LicenseDot, string> = {
-  gray: 'bg-gray-400', amber: 'bg-amber-500', emerald: 'bg-emerald-500', red: 'bg-red-500',
-};
-
-/** Badge de estado con punto de color + ícono de check para aprobada. */
-function LicenseBadge({ status }: { status: string }) {
-  const badge = LICENSE_BADGE[status] ?? LICENSE_BADGE.none;
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ring-1 ${badge.cls}`}>
-      {status === 'approved' ? (
-        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.6}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-        </svg>
-      ) : (
-        <span className={`h-1.5 w-1.5 rounded-full ${DOT_CLS[badge.dot]}`} />
-      )}
-      {badge.label}
-    </span>
-  );
-}
-
-function VetLicenseSection() {
+function MatriculaVet() {
   const { user, refreshUser } = useAuth();
   const status = user?.vet_license_status ?? 'none';
+  const estado = LICENCIA[status] ?? LICENCIA.none;
 
   const [number, setNumber] = useState(user?.vet_license_number || '');
   const [province, setProvince] = useState(user?.vet_province || '');
@@ -793,82 +572,70 @@ function VetLicenseSection() {
       if (fileInput.current) fileInput.current.value = '';
       setMsg('Matrícula enviada. Un administrador la va a validar.');
     } catch (err: unknown) {
-      const m = err && typeof err === 'object' && 'response' in err
-        ? (err as { response: { data: { message: string } } }).response?.data?.message : null;
-      setError(m || 'No se pudo enviar la matrícula');
+      setError(errMessage(err, 'No se pudo enviar la matrícula'));
     } finally { setSaving(false); }
   };
 
   return (
-    <SectionCard title="Matrícula profesional">
-      <div className="space-y-4">
-        {/* Cabecera de estado */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/60 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-clay-500/15 text-clay-600 dark:text-clay-300">
-              <Star className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">Estado de tu matrícula</p>
-              <p className="text-xs text-gray-400">Se valida manualmente por un administrador.</p>
-            </div>
+    <form onSubmit={handleSubmit}>
+      <FormGroup
+        header="Matrícula profesional"
+        footer={status === 'rejected' ? undefined : 'La valida un administrador.'}
+      >
+        <div className="flex min-h-[52px] items-center gap-3 pl-4">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-3 self-stretch border-b border-separator pr-4">
+            <span className="text-[17px] text-label">Estado</span>
+            <EstadoChip tono={estado.tono}>{estado.label}</EstadoChip>
           </div>
-          <LicenseBadge status={status} />
         </div>
-        {status === 'rejected' && (
-          <Alert type="error" message="Tu matrícula fue rechazada. Revisá los datos y volvé a enviarla." />
-        )}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Número de matrícula">
-              <input type="text" value={number} onChange={(e) => setNumber(e.target.value)} className={inputCls + ' sm:max-w-none'} placeholder="Ej. 12345" />
-            </Field>
-            <Field label="Provincia">
-              <input type="text" value={province} onChange={(e) => setProvince(e.target.value)} className={inputCls + ' sm:max-w-none'} placeholder="Ej. Buenos Aires" />
-            </Field>
-          </div>
-          <Field label="Foto de la matrícula" hint="Subí una foto o escaneo del carnet (opcional si ya la cargaste).">
-            {user?.vet_license_url && !file && (
-              <a
-                href={user.vet_license_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group mb-3 flex items-center gap-3 rounded-xl border border-gray-200 bg-[var(--surface-card)] p-2 transition hover:border-clay-200 dark:border-gray-700 sm:max-w-sm"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={user.vet_license_url} alt="Matrícula cargada" className="h-14 w-14 shrink-0 rounded-lg object-cover ring-1 ring-black/5" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">Foto cargada</p>
-                  <p className="text-xs text-clay-700 group-hover:underline dark:text-clay-300">Ver en tamaño completo</p>
-                </div>
-              </a>
-            )}
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="block w-full text-sm text-gray-500 file:mr-3 file:rounded-lg file:border-0 file:bg-clay-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-clay-700 dark:file:text-clay-300 hover:file:bg-clay-100 sm:max-w-sm"
-            />
-          </Field>
-          {msg && <Alert type="success" message={msg} />}
-          {error && <Alert type="error" message={error} />}
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex items-center gap-2 rounded-xl bg-clay-500 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-clay-600 active:scale-95 disabled:opacity-50 cursor-pointer"
+        <FormRow label="Número" htmlFor="vet-num">
+          <input id="vet-num" type="text" value={number} onChange={(e) => setNumber(e.target.value)} className="field-input" placeholder="12345" />
+        </FormRow>
+        <FormRow label="Provincia" htmlFor="vet-prov">
+          <input id="vet-prov" type="text" value={province} onChange={(e) => setProvince(e.target.value)} className="field-input" placeholder="Buenos Aires" />
+        </FormRow>
+        {user?.vet_license_url && !file && (
+          <a
+            href={user.vet_license_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group/field flex min-h-[52px] items-center gap-3 pl-4 transition-colors hover:bg-[rgba(118,118,128,0.06)]"
           >
-            {saving ? <><Spinner size="sm" color="white" /> Enviando...</> : 'Enviar para validación'}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={user.vet_license_url} alt="Matrícula cargada" className="h-9 w-9 shrink-0 rounded-[8px] object-cover" />
+            <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b border-separator pr-4">
+              <span className="flex-1 text-[17px] text-label">Foto cargada</span>
+              <span className="text-[17px] text-tint">Ver</span>
+            </span>
+          </a>
+        )}
+        <FormRow label="Foto" htmlFor="vet-file">
+          <input
+            id="vet-file"
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="sr-only"
+          />
+          <button type="button" onClick={() => fileInput.current?.click()} className="flex min-h-[52px] min-w-0 flex-1 items-center justify-between gap-2 text-left">
+            <span className={cn('truncate text-[17px]', file ? 'text-label' : 'text-label-3')}>
+              {file ? file.name : user?.vet_license_url ? 'Reemplazar (opcional)' : 'Elegir foto del carnet'}
+            </span>
+            <Camera className="h-[18px] w-[18px] shrink-0 text-tint" aria-hidden />
           </button>
-        </form>
-      </div>
-    </SectionCard>
+        </FormRow>
+      </FormGroup>
+      <PieForm ok={msg} error={error || (status === 'rejected' && !msg ? 'Tu matrícula fue rechazada. Revisá los datos y volvé a enviarla.' : '')}>
+        <Button type="submit" loading={saving} className="w-full sm:w-auto">{saving ? 'Enviando…' : 'Enviar para validación'}</Button>
+      </PieForm>
+    </form>
   );
 }
 
 /* ─── Contacto / WhatsApp ─── */
 
-function ContactSection() {
+function Contacto() {
   const { user, refreshUser } = useAuth();
   const [phone, setPhone] = useState(user?.phone || '');
   const [optIn, setOptIn] = useState(!!user?.whatsapp_opt_in);
@@ -883,14 +650,13 @@ function ContactSection() {
     try {
       await api.patch('/auth/profile', { phone: phone.trim() || null });
       await refreshUser();
-      setMsg('Teléfono actualizado correctamente');
+      setMsg('Teléfono actualizado.');
     } catch (err: unknown) {
       setError(errMessage(err, 'No se pudo actualizar el teléfono'));
     } finally { setSavingPhone(false); }
   };
 
-  const handleToggle = async () => {
-    const next = !optIn;
+  const handleToggle = async (next: boolean) => {
     setOptIn(next);
     setMsg(''); setError(''); setTogglingOptIn(true);
     try {
@@ -903,69 +669,27 @@ function ContactSection() {
   };
 
   return (
-    <SectionCard title="Contacto / WhatsApp">
-      <div className="space-y-5">
-        <form onSubmit={handlePhoneSubmit} className="space-y-4">
-          <Field label="Teléfono" hint="Formato internacional, con código de país.">
-            <div className="relative sm:max-w-sm">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 0 1-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 0 0-1.091-.852H4.5A2.25 2.25 0 0 0 2.25 4.5v2.25Z" />
-                </svg>
-              </span>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className={inputCls + ' w-full pl-10 sm:max-w-none'}
-                placeholder="+54 9 11 ..."
-              />
-            </div>
-          </Field>
-          {msg && <Alert type="success" message={msg} />}
-          {error && <Alert type="error" message={error} />}
-          <button
-            type="submit"
-            disabled={savingPhone}
-            className="flex items-center gap-2 rounded-xl bg-clay-500 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-clay-600 active:scale-95 disabled:opacity-50 cursor-pointer"
-          >
-            {savingPhone ? <><Spinner size="sm" color="white" /> Guardando...</> : 'Guardar teléfono'}
-          </button>
-        </form>
-
-        <div className="border-t border-gray-100 pt-5">
-          <div className="flex items-start justify-between gap-4 rounded-xl border border-gray-100 bg-gray-50/60 p-4">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-500/15">
-                <WhatsApp size={20} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">Recibir recordatorios por WhatsApp</p>
-                <p className="mt-0.5 text-xs text-gray-400">Disponible según tu plan.</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={optIn}
-              onClick={handleToggle}
-              disabled={togglingOptIn}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 cursor-pointer ${
-                optIn ? 'bg-clay-500' : 'bg-gray-200'
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                  optIn ? 'translate-x-5' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
+    <form onSubmit={handlePhoneSubmit}>
+      <FormGroup header="Contacto" footer="Con código de país. Los avisos por WhatsApp dependen de tu plan.">
+        <FormRow label="Teléfono" htmlFor="perfil-tel">
+          <input id="perfil-tel" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="field-input" placeholder="+54 9 11 …" />
+        </FormRow>
+        <div className="flex min-h-[52px] items-center gap-3 pl-4">
+          <WhatsApp size={22} className="shrink-0" />
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-3 self-stretch pr-4">
+            <span className="truncate text-[17px] text-label">Avisos por WhatsApp</span>
+            <Switch checked={optIn} onChange={handleToggle} disabled={togglingOptIn} label="Recibir recordatorios por WhatsApp" />
           </div>
         </div>
-      </div>
-    </SectionCard>
+      </FormGroup>
+      <PieForm ok={msg} error={error}>
+        <Button type="submit" variant="secondary" loading={savingPhone} className="w-full sm:w-auto">{savingPhone ? 'Guardando…' : 'Guardar teléfono'}</Button>
+      </PieForm>
+    </form>
   );
 }
+
+/* ─── Página ─── */
 
 type PerfilTab = 'posts' | 'plan' | 'config';
 
@@ -975,8 +699,9 @@ export default function PerfilRoute() {
 }
 
 function PerfilPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
   const router = useRouter();
+  const { data: planStatus } = usePlanStatus();
 
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -993,7 +718,7 @@ function PerfilPage() {
 
   // "Publicaciones" depende del muro (apagado en v1). La pestaña vive en la URL (?tab=plan).
   const conMuro = isFeatureEnabled('muro');
-  const tabs = ([['posts', 'Publicaciones'], ['plan', 'Mi plan'], ['config', 'Configuración']] as const)
+  const tabs = ([['config', 'Cuenta'], ['plan', 'Mi plan'], ['posts', 'Publicaciones']] as const)
     .filter(([key]) => key !== 'posts' || conMuro);
   const tabParam = useSearchParams().get('tab');
   const tab: PerfilTab = tabs.some(([k]) => k === tabParam) ? (tabParam as PerfilTab) : (conMuro ? 'posts' : 'config');
@@ -1039,11 +764,9 @@ function PerfilPage() {
     try {
       await api.patch('/auth/profile', { name, email });
       await refreshUser();
-      setProfileMsg('Datos actualizados correctamente');
+      setProfileMsg('Datos actualizados.');
     } catch (err: unknown) {
-      const msg = err && typeof err === 'object' && 'response' in err
-        ? (err as { response: { data: { message: string } } }).response?.data?.message : null;
-      setProfileError(msg || 'Error al actualizar');
+      setProfileError(errMessage(err, 'Error al actualizar'));
     } finally { setSavingProfile(false); }
   };
 
@@ -1054,163 +777,119 @@ function PerfilPage() {
     setSavingPassword(true);
     try {
       await api.post('/auth/change-password', { currentPassword, newPassword });
-      setPasswordMsg('Contraseña actualizada correctamente');
+      setPasswordMsg('Contraseña actualizada.');
       setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
     } catch (err: unknown) {
-      const msg = err && typeof err === 'object' && 'response' in err
-        ? (err as { response: { data: { message: string } } }).response?.data?.message : null;
-      setPasswordError(msg || 'Error al cambiar contraseña');
+      setPasswordError(errMessage(err, 'Error al cambiar contraseña'));
     } finally { setSavingPassword(false); }
   };
 
-  const initials = initialsOf(user?.name);
-
-  const memberSince = user?.created_at ? new Date(user.created_at).getFullYear() : null;
   const plan = (user as { plan?: string } | null)?.plan;
+  const planLabel = planStatus?.label ?? (plan ? PLAN_LABELS[plan] ?? plan : null);
+  const rolLabel = user?.role ? ROL_LABEL[user.role] ?? user.role : null;
+  const lineaRol = [rolLabel, planLabel && `Plan ${planLabel}`].filter(Boolean).join(' · ');
 
   return (
-    <div className="space-y-5">
-
+    <Container className="mx-auto max-w-[1100px] space-y-7 pb-6">
       <input ref={avatarInput} type="file" accept="image/*" hidden onChange={(e) => handleImageUpload('avatar', e.target.files?.[0])} />
       <input ref={coverInput} type="file" accept="image/*" hidden onChange={(e) => handleImageUpload('cover', e.target.files?.[0])} />
 
-      {/* Hero + pestañas — lectura legible, ancho content (no estirado a 1600) */}
-      <Container width="content" className="space-y-5">
-      {/* Hero del perfil */}
-      <div className="overflow-hidden rounded-2xl bg-[var(--surface-card)] shadow-[var(--shadow-card)]">
-        {/* Banner / portada */}
-        <div className="relative h-40" style={{ backgroundImage: avatarGradient(user?.name, user?.avatar_color) }}>
-          {user?.cover_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={user.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      {/* Cabecera centrada (Ajustes de iOS) */}
+      <header className="flex flex-col items-center pt-2 text-center">
+        <button
+          type="button"
+          onClick={() => avatarInput.current?.click()}
+          disabled={uploading === 'avatar'}
+          aria-label="Cambiar foto de perfil"
+          className="relative rounded-full transition active:scale-[0.97]"
+        >
+          <Avatar
+            name={user?.name}
+            avatarUrl={user?.avatar_url}
+            avatarColor={user?.avatar_color}
+            size="xl"
+            className="h-[88px] w-[88px] text-[32px]"
+          />
+          {uploading === 'avatar' && (
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/35"><Spinner size="sm" color="white" /></span>
           )}
-          <button
-            onClick={() => coverInput.current?.click()}
-            disabled={uploading === 'cover'}
-            className="absolute right-3 top-3 flex items-center gap-1.5 rounded-lg bg-black/35 px-2.5 py-1.5 text-xs font-medium text-white backdrop-blur transition hover:bg-black/55 disabled:opacity-60 cursor-pointer"
-          >
-            <Camera className="h-3.5 w-3.5" />
-            {uploading === 'cover' ? 'Subiendo…' : 'Portada'}
-          </button>
-        </div>
-        <div className="px-6 pb-6">
-          <div className="-mt-10 flex items-end gap-4">
-            {/* Avatar editable */}
-            <div className="relative shrink-0">
-              <Avatar
-                name={user?.name}
-                avatarUrl={user?.avatar_url}
-                avatarColor={user?.avatar_color}
-                size="xl"
-                shape="rounded"
-                ring
-                className="h-20 w-20 text-2xl"
-              />
-              <button
-                onClick={() => avatarInput.current?.click()}
-                disabled={uploading === 'avatar'}
-                aria-label="Cambiar foto"
-                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-clay-600 text-white ring-2 ring-[var(--surface-card)] transition hover:bg-clay-700 disabled:opacity-60 cursor-pointer"
-              >
-                {uploading === 'avatar' ? <Spinner size="sm" color="white" /> : <Camera className="h-3.5 w-3.5" />}
-              </button>
-            </div>
-            {user?.role && <span className="mb-1"><RoleBadge role={user.role} /></span>}
-          </div>
-          <h1 className="mt-3 flex items-center gap-1.5 text-2xl font-extrabold tracking-tight text-gray-900">
-            {user?.name}
-            {isVetVerified(user) && <VetVerifiedBadge size="md" />}
-          </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-gray-500">
-            <span className="inline-flex items-center gap-1.5">
-              <Mail className="h-4 w-4 text-gray-400" />
-              {user?.email}
-            </span>
-            {plan && (
-              <span className="inline-flex items-center gap-1.5">
-                <svg className="h-4 w-4 text-clay-400" fill="currentColor" viewBox="0 0 20 20"><path d="M9.664 1.319a.75.75 0 0 1 .672 0 41.06 41.06 0 0 1 8.198 5.424.75.75 0 0 1-.254 1.285 31.372 31.372 0 0 0-7.86 3.83.75.75 0 0 1-.84 0 31.508 31.508 0 0 0-2.08-1.287V9.394a.75.75 0 0 0-.293-.593 41.103 41.103 0 0 0-1.668-1.288.75.75 0 0 1 .619-1.318 41.7 41.7 0 0 1 3.328 1.81Z" /></svg>
-                Plan {PLAN_LABELS[plan] ?? plan}
-              </span>
-            )}
-            {memberSince && <span>Miembro desde {memberSince}</span>}
-          </div>
-        </div>
-      </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => avatarInput.current?.click()}
+          disabled={uploading === 'avatar'}
+          className="mt-2 text-[15px] text-tint disabled:opacity-50"
+        >
+          {uploading === 'avatar' ? 'Subiendo…' : 'Cambiar foto'}
+        </button>
+        <h1 className="mt-3 flex items-center gap-1.5 text-[22px] font-bold leading-7 tracking-[-0.02em] text-label">
+          {user?.name}
+          {isVetVerified(user) && <VetVerifiedBadge size="md" />}
+        </h1>
+        {user?.email && <p className="mt-0.5 text-[15px] leading-5 text-label-2">{user.email}</p>}
+        {lineaRol && <p className="mt-0.5 text-[15px] leading-5 text-label-2">{lineaRol}</p>}
+      </header>
 
-      {/* Pestañas */}
-      <div className="flex gap-6 border-b border-gray-200">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`relative -mb-px pb-3 text-sm font-semibold transition-colors cursor-pointer ${
-              tab === key ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'
-            }`}
-          >
-            {label}
-            {tab === key && <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-gray-900" />}
-          </button>
-        ))}
-      </div>
-      </Container>
+      {/* Celular: secciones que no están en la barra de pestañas (reemplaza la hamburguesa) */}
+      <SeccionesMovil role={user?.role} />
 
-      {/* Contenido — fade al cambiar de pestaña (key fuerza el re-montaje) */}
+      <Segmented
+        ariaLabel="Secciones del perfil"
+        value={tab}
+        onChange={setTab}
+        options={tabs.map(([value, label]) => ({ value, label }))}
+        className="mx-auto w-full max-w-[420px]"
+      />
+
       <div key={tab} className="animate-fade-in">
-      {tab === 'posts' ? (
-        <Container width="content">{user && <MisPublicaciones userId={user.id} />}</Container>
-      ) : tab === 'plan' ? (
-        // Pricing: aprovecha el ancho para el grid de planes (grid intacto).
-        <Container width="wide"><MiPlan role={user?.role} /></Container>
-      ) : (
-        <Container width="content"><div className="space-y-5">
-          {/* Datos personales */}
-          <SectionCard title="Datos personales">
-            <form onSubmit={handleProfileSubmit} className="space-y-4">
-              <Field label="Nombre completo">
-                <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
-              </Field>
-              <Field label="Correo electrónico" hint="Cambiar el email requiere verificación.">
-                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
-              </Field>
-              {profileMsg && <Alert type="success" message={profileMsg} />}
-              {profileError && <Alert type="error" message={profileError} />}
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="flex items-center gap-2 rounded-xl bg-clay-500 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-clay-600 active:scale-95 disabled:opacity-50 cursor-pointer"
-              >
-                {savingProfile ? <><Spinner size="sm" color="white" /> Guardando...</> : 'Guardar cambios'}
-              </button>
-            </form>
-          </SectionCard>
+        {tab === 'posts' ? (
+          user && <MisPublicaciones userId={user.id} />
+        ) : tab === 'plan' ? (
+          <MiPlan role={user?.role} />
+        ) : (
+          <div className="grid items-start gap-x-6 gap-y-7 lg:grid-cols-2">
+            {/* Columna 1: datos, imagen, contacto */}
+            <div className="space-y-7">
+              <form onSubmit={handleProfileSubmit}>
+                <FormGroup header="Datos personales" footer="Cambiar el email requiere verificación.">
+                  <FormRow label="Nombre" htmlFor="perfil-nombre">
+                    <input id="perfil-nombre" type="text" required value={name} onChange={(e) => setName(e.target.value)} className="field-input" autoComplete="name" />
+                  </FormRow>
+                  <FormRow label="Email" htmlFor="perfil-email">
+                    <input id="perfil-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="field-input" autoComplete="email" />
+                  </FormRow>
+                </FormGroup>
+                <PieForm ok={profileMsg} error={profileError}>
+                  <Button type="submit" loading={savingProfile} className="w-full sm:w-auto">{savingProfile ? 'Guardando…' : 'Guardar cambios'}</Button>
+                </PieForm>
+              </form>
 
-          {/* Contacto / WhatsApp */}
-          <ContactSection />
+              <GroupedList header="Imagen">
+                <ListRow
+                  onClick={() => avatarInput.current?.click()}
+                  disabled={uploading === 'avatar'}
+                  title="Foto de perfil"
+                  leading={<IconTile color="var(--sys-blue)"><Camera size={17} strokeWidth={2.2} aria-hidden /></IconTile>}
+                  value={uploading === 'avatar' ? 'Subiendo…' : user?.avatar_url ? 'Cambiar' : 'Agregar'}
+                  chevron
+                />
+                <ListRow
+                  onClick={() => coverInput.current?.click()}
+                  disabled={uploading === 'cover'}
+                  title="Foto de portada"
+                  leading={
+                    user?.cover_url
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={user.cover_url} alt="" className="h-[30px] w-[30px] rounded-[8px] object-cover" />
+                      : <IconTile color="var(--sys-purple)"><ImageIcon size={17} strokeWidth={2.2} aria-hidden /></IconTile>
+                  }
+                  value={uploading === 'cover' ? 'Subiendo…' : user?.cover_url ? 'Cambiar' : 'Agregar'}
+                  chevron
+                />
+              </GroupedList>
 
-          {/* Matrícula profesional (solo veterinarios) */}
-          {user?.role === 'veterinario' && <VetLicenseSection />}
-
-          {/* Color de avatar */}
-          <SectionCard title="Color de avatar">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-              {/* Preview */}
-              <div className="flex shrink-0 items-center gap-3">
-                <div
-                  className="flex h-16 w-16 items-center justify-center rounded-2xl text-xl font-extrabold text-white shadow-sm ring-1 ring-black/5"
-                  style={{ backgroundImage: avatarGradient(user?.name, user?.avatar_color) }}
-                >
-                  {initials}
-                </div>
-                <div className="sm:hidden">
-                  <p className="text-sm font-semibold text-gray-700">Tu avatar</p>
-                  <p className="text-xs text-gray-400">Elegí un tono o dejalo automático.</p>
-                </div>
-              </div>
-
-              {/* Swatches */}
-              <div className="flex-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {/* Automático */}
+              <FormGroup header="Color de avatar" footer="Se usa cuando no tenés foto. Automático elige uno según tu nombre.">
+                <div className="flex flex-wrap items-center gap-3 px-4 py-4">
                   <button
                     type="button"
                     onClick={() => handleColorSelect(null)}
@@ -1218,19 +897,13 @@ function PerfilPage() {
                     aria-label="Color automático"
                     aria-pressed={!user?.avatar_color}
                     title="Automático"
-                    className={`relative flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-400 transition hover:bg-gray-200 disabled:opacity-60 cursor-pointer ${
-                      !user?.avatar_color ? 'ring-2 ring-clay-500 ring-offset-2 ring-offset-[var(--surface-card)]' : ''
-                    }`}
-                  >
-                    {savingColor === 'auto' ? (
-                      <Spinner size="sm" />
-                    ) : (
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09Z" />
-                      </svg>
+                    className={cn(
+                      'flex h-9 w-9 items-center justify-center rounded-full bg-fill text-label-2 transition disabled:opacity-60',
+                      !user?.avatar_color && 'ring-2 ring-tint ring-offset-2 ring-offset-surface',
                     )}
+                  >
+                    {savingColor === 'auto' ? <Spinner size="sm" /> : <span className="text-[13px] font-semibold">A</span>}
                   </button>
-
                   {AVATAR_PALETTE.map((p) => {
                     const selected = user?.avatar_color === p.id;
                     return (
@@ -1242,62 +915,62 @@ function PerfilPage() {
                         aria-label={`Color ${p.id}`}
                         aria-pressed={selected}
                         title={p.id}
-                        className={`relative flex h-9 w-9 items-center justify-center rounded-full text-white shadow-sm transition hover:scale-105 disabled:opacity-60 cursor-pointer ${
-                          selected ? 'ring-2 ring-clay-500 ring-offset-2 ring-offset-[var(--surface-card)]' : ''
-                        }`}
+                        className={cn(
+                          'flex h-9 w-9 items-center justify-center rounded-full text-white transition disabled:opacity-60',
+                          selected && 'ring-2 ring-tint ring-offset-2 ring-offset-surface',
+                        )}
                         style={{ backgroundImage: `linear-gradient(135deg, ${p.from}, ${p.to})` }}
                       >
-                        {savingColor === p.id ? (
-                          <Spinner size="sm" color="white" />
-                        ) : selected ? (
-                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-                          </svg>
-                        ) : null}
+                        {savingColor === p.id && <Spinner size="sm" color="white" />}
                       </button>
                     );
                   })}
                 </div>
-                <p className="mt-3 text-xs text-gray-400">
-                  Se aplica a tus iniciales cuando no tenés foto. &quot;Automático&quot; usa un tono según tu nombre.
-                </p>
-              </div>
+              </FormGroup>
+
+              <Contacto />
             </div>
-          </SectionCard>
 
-          {/* Seguridad */}
-          <SectionCard title="Seguridad">
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              <Field label="Contraseña actual">
-                <PasswordInput required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="••••••••" />
-              </Field>
-              <Field label="Nueva contraseña" hint="Mínimo 6 caracteres.">
-                <PasswordInput required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" />
-              </Field>
-              <Field label="Confirmar nueva contraseña">
-                <PasswordInput required minLength={6} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" />
-              </Field>
-              {passwordMsg && <Alert type="success" message={passwordMsg} />}
-              {passwordError && <Alert type="error" message={passwordError} />}
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="flex items-center gap-2 rounded-xl bg-clay-500 px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-clay-600 active:scale-95 disabled:opacity-50 cursor-pointer"
-              >
-                {savingPassword ? <><Spinner size="sm" color="white" /> Cambiando...</> : 'Cambiar contraseña'}
-              </button>
-            </form>
-          </SectionCard>
+            {/* Columna 2: matrícula, seguridad, cuenta */}
+            <div className="space-y-7">
+              {user?.role === 'veterinario' && <MatriculaVet />}
 
-          <DeleteAccountSection />
+              <form onSubmit={handlePasswordSubmit}>
+                <FormGroup header="Contraseña" footer="Mínimo 6 caracteres.">
+                  <FormRow label="Actual" htmlFor="pass-actual">
+                    <PasswordInput id="pass-actual" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Requerida" />
+                  </FormRow>
+                  <FormRow label="Nueva" htmlFor="pass-nueva">
+                    <PasswordInput id="pass-nueva" required minLength={6} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Nueva contraseña" />
+                  </FormRow>
+                  <FormRow label="Confirmar" htmlFor="pass-confirmar">
+                    <PasswordInput id="pass-confirmar" required minLength={6} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Repetila" />
+                  </FormRow>
+                </FormGroup>
+                <PieForm ok={passwordMsg} error={passwordError}>
+                  <Button type="submit" variant="secondary" loading={savingPassword} className="w-full sm:w-auto">{savingPassword ? 'Cambiando…' : 'Cambiar contraseña'}</Button>
+                </PieForm>
+              </form>
 
-          <p className="flex justify-center gap-4 pt-1 text-xs text-gray-400">
-            <Link href="/terminos" className="hover:text-gray-600 hover:underline">Términos y condiciones</Link>
-            <Link href="/privacidad" className="hover:text-gray-600 hover:underline">Privacidad</Link>
-          </p>
-        </div></Container>
-      )}
+              <EliminarCuenta />
+
+              <GroupedList>
+                <ListRow
+                  destructive
+                  onClick={logout}
+                  title="Cerrar sesión"
+                  leading={<IconTile color="var(--sys-gray)"><LogOut size={17} strokeWidth={2.2} aria-hidden /></IconTile>}
+                />
+              </GroupedList>
+
+              <p className="flex justify-center gap-4 text-[13px] text-label-2">
+                <Link href="/terminos" className="hover:text-label hover:underline">Términos y condiciones</Link>
+                <Link href="/privacidad" className="hover:text-label hover:underline">Privacidad</Link>
+              </p>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </Container>
   );
 }
