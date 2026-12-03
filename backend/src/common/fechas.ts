@@ -29,3 +29,18 @@ export function cuandoEs(fecha: Date, ahora: Date, zona: string = ZONA_AR): stri
 
   return `el ${fecha.toLocaleDateString('es-AR', { timeZone: zona, day: 'numeric', month: 'long' })}`;
 }
+
+/** Suma días a una fecha YYYY-MM-DD sin pasar por la zona del servidor. */
+export function sumarDiasISO(dia: string, dias: number): string {
+  const [y, m, d] = dia.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + dias)).toISOString().slice(0, 10);
+}
+
+/** Días calendario entre dos fechas YYYY-MM-DD (b - a). */
+export function diasEntre(a: string, b: string): number {
+  const ms = (x: string) => {
+    const [y, m, d] = x.slice(0, 10).split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((ms(b) - ms(a)) / 86_400_000);
+}

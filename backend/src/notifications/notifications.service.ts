@@ -16,9 +16,41 @@ export interface NotificationRow {
   horse_id: string | null;
   ref_id: string | null;
   created_at: Date;
+  /** Última vez que el aviso cambió de verdad (igual a `created_at` en los puntuales). */
+  updated_at: Date;
   horse: { id: string; name: string; image_url: string | null } | null;
   actor: { id: string; name: string } | null;
 }
+
+/** Cada cuántos días, como máximo, sale un push por tema y destinatario. */
+export const AVISOS_PUSH_CADA_DIAS = Math.max(
+  0,
+  parseInt(process.env.AVISOS_PUSH_CADA_DIAS ?? '3', 10) || 0,
+);
+
+export interface AvisoDeTema {
+  type: NotificationType;
+  title: string;
+  message: string;
+  recipient_id: string;
+  /** Un aviso por destinatario y tema: `salud_sin_registro:<horse_id>`, etc. */
+  topic_key: string;
+  /** Si cambia respecto del guardado, el aviso vuelve a no leído. */
+  relevance_key: string;
+  actor_id?: string | null;
+  horse_id?: string | null;
+  ref_id?: string | null;
+}
+
+export interface ResultadoUpsert {
+  notification: Notification;
+  /** Fila nueva o cambio relevante: hay que avisar en vivo (socket). */
+  notify: boolean;
+  /** Además corresponde push (respeta el tope de uno cada N días). */
+  push: boolean;
+}
+
+const DIA_MS = 86_400_000;
 
 @Injectable()
 export class NotificationsService {
@@ -58,11 +90,97 @@ export class NotificationsService {
     return this.repo.save(entities);
   }
 
+  /**
+   * Alta o actualización del aviso de un tema (uno por destinatario y tema).
+   *
+   *  - No existe → se crea sin leer y corresponde push.
+   *  - Existe y cambió `relevance_key` → se reescribe, vuelve a no leído y sube
+   *    en la lista; push solo si el último fue hace `pushCadaDias` o más.
+   *  - Existe y no cambió nada relevante → se reescribe el texto en silencio
+   *    (sin tocar `read`, el orden ni mandar nada).
+   *
+   * Un aviso viejo sin `relevance_key` (de antes de este modelo) adopta la
+   * clave nueva sin contarlo como cambio: si no, el primer cron después de la
+   * migración le mandaba un push a todo el mundo.
+   */
+  async upsertTopic(
+    data: AvisoDeTema,
+    pushCadaDias: number = AVISOS_PUSH_CADA_DIAS,
+    ahora: Date = new Date(),
+  ): Promise<ResultadoUpsert> {
+    const existing = await this.repo.findOne({
+      where: { recipient_id: data.recipient_id, topic_key: data.topic_key },
+    });
+
+    if (!existing) {
+      try {
+        const nueva = await this.repo.save(
+          this.repo.create({
+            ...data,
+            actor_id: data.actor_id ?? null,
+            horse_id: data.horse_id ?? null,
+            ref_id: data.ref_id ?? null,
+            read: false,
+            pushed_at: ahora,
+            updated_at: ahora,
+          }),
+        );
+        return { notification: nueva, notify: true, push: true };
+      } catch (err) {
+        // Dos procesos crearon el mismo tema a la vez: el índice único frenó
+        // al segundo. Se reintenta como actualización.
+        if ((err as { code?: string })?.code === '23505') {
+          return this.upsertTopic(data, pushCadaDias, ahora);
+        }
+        throw err;
+      }
+    }
+
+    const relevante =
+      existing.relevance_key != null && existing.relevance_key !== data.relevance_key;
+
+    existing.type = data.type;
+    existing.title = data.title;
+    existing.message = data.message;
+    existing.relevance_key = data.relevance_key;
+    if (data.actor_id !== undefined) existing.actor_id = data.actor_id;
+    if (data.horse_id !== undefined) existing.horse_id = data.horse_id;
+    if (data.ref_id !== undefined) existing.ref_id = data.ref_id;
+
+    let push = false;
+    if (relevante) {
+      existing.read = false;
+      existing.updated_at = ahora;
+      const ultimo = existing.pushed_at ? new Date(existing.pushed_at).getTime() : 0;
+      push = ahora.getTime() - ultimo >= pushCadaDias * DIA_MS;
+      if (push) existing.pushed_at = ahora;
+    }
+
+    const saved = await this.repo.save(existing);
+    return { notification: saved, notify: relevante, push };
+  }
+
+  /**
+   * Borra los avisos de un tema que ya no aplican (p. ej. el caballo ya tiene
+   * registro de salud): todos los de `prefijo` cuyo tema no esté en `vigentes`.
+   */
+  async resolveTopics(prefijo: string, vigentes: string[]): Promise<number> {
+    const qb = this.repo
+      .createQueryBuilder()
+      .delete()
+      .from(Notification)
+      .where('topic_key LIKE :p', { p: `${prefijo}%` });
+    if (vigentes.length) qb.andWhere('NOT (topic_key = ANY(:v))', { v: vigentes });
+    const r = await qb.execute();
+    return r.affected ?? 0;
+  }
+
   /** Lo que ve la lista: cada aviso con su caballo (foto) y quién lo originó. */
   async findByUser(userId: string): Promise<NotificationRow[]> {
     const rows = await this.repo.find({
       where: { recipient_id: userId },
-      order: { created_at: 'DESC' },
+      // Los avisos de tema se actualizan: ordena su último cambio relevante.
+      order: { updated_at: 'DESC', created_at: 'DESC' },
       take: 50,
       relations: ['horse', 'actor'],
     });
@@ -78,6 +196,7 @@ export class NotificationsService {
       horse_id: n.horse_id,
       ref_id: n.ref_id,
       created_at: n.created_at,
+      updated_at: n.updated_at ?? n.created_at,
       horse: n.horse ? { id: n.horse.id, name: n.horse.name, image_url: n.horse.image_url ?? null } : null,
       actor: n.actor ? { id: n.actor.id, name: n.actor.name } : null,
     }));

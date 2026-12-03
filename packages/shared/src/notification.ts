@@ -33,6 +33,11 @@ export interface NotificationItem {
   /** Lo que el aviso pide resolver (factura, solicitud, invitación, contrato). Qué es lo dice `type`. */
   ref_id: string | null;
   created_at: string;
+  /**
+   * Último cambio relevante. Los avisos de tema (salud, vencimientos, rutina)
+   * son uno por caballo y se actualizan: mostrar esta fecha, no `created_at`.
+   */
+  updated_at?: string;
   horse: { id: string; name: string; image_url: string | null } | null;
   actor: { id: string; name: string } | null;
 }
