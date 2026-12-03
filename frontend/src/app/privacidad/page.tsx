@@ -1,11 +1,10 @@
 /*
  * ⚠️ BORRADOR — PENDIENTE DE REVISIÓN LEGAL.
- * Completar los marcadores [TIPO SOCIETARIO], [CUIT], [DOMICILIO] y
- * [EMAIL DE CONTACTO] (buscar "Pendiente" en este archivo).
+ * Datos de Intellix tomados del pie de intellix.com.ar (dic-2026).
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LegalPage, LegalSection, Pendiente, legalLink } from '@/components/legal';
+import { LegalPage, LegalSection, legalLink } from '@/components/legal';
 
 export const metadata: Metadata = {
   title: 'Política de Privacidad · HandicApp',
@@ -24,9 +23,9 @@ export default function PrivacidadPage() {
           finalidad y cuáles son tus derechos.
         </p>
         <p>
-          Responsable del tratamiento: <strong>Intellix</strong> <Pendiente>[TIPO SOCIETARIO]</Pendiente>,
-          CUIT <Pendiente>[CUIT]</Pendiente>, domicilio en <Pendiente>[DOMICILIO]</Pendiente>,
-          República Argentina. Contacto: <Pendiente>[EMAIL DE CONTACTO]</Pendiente>.
+          Responsable del tratamiento: <strong>Intellix S. Cap. I Secc. IV</strong>,
+          CUIT 30-71963894-1, domicilio en 11 de Septiembre 105, Pergamino, provincia de Buenos Aires,
+          República Argentina. Contacto: <a href="mailto:hola@intellix.com.ar" className={legalLink}>hola@intellix.com.ar</a>.
         </p>
       </LegalSection>
 
@@ -115,7 +114,7 @@ export default function PrivacidadPage() {
             no se puede deshacer.
           </li>
           <li>
-            <strong>Por correo:</strong> escribinos a <Pendiente>[EMAIL DE CONTACTO]</Pendiente> desde
+            <strong>Por correo:</strong> escribinos a <a href="mailto:hola@intellix.com.ar" className={legalLink}>hola@intellix.com.ar</a> desde
             el email de tu cuenta para ejercer cualquiera de estos derechos.
           </li>
         </ul>
@@ -153,7 +152,7 @@ export default function PrivacidadPage() {
       <LegalSection title="13. Contacto">
         <p>
           Ante cualquier consulta sobre esta política o el tratamiento de tus datos, escribinos a{' '}
-          <Pendiente>[EMAIL DE CONTACTO]</Pendiente>.
+          <a href="mailto:hola@intellix.com.ar" className={legalLink}>hola@intellix.com.ar</a>.
         </p>
       </LegalSection>
     </LegalPage>

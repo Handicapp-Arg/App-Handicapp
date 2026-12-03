@@ -1,12 +1,11 @@
 /*
  * ⚠️ BORRADOR — PENDIENTE DE REVISIÓN LEGAL.
  * Texto de trabajo redactado para la v1. No publicar como definitivo sin que lo
- * revise un abogado. Completar los marcadores [TIPO SOCIETARIO], [CUIT],
- * [DOMICILIO] y [EMAIL DE CONTACTO] (buscar "Pendiente" en este archivo).
+ * revise un abogado. Datos de Intellix tomados del pie de intellix.com.ar (dic-2026).
  */
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LegalPage, LegalSection, Pendiente, legalLink } from '@/components/legal';
+import { LegalPage, LegalSection, legalLink } from '@/components/legal';
 
 export const metadata: Metadata = {
   title: 'Términos y condiciones · HandicApp',
@@ -21,10 +20,10 @@ export default function TerminosPage() {
 
       <LegalSection title="1. Quiénes somos">
         <p>
-          HandicApp es un servicio de <strong>Intellix</strong> <Pendiente>[TIPO SOCIETARIO]</Pendiente>,
-          CUIT <Pendiente>[CUIT]</Pendiente>, con domicilio en <Pendiente>[DOMICILIO]</Pendiente>,
+          HandicApp es un servicio de <strong>Intellix S. Cap. I Secc. IV</strong>,
+          CUIT 30-71963894-1, con domicilio en 11 de Septiembre 105, Pergamino, provincia de Buenos Aires,
           República Argentina (en adelante, &quot;Intellix&quot; o &quot;nosotros&quot;). Contacto:{' '}
-          <Pendiente>[EMAIL DE CONTACTO]</Pendiente>.
+          <a href="mailto:hola@intellix.com.ar" className={legalLink}>hola@intellix.com.ar</a>.
         </p>
         <p>
           Al crear una cuenta o usar HandicApp (web o aplicación móvil) aceptás estos términos. Si no
@@ -156,13 +155,13 @@ export default function TerminosPage() {
         <p>
           Estos términos se rigen por las leyes de la República Argentina. Ante cualquier conflicto
           serán competentes los tribunales ordinarios correspondientes al domicilio del usuario
-          cuando sea consumidor, o en su defecto los de <Pendiente>[DOMICILIO]</Pendiente>.
+          cuando sea consumidor, o en su defecto los de la ciudad de Pergamino, provincia de Buenos Aires.
         </p>
       </LegalSection>
 
       <LegalSection title="13. Contacto">
         <p>
-          Consultas sobre estos términos: <Pendiente>[EMAIL DE CONTACTO]</Pendiente>.
+          Consultas sobre estos términos: <a href="mailto:hola@intellix.com.ar" className={legalLink}>hola@intellix.com.ar</a>.
         </p>
       </LegalSection>
     </LegalPage>
