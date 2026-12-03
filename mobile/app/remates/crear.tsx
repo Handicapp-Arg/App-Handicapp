@@ -445,14 +445,14 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   currencyBtnTextActive: { color: c.text },
   priceInput: {
     flex: 1, fontSize: text['2xl'], fontWeight: weight.extrabold, color: c.text,
-    backgroundColor: c.isDark ? c.surfaceAlt : '#f2f0eb', borderRadius: radius.xl,
+    backgroundColor: c.surfaceAlt, borderRadius: radius.xl,
     paddingHorizontal: space[4], paddingVertical: space[3],
     textAlign: 'right', fontVariant: ['tabular-nums'],
   },
 
   row: { flexDirection: 'row', gap: space[3] },
   input: {
-    backgroundColor: c.isDark ? c.surfaceAlt : '#f2f0eb', borderRadius: radius.lg,
+    backgroundColor: c.surfaceAlt, borderRadius: radius.lg,
     paddingHorizontal: space[4], paddingVertical: space[3] + 2,
     fontSize: text.base, color: c.text,
   },

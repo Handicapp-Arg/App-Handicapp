@@ -355,7 +355,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   bidInputRow: { flexDirection: 'row', gap: space[2] },
   bidInput: {
     flex: 1, height: touch.field, borderRadius: radius.lg,
-    paddingHorizontal: space[4], backgroundColor: c.isDark ? c.surfaceAlt : '#f2f0eb',
+    paddingHorizontal: space[4], backgroundColor: c.surfaceAlt,
     fontSize: text.md, color: c.text, fontVariant: ['tabular-nums'],
   },
   bidBtn: {

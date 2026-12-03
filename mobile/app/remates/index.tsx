@@ -212,7 +212,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   searchRow: { paddingHorizontal: space[4], paddingBottom: space[2] },
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: space[2],
-    backgroundColor: c.isDark ? c.surfaceAlt : '#f2f0eb', borderRadius: radius.xl,
+    backgroundColor: c.surfaceAlt, borderRadius: radius.xl,
     paddingHorizontal: space[3], height: touch.min,
   },
   searchInput: { flex: 1, fontSize: text.base, color: c.text },
