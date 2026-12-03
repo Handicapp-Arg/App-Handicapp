@@ -16,23 +16,20 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   fullWidth?: boolean;
 }
 
+// Botones del sistema: píldoras. Primario en tinte; secundario en fondo suave
+// del tinte; "outline" = gris de relleno con texto negro (Cancelar).
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary:
-    'bg-clay-500 text-white shadow-sm hover:bg-clay-600 active:scale-[0.98] disabled:bg-clay-500/50',
-  secondary:
-    'bg-[var(--surface-card)] text-clay-700 dark:text-clay-300 border border-clay-200 hover:bg-clay-50 hover:border-clay-300 active:scale-[0.98]',
-  ghost:
-    'bg-transparent text-clay-700 dark:text-clay-300 hover:bg-clay-50 active:scale-[0.98]',
-  outline:
-    'bg-transparent text-clay-700 dark:text-clay-300 border border-clay-500 hover:bg-clay-50 active:scale-[0.98]',
-  danger:
-    'bg-danger-500 text-white shadow-sm hover:bg-danger-700 active:scale-[0.98] disabled:bg-danger-500/50',
+  primary: 'bg-tint text-white hover:bg-tint-hover active:scale-[0.98]',
+  secondary: 'bg-tint-soft text-tint hover:brightness-[0.97] active:scale-[0.98]',
+  ghost: 'bg-transparent text-tint hover:bg-fill active:scale-[0.98]',
+  outline: 'bg-fill text-label hover:bg-fill-2 active:scale-[0.98]',
+  danger: 'bg-[var(--sys-red)] text-white hover:brightness-95 active:scale-[0.98]',
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs gap-1.5 rounded-xl',
-  md: 'h-10 px-4 text-sm gap-2 rounded-xl',
-  lg: 'h-12 px-5 text-sm gap-2 rounded-xl',
+  sm: 'h-[34px] px-3.5 text-[15px] gap-1.5 rounded-full',
+  md: 'h-11 px-5 text-[15px] gap-2 rounded-full',
+  lg: 'h-[52px] px-6 text-[17px] gap-2 rounded-full',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -55,9 +52,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       ref={ref}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex items-center justify-center font-semibold tracking-tight transition-all',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-clay-500 focus-visible:outline-offset-2',
-        'disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center whitespace-nowrap font-semibold transition-all',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-tint focus-visible:outline-offset-2',
+        'disabled:cursor-not-allowed disabled:opacity-45',
         VARIANTS[variant],
         SIZES[size],
         fullWidth && 'w-full',

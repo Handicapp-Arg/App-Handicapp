@@ -4,7 +4,6 @@ import { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { authInputClass, authTitleClass } from '@/lib/auth-ui';
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -66,118 +65,114 @@ function LoginForm() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="mb-1">
-        <h1 className={authTitleClass}>Iniciá sesión</h1>
-        <p className="mt-1 text-[13px] text-gray-400">Ingresá a tu cuenta para continuar</p>
-      </div>
+    <div>
+      <h1 className="sr-only">Ingresar a HandicApp</h1>
 
       {error && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-medium text-red-700">
-          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <div role="alert" className="mb-3 flex items-center gap-2.5 rounded-[14px] bg-red-50 px-4 py-3 text-[15px] font-medium text-sys-red-text">
+          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
             <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
           {error}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        <div>
-          <label htmlFor="email" className="block text-[12.5px] font-medium text-gray-500 mb-1.5">
-            Correo electrónico
-          </label>
-          <input
-            id="email"
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="tu@email.com"
-            className={authInputClass}
-          />
-        </div>
-
-        <div>
-          <label htmlFor="password" className="block text-[12.5px] font-medium text-gray-500 mb-1.5">
-            Contraseña
-          </label>
-          <div className="relative">
-            <input
-              id="password"
-              type={showPassword ? 'text' : 'password'}
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className={`${authInputClass} pr-11`}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
-            >
-              <EyeIcon open={showPassword} />
-            </button>
+      <form onSubmit={handleSubmit}>
+        {/* Campos dentro de una lista agrupada (como Ajustes) */}
+        <div className="overflow-hidden rounded-[26px] bg-surface shadow-[0_8px_30px_-12px_rgb(0_0_0/0.18)]">
+          <div className="flex min-h-[52px] items-center gap-3 pl-4">
+            <label htmlFor="email" className="w-[104px] shrink-0 text-[17px] text-label">Email</label>
+            <div className="flex flex-1 items-center self-stretch border-b border-separator pr-4">
+              <input
+                id="email"
+                type="email"
+                required
+                autoComplete="email"
+                inputMode="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="tu@email.com"
+                className="h-[52px] w-full bg-transparent text-[17px] text-label placeholder:text-label-3 outline-none"
+              />
+            </div>
+          </div>
+          <div className="flex min-h-[52px] items-center gap-3 pl-4">
+            <label htmlFor="password" className="w-[104px] shrink-0 text-[17px] text-label">Contraseña</label>
+            <div className="flex flex-1 items-center pr-3">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Requerida"
+                className="h-[52px] w-full bg-transparent text-[17px] text-label placeholder:text-label-3 outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-label-3 transition hover:text-label-2"
+              >
+                <EyeIcon open={showPassword} />
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="flex justify-end">
-          <Link href="/olvide-contrasena" className="text-[12.5px] font-medium text-gray-400 hover:text-clay-500 transition">
-            ¿Olvidaste tu contraseña?
+        <div className="mt-3 flex justify-end pr-4">
+          <Link href="/olvide-contrasena" className="text-[15px] text-tint hover:underline">
+            Olvidé mi contraseña
           </Link>
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl py-3.5 text-[15px] font-semibold text-white bg-clay-500 hover:bg-clay-600 active:scale-[0.985] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-[0_8px_24px_-10px_color-mix(in_srgb,var(--color-clay-500)_70%,transparent)]"
+          className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-tint text-[17px] font-semibold text-white shadow-[0_8px_24px_-10px_rgb(11_115_80/0.6)] transition active:scale-[0.985] disabled:opacity-50"
         >
           {loading ? (
-            <span className="flex items-center justify-center gap-2">
-              <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-              </svg>
-              Ingresando...
-            </span>
+            <>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+              Ingresando…
+            </>
           ) : 'Ingresar'}
         </button>
+        <Link
+          href="/registro"
+          className="mt-3 flex h-[52px] w-full items-center justify-center rounded-full bg-tint-soft text-[17px] font-semibold text-tint transition active:scale-[0.985]"
+        >
+          Crear cuenta
+        </Link>
       </form>
 
-      <p className="text-center text-[13.5px] text-gray-400">
-        ¿No tenés cuenta?{' '}
-        <Link href="/registro" className="font-semibold text-clay-500 hover:text-clay-600 transition">
-          Registrate
-        </Link>
-      </p>
-
       {testUsers.length > 0 && (
-      <div className="pt-1">
-        <button
-          type="button"
-          onClick={() => setDevOpen((v) => !v)}
-          className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 text-[12.5px] font-semibold text-gray-500 hover:text-gray-700 transition-colors cursor-pointer"
-        >
-          Acceso rápido · pruebas
-        </button>
-        {devOpen && (
-          <div className="mt-1.5 overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
-            {testUsers.map((u) => (
-              <button
-                key={u.email}
-                type="button"
-                onClick={() => { fillUser(u); setDevOpen(false); }}
-                className="flex w-full items-center justify-between border-t border-gray-100 px-4 py-2.5 text-left transition-colors first:border-t-0 hover:bg-[var(--surface-card)] cursor-pointer"
-              >
-                <span className="text-[13px] font-medium text-gray-700">{u.label}</span>
-                <span className="text-[11px] text-gray-400">{u.email}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+        <div className="mt-8">
+          <button
+            type="button"
+            onClick={() => setDevOpen((v) => !v)}
+            className="w-full text-center text-[13px] font-medium text-label-3 hover:text-label-2"
+          >
+            Acceso rápido de pruebas (solo desarrollo)
+          </button>
+          {devOpen && (
+            <ul className="mt-2 overflow-hidden rounded-[18px] bg-surface">
+              {testUsers.map((u) => (
+                <li key={u.email} className="border-t border-separator first:border-t-0">
+                  <button
+                    type="button"
+                    onClick={() => { fillUser(u); setDevOpen(false); }}
+                    className="flex w-full items-center justify-between px-4 py-2.5 text-left transition hover:bg-fill"
+                  >
+                    <span className="text-[15px] text-label">{u.label}</span>
+                    <span className="text-[13px] text-label-2">{u.email}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );

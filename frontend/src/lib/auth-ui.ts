@@ -1,9 +1,9 @@
-// Estilos compartidos de las pantallas de auth (login / registro / recuperar).
-// Basado en tokens --surface-* para ser dark-aware sin clases sueltas por página.
+// Estilos compartidos de las pantallas de acceso (login / registro / recuperar).
+// Sistema "Nativo": campos con relleno gris, sin bordes; título grande.
 
-/** Clase de input unificada para los formularios de auth. */
+/** Clase de input unificada para los formularios de acceso. */
 export const authInputClass =
-  'w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-4 py-3 text-[15px] text-gray-900 placeholder:text-gray-400 outline-none transition-all focus:border-clay-400 focus:bg-[var(--surface-card)] focus:ring-4 focus:ring-clay-500/15';
+  'w-full rounded-xl border border-transparent bg-surface px-4 py-3.5 text-[17px] text-label placeholder:text-label-3 outline-none transition focus:border-tint';
 
-/** Clase del H1 unificada (mismo tamaño en las tres pantallas). */
-export const authTitleClass = 'text-[19px] font-bold tracking-[-0.02em] text-gray-900';
+/** Clase del H1 unificada (mismo tamaño en las pantallas de acceso). */
+export const authTitleClass = 'text-[28px] font-bold leading-[34px] tracking-[-0.02em] text-label';

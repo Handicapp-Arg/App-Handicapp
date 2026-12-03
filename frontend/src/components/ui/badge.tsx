@@ -14,7 +14,7 @@ const TONES: Record<BadgeTone, { bg: string; text: string; ring: string; dot: st
   warning: { bg: 'bg-warning-50', text: 'text-warning-700', ring: 'ring-warning-500/30', dot: 'bg-warning-500' },
   danger:  { bg: 'bg-danger-50',  text: 'text-danger-700',  ring: 'ring-danger-500/30',  dot: 'bg-danger-500' },
   info:    { bg: 'bg-info-50',    text: 'text-info-500',    ring: 'ring-info-500/30',    dot: 'bg-info-500' },
-  neutral: { bg: 'bg-slate-100',  text: 'text-slate-700',   ring: 'ring-slate-200',      dot: 'bg-slate-500' },
+  neutral: { bg: 'bg-fill',  text: 'text-label-2',   ring: 'ring-slate-200',      dot: 'bg-slate-500' },
   gold:    { bg: 'bg-gold-50',    text: 'text-gold-600',    ring: 'ring-gold-500/30',    dot: 'bg-gold-500' },
 };
 
@@ -23,7 +23,7 @@ export function Badge({ tone = 'neutral', dot, className, children, ...rest }: B
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-semibold',
         t.bg,
         t.text,
         t.ring,

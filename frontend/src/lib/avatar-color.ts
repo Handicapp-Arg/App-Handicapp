@@ -14,15 +14,16 @@
  * para la UI: botones, acentos).
  */
 
+// Sistema "Nativo": degradés sobrios (mismos ids estables; solo cambian tonos).
 export const AVATAR_PALETTE = [
-  { id: 'cuero',     from: '#bd8a4d', to: '#7f5628' },
-  { id: 'terracota', from: '#c2683f', to: '#9a4a2a' },
-  { id: 'ocre',      from: '#c4922a', to: '#9a7320' },
-  { id: 'oliva',     from: '#7d8242', to: '#566030' },
-  { id: 'herrumbre', from: '#a8503a', to: '#7d3a2a' },
-  { id: 'piedra',    from: '#8a7d6b', to: '#5a5044' },
-  { id: 'vino',      from: '#8a4250', to: '#65303a' },
-  { id: 'musgo',     from: '#5f7355', to: '#45543e' },
+  { id: 'cuero',     from: '#3E7A5E', to: '#24533F' },
+  { id: 'terracota', from: '#8A5A48', to: '#5E3B2F' },
+  { id: 'ocre',      from: '#8A7650', to: '#5F5034' },
+  { id: 'oliva',     from: '#6B7A55', to: '#4A5639' },
+  { id: 'herrumbre', from: '#7A4E48', to: '#55332F' },
+  { id: 'piedra',    from: '#5E6872', to: '#3F474F' },
+  { id: 'vino',      from: '#74505A', to: '#50353D' },
+  { id: 'musgo',     from: '#55705F', to: '#3A4E42' },
 ] as const;
 
 export type AvatarColorId = (typeof AVATAR_PALETTE)[number]['id'];

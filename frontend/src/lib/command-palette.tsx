@@ -7,10 +7,9 @@ import {
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
-  Sun, Moon, LogOut, Search, Sparkles, type LucideIcon,
+  LogOut, Search, Sparkles, type LucideIcon,
 } from 'lucide-react';
 import { useShortcut } from './use-shortcut';
-import { useTheme } from './theme-context';
 import { useAuth } from './auth-context';
 import { cn } from './cn';
 import { itemsParaRol, type NavIcon } from './navegacion';
@@ -61,7 +60,6 @@ function fuzzyScore(haystack: string, query: string): number {
 
 export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { resolved, toggle } = useTheme();
   const { logout, user } = useAuth();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -118,14 +116,6 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
     return [
       ...navEntries,
       {
-        id: 'theme:toggle',
-        label: resolved === 'dark' ? 'Activar tema claro' : 'Activar tema oscuro',
-        icon: resolved === 'dark' ? Sun : Moon,
-        perform: () => { toggle(); close(); },
-        keywords: ['theme', 'tema', 'dark', 'claro', 'oscuro'],
-        group: 'Apariencia',
-      },
-      {
         id: 'auth:logout',
         label: 'Cerrar sesión',
         icon: LogOut,
@@ -134,7 +124,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
         group: 'Cuenta',
       },
     ];
-  }, [router, navItems, resolved, toggle, logout, close]);
+  }, [router, navItems, logout, close]);
 
   const allEntries = useMemo(() => [...builtIns, ...external], [builtIns, external]);
 

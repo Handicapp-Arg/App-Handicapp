@@ -1,57 +1,44 @@
+'use client';
+
 import Link from 'next/link';
-import { HorseshoeH } from '@/components/icons/equine';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { usePathname } from 'next/navigation';
 import { AuthTransition } from '@/components/auth-transition';
+import { AppIcon } from '@/components/nativo/app-icon';
+import { cn } from '@/lib/cn';
 
+/**
+ * Acceso (ingresar, crear cuenta, recuperar): foto a sangre con el ícono de la
+ * app y el formulario en listas agrupadas debajo. En computadora, la foto queda
+ * a la izquierda y el formulario a la derecha. Sin selector de tema: sigue al sistema.
+ */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      className="relative min-h-screen flex items-center justify-center overflow-hidden px-6 py-12"
-      style={{ background: 'linear-gradient(180deg, var(--color-cream-100) 0%, var(--surface-page) 58%)' }}
-    >
-      {/* Fondo: globos de luz de marca — más presentes en claro para que el
-          blanco no quede liso, tenues en oscuro. Discretos en ambos. */}
-      <div
-        className="pointer-events-none absolute left-1/2 top-[10%] h-[540px] w-[540px] -translate-x-1/2 rounded-full blur-[120px]"
-        style={{ background: 'radial-gradient(circle, var(--auth-glow-1) 0%, transparent 70%)' }}
-      />
-      <div
-        className="pointer-events-none absolute left-[24%] bottom-[4%] h-[420px] w-[420px] rounded-full blur-[130px]"
-        style={{ background: 'radial-gradient(circle, var(--auth-glow-2) 0%, transparent 70%)' }}
-      />
-      <div
-        className="pointer-events-none absolute right-[16%] top-[30%] h-[320px] w-[320px] rounded-full blur-[120px]"
-        style={{ background: 'radial-gradient(circle, var(--auth-glow-3) 0%, transparent 70%)' }}
-      />
+  const pathname = usePathname();
+  const esIngreso = pathname === '/login';
 
-      {/* Control de tema */}
-      <div className="absolute right-5 top-5 z-10">
-        <ThemeToggle />
+  return (
+    <div className="min-h-screen bg-grouped md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      {/* Foto */}
+      <div className={cn('relative overflow-hidden md:sticky md:top-0 md:h-screen', esIngreso ? 'h-[440px]' : 'h-[260px]', 'md:h-screen')}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/acceso.jpg" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.38)_0%,rgba(0,0,0,0.18)_45%,var(--grouped)_100%)] md:bg-[linear-gradient(180deg,rgba(0,0,0,0.25)_0%,rgba(0,0,0,0.55)_100%)]" />
+        <div className={cn('relative flex h-full flex-col items-center px-6 text-center text-white', esIngreso ? 'justify-center pb-16' : 'justify-center pb-10', 'md:pb-0')}>
+          <AppIcon size={esIngreso ? 96 : 72} />
+          <p className="mt-5 text-[34px] font-bold leading-[41px] tracking-[-0.025em] [text-shadow:0_2px_16px_rgb(0_0_0/0.35)]">HandicApp</p>
+          <p className="mt-1 text-[17px] font-medium text-white/90 [text-shadow:0_1px_10px_rgb(0_0_0/0.35)]">Tus caballos, al día.</p>
+        </div>
       </div>
 
-      {/* Contenido */}
-      <div className="relative w-full max-w-[400px]">
-        <div className="flex flex-col items-center mb-9 animate-fade-in-up">
-          <HorseshoeH size={64} className="text-[var(--color-primary)] drop-shadow-[0_2px_22px_rgba(157,108,53,0.30)]" />
-          <span className="mt-3.5 font-display text-[30px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">
-            HandicApp
-          </span>
-        </div>
-
-        <div
-          className="relative animate-fade-in-up rounded-3xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] p-7 shadow-[var(--shadow-lg)]"
-          style={{ animationDelay: '80ms' }}
-        >
+      {/* Formulario */}
+      <div className="relative -mt-14 flex flex-col px-4 pb-8 md:mt-0 md:min-h-screen md:justify-center md:px-10">
+        <div className="mx-auto w-full max-w-[400px]">
           <AuthTransition>{children}</AuthTransition>
+          <p className="mt-10 text-center text-[13px] text-label-2">
+            Al continuar aceptás los{' '}
+            <Link href="/terminos" className="font-semibold text-label hover:underline">Términos</Link>{' '}y la{' '}
+            <Link href="/privacidad" className="font-semibold text-label hover:underline">Privacidad</Link>.
+          </p>
         </div>
-
-        <p className="mt-10 text-center text-[11px] text-[var(--color-gray-400)] tracking-[0.15em] uppercase">
-          Plataforma de gestión ecuestre
-        </p>
-        <p className="mt-3 flex justify-center gap-4 text-[11px] text-[var(--color-gray-400)]">
-          <Link href="/terminos" className="hover:underline">Términos</Link>
-          <Link href="/privacidad" className="hover:underline">Privacidad</Link>
-        </p>
       </div>
     </div>
   );

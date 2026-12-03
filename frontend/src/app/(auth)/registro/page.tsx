@@ -80,7 +80,7 @@ function RegistroForm() {
       </div>
 
       {invitation && (
-        <div className="rounded-xl border border-clay-200 bg-clay-50 px-4 py-3 text-sm text-gray-700">
+        <div className="rounded-[18px] bg-tint-soft px-4 py-3 text-[15px] text-label">
           Te unís a <span className="font-semibold text-gray-900">{invitation.organization.name}</span> como{' '}
           <span className="font-semibold text-[#c4922a]">{ROLE_LABELS[invitation.role_in_org]}</span>.
         </div>
@@ -97,7 +97,7 @@ function RegistroForm() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-500 mb-1.5">Nombre</label>
+          <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Nombre</label>
           <input
             type="text"
             required
@@ -109,7 +109,7 @@ function RegistroForm() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-500 mb-1.5">Correo electrónico</label>
+          <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Correo electrónico</label>
           <input
             type="email"
             required
@@ -123,7 +123,7 @@ function RegistroForm() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-500 mb-1.5">Contraseña</label>
+          <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Contraseña</label>
           <div className="relative">
             <input
               type={showPassword ? 'text' : 'password'}
@@ -155,11 +155,11 @@ function RegistroForm() {
 
         {!invitationToken && (
           <div className="relative">
-            <label className="block text-sm font-medium text-gray-500 mb-1.5">Tipo de cuenta</label>
+            <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Tipo de cuenta</label>
             <button
               type="button"
               onClick={() => setRoleOpen((o) => !o)}
-              className="flex w-full items-center justify-between rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-4 py-2.5 text-sm font-medium text-[var(--foreground)] transition hover:border-[var(--color-primary)] cursor-pointer"
+              className="flex w-full items-center justify-between rounded-xl bg-surface px-4 py-3.5 text-[17px] text-label transition cursor-pointer"
             >
               <span>{roleInfo[role]?.label ?? 'Elegí una opción'}</span>
               <ChevronDown className={`h-4 w-4 text-[var(--color-bark-400)] transition-transform ${roleOpen ? 'rotate-180' : ''}`} />
@@ -195,7 +195,7 @@ function RegistroForm() {
         <button
           type="submit"
           disabled={loading || (!invitationToken && !role)}
-          className="w-full rounded-xl py-3 text-sm font-semibold text-white bg-clay-500 hover:bg-clay-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="w-full h-[52px] rounded-full text-[17px] font-semibold text-white bg-tint hover:bg-tint-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
         >
           {loading ? (
             <span className="flex items-center justify-center gap-2">
@@ -218,7 +218,7 @@ function RegistroForm() {
         ¿Ya tenés cuenta?{' '}
         <Link
           href={invitationToken ? `/login?returnTo=${encodeURIComponent(`/invitacion/${invitationToken}`)}` : '/login'}
-          className="font-semibold text-clay-500 hover:text-clay-600 transition"
+          className="font-semibold text-tint hover:underline transition"
         >
           Iniciá sesión
         </Link>

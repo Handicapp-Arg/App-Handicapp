@@ -12,6 +12,11 @@ const inter = Inter({
 
 export const viewport: Viewport = {
   viewportFit: "cover",
+  // La app sigue el modo del sistema: la barra del navegador acompaña.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F2F2F7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export const metadata: Metadata = {
@@ -26,7 +31,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" className="h-full antialiased" suppressHydrationWarning>
-      <body className={`${inter.className} min-h-full flex flex-col`}>
+      <body className={`${inter.variable} min-h-full flex flex-col`}>
         <Providers>{children}</Providers>
       </body>
     </html>

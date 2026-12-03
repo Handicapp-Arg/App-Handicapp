@@ -6,7 +6,7 @@ export const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & 
     <div
       ref={ref}
       className={cn(
-        'rounded-2xl border border-surface-border bg-[var(--surface-card)] shadow-[var(--shadow-card)]',
+        'rounded-[26px] bg-surface',
         padded && 'p-5',
         className,
       )}
@@ -23,24 +23,24 @@ export function CardHeader({ className, ...rest }: HTMLAttributes<HTMLDivElement
 export function CardTitle({ className, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn('font-display text-base font-semibold tracking-tight text-gray-900', className)}
+      className={cn('text-[17px] font-semibold text-label', className)}
       {...rest}
     />
   );
 }
 
 export function CardDescription({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('mt-0.5 text-sm text-slate-500', className)} {...rest} />;
+  return <p className={cn('mt-0.5 text-[15px] text-label-2', className)} {...rest} />;
 }
 
 export function CardContent({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('text-sm text-slate-700', className)} {...rest} />;
+  return <div className={cn('text-[15px] text-label', className)} {...rest} />;
 }
 
 export function CardFooter({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('mt-5 flex items-center justify-end gap-2 border-t border-slate-100 pt-4', className)}
+      className={cn('mt-5 flex items-center justify-end gap-2 border-t border-separator pt-4', className)}
       {...rest}
     />
   );
