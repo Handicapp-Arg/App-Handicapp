@@ -361,10 +361,15 @@ export class MedicalService {
 
     if (horse.organization_id) {
       const rows: { role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
+        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2
+         UNION ALL
+         SELECT 'admin' AS role_in_org FROM organizations WHERE id = $1 AND owner_id = $2
+         LIMIT 1`,
         [horse.organization_id, user.id],
       );
-      if (rows.length > 0) {
+      // Jinete y peón no acceden por ser de la org: solo a lo asignado
+      // (horse_users, chequeado arriba). Mismo criterio que HorsesService.
+      if (rows.length > 0 && user.role !== 'jinete' && user.role !== 'peon') {
         if (['admin', 'staff'].includes(rows[0].role_in_org)) {
           await this.assertOrgNotSuspended(horse.organization_id);
         }

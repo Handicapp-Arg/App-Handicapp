@@ -303,9 +303,13 @@ export class HorsesService implements OnModuleInit {
       return horses.map((h) => this.attachCoOwners(h));
     }
 
-    // Resolver IDs de organizaciones donde el usuario es miembro
+    // Organizaciones del usuario: donde es miembro Y las que es dueño. El dueño
+    // de una caballeriza no siempre figura en organization_members (la crea el
+    // onboarding o el seed sin membresía): sin el UNION, el establecimiento veía
+    // "3 caballos" en Hoy (que sí mira organizations.owner_id) y la lista vacía.
     const memberRows: { organization_id: string }[] = await this.horseRepository.query(
-      `SELECT organization_id FROM organization_members WHERE user_id = $1`,
+      `SELECT organization_id FROM organization_members WHERE user_id = $1
+       UNION SELECT id AS organization_id FROM organizations WHERE owner_id = $1`,
       [user.id],
     );
     const orgIds = memberRows.map((r) => r.organization_id);
@@ -1021,7 +1025,10 @@ export class HorsesService implements OnModuleInit {
 
     if (horse.organization_id) {
       const rows: { role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
+        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2
+         UNION ALL
+         SELECT 'admin' AS role_in_org FROM organizations WHERE id = $1 AND owner_id = $2
+         LIMIT 1`,
         [horse.organization_id, user.id],
       );
       const roleInOrg = rows[0]?.role_in_org;
@@ -1208,8 +1215,13 @@ export class HorsesService implements OnModuleInit {
     // es miembro de esa org, tiene acceso (todos los roles_in_org pueden ver).
     // Si la org está suspendida, solo bloqueamos a admin/staff (los que escriben).
     if (horse.organization_id) {
+      // El dueño de la organización cuenta como su admin aunque no tenga fila
+      // en organization_members (mismo criterio que el listado).
       const orgMember: { user_id: string; role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT user_id, role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
+        `SELECT user_id, role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2
+         UNION ALL
+         SELECT owner_id AS user_id, 'admin' AS role_in_org FROM organizations WHERE id = $1 AND owner_id = $2
+         LIMIT 1`,
         [horse.organization_id, user.id],
       );
       if (orgMember.length > 0) {

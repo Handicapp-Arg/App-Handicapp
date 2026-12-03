@@ -253,7 +253,10 @@ export class PedigreeService {
     if (entry) return horse;
     if (horse.organization_id) {
       const rows: { role_in_org: string }[] = await this.horseRepo.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
+        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2
+         UNION ALL
+         SELECT 'admin' AS role_in_org FROM organizations WHERE id = $1 AND owner_id = $2
+         LIMIT 1`,
         [horse.organization_id, user.id],
       );
       if (rows.length) return horse;
