@@ -1,12 +1,19 @@
+import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
-import type {
-  RegistroTildes,
-  SupervisionRutina,
-  TareaRutina,
+import { ZONA_HORARIA, hoyISO } from '../../../packages/shared/src/sanidad';
+import {
+  TAREAS_RUTINA,
+  TAREA_INFO,
+  CATEGORIAS_RUTINA,
+  type CategoriaRutina,
+  type RegistroTildes,
+  type SupervisionRutina,
+  type TareaRutina,
 } from '../../../packages/shared/src/rutina';
 
-export type { SupervisionRutina, TareaRutina } from '../../../packages/shared/src/rutina';
+export type { SupervisionRutina, TareaRutina, CategoriaRutina } from '../../../packages/shared/src/rutina';
+export { hoyISO };
 
 export interface DailyRoutine {
   id: string;
@@ -48,8 +55,9 @@ export function useUpsertRoutine(horseId: string) {
 }
 
 /**
- * Tilda o destilda UNA tarea: cada tilde se guarda sola, con su autor y hora.
- * Optimista: la lista cambia al toque y vuelve atrás si el servidor falla.
+ * Tilda o destilda UNA tarea (`PUT /horses/:id/routines/:date/tasks/:task`):
+ * cada tilde se guarda sola, con su autor y hora. Optimista: la lista cambia
+ * al toque y vuelve atrás si el servidor falla.
  */
 export function useSetRoutineTask(horseId: string) {
   const qc = useQueryClient();
@@ -72,11 +80,10 @@ export function useSetRoutineTask(horseId: string) {
         if (hoy) return lista.map((r) => (r.date === v.date ? { ...r, [v.task]: v.done } : r));
         const nueva = {
           id: `tmp-${v.date}`, horse_id: horseId, date: v.date, observations: null,
-          morning_feed: false, afternoon_feed: false, evening_feed: false, water_ok: false,
-          paddock: false, trained: false, health_check: false, box_cleaned: false, groomed: false,
+          ...Object.fromEntries(TAREAS_RUTINA.map((t) => [t, false])),
           created_at: new Date().toISOString(),
           [v.task]: v.done,
-        } as DailyRoutine;
+        } as unknown as DailyRoutine;
         return [nueva, ...lista];
       });
       return { prev };
@@ -106,4 +113,107 @@ export function useRoutineSupervision(date?: string, enabled = true) {
     enabled,
     refetchInterval: 60_000,
   });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   useRoutine — TODA la lógica de datos de la rutina de un caballo.
+   Las pantallas (ficha, peón, jinete, encargado) solo consumen esto:
+   las 9 tareas del catálogo compartido (packages/shared/src/rutina.ts)
+   con su estado, autor y hora (desde `task_log`), avance, historial y
+   `tildar(key)`, que pega al PUT por tarea.
+   ═══════════════════════════════════════════════════════════════ */
+
+export const GRUPOS_RUTINA = CATEGORIAS_RUTINA;
+
+export interface TareaDelDia {
+  key: TareaRutina;
+  label: string;
+  grupo: CategoriaRutina;
+  hecha: boolean;
+  /** Quién la tildó. */
+  autor: string | null;
+  /** A qué hora (HH:MM, Argentina) se tildó. */
+  hora: string | null;
+}
+
+const horaAR = (iso: string) =>
+  new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA_HORARIA });
+
+/** Roles que tildan la rutina (el backend valida que esté asignado al caballo). El veterinario no. */
+export const ROLES_RUTINA = ['peon', 'jinete', 'encargado', 'establecimiento', 'propietario', 'admin'];
+
+export function useRoutine(horseId: string, { dias = 7 }: { dias?: number } = {}) {
+  const query = useRoutines(horseId, dias);
+  const setTask = useSetRoutineTask(horseId);
+  const [guardadoA, setGuardadoA] = useState<number | null>(null);
+  const hoy = hoyISO();
+
+  const deHoy = query.data?.find((r) => r.date === hoy);
+
+  const tareas: TareaDelDia[] = useMemo(
+    () => TAREAS_RUTINA.map((key) => {
+      const tilde = deHoy?.task_log?.[key];
+      const hecha = !!deHoy?.[key];
+      return {
+        key,
+        label: TAREA_INFO[key].label,
+        grupo: TAREA_INFO[key].categoria,
+        hecha,
+        autor: hecha ? tilde?.by_name ?? null : null,
+        hora: hecha && tilde?.at ? horaAR(tilde.at) : null,
+      };
+    }),
+    [deHoy],
+  );
+
+  const historial = useMemo(
+    () =>
+      (query.data ?? [])
+        .filter((r) => r.date !== hoy)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .map((r) => {
+          const tildes = Object.values(r.task_log ?? {}).filter((t): t is NonNullable<typeof t> => !!t);
+          const ultima = [...tildes].sort((a, b) => b.at.localeCompare(a.at))[0];
+          const personas = new Set(tildes.map((t) => t.by)).size;
+          const nombre = ultima?.by_name ?? r.filler?.name ?? null;
+          return {
+            id: r.id,
+            fecha: r.date,
+            hechas: TAREAS_RUTINA.filter((t) => r[t]).map((t) => TAREA_INFO[t].label),
+            autor: nombre && personas > 1 ? `${nombre} y ${personas - 1} más` : nombre,
+            hora: horaAR(ultima?.at ?? r.created_at),
+            observaciones: r.observations,
+          };
+        }),
+    [query.data, hoy],
+  );
+
+  /** Tilda o destilda una tarea. Optimista: se ve al instante y se guarda sola. */
+  const tildar = useCallback(
+    (key: TareaRutina) => {
+      setTask.mutate(
+        { date: hoy, task: key, done: !deHoy?.[key] },
+        { onSuccess: () => setGuardadoA(Date.now()) },
+      );
+    },
+    [deHoy, hoy, setTask],
+  );
+
+  const hechas = tareas.filter((t) => t.hecha).length;
+  const siguiente = tareas.find((t) => !t.hecha) ?? null;
+
+  return {
+    tareas,
+    hechas,
+    total: tareas.length,
+    siguiente,
+    historial,
+    observaciones: deHoy?.observations ?? null,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    guardando: setTask.isPending,
+    errorAlGuardar: setTask.isError,
+    guardadoA,
+    tildar,
+  };
 }

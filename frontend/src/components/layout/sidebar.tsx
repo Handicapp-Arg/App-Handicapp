@@ -3,49 +3,51 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { usePlanStatus } from '@/hooks/use-plan';
-import { HorseshoeH } from '@/components/icons/equine';
-import { seccionesParaRol, itemActivo, type NavItem } from '@/lib/navegacion';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { useUnreadCount } from '@/hooks/use-notifications';
+import { useCommandPalette } from '@/lib/command-palette';
+import { seccionesParaRol, itemActivo, rutaDeInicio, type NavItem } from '@/lib/navegacion';
+import { AppIcon } from '@/components/nativo/app-icon';
+import { Avatar } from '@/components/ui/avatar';
+import { cn } from '@/lib/cn';
 
-function NavLink({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
+const ROL_LABEL: Record<string, string> = {
+  admin: 'Superadmin', propietario: 'Propietario', establecimiento: 'Establecimiento',
+  veterinario: 'Veterinario', encargado: 'Encargado', jinete: 'Jinete', peon: 'Peón',
+};
+
+function NavLink({ item, active, collapsed, badge }: { item: NavItem; active: boolean; collapsed: boolean; badge?: number }) {
   const Icon = item.icon;
   return (
     <Link
       href={item.href}
       title={collapsed ? item.label : undefined}
-      className={`group relative flex items-center gap-3 rounded-xl py-2.5 text-sm transition-all duration-200 ${
-        collapsed ? 'justify-center px-0' : 'px-3'
-      } ${
-        active
-          ? 'bg-[color-mix(in_srgb,var(--color-primary)_12%,transparent)] font-semibold text-[var(--color-primary)]'
-          : 'font-medium text-[var(--sidebar-fg-muted)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-fg)]'
-      }`}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'relative flex h-10 items-center gap-3 rounded-[10px] text-[15px] transition-colors',
+        collapsed ? 'justify-center px-0' : 'px-2.5',
+        active ? 'bg-surface font-semibold text-tint shadow-[0_1px_2px_rgb(0_0_0/0.04)]' : 'font-medium text-label hover:bg-[var(--sidebar-hover-bg)]',
+      )}
     >
-      <span className={`shrink-0 transition-colors ${active ? 'text-[var(--color-primary)]' : 'text-[var(--sidebar-fg-faint)] group-hover:text-[var(--sidebar-fg-muted)]'}`}>
-        <Icon size={20} className="h-5 w-5" strokeWidth={1.8} />
+      <span className={cn('inline-flex w-6 shrink-0 justify-center', active ? 'text-tint' : 'text-tint/90')}>
+        <Icon size={20} strokeWidth={2} aria-hidden />
       </span>
-      {!collapsed && <span className="flex-1 truncate tracking-[-0.01em] leading-none">{item.label}</span>}
+      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+      {!collapsed && badge != null && badge > 0 && (
+        <span className="rounded-full bg-[var(--sys-red)] px-1.5 text-[11px] font-bold leading-[17px] text-white tabular-nums">{badge > 99 ? '99+' : badge}</span>
+      )}
     </Link>
   );
 }
 
-function SectionDivider({ label, collapsed }: { label: string; collapsed: boolean }) {
-  if (collapsed) {
-    return <div className="mx-3 my-2 h-px bg-[var(--sidebar-border)]" />;
-  }
-  return (
-    <div className="px-3 pt-5 pb-1.5">
-      <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--sidebar-fg-faint)]">{label}</p>
-    </div>
-  );
-}
-
+/** Menú lateral (computadora): limpio, mismos íconos que las pestañas del celular. */
 export function Sidebar() {
   const { user } = useAuth();
   const { data: planStatus } = usePlanStatus();
+  const { data: unread } = useUnreadCount();
+  const { open: openPalette } = useCommandPalette();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -61,67 +63,88 @@ export function Sidebar() {
 
   const sections = seccionesParaRol(user?.role, { planFeatures: planStatus?.features });
   const activeHref = itemActivo(sections.flatMap((s) => s.items), pathname)?.href;
+  const badges: Record<string, number> = { avisos: unread?.count ?? 0 };
 
   return (
     <aside
-      className={`hidden md:flex sticky top-0 h-screen flex-col border-r border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] text-[var(--sidebar-fg)] transition-[width] duration-300 ease-out ${
-        collapsed ? 'w-[68px]' : 'w-[220px]'
-      }`}
+      className={cn(
+        'hidden md:flex sticky top-0 h-screen shrink-0 flex-col border-r border-separator bg-[var(--sidebar-bg)] transition-[width] duration-300 ease-out',
+        collapsed ? 'w-[72px]' : 'w-[248px]',
+      )}
     >
-
-      {/* Brand — isotipo + wordmark (oculto al contraer) */}
-      <div className={`pt-6 pb-5 ${collapsed ? 'px-0' : 'px-5'}`}>
-        <Link href="/" className={`flex items-center gap-2.5 ${collapsed ? 'justify-center' : ''}`}>
-          <HorseshoeH size={26} strokeWidth={2} className="text-[var(--color-primary)] shrink-0" />
-          {!collapsed && (
-            <span className="font-display text-[20px] font-semibold tracking-[-0.01em] text-[var(--sidebar-fg)] whitespace-nowrap">
-              HandicApp
-            </span>
-          )}
+      {/* Marca */}
+      <div className={cn('flex items-center pt-6 pb-4', collapsed ? 'justify-center px-0' : 'gap-2.5 px-5')}>
+        <Link href={rutaDeInicio(user?.role)} className="flex items-center gap-2.5" aria-label="HandicApp, inicio">
+          <AppIcon size={30} />
+          {!collapsed && <span className="text-[19px] font-bold tracking-[-0.02em] text-label">HandicApp</span>}
         </Link>
       </div>
 
-      {/* Nav con secciones */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-2">
+      {/* Buscar (paleta de comandos) */}
+      <div className={cn('pb-2', collapsed ? 'px-3' : 'px-4')}>
+        <button
+          type="button"
+          onClick={openPalette}
+          title="Buscar (⌘K)"
+          className={cn(
+            'flex h-9 w-full items-center gap-2 rounded-[10px] bg-fill text-[15px] text-label-2 transition hover:bg-fill-2',
+            collapsed ? 'justify-center' : 'px-2.5',
+          )}
+        >
+          <Search className="h-4 w-4 shrink-0" aria-hidden />
+          {!collapsed && <><span className="flex-1 text-left">Buscar</span><kbd className="text-[12px] font-medium text-label-3">⌘K</kbd></>}
+        </button>
+      </div>
+
+      {/* Navegación */}
+      <nav aria-label="Secciones" className={cn('flex-1 overflow-y-auto overflow-x-hidden pb-3', collapsed ? 'px-3' : 'px-3')}>
         {sections.map((section) => (
-          <div key={section.key}>
-            <SectionDivider label={section.label} collapsed={collapsed} />
-            <div className="space-y-px">
+          <div key={section.key} className="pt-3">
+            {!collapsed
+              ? <p className="px-2.5 pb-1 text-[13px] font-semibold text-label-2">{section.label}</p>
+              : <div className="mx-2 mb-2 h-px bg-separator" />}
+            <div className="space-y-0.5">
               {section.items.map((item) => (
-                <NavLink
-                  key={item.href}
-                  item={item}
-                  active={item.href === activeHref}
-                  collapsed={collapsed}
-                />
+                <NavLink key={item.href} item={item} active={item.href === activeHref} collapsed={collapsed} badge={badges[item.key]} />
               ))}
             </div>
           </div>
         ))}
       </nav>
 
-      {/* Footer — tema + botón contraer */}
-      <div className="border-t border-[var(--sidebar-border)] px-2.5 py-3 space-y-2">
-        {!collapsed && (
-          <div className="flex items-center justify-between gap-2 px-1.5">
-            <span className="text-[11px] font-medium text-[var(--sidebar-fg-faint)]">Tema</span>
-            <ThemeToggle />
-          </div>
-        )}
+      {/* Cuenta + contraer */}
+      <div className={cn('border-t border-separator py-3', collapsed ? 'px-3' : 'px-3')}>
+        <Link
+          href="/perfil"
+          title={collapsed ? 'Perfil' : undefined}
+          className={cn(
+            'flex items-center gap-2.5 rounded-[12px] py-2 transition-colors hover:bg-[var(--sidebar-hover-bg)]',
+            collapsed ? 'justify-center' : 'px-2',
+            pathname === '/perfil' && 'bg-surface',
+          )}
+        >
+          <Avatar name={user?.name} avatarUrl={user?.avatar_url} avatarColor={user?.avatar_color} size="sm" />
+          {!collapsed && (
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[15px] font-semibold text-label">{user?.name}</span>
+              <span className="block truncate text-[13px] text-label-2">{ROL_LABEL[user?.role ?? ''] ?? user?.role}</span>
+            </span>
+          )}
+        </Link>
         <button
           type="button"
           onClick={toggle}
           title={collapsed ? 'Expandir' : 'Contraer'}
-          className={`flex w-full items-center gap-2.5 rounded-lg py-2 text-[12.5px] font-medium text-[var(--sidebar-fg-faint)] transition-colors hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-fg-muted)] cursor-pointer ${
-            collapsed ? 'justify-center px-0' : 'px-2'
-          }`}
+          className={cn(
+            'mt-1 flex h-9 w-full items-center gap-2.5 rounded-[10px] text-[13px] font-medium text-label-2 transition-colors hover:bg-[var(--sidebar-hover-bg)]',
+            collapsed ? 'justify-center' : 'px-2.5',
+          )}
         >
           {collapsed
-            ? <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.8} />
-            : <><PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.8} /><span>Contraer</span></>}
+            ? <PanelLeftOpen className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden />
+            : <><PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden /><span>Contraer</span></>}
         </button>
       </div>
-
     </aside>
   );
 }

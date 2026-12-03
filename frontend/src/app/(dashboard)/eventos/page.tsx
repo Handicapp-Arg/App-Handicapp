@@ -1,55 +1,34 @@
 'use client';
 
 import { hoyISO } from '../../../../../packages/shared/src/sanidad';
-import { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useHorses } from '@/hooks/use-horses';
 import { useCreateEvent, useAllEvents, useCreateBulkEvent, useUpdateEvent, useDeleteEvent } from '@/hooks/use-events';
 import { useAuth } from '@/lib/auth-context';
+import { accionPrincipal } from '@/lib/navegacion';
 import ImagePicker from '@/components/image-picker';
 import EventCalendar from '@/components/event-calendar';
 import ConfirmDialog from '@/components/confirm-dialog';
-import { CalendarDays, Filter as FilterIcon, List as ListIcon, Plus } from 'lucide-react';
+import { Filter as FilterIcon, Plus, Search as SearchIcon } from 'lucide-react';
 import { EventsIllustration } from '@/components/illustrations';
 import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonRow, Spinner } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { Button } from '@/components/ui/button';
-import { Container } from '@/components/ui/container';
-import type { Event } from '@/types';
+import { Sheet } from '@/components/nativo/sheet';
+import { GroupedList, ListRow, FormGroup, FormRow } from '@/components/nativo/list';
+import { Segmented } from '@/components/nativo/controls';
+import { IconTilde } from '@/components/nativo/icons';
+import { TileCategoria, categoriaEvento, fechaCorta, fechaLarga, FotoCaballo } from '@/components/nativo/caballo';
+import { cn } from '@/lib/cn';
+import type { Event, Horse } from '@/types';
 import { formatMoney } from '@/lib/currency';
 
-
-const typeOptions = [
-  { value: 'salud', label: 'Salud', color: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30', dot: 'bg-red-500' },
-  { value: 'entrenamiento', label: 'Entrenamiento', color: 'bg-yellow-50 text-yellow-700 border-yellow-200 dark:bg-yellow-500/15 dark:text-yellow-300 dark:border-yellow-500/30', dot: 'bg-yellow-500' },
-  { value: 'tarea', label: 'Tarea', color: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/30', dot: 'bg-teal-500' },
-  { value: 'gasto', label: 'Gasto', color: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30', dot: 'bg-purple-500' },
-  { value: 'nota', label: 'Nota', color: 'bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-500/15 dark:text-gray-300 dark:border-gray-500/30', dot: 'bg-gray-400' },
-];
-
-const typeBadge: Record<string, string> = {
-  salud: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300',
-  entrenamiento: 'bg-yellow-50 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-300',
-  tarea: 'bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
-  gasto: 'bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300',
-  nota: 'bg-gray-100 text-gray-700 dark:bg-gray-500/15 dark:text-gray-300',
-  carrera: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-  aviso: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-};
-
-// Etiquetas para TODOS los tipos canónicos (no todos son creables desde acá,
-// pero un evento de cualquier tipo debe mostrar su badge/label correcto).
-const typeLabels: Record<string, string> = {
-  salud: 'Salud',
-  entrenamiento: 'Entrenamiento',
-  tarea: 'Tarea',
-  gasto: 'Gasto',
-  nota: 'Nota',
-  carrera: 'Carrera',
-  aviso: 'Aviso',
-};
+/** Tipos que se pueden cargar desde acá (el resto solo se muestran). */
+const TIPOS_CARGABLES = ['salud', 'entrenamiento', 'tarea', 'gasto', 'nota'] as const;
+const typeOptions = TIPOS_CARGABLES.map((value) => ({ value, label: categoriaEvento(value).label }));
 
 // Gating por rol en la UI: jinete solo ve "entrenamiento", peón solo "tarea".
 function visibleTypeOptions(role?: string) {
@@ -65,154 +44,119 @@ function defaultTypeForRole(role?: string) {
 }
 
 type ViewMode = 'calendar' | 'list';
+type HorseLite = Pick<Horse, 'id' | 'name' | 'image_url'>;
 
-function HorseSelector({
-  horses,
-  selectedIds,
-  onChange,
-}: {
-  horses: { id: string; name: string }[];
-  selectedIds: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const ref = useRef<HTMLDivElement>(null);
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
+/* ─── Piezas del formulario ─── */
 
-  const filtered = search
-    ? horses.filter((h) => h.name.toLowerCase().includes(search.toLowerCase()))
-    : horses;
-
-  const toggle = (id: string) => {
-    onChange(
-      selectedIds.includes(id)
-        ? selectedIds.filter((x) => x !== id)
-        : [...selectedIds, id],
+/** Tipo como tiles de color (grilla de 3), igual que la hoja "Nuevo evento" del iPhone. */
+function SelectorTipo({ options, value, onChange }: { options: { value: string; label: string }[]; value: string; onChange: (v: string) => void }) {
+  if (options.length === 1) {
+    return (
+      <FormGroup header="Tipo">
+        <ListRow leading={<TileCategoria type={options[0].value} size={30} />} title={options[0].label} />
+      </FormGroup>
     );
-  };
+  }
+  return (
+    <section>
+      <h3 className="mb-2 pl-5 text-[15px] font-semibold leading-5 text-label">Tipo</h3>
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tipo de evento">
+        {options.map((t) => {
+          const activo = value === t.value;
+          return (
+            <button
+              key={t.value}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              onClick={() => onChange(t.value)}
+              className={cn(
+                'flex h-[70px] flex-col items-center justify-center gap-1.5 rounded-[18px] bg-surface text-[13px] font-semibold text-label transition active:scale-[0.97]',
+                activo && 'shadow-[inset_0_0_0_2px_var(--tint)]',
+              )}
+            >
+              <TileCategoria type={t.value} size={30} />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
-  const toggleAll = () => {
-    onChange(selectedIds.length === horses.length ? [] : horses.map((h) => h.id));
-  };
-
-  const summary =
-    selectedIds.length === 0
-      ? 'Seleccionar caballos'
-      : selectedIds.length === 1
-        ? horses.find((h) => h.id === selectedIds[0])?.name ?? '1 caballo'
-        : selectedIds.length === horses.length
-          ? 'Todos los caballos'
-          : `${selectedIds.length} caballos seleccionados`;
+/** Caballos como avatares que se tildan (varios a la vez = carga masiva). */
+function SelectorCaballos({ horses, selectedIds, onChange }: { horses: HorseLite[]; selectedIds: string[]; onChange: (ids: string[]) => void }) {
+  const [search, setSearch] = useState('');
+  const filtered = search ? horses.filter((h) => h.name.toLowerCase().includes(search.toLowerCase())) : horses;
+  const toggle = (id: string) => onChange(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
+  const todos = selectedIds.length === horses.length;
 
   return (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-gray-700">Caballos</label>
-      <div ref={ref} className="relative">
-        {/* Trigger */}
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          className="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm transition hover:bg-gray-100 cursor-pointer"
-        >
-          <span className={selectedIds.length === 0 ? 'text-gray-400' : 'text-gray-900'}>
-            {summary}
-          </span>
-          <svg
-            className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`}
-            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
-          </svg>
-        </button>
-
-        {/* Dropdown */}
-        {open && (
-          <div className="absolute left-0 right-0 z-20 mt-1 rounded-lg border border-gray-200 bg-[var(--surface-card)] shadow-lg">
-            {/* Buscador + seleccionar todos */}
-            <div className="flex items-center gap-2 border-b border-gray-100 px-3 py-2">
-              {horses.length > 5 && (
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar..."
-                  className="flex-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm focus:border-gray-400 focus:bg-[var(--surface-card)] focus:outline-none"
-                  autoFocus
-                />
-              )}
-              {horses.length > 1 && (
-                <button
-                  type="button"
-                  onClick={toggleAll}
-                  className="shrink-0 text-xs font-medium cursor-pointer transition whitespace-nowrap"
-                  style={{ color: 'var(--color-primary)' }}
-                >
-                  {selectedIds.length === horses.length ? 'Ninguno' : 'Todos'}
-                </button>
-              )}
-            </div>
-
-            {/* Lista */}
-            <div className="max-h-48 overflow-y-auto">
-              {filtered.length === 0 ? (
-                <p className="px-4 py-3 text-sm text-gray-400">Sin resultados</p>
-              ) : (
-                filtered.map((h) => (
-                  <label
-                    key={h.id}
-                    className="flex items-center gap-3 px-4 py-2 cursor-pointer hover:bg-gray-50 transition"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.includes(h.id)}
-                      onChange={() => toggle(h.id)}
-                      className="h-4 w-4 rounded border-gray-300 accent-[var(--color-primary)]"
-                    />
-                    <span className="text-sm text-gray-900">{h.name}</span>
-                  </label>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Pills de seleccionados (max 3 visibles) */}
-        {selectedIds.length > 0 && selectedIds.length <= 3 && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {selectedIds.map((id) => {
-              const name = horses.find((h) => h.id === id)?.name ?? '';
-              return (
-                <span
-                  key={id}
-                  className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700"
-                >
-                  {name}
-                  <button
-                    type="button"
-                    onClick={() => toggle(id)}
-                    className="text-gray-400 hover:text-gray-600 cursor-pointer"
-                  >
-                    <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </span>
-              );
-            })}
-          </div>
+    <section>
+      <div className="mb-2 flex items-baseline justify-between px-5">
+        <h3 className="text-[15px] font-semibold leading-5 text-label">
+          {selectedIds.length > 1 ? `Caballos · ${selectedIds.length}` : 'Caballo'}
+        </h3>
+        {horses.length > 1 && (
+          <button type="button" onClick={() => onChange(todos ? [] : horses.map((h) => h.id))} className="text-[15px] text-tint">
+            {todos ? 'Ninguno' : 'Todos'}
+          </button>
         )}
       </div>
+      {horses.length > 5 && (
+        <div className="relative mb-2">
+          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-label-3" aria-hidden />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar caballo"
+            aria-label="Buscar caballo"
+            className="h-10 w-full rounded-[12px] bg-fill pl-10 pr-3 text-[17px] text-label outline-none placeholder:text-label-3"
+          />
+        </div>
+      )}
+      {filtered.length === 0 ? (
+        <p className="px-5 py-3 text-[15px] text-label-2">Sin resultados</p>
+      ) : (
+        <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          {filtered.map((h) => {
+            const activo = selectedIds.includes(h.id);
+            return (
+              <button key={h.id} type="button" onClick={() => toggle(h.id)} aria-pressed={activo}
+                className="flex w-[70px] shrink-0 flex-col items-center gap-1.5">
+                <span className={cn('relative rounded-full p-[3px] transition', activo ? 'shadow-[inset_0_0_0_2px_var(--tint)]' : '')}>
+                  <FotoCaballo url={h.image_url} name={h.name} className="h-14 w-14 rounded-full" iconSize={24} />
+                  {activo && (
+                    <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-grouped bg-tint text-white">
+                      <IconTilde size={12} />
+                    </span>
+                  )}
+                </span>
+                <span className={cn('w-full truncate text-center text-[13px]', activo ? 'font-semibold text-label' : 'text-label-2')}>{h.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Descripción: área de texto arriba del grupo "Detalle". */
+function CampoDescripcion({ id, value, onChange, placeholder }: { id: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <div className="ml-4 border-b border-separator pr-4">
+      <label htmlFor={id} className="sr-only">Descripción</label>
+      <textarea id={id} required rows={3} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="field-input" />
     </div>
   );
 }
+
+/* ─── Editar ─── */
 
 function EditEventModal({ event, onClose }: { event: Event; onClose: () => void }) {
   const { user } = useAuth();
@@ -237,115 +181,47 @@ function EditEventModal({ event, onClose }: { event: Event; onClose: () => void 
     onClose();
   };
 
-  const formContent = (
-    <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-gray-700">Tipo</label>
-        <div className="grid grid-cols-2 gap-2">
-          {options.map((t) => (
-            <button key={t.value} type="button" onClick={() => setType(t.value)}
-              className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition cursor-pointer ${
-                type === t.value ? 'border-gray-900 bg-gray-900 text-white font-semibold dark:border-white/25 dark:bg-white/15' : 'border-[var(--surface-card-border)] text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${t.dot}`} />
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-gray-700">Fecha</label>
-        <input type="date" required value={date} onChange={(e) => setDate(e.target.value)}
-          className="w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
-        />
-      </div>
-      {type === 'gasto' && (
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700">Monto</label>
-          <div className="flex gap-1 rounded-xl bg-gray-100 p-1 dark:bg-white/5">
-            <button type="button" onClick={() => setCurrency('ARS')}
-              className={currency === 'ARS'
-                ? 'flex-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-900 shadow-sm dark:bg-white/10'
-                : 'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-500 hover:text-gray-700'}
-            >
-              $ ARS
-            </button>
-            <button type="button" onClick={() => setCurrency('USD')}
-              className={currency === 'USD'
-                ? 'flex-1 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-gray-900 shadow-sm dark:bg-white/10'
-                : 'flex-1 rounded-lg px-3 py-1.5 text-sm font-medium text-gray-500 hover:text-gray-700'}
-            >
-              USD
-            </button>
-          </div>
-          <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
-            placeholder="0.00"
-            className="w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
-          />
-        </div>
-      )}
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-gray-700">Descripción</label>
-        <textarea required rows={3} value={description} onChange={(e) => setDescription(e.target.value)}
-          className="w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm resize-none focus:border-[var(--color-primary)] focus:outline-none"
-        />
-      </div>
-      {updateEvent.isError && <p className="text-xs text-red-600">Error al guardar. Intentá de nuevo.</p>}
-      <div className="flex gap-2 pt-1">
-        <button type="button" onClick={onClose}
-          className="flex-1 rounded-lg border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button type="submit" disabled={updateEvent.isPending}
-          className="flex-1 rounded-lg bg-clay-500 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer"
-        >
-          {updateEvent.isPending ? 'Guardando...' : 'Guardar cambios'}
-        </button>
-      </div>
-    </form>
+  return (
+    <Sheet open onClose={onClose} title="Editar evento" size="lg" formId="form-editar-evento" confirmLabel="Guardar cambios"
+      confirmLoading={updateEvent.isPending} bodyClassName="space-y-5 px-4 pb-6 pt-2 sm:px-5">
+      <form id="form-editar-evento" onSubmit={handleSubmit} className="space-y-5">
+        <SelectorTipo options={options} value={type} onChange={setType} />
+        <FormGroup header="Detalle" footer={updateEvent.isError ? <span className="text-sys-red-text">No se pudo guardar. Intentá de nuevo.</span> : undefined}>
+          <CampoDescripcion id="editar-desc" value={description} onChange={setDescription} />
+          <FormRow label="Fecha" htmlFor="editar-fecha">
+            <input id="editar-fecha" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="field-input text-right" />
+          </FormRow>
+          {type === 'gasto' && (
+            <>
+              <FormRow label="Moneda">
+                <Segmented ariaLabel="Moneda" value={currency} onChange={setCurrency} className="ml-auto w-[132px]"
+                  options={[{ value: 'ARS', label: 'ARS' }, { value: 'USD', label: 'USD' }]} />
+              </FormRow>
+              <FormRow label="Monto" htmlFor="editar-monto">
+                <input id="editar-monto" type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0" className="field-input text-right font-semibold" />
+              </FormRow>
+            </>
+          )}
+        </FormGroup>
+      </form>
+    </Sheet>
   );
-
-  const modal = (
-    <>
-      <div className="fixed inset-0 z-[999] flex flex-col bg-[var(--surface-card)] sm:hidden">
-        <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-5 py-4">
-          <h2 className="text-base font-semibold text-gray-900">Editar evento</h2>
-          <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto">{formContent}</div>
-      </div>
-      <div className="hidden sm:flex fixed inset-0 z-[998] items-center justify-center p-4 bg-[var(--overlay)] backdrop-blur-sm">
-        <div className="w-full max-w-lg rounded-2xl bg-[var(--surface-card)] shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
-          <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-6 py-4">
-            <h2 className="text-base font-semibold text-gray-900">Editar evento</h2>
-            <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-          <div className="overflow-y-auto flex-1">{formContent}</div>
-        </div>
-      </div>
-    </>
-  );
-
-  return createPortal(modal, document.body);
 }
 
-function CreateEventModal({ horses, onClose }: { horses: { id: string; name: string }[]; onClose: () => void }) {
+/* ─── Cargar ─── */
+
+function CreateEventModal({ horses, onClose, initialHorseId, initialType }: { horses: HorseLite[]; onClose: () => void; initialHorseId?: string; initialType?: string }) {
   const { user } = useAuth();
   const options = visibleTypeOptions(user?.role);
-  const [selectedIds, setSelectedIds] = useState<string[]>(
-    horses.length === 1 ? [horses[0].id] : [],
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    initialHorseId && horses.some((h) => h.id === initialHorseId)
+      ? [initialHorseId]
+      : horses.length === 1 ? [horses[0].id] : [],
   );
-  const [type, setType] = useState(() => defaultTypeForRole(user?.role));
+  const [type, setType] = useState(() =>
+    initialType && options.some((o) => o.value === initialType) ? initialType : defaultTypeForRole(user?.role),
+  );
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(() => hoyISO());
   const [amount, setAmount] = useState('');
@@ -376,145 +252,163 @@ function CreateEventModal({ horses, onClose }: { horses: { id: string; name: str
     onClose();
   };
 
-  const submitLabel = isPending
-    ? 'Creando...'
-    : selectedIds.length <= 1
-      ? 'Crear evento'
-      : `Crear ${selectedIds.length} eventos`;
+  const titulo = selectedIds.length > 1 ? `${selectedIds.length} eventos` : 'Nuevo evento';
 
-  const formContent = (
-    <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
-      {/* Caballos */}
-      <HorseSelector horses={horses} selectedIds={selectedIds} onChange={setSelectedIds} />
+  return (
+    <Sheet open onClose={onClose} title={titulo} size="lg" formId="form-nuevo-evento"
+      confirmLabel={selectedIds.length > 1 ? `Crear ${selectedIds.length} eventos` : 'Crear evento'}
+      confirmDisabled={!selectedIds.length} confirmLoading={isPending} bodyClassName="px-4 pb-6 pt-2 sm:px-5">
+      <form id="form-nuevo-evento" onSubmit={handleSubmit} className="space-y-5">
+        <SelectorTipo options={options} value={type} onChange={setType} />
+        <SelectorCaballos horses={horses} selectedIds={selectedIds} onChange={setSelectedIds} />
 
-      {/* Tipo */}
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-gray-700">Tipo</label>
-        <div className="grid grid-cols-2 gap-2">
-          {options.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              onClick={() => setType(t.value)}
-              className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition cursor-pointer ${
-                type === t.value ? 'border-gray-900 bg-gray-900 text-white font-semibold dark:border-white/25 dark:bg-white/15' : 'border-[var(--surface-card-border)] text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${t.dot}`} />
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <FormGroup header="Detalle" footer={isError ? <span className="text-sys-red-text">No se pudo crear el evento. Intentá de nuevo.</span> : undefined}>
+          <CampoDescripcion id="nuevo-desc" value={description} onChange={setDescription} placeholder="Qué pasó" />
+          <FormRow label="Fecha" htmlFor="nuevo-fecha">
+            <input id="nuevo-fecha" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="field-input text-right" />
+          </FormRow>
+          {type === 'gasto' && (
+            <FormRow label="Monto ($)" htmlFor="nuevo-monto">
+              <input id="nuevo-monto" type="number" inputMode="decimal" required min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
+                placeholder="0" className="field-input text-right font-semibold" />
+            </FormRow>
+          )}
+        </FormGroup>
+
+        {/* Fotos: solo con un caballo (la carga masiva no las acepta) */}
+        {isSingle && (
+          <section className="rounded-[26px] bg-surface p-4">
+            <ImagePicker files={photos} onChange={setPhotos} label="Fotos (opcional)" />
+          </section>
+        )}
+
+        {!selectedIds.length && (
+          <p className="px-5 text-[13px] text-label-2">Elegí al menos un caballo.</p>
+        )}
+      </form>
+    </Sheet>
+  );
+}
+
+/* ─── Detalle ─── */
+
+function DetalleEvento({ event, onClose, onEdit, onDelete }: {
+  event: Event;
+  onClose: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
+  const cat = categoriaEvento(event.type);
+  return (
+    <Sheet open onClose={onClose} title={cat.label} size="md" bodyClassName="space-y-5 px-4 pb-6 pt-2 sm:px-5"
+      footer={(onEdit || onDelete) ? (
+        <>
+          {onDelete && <button type="button" onClick={onDelete} className="btn-secondary text-sys-red-text">Eliminar</button>}
+          {onEdit && <button type="button" onClick={onEdit} className="btn-primary">Editar</button>}
+        </>
+      ) : undefined}>
+      <div className="flex items-start gap-3 rounded-[26px] bg-surface p-4">
+        <TileCategoria type={event.type} />
+        <p className="min-w-0 flex-1 whitespace-pre-line text-[17px] leading-[22px] text-label">{event.description}</p>
       </div>
-
-      {/* Fecha */}
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-gray-700">Fecha</label>
-        <input
-          type="date"
-          required
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
-        />
-      </div>
-
-      {/* Monto (solo gasto) */}
-      {type === 'gasto' && (
-        <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-gray-700">Monto ($)</label>
-          <input
-            type="number"
-            required
-            min="0"
-            step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="0.00"
-            className="w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:outline-none"
+      <GroupedList>
+        {event.horse && (
+          <ListRow
+            href={`/caballos/${event.horse_id}`}
+            leading={<FotoCaballo url={event.horse.image_url} name={event.horse.name} className="h-[30px] w-[30px] rounded-full" iconSize={16} />}
+            title="Caballo"
+            value={event.horse.name}
           />
-        </div>
-      )}
-
-      {/* Descripción */}
-      <div className="space-y-1.5">
-        <label className="block text-sm font-medium text-gray-700">Descripción</label>
-        <textarea
-          required
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describí el evento..."
-          className="w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm resize-none focus:border-[var(--color-primary)] focus:outline-none"
-        />
-      </div>
-
-      {/* Fotos (solo cuando hay 1 caballo seleccionado) */}
-      {isSingle && (
-        <ImagePicker files={photos} onChange={setPhotos} label="Fotos (opcional)" />
-      )}
-
-      {isError && (
-        <p className="text-xs text-red-600">Error al crear el evento. Intentá de nuevo.</p>
-      )}
-
-      {/* Acciones */}
-      <div className="flex gap-2 pt-1">
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex-1 rounded-lg border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer"
-        >
-          Cancelar
-        </button>
-        <button
-          type="submit"
-          disabled={isPending || !selectedIds.length}
-          className="flex-1 rounded-lg bg-clay-500 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer"
-        >
-          {submitLabel}
-        </button>
-      </div>
-    </form>
-  );
-
-  const modal = (
-    <>
-      {/* Mobile: full screen */}
-      <div className="fixed inset-0 z-[999] flex flex-col bg-[var(--surface-card)] sm:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-5 py-4">
-          <h2 className="text-base font-semibold text-gray-900">Nuevo evento</h2>
-          <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto">
-          {formContent}
-        </div>
-      </div>
-
-      {/* Desktop: centered modal */}
-      <div className="hidden sm:flex fixed inset-0 z-[998] items-center justify-center p-4 bg-[var(--overlay)] backdrop-blur-sm">
-        <div className="w-full max-w-lg rounded-2xl bg-[var(--surface-card)] shadow-xl overflow-hidden max-h-[90vh] flex flex-col">
-          <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-6 py-4">
-            <h2 className="text-base font-semibold text-gray-900">Nuevo evento</h2>
-            <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
+        )}
+        <ListRow title="Fecha" value={fechaLarga(event.date)} />
+        {event.amount != null && <ListRow title="Monto" value={<span className="font-semibold text-label">{formatMoney(Number(event.amount), event.currency)}</span>} />}
+      </GroupedList>
+      {event.photos && event.photos.length > 0 && (
+        <section>
+          <h3 className="mb-2 pl-5 text-[15px] font-semibold leading-5 text-label">Fotos</h3>
+          <div className="grid grid-cols-3 gap-2">
+            {event.photos.map((photo) =>
+              photo.file_type === 'pdf' ? (
+                <a key={photo.id} href={photo.url} target="_blank" rel="noopener noreferrer"
+                  className="flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] bg-surface text-[15px] font-semibold text-tint">
+                  PDF
+                </a>
+              ) : (
+                <a key={photo.id} href={photo.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-[18px] bg-fill">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.url} alt="Foto del evento" className="aspect-square w-full object-cover transition hover:opacity-85" />
+                </a>
+              ),
+            )}
           </div>
-          <div className="overflow-y-auto flex-1">
-            {formContent}
-          </div>
-        </div>
-      </div>
-    </>
+        </section>
+      )}
+    </Sheet>
   );
+}
 
-  return createPortal(modal, document.body);
+/* ─── Fila de la lista ─── */
+
+function FilaEvento({ event, onOpen }: { event: Event; onOpen: () => void }) {
+  const cat = categoriaEvento(event.type);
+  const sub = [cat.label, event.horse?.name, event.photos?.length ? `${event.photos.length} ${event.photos.length === 1 ? 'foto' : 'fotos'}` : null]
+    .filter(Boolean).join(' · ');
+  return (
+    <li className="group/row">
+      <button type="button" onClick={onOpen}
+        className="flex w-full items-center gap-3 pl-4 text-left transition hover:bg-[rgba(118,118,128,0.06)] active:bg-fill">
+        <span className="flex shrink-0 items-center py-3"><TileCategoria type={event.type} /></span>
+        <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b border-separator py-[11px] pr-4 group-last/row:border-b-0">
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 text-[17px] leading-[22px] text-label">{event.description}</span>
+            <span className="mt-0.5 block truncate text-[13px] leading-[18px] text-label-2">{sub}</span>
+          </span>
+          <span className="shrink-0 text-right">
+            {event.amount != null && (
+              <span className="block text-[17px] font-semibold leading-[22px] tabular-nums text-label">{formatMoney(Number(event.amount), event.currency)}</span>
+            )}
+            <span className={cn('block tabular-nums', event.amount != null ? 'text-[13px] leading-[18px] text-label-2' : 'text-[15px] text-label-2')}>
+              {fechaCorta(event.date)}
+            </span>
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function ChipFiltro({ activo, onClick, color, children }: { activo: boolean; onClick: () => void; color?: string; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={activo}
+      className={cn(
+        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold transition',
+        activo ? 'bg-tint text-white' : 'bg-surface text-label hover:bg-fill',
+      )}>
+      {color && !activo && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />}
+      {children}
+    </button>
+  );
+}
+
+/**
+ * El "+" de la barra de pestañas abre la carga desde cualquier pantalla con
+ * /eventos?nuevo=1 (y &caballo=<id> desde la ficha, &tipo=<tipo> para arrancar
+ * con un tipo, p. ej. el jinete). /eventos?event=<id> (desde Avisos) abre el
+ * detalle. Se limpia la URL al abrir.
+ */
+function AbrirCargaDesdeUrl({ onAbrir, onEvento }: { onAbrir: (horseId?: string, tipo?: string) => void; onEvento: (id: string) => void }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  useEffect(() => {
+    if (params.get('nuevo') === '1') {
+      onAbrir(params.get('caballo') ?? undefined, params.get('tipo') ?? undefined);
+      router.replace('/eventos');
+    } else if (params.get('event')) {
+      onEvento(params.get('event')!);
+      router.replace('/eventos');
+    }
+  }, [params, router, onAbrir, onEvento]);
+  return null;
 }
 
 export default function EventosPage() {
@@ -526,10 +420,18 @@ export default function EventosPage() {
   const [filterType, setFilterType] = useState('');
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
+  const [showFiltros, setShowFiltros] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [createHorseId, setCreateHorseId] = useState<string | undefined>();
+  const [createType, setCreateType] = useState<string | undefined>();
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  const [detalleId, setDetalleId] = useState<string | null>(null);
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const deleteEvent = useDeleteEvent();
+  const abrirCarga = useCallback((horseId?: string, tipo?: string) => {
+    setCreateHorseId(horseId); setCreateType(tipo); setShowCreate(true);
+  }, [setCreateHorseId, setCreateType, setShowCreate]);
+  const abrirEvento = useCallback((id: string) => setDetalleId(id), [setDetalleId]);
 
   const activeFilters = {
     type: filterType || undefined,
@@ -538,114 +440,95 @@ export default function EventosPage() {
     horse_id: filterHorseId || undefined,
   };
   const hasFilters = !!(filterType || filterDateFrom || filterDateTo || filterHorseId);
+  const nFiltrosHoja = [filterHorseId, filterDateFrom, filterDateTo].filter(Boolean).length;
+  const limpiarFiltros = () => { setFilterHorseId(''); setFilterType(''); setFilterDateFrom(''); setFilterDateTo(''); };
 
-  const { data: allEvents, isLoading: loadingAll, isError: errorAll, refetch: refetchAll } = useAllEvents(activeFilters);
+  const { data: allEvents, isLoading, isError: errorAll, refetch: refetchAll } = useAllEvents(activeFilters);
   const displayEvents = allEvents;
-  const isLoading = loadingAll;
+
+  // Agrupado por mes (más nuevo primero, como llega del backend).
+  const meses = useMemo(() => {
+    const anioActual = new Date().getFullYear();
+    const out: { key: string; label: string; items: Event[] }[] = [];
+    for (const ev of displayEvents ?? []) {
+      const key = ev.date.slice(0, 7);
+      const last = out[out.length - 1];
+      if (last?.key === key) { last.items.push(ev); continue; }
+      const [y, m] = key.split('-').map(Number);
+      out.push({ key, label: `${MESES[m - 1] ?? key}${y !== anioActual ? ` ${y}` : ''}`, items: [ev] });
+    }
+    return out;
+  }, [displayEvents]);
+
+  const detalle = detalleId ? displayEvents?.find((e) => e.id === detalleId) ?? null : null;
+  const puedeCrear = can('events', 'create');
+  // En el celular el "+" de la barra de pestañas ya carga; si el rol no lo tiene, el botón queda visible.
+  const tieneMasEnBarra = !!accionPrincipal(user?.role);
+
+  const nCaballos = new Set((displayEvents ?? []).map((e) => e.horse_id)).size;
+  const subtitulo = displayEvents?.length
+    ? `${displayEvents.length} ${displayEvents.length === 1 ? 'evento' : 'eventos'} · ${nCaballos} ${nCaballos === 1 ? 'caballo' : 'caballos'}`
+    : undefined;
+
+  const resumenFiltros = [
+    filterHorseId ? horses?.find((h) => h.id === filterHorseId)?.name : null,
+    filterDateFrom ? `desde ${fechaCorta(filterDateFrom)}` : null,
+    filterDateTo ? `hasta ${fechaCorta(filterDateTo)}` : null,
+  ].filter(Boolean).join(' · ');
 
   if (loadingHorses) return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <PageHeader title="Eventos" />
-      <div className="space-y-2">{[1,2,3,4,5].map(i => <SkeletonRow key={i} />)}</div>
+      <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <SkeletonRow key={i} />)}</div>
     </div>
   );
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4">
       <PageHeader
-        title={`Eventos${allEvents?.length ? ` (${allEvents.length})` : ''}`}
-        action={
-          <div className="flex items-center gap-2">
-            {/* Toggle calendario/lista */}
-            <div
-              role="tablist"
-              aria-label="Vista de eventos"
-              className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-            >
-              <button
-                role="tab"
-                aria-selected={view === 'list'}
-                onClick={() => setView('list')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  view === 'list' ? 'bg-[var(--surface-card)] text-gray-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                <ListIcon className="h-3.5 w-3.5" aria-hidden />
-                Lista
-              </button>
-              <button
-                role="tab"
-                aria-selected={view === 'calendar'}
-                onClick={() => setView('calendar')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
-                  view === 'calendar' ? 'bg-[var(--surface-card)] text-gray-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-                Calendario
-              </button>
-            </div>
-
-            {can('events', 'create') && (
-              <Button onClick={() => setShowCreate(true)} iconLeft={<Plus className="h-4 w-4" />}>
-                Nuevo evento
-              </Button>
-            )}
-          </div>
-        }
+        title="Eventos"
+        subtitle={subtitulo}
+        action={puedeCrear ? (
+          <Button size="sm" className={tieneMasEnBarra ? 'hidden md:inline-flex' : undefined} iconLeft={<Plus className="h-4 w-4" />} onClick={() => abrirCarga()}>
+            Nuevo evento
+          </Button>
+        ) : undefined}
       />
 
-      {/* Filtros */}
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          value={filterHorseId}
-          onChange={(e) => setFilterHorseId(e.target.value)}
-          className="rounded-lg border border-gray-200 bg-[var(--surface-card)] px-3 py-2 text-sm text-gray-700 focus:border-gray-400 focus:outline-none"
-        >
-          <option value="">Todos los caballos</option>
-          {horses?.map((h) => (
-            <option key={h.id} value={h.id}>{h.name}</option>
-          ))}
-        </select>
-
-        <select
-          value={filterType}
-          onChange={(e) => setFilterType(e.target.value)}
-          className="rounded-lg border border-gray-200 bg-[var(--surface-card)] px-3 py-2 text-sm text-gray-700 focus:border-gray-400 focus:outline-none"
-        >
-          <option value="">Todos los tipos</option>
-          {filterTypeOptions.map((t) => (
-            <option key={t.value} value={t.value}>{t.label}</option>
-          ))}
-        </select>
-
-        <div className="flex items-center gap-1.5">
-          <input
-            type="date"
-            value={filterDateFrom}
-            onChange={(e) => setFilterDateFrom(e.target.value)}
-            className="rounded-lg border border-gray-200 bg-[var(--surface-card)] px-3 py-2 text-sm text-gray-700 focus:border-gray-400 focus:outline-none"
-            title="Desde"
-          />
-          <span className="text-xs text-gray-400">—</span>
-          <input
-            type="date"
-            value={filterDateTo}
-            onChange={(e) => setFilterDateTo(e.target.value)}
-            className="rounded-lg border border-gray-200 bg-[var(--surface-card)] px-3 py-2 text-sm text-gray-700 focus:border-gray-400 focus:outline-none"
-            title="Hasta"
-          />
-        </div>
-
-        {hasFilters && (
-          <button
-            onClick={() => { setFilterHorseId(''); setFilterType(''); setFilterDateFrom(''); setFilterDateTo(''); }}
-            className="text-xs text-gray-400 hover:text-gray-600 transition cursor-pointer"
-          >
-            Limpiar filtros
-          </button>
-        )}
+      {/* Vista + filtros */}
+      <div className="flex items-center gap-2">
+        <Segmented<ViewMode>
+          ariaLabel="Vista de eventos"
+          value={view}
+          onChange={setView}
+          className="flex-1 sm:max-w-[280px]"
+          options={[{ value: 'list', label: 'Lista' }, { value: 'calendar', label: 'Calendario' }]}
+        />
+        <button type="button" onClick={() => setShowFiltros(true)} aria-label="Filtrar por caballo y fecha"
+          className={cn('inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold transition',
+            nFiltrosHoja ? 'bg-tint-soft text-tint' : 'bg-fill text-label hover:bg-fill-2')}>
+          <FilterIcon className="h-4 w-4" aria-hidden />
+          Filtros{nFiltrosHoja ? ` · ${nFiltrosHoja}` : ''}
+        </button>
       </div>
+
+      {filterTypeOptions.length > 1 && (
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0" role="group" aria-label="Filtrar por tipo">
+          <ChipFiltro activo={!filterType} onClick={() => setFilterType('')}>Todos</ChipFiltro>
+          {filterTypeOptions.map((t) => (
+            <ChipFiltro key={t.value} activo={filterType === t.value} color={categoriaEvento(t.value).color} onClick={() => setFilterType(filterType === t.value ? '' : t.value)}>
+              {t.label}
+            </ChipFiltro>
+          ))}
+        </div>
+      )}
+
+      {resumenFiltros && (
+        <p className="flex items-center gap-2 px-1 text-[15px] text-label-2">
+          <span className="min-w-0 truncate">{resumenFiltros}</span>
+          <button type="button" onClick={limpiarFiltros} className="shrink-0 text-tint">Limpiar</button>
+        </p>
+      )}
 
       {/* Vista calendario */}
       {view === 'calendar' && (
@@ -653,118 +536,94 @@ export default function EventosPage() {
           ? <div className="flex justify-center py-12"><Spinner size="md" /></div>
           : errorAll
             ? <ErrorState onRetry={() => refetchAll()} />
-            : <EventCalendar events={displayEvents || []} />
+            : <EventCalendar events={displayEvents || []} onSelectEvent={(ev) => setDetalleId(ev.id)} />
       )}
 
       {/* Vista lista */}
       {view === 'list' && (
         isLoading ? (
-          <div className="space-y-2">{[1,2,3,4,5].map(i => <SkeletonRow key={i} />)}</div>
+          <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <SkeletonRow key={i} />)}</div>
         ) : errorAll ? (
           <ErrorState onRetry={() => refetchAll()} />
         ) : !displayEvents?.length ? (
           <EmptyState
             icon={hasFilters ? FilterIcon : EventsIllustration}
             illustration={!hasFilters}
-            title={hasFilters ? 'No encontramos eventos con esos filtros' : 'Aún no registraste eventos'}
-            message={
-              hasFilters
-                ? 'Probá limpiar los filtros para ver todos los eventos.'
-                : 'Los eventos de salud, entrenamiento, gastos y notas que cargues van a aparecer acá.'
-            }
+            title={hasFilters ? 'Sin eventos con esos filtros' : 'Todavía no hay eventos'}
+            message={hasFilters ? 'Probá limpiar los filtros.' : 'Salud, entrenamiento, gastos y notas van a aparecer acá.'}
             action={
-              !hasFilters && can('events', 'create')
-                ? { label: 'Crear primer evento', onClick: () => setShowCreate(true) }
+              !hasFilters && puedeCrear
+                ? { label: 'Cargar evento', onClick: () => abrirCarga() }
                 : hasFilters
-                  ? { label: 'Limpiar filtros', onClick: () => { setFilterHorseId(''); setFilterType(''); setFilterDateFrom(''); setFilterDateTo(''); } }
+                  ? { label: 'Limpiar filtros', onClick: limpiarFiltros }
                   : undefined
             }
           />
         ) : (
-          <Container width="content" className="stagger-children space-y-3">
-            {displayEvents.map((event) => (
-              <div key={event.id} className="rounded-xl border border-gray-200 bg-[var(--surface-card)] p-4 shadow-sm">
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${typeBadge[event.type] || typeBadge.nota}`}>
-                      {typeLabels[event.type] || typeOptions.find(t => t.value === event.type)?.label || event.type}
-                    </span>
-                    {event.horse && (
-                      <span className="text-xs text-gray-400 font-medium">{event.horse.name}</span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs text-gray-400">
-                      {new Date(event.date + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                    </span>
-                    {(can('events', 'update') || can('events', 'delete')) && (
-                      <div className="relative flex gap-1">
-                        {can('events', 'update') && (
-                          <button
-                            onClick={() => setEditingEvent(event)}
-                            className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition cursor-pointer"
-                            title="Editar"
-                          >
-                            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125" />
-                            </svg>
-                          </button>
-                        )}
-                        {can('events', 'delete') && (
-                          <button
-                            onClick={() => setDeletingEventId(event.id)}
-                            className="rounded-md p-1 text-gray-400 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-500 transition cursor-pointer"
-                            title="Eliminar"
-                          >
-                            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-                            </svg>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {event.amount != null && (
-                  <p className="text-sm font-semibold text-purple-700 dark:text-purple-300 mb-1">
-                    {formatMoney(Number(event.amount), event.currency)}
-                  </p>
-                )}
-                <p className="text-sm text-gray-700 leading-relaxed">{event.description}</p>
-                {event.photos && event.photos.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {event.photos.map((photo) =>
-                      photo.file_type === 'pdf' ? (
-                        <a key={photo.id} href={photo.url} target="_blank" rel="noopener noreferrer"
-                          className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 transition"
-                        >
-                          <svg className="h-4 w-4 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                          </svg>
-                          PDF
-                        </a>
-                      ) : (
-                        <a key={photo.id} href={photo.url} target="_blank" rel="noopener noreferrer">
-                          <img src={photo.url} alt="Foto del evento"
-                            className="h-16 w-16 rounded-lg object-cover border border-gray-100 hover:opacity-80 transition sm:h-20 sm:w-20"
-                          />
-                        </a>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
+          <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+            {meses.map((mes) => (
+              <GroupedList
+                key={mes.key}
+                header={mes.label}
+                headerAction={<span className="text-[15px] text-label-2">{mes.items.length === 1 ? '1 evento' : `${mes.items.length} eventos`}</span>}
+              >
+                {mes.items.map((event) => (
+                  <FilaEvento key={event.id} event={event} onOpen={() => setDetalleId(event.id)} />
+                ))}
+              </GroupedList>
             ))}
-          </Container>
+          </div>
         )
       )}
 
-      {/* Modal crear */}
+      {/* Filtros: caballo y rango de fechas */}
+      <Sheet open={showFiltros} onClose={() => setShowFiltros(false)} title="Filtros" size="sm" onConfirm={() => setShowFiltros(false)} confirmLabel="Listo"
+        bodyClassName="space-y-4 px-4 pb-6 pt-2 sm:px-5">
+        <FormGroup>
+          <FormRow label="Caballo" htmlFor="filtro-caballo">
+            <select id="filtro-caballo" value={filterHorseId} onChange={(e) => setFilterHorseId(e.target.value)} className="field-input text-right">
+              <option value="">Todos</option>
+              {horses?.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+            </select>
+          </FormRow>
+          <FormRow label="Desde" htmlFor="filtro-desde">
+            <input id="filtro-desde" type="date" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} className="field-input text-right" />
+          </FormRow>
+          <FormRow label="Hasta" htmlFor="filtro-hasta">
+            <input id="filtro-hasta" type="date" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} className="field-input text-right" />
+          </FormRow>
+        </FormGroup>
+        {hasFilters && (
+          <GroupedList>
+            <ListRow title="Limpiar filtros" tint onClick={() => { limpiarFiltros(); setShowFiltros(false); }} />
+          </GroupedList>
+        )}
+      </Sheet>
+
+      {/* Cargar */}
+      <Suspense fallback={null}>
+        <AbrirCargaDesdeUrl onAbrir={abrirCarga} onEvento={abrirEvento} />
+      </Suspense>
       {showCreate && horses && (
-        <CreateEventModal horses={horses} onClose={() => setShowCreate(false)} />
+        <CreateEventModal
+          horses={horses}
+          initialHorseId={createHorseId}
+          initialType={createType}
+          onClose={() => { setShowCreate(false); setCreateHorseId(undefined); setCreateType(undefined); }}
+        />
       )}
 
-      {/* Modal editar */}
+      {/* Detalle */}
+      {detalle && !editingEvent && !deletingEventId && (
+        <DetalleEvento
+          event={detalle}
+          onClose={() => setDetalleId(null)}
+          onEdit={can('events', 'update') ? () => setEditingEvent(detalle) : undefined}
+          onDelete={can('events', 'delete') ? () => setDeletingEventId(detalle.id) : undefined}
+        />
+      )}
+
+      {/* Editar */}
       {editingEvent && (
         <EditEventModal event={editingEvent} onClose={() => setEditingEvent(null)} />
       )}
@@ -779,6 +638,7 @@ export default function EventosPage() {
           onConfirm={async () => {
             await deleteEvent.mutateAsync(deletingEventId);
             setDeletingEventId(null);
+            setDetalleId(null);
           }}
           onCancel={() => setDeletingEventId(null)}
         />

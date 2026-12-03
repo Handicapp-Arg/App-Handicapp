@@ -4,7 +4,7 @@
  * hash → el mismo usuario tiene el MISMO color en web y en la app.
  *
  * Sistema Nativo (2026-12): tonos SOBRIOS (iniciales sobre degradé apagado),
- * mismos ids. La web conserva los tonos viejos hasta que se alinee.
+ * mismos ids. La web usa exactamente esta paleta.
  *
  * Prioridad: color ELEGIDO (`avatar_color`) → si no eligió, hash del nombre.
  * Los ids son estables y coinciden con el back (AVATAR_COLOR_IDS).

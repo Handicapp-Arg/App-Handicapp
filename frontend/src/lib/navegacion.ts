@@ -1,10 +1,12 @@
 import type { ComponentType } from 'react';
 import {
-  Sun, Newspaper, BookOpen, GitBranch, CalendarClock, Gavel, CalendarDays, FileText,
-  Receipt, MapPin, Building2, Inbox, Library, ShieldCheck, CreditCard, BarChart3,
-  ClipboardList, Bell, User, Gauge,
+  Newspaper, BookOpen, GitBranch, CalendarClock, Gavel, FileText,
+  Receipt, MapPin, Building2, Inbox, Library, CreditCard, BarChart3,
+  ClipboardList, Bell,
 } from 'lucide-react';
-import { HorseHead } from '@/components/icons/equine';
+import {
+  IconCaballo, IconHoy, IconAgenda, IconPerfil, IconPanel, IconOrganizaciones, IconPlanes, IconPermisos,
+} from '@/components/nativo/icons';
 import { isFeatureEnabled, type Feature } from './features';
 
 /**
@@ -40,6 +42,8 @@ export interface NavItem {
   planFeature?: string;
   /** Aparece como tab en la barra inferior (pantallas angostas). */
   tab?: boolean;
+  /** Texto corto de la pestaña, si difiere del label. */
+  tabLabel?: string;
   /** false = no va en sidebar/drawer (p. ej. Perfil, que ya está en el menú de usuario). */
   enMenu?: boolean;
   /** Atajo de teclado tipo "g h". */
@@ -58,9 +62,9 @@ export const NAV_SECCION_LABEL: Record<NavSeccion, string> = {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   /* ─── Principal ─── */
-  { key: 'hoy', href: '/panel', label: 'Hoy', icon: Sun, roles: GESTION, seccion: 'principal', tab: true, atajo: 'g h', keywords: ['inicio', 'panel'] },
-  { key: 'caballos', href: '/caballos', label: 'Caballos', icon: HorseHead, roles: TODOS, seccion: 'principal', tab: true, atajo: 'g c' },
-  { key: 'agenda', href: '/agenda', label: 'Agenda', icon: CalendarDays, roles: TODOS, seccion: 'principal', tab: true, atajo: 'g a', keywords: ['turnos'] },
+  { key: 'hoy', href: '/panel', label: 'Hoy', icon: IconHoy, roles: GESTION, seccion: 'principal', tab: true, atajo: 'g h', keywords: ['inicio', 'panel'] },
+  { key: 'caballos', href: '/caballos', label: 'Caballos', icon: IconCaballo, roles: TODOS, seccion: 'principal', tab: true, atajo: 'g c' },
+  { key: 'agenda', href: '/agenda', label: 'Agenda', icon: IconAgenda, roles: TODOS, seccion: 'principal', tab: true, atajo: 'g a', keywords: ['turnos'] },
   { key: 'supervision', href: '/supervision', label: 'Supervisión', icon: ClipboardList, roles: ['establecimiento', 'encargado'], seccion: 'principal' },
   { key: 'eventos', href: '/eventos', label: 'Eventos', icon: CalendarClock, roles: GESTION, seccion: 'principal', atajo: 'g e' },
   { key: 'avisos', href: '/notificaciones', label: 'Avisos', icon: Bell, roles: GESTION, seccion: 'principal', atajo: 'g n', keywords: ['notificaciones'] },
@@ -80,14 +84,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: 'directorio', href: '/directorio', label: 'Directorio', icon: MapPin, roles: ['propietario'], seccion: 'gestion', feature: 'directorio' },
 
   /* ─── Administración (solo admin, web) ─── */
-  { key: 'superadmin', href: '/superadmin/panel', label: 'Superadmin', icon: Gauge, roles: ['admin'], seccion: 'admin', keywords: ['metricas', 'usuarios'] },
-  { key: 'organizaciones', href: '/superadmin', label: 'Organizaciones', icon: Building2, roles: ['admin'], seccion: 'admin', enMenu: false },
-  { key: 'planes', href: '/superadmin/planes', label: 'Planes', icon: CreditCard, roles: ['admin'], seccion: 'admin' },
-  { key: 'permisos', href: '/permisos', label: 'Permisos', icon: ShieldCheck, roles: ['admin'], seccion: 'admin', keywords: ['roles'] },
+  { key: 'superadmin', href: '/superadmin/panel', label: 'Superadmin', tabLabel: 'Panel', icon: IconPanel, roles: ['admin'], seccion: 'admin', tab: true, keywords: ['metricas', 'usuarios'] },
+  { key: 'organizaciones', href: '/superadmin', label: 'Organizaciones', icon: IconOrganizaciones, roles: ['admin'], seccion: 'admin', tab: true },
+  { key: 'planes', href: '/superadmin/planes', label: 'Planes', icon: IconPlanes, roles: ['admin'], seccion: 'admin', tab: true },
+  { key: 'permisos', href: '/permisos', label: 'Permisos', icon: IconPermisos, roles: ['admin'], seccion: 'admin', tab: true, keywords: ['roles'] },
   { key: 'catalogo', href: '/permisos?tab=catalogos', match: '/permisos', label: 'Catálogo', icon: Library, roles: ['admin'], seccion: 'admin', keywords: ['razas', 'actividades'] },
 
   /* ─── Cuenta (solo tab/paleta) ─── */
-  { key: 'perfil', href: '/perfil', label: 'Perfil', icon: User, roles: TODOS, seccion: 'gestion', tab: true, enMenu: false },
+  { key: 'perfil', href: '/perfil', label: 'Perfil', icon: IconPerfil, roles: TODOS, seccion: 'gestion', tab: true, enMenu: false },
 ];
 
 export interface NavOpciones {
@@ -113,9 +117,31 @@ export function seccionesParaRol(role: string | undefined, opts: NavOpciones = {
     .filter((s) => s.items.length > 0);
 }
 
-/** Tabs de la barra inferior (pantallas angostas). */
+/**
+ * Tabs de la barra inferior (pantallas angostas), como en el iPhone:
+ * - gestión (propietario, establecimiento, encargado, veterinario): Hoy · Caballos · Agenda · Perfil
+ * - campo (jinete, peón): Caballos · Agenda · Perfil
+ * - superadmin: Panel · Organizaciones · Planes · Permisos
+ */
 export function tabsParaRol(role: string | undefined): NavItem[] {
-  return itemsParaRol(role).filter((i) => i.tab);
+  const items = itemsParaRol(role).filter((i) => i.tab);
+  return role === 'admin' ? items.filter((i) => i.seccion === 'admin') : items.filter((i) => i.seccion !== 'admin');
+}
+
+/** Acción del botón "+" verde de la barra de pestañas, por rol (null = sin "+"). */
+export function accionPrincipal(role: string | undefined): { href: string; label: string } | null {
+  switch (role) {
+    case 'propietario':
+    case 'establecimiento':
+    case 'encargado':
+      return { href: '/eventos?nuevo=1', label: 'Cargar evento' };
+    case 'veterinario':
+      return { href: '/eventos?nuevo=1', label: 'Certificar o cargar evento sanitario' };
+    case 'jinete':
+      return { href: '/eventos?nuevo=1&tipo=entrenamiento', label: 'Cargar entrenamiento' };
+    default:
+      return null;
+  }
 }
 
 /** Ruta que define si el ítem está activo. */

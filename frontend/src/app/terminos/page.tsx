@@ -111,8 +111,8 @@ export default function TerminosPage() {
 
       <LegalSection title="8. Baja de cuenta">
         <p>
-          Podés eliminar tu cuenta cuando quieras desde <strong>Perfil &gt; Configuración &gt;
-          Eliminar cuenta</strong>. Se borran tus caballos y tus datos personales y no se puede
+          Podés borrar tu cuenta cuando quieras desde <strong>Perfil &gt; Cuenta &gt;
+          Borrar cuenta</strong>. Se borran tus caballos y tus datos personales y no se puede
           deshacer, salvo la información que debamos conservar por ley.
         </p>
         <p>

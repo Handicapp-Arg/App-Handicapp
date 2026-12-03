@@ -1,82 +1,94 @@
 'use client';
 
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Check, X, CalendarDays, List as ListIcon, Pencil } from 'lucide-react';
+import { CalendarDays, Plus } from 'lucide-react';
 import {
   useAgenda, useCreateAppointment, useUpdateAppointment, useCompleteAppointment, useDeleteAppointment,
   APPOINTMENT_TYPES, AVISOS, AVISO_DEFAULT, type ServiceAppointment,
 } from '@/hooks/use-agenda';
 import { useHorses } from '@/hooks/use-horses';
 import ConfirmDialog from '@/components/confirm-dialog';
-import AgendaCalendar, { appointmentDateKey } from '@/components/agenda-calendar';
+import AgendaCalendar, { appointmentDateKey, colorTurno } from '@/components/agenda-calendar';
 import { PageHeader } from '@/components/ui/page-header';
-import { Container } from '@/components/ui/container';
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonRow } from '@/components/ui/skeleton';
+import { Sheet } from '@/components/nativo/sheet';
+import { GroupedList, ListRow, FormGroup, FormRow } from '@/components/nativo/list';
+import { Segmented } from '@/components/nativo/controls';
+import { IconTilde } from '@/components/nativo/icons';
+import { cn } from '@/lib/cn';
 
-const TYPE_OPTIONS = Object.entries(APPOINTMENT_TYPES).map(([value, meta]) => ({ value, ...meta }));
+const TYPE_OPTIONS = Object.entries(APPOINTMENT_TYPES).map(([value, meta]) => ({ value, label: meta.label }));
 
-function AppointmentCard({
+function horaDe(iso: string) {
+  return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
+/** "Viernes 4 de diciembre" (con año si no es el actual). */
+function diaLargo(d: Date) {
+  const opts: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  const s = d.toLocaleDateString('es-AR', opts).replace(',', '');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/**
+ * Fila de turno: hora a la izquierda + barrita del color del tipo, título y
+ * "Caballo · Tipo · Quién atiende". Tocar la fila edita; el círculo de la
+ * derecha marca el turno como hecho.
+ */
+function FilaTurno({
   appt,
   onComplete,
   onEdit,
-  onDelete,
 }: {
   appt: ServiceAppointment;
   onComplete: (id: string) => void;
   onEdit: (appt: ServiceAppointment) => void;
-  onDelete: (id: string) => void;
 }) {
   const meta = APPOINTMENT_TYPES[appt.type] ?? APPOINTMENT_TYPES.otro;
-  const time = new Date(appt.scheduled_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
   // Mismo subtítulo que la fila del móvil: "Malbec · Dr. García". El
   // profesional es opcional y los turnos viejos lo traen en null.
-  const subtitulo = [appt.horse?.name, appt.professional?.trim()].filter(Boolean).join(' · ');
+  const subtitulo = [appt.horse?.name, meta.label, appt.professional?.trim()].filter(Boolean).join(' · ');
   return (
-    <div className={`rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] p-4 shadow-sm transition ${appt.completed ? 'opacity-50' : ''}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap flex-1">
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.bg} ${meta.color}`}>
-            {meta.label}
+    <li className="group/row flex items-stretch">
+      <button
+        type="button"
+        onClick={() => onEdit(appt)}
+        aria-label={`Editar turno: ${appt.title}`}
+        className={cn('flex min-w-0 flex-1 items-center gap-3 pl-4 text-left transition hover:bg-[rgba(118,118,128,0.06)] active:bg-fill', appt.completed && 'opacity-55')}
+      >
+        <span className="flex shrink-0 items-center gap-3 py-3">
+          <span className="w-11 text-[15px] font-semibold tabular-nums text-label">{horaDe(appt.scheduled_at)}</span>
+          <span aria-hidden="true" className="h-9 w-[3px] rounded-full" style={{ backgroundColor: colorTurno(appt.type) }} />
+        </span>
+        <span className="min-w-0 flex-1 self-stretch border-b border-separator py-[11px] group-last/row:border-b-0">
+          <span className={cn('block truncate text-[17px] leading-[22px] text-label', appt.completed && 'line-through')}>{appt.title}</span>
+          {subtitulo && <span className="mt-0.5 block truncate text-[15px] leading-5 text-label-2">{subtitulo}</span>}
+          {appt.notes && <span className="mt-0.5 block truncate text-[13px] leading-[18px] text-label-3">{appt.notes}</span>}
+        </span>
+      </button>
+      <span className="flex shrink-0 items-center border-b border-separator pl-1 pr-3 group-last/row:border-b-0">
+        {appt.completed ? (
+          <span className="flex h-9 w-9 items-center justify-center text-sys-green-text" aria-label="Hecho" role="img">
+            <IconTilde size={20} />
           </span>
-          {subtitulo && <span className="text-xs text-gray-400 font-medium">{subtitulo}</span>}
-          <span className="text-xs text-gray-400">{time}</span>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          {!appt.completed && (
-            <button onClick={() => onComplete(appt.id)}
-              className="rounded-md p-1 text-gray-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 hover:text-emerald-500 transition cursor-pointer"
-              title="Marcar como completado"
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-              </svg>
-            </button>
-          )}
-          {/* Editar también un turno completado: sirve para corregir quién atendió o las notas. */}
-          <button onClick={() => onEdit(appt)}
-            className="rounded-md p-1 text-gray-300 hover:bg-gray-100 hover:text-gray-700 transition cursor-pointer"
-            title="Editar turno"
-            aria-label="Editar turno"
+        ) : (
+          <button
+            type="button"
+            onClick={() => onComplete(appt.id)}
+            aria-label="Marcar como hecho"
+            title="Marcar como hecho"
+            className="group/check flex h-9 w-9 items-center justify-center rounded-full"
           >
-            <Pencil className="h-4 w-4" strokeWidth={2} />
+            <span className="flex h-[24px] w-[24px] items-center justify-center rounded-full border-2 border-chevron text-transparent transition group-hover/check:border-tint group-hover/check:text-tint">
+              <IconTilde size={14} />
+            </span>
           </button>
-          <button onClick={() => onDelete(appt.id)}
-            title="Eliminar turno"
-            aria-label="Eliminar turno"
-            className="rounded-md p-1 text-gray-300 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-400 transition cursor-pointer"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      </div>
-      <p className="mt-1 text-sm font-medium text-gray-800">{appt.title}</p>
-      {appt.notes && <p className="mt-0.5 text-xs text-gray-500">{appt.notes}</p>}
-      {appt.completed && <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400"><Check size={14} /> Completado</p>}
-    </div>
+        )}
+      </span>
+    </li>
   );
 }
 
@@ -91,18 +103,20 @@ function partirFechaLocal(iso: string): { date: string; time: string } {
 }
 
 /**
- * Un solo modal para alta y edición: si viene `appt`, el formulario arranca
+ * Una sola hoja para alta y edición: si viene `appt`, el formulario arranca
  * lleno y el submit hace PATCH; si no, POST. Mismos campos y mismas opciones
- * de aviso que el móvil (`AVISOS`).
+ * de aviso que el móvil (`AVISOS`). En edición, abajo está "Eliminar turno".
  */
 function AppointmentModal({
   horses,
   appt,
   onClose,
+  onDelete,
 }: {
   horses: { id: string; name: string }[];
   appt?: ServiceAppointment;
   onClose: () => void;
+  onDelete?: (id: string) => void;
 }) {
   const create = useCreateAppointment();
   const update = useUpdateAppointment();
@@ -146,114 +160,81 @@ function AppointmentModal({
     onClose();
   };
 
-  const inputCls = 'w-full rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-4 py-2.5 text-sm focus:border-[var(--color-primary)] focus:bg-[var(--surface-card)] focus:outline-none';
-
-  return createPortal(
-    <>
-      <div className="fixed inset-0 z-[998] hidden sm:block bg-[var(--overlay)] backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
-        <div className="w-full max-w-lg max-h-full overflow-y-auto rounded-2xl bg-[var(--surface-card)] shadow-xl">
-          <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-6 py-4">
-            <h2 className="text-base font-semibold text-gray-900">{editando ? 'Editar turno' : 'Nuevo turno'}</h2>
-            <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X size={18} /></button>
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={editando ? 'Editar turno' : 'Nuevo turno'}
+      size="lg"
+      formId="form-turno"
+      confirmLabel={editando ? 'Guardar cambios' : 'Crear turno'}
+      confirmDisabled={!title.trim() || !date || !horseId}
+      confirmLoading={pendiente}
+      bodyClassName="px-4 pb-6 pt-2 sm:px-5"
+    >
+      <form id="form-turno" onSubmit={handleSubmit} className="space-y-5">
+        <FormGroup>
+          <div className="ml-4 border-b border-separator pr-4">
+            <label htmlFor="turno-titulo" className="sr-only">Título</label>
+            <input id="turno-titulo" required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título (ej: Control anual)" className="field-input" />
           </div>
-          <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-gray-700">Caballo</label>
-              <select value={horseId} onChange={(e) => setHorseId(e.target.value)} className={inputCls}>
-                {horses.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-              </select>
-            </div>
+          <FormRow label="Caballo" htmlFor="turno-caballo">
+            <select id="turno-caballo" value={horseId} onChange={(e) => setHorseId(e.target.value)} className="field-input text-right">
+              {horses.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+            </select>
+          </FormRow>
+          <FormRow label="Tipo" htmlFor="turno-tipo">
+            <span aria-hidden="true" className="ml-auto mr-2 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colorTurno(type) }} />
+            <select id="turno-tipo" value={type} onChange={(e) => setType(e.target.value)} className="field-input !w-auto text-right">
+              {TYPE_OPTIONS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
+          </FormRow>
+        </FormGroup>
 
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-gray-700">Tipo</label>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {TYPE_OPTIONS.map((t) => (
-                  <button key={t.value} type="button" onClick={() => setType(t.value)}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-                      type === t.value
-                        ? 'border-gray-900 bg-gray-50 text-gray-900 dark:border-white/30 dark:bg-white/10 dark:text-white'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${t.bg}`} aria-hidden />
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+        <FormGroup>
+          <FormRow label="Fecha" htmlFor="turno-fecha">
+            <input id="turno-fecha" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="field-input text-right" />
+          </FormRow>
+          <FormRow label="Hora" htmlFor="turno-hora">
+            <input id="turno-hora" type="time" value={time} onChange={(e) => setTime(e.target.value)} className="field-input text-right" />
+          </FormRow>
+          {/* Aviso previo: opciones fijas (igual que el móvil). "No avisar" es
+              una opción explícita, no la ausencia de elección. */}
+          <FormRow label="Avisarme" htmlFor="turno-aviso">
+            <select
+              id="turno-aviso"
+              value={aviso === null ? 'no' : String(aviso)}
+              onChange={(e) => setAviso(e.target.value === 'no' ? null : Number(e.target.value))}
+              className="field-input text-right"
+            >
+              {AVISOS.map((a) => <option key={a.label} value={a.horas === null ? 'no' : String(a.horas)}>{a.label}</option>)}
+            </select>
+          </FormRow>
+        </FormGroup>
 
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-gray-700">Título *</label>
-              <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej: Control anual con Dr. García" className={inputCls} />
-            </div>
+        <FormGroup footer={(create.isError || update.isError) ? <span className="text-sys-red-text">No se pudo guardar. Intentá de nuevo.</span> : undefined}>
+          <FormRow label="Quién atiende" htmlFor="turno-prof">
+            <input id="turno-prof" value={professional} maxLength={120} onChange={(e) => setProfessional(e.target.value)} placeholder="Opcional" className="field-input text-right" />
+          </FormRow>
+          <FormRow label="Notas" htmlFor="turno-notas" stacked>
+            <textarea id="turno-notas" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opcional" className="field-input !min-h-0 !py-0" />
+          </FormRow>
+        </FormGroup>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-gray-700">Fecha *</label>
-                <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-sm font-medium text-gray-700">Hora</label>
-                <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputCls} />
-              </div>
-            </div>
-
-            {/* Aviso previo: cuatro opciones fijas en vez de un número libre,
-                igual que el móvil. Nadie piensa el recordatorio en horas, lo
-                piensa en "un rato antes" o "el día anterior". "No avisar" es
-                una opción explícita, no la ausencia de elección. */}
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-gray-700">Avisarme</label>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Anticipación del aviso">
-                {AVISOS.map((a) => {
-                  const activo = aviso === a.horas;
-                  return (
-                    <button key={a.label} type="button" role="radio" aria-checked={activo}
-                      onClick={() => setAviso(a.horas)}
-                      className={`rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-                        activo
-                          ? 'border-gray-900 bg-gray-50 text-gray-900 dark:border-white/30 dark:bg-white/10 dark:text-white'
-                          : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                      }`}
-                    >
-                      {a.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-gray-700">Quién atiende (opcional)</label>
-              <input value={professional} maxLength={120} onChange={(e) => setProfessional(e.target.value)} placeholder="Ej: Dr. García" className={inputCls} />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-gray-700">Notas (opcional)</label>
-              <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Observaciones..." className={`${inputCls} resize-none`} />
-            </div>
-
-            <div className="flex gap-2 pt-1">
-              <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer">
-                Cancelar
-              </button>
-              <button type="submit" disabled={pendiente} className="flex-1 rounded-xl bg-clay-500 py-2.5 text-sm font-semibold text-white transition hover:bg-clay-600 disabled:opacity-50 cursor-pointer">
-                {pendiente ? 'Guardando...' : editando ? 'Guardar cambios' : 'Crear turno'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </>,
-    document.body,
+        {appt && onDelete && (
+          <GroupedList>
+            <ListRow title="Eliminar turno" destructive onClick={() => onDelete(appt.id)} />
+          </GroupedList>
+        )}
+      </form>
+    </Sheet>
   );
 }
 
 export default function AgendaPage() {
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [view, setView] = useState<'upcoming' | 'all'>('upcoming');
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => appointmentDateKey(new Date()));
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<ServiceAppointment | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -263,161 +244,120 @@ export default function AgendaPage() {
   const { data: horses } = useHorses();
   const complete = useCompleteAppointment();
   const deleteAppt = useDeleteAppointment();
+  const puedeAgendar = !!horses && horses.length > 0;
 
-  const grouped = appointments?.reduce<Record<string, typeof appointments>>((acc, a) => {
-    const day = new Date(a.scheduled_at).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    if (!acc[day]) acc[day] = [];
-    acc[day].push(a);
+  const grouped = (appointments ?? []).reduce<{ key: string; label: string; items: ServiceAppointment[] }[]>((acc, a) => {
+    const d = new Date(a.scheduled_at);
+    const key = appointmentDateKey(d);
+    const last = acc[acc.length - 1];
+    if (last?.key === key) last.items.push(a);
+    else acc.push({ key, label: diaLargo(d), items: [a] });
     return acc;
-  }, {}) ?? {};
+  }, []);
 
   const dayAppts = selectedDate
     ? (appointments ?? []).filter((a) => appointmentDateKey(new Date(a.scheduled_at)) === selectedDate)
     : [];
 
+  const pendientes = (appointments ?? []).filter((a) => !a.completed).length;
+  const subtitulo = viewMode === 'list' && view === 'upcoming' && appointments
+    ? (pendientes === 0 ? 'Sin turnos próximos' : pendientes === 1 ? '1 turno próximo' : `${pendientes} turnos próximos`)
+    : undefined;
+
+  const filas = (items: ServiceAppointment[]) => items.map((appt) => (
+    <FilaTurno key={appt.id} appt={appt} onComplete={(id) => complete.mutate(id)} onEdit={setEditing} />
+  ));
+
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-4">
       <PageHeader
         title="Agenda"
-        action={<div className="flex items-center gap-2">
-          {/* Toggle lista / calendario */}
-          <div
-            role="tablist"
-            aria-label="Vista de agenda"
-            className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-          >
-            <button
-              role="tab"
-              aria-selected={viewMode === 'list'}
-              onClick={() => setViewMode('list')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                viewMode === 'list' ? 'bg-[var(--surface-card)] text-gray-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <ListIcon className="h-3.5 w-3.5" aria-hidden />
-              Lista
-            </button>
-            <button
-              role="tab"
-              aria-selected={viewMode === 'calendar'}
-              onClick={() => setViewMode('calendar')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                viewMode === 'calendar' ? 'bg-[var(--surface-card)] text-gray-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <CalendarDays className="h-3.5 w-3.5" aria-hidden />
-              Calendario
-            </button>
-          </div>
-
-          {/* Próximos / Todos (solo en lista) */}
-          {viewMode === 'list' && (
-            <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-0.5">
-              {(['upcoming', 'all'] as const).map((v) => (
-                <button key={v} onClick={() => setView(v)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                    view === v ? 'bg-[var(--surface-card)] text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  {v === 'upcoming' ? 'Próximos' : 'Todos'}
-                </button>
-              ))}
-            </div>
-          )}
-          {horses && horses.length > 0 && (
-            <button onClick={() => setShowCreate(true)}
-              className="flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-white transition cursor-pointer active:scale-95"
-              style={{ backgroundColor: 'var(--color-clay-500)' }}
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
-              Nuevo turno
-            </button>
-          )}
-        </div>}
+        subtitle={subtitulo}
+        action={puedeAgendar ? (
+          <Button size="sm" className="hidden md:inline-flex" iconLeft={<Plus className="h-4 w-4" />} onClick={() => setShowCreate(true)}>
+            Nuevo turno
+          </Button>
+        ) : undefined}
       />
 
+      {/* Vista (+ "Nuevo turno" en el celular: el "+" de la barra carga eventos, no turnos) */}
+      <div className="flex items-center gap-2">
+        <Segmented
+          ariaLabel="Vista de agenda"
+          value={viewMode}
+          onChange={setViewMode}
+          className="flex-1 sm:max-w-[280px]"
+          options={[{ value: 'list', label: 'Lista' }, { value: 'calendar', label: 'Calendario' }]}
+        />
+        {puedeAgendar && (
+          <button type="button" onClick={() => setShowCreate(true)} aria-label="Nuevo turno"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tint-soft text-tint transition active:scale-95 md:hidden">
+            <Plus className="h-5 w-5" strokeWidth={2.5} aria-hidden />
+          </button>
+        )}
+      </div>
+
       {isLoading ? (
-        <Container width="content" className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <SkeletonRow key={i} />)}</Container>
+        <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <SkeletonRow key={i} />)}</div>
       ) : viewMode === 'calendar' ? (
-        <div className="grid gap-4 lg:gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
           <AgendaCalendar
             appointments={appointments ?? []}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
           />
 
-          {/* Sidebar: turnos del día seleccionado */}
-          <div className="rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] shadow-sm overflow-hidden">
-            {selectedDate ? (
-              <>
-                <div className="border-b border-gray-100 px-4 py-3">
-                  <h3 className="text-sm font-semibold capitalize">
-                    {new Date(selectedDate + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
-                  </h3>
-                  <p className="text-xs text-gray-400">
-                    {dayAppts.length} turno{dayAppts.length !== 1 ? 's' : ''}
-                  </p>
-                </div>
-                {dayAppts.length === 0 ? (
-                  <div className="px-4 py-8 text-center">
-                    <p className="text-sm text-gray-400">Sin turnos este día</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2 p-3">
-                    {dayAppts.map((appt) => (
-                      <AppointmentCard
-                        key={appt.id}
-                        appt={appt}
-                        onComplete={(id) => complete.mutate(id)}
-                        onEdit={setEditing}
-                        onDelete={setDeletingId}
-                      />
-                    ))}
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="flex h-full min-h-[300px] flex-col items-center justify-center px-4 text-center">
-                <CalendarDays className="mb-3 h-10 w-10 text-gray-200" strokeWidth={1} />
-                <p className="text-sm text-gray-400">Seleccioná un día para ver sus turnos</p>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : !appointments?.length ? (
-        <EmptyState
-          icon={CalendarDays}
-          title={view === 'upcoming' ? 'No tenés turnos próximos' : 'Todavía no registraste turnos'}
-          message={
-            view === 'upcoming'
-              ? 'Programá vacunaciones, visitas del veterinario o herrajes y los vas a ver acá.'
-              : 'Cuando cargues turnos en la agenda, van a aparecer en esta lista.'
-          }
-          action={
-            horses && horses.length > 0
-              ? { label: 'Crear turno', onClick: () => setShowCreate(true) }
-              : undefined
-          }
-        />
-      ) : (
-        <Container width="content" className="space-y-6">
-          {Object.entries(grouped).map(([day, items]) => (
-            <div key={day} className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 px-1">{day}</p>
-              {items.map((appt) => (
-                <AppointmentCard
-                  key={appt.id}
-                  appt={appt}
-                  onComplete={(id) => complete.mutate(id)}
-                  onEdit={setEditing}
-                  onDelete={setDeletingId}
+          {/* Turnos del día elegido */}
+          {selectedDate ? (
+            <GroupedList
+              header={diaLargo(new Date(`${selectedDate}T12:00:00`))}
+              headerAction={dayAppts.length > 0 ? <span className="text-[15px] text-label-2">{dayAppts.length === 1 ? '1 turno' : `${dayAppts.length} turnos`}</span> : undefined}
+            >
+              {dayAppts.length === 0 ? (
+                <ListRow
+                  title={<span className="text-label-2">Día libre</span>}
+                  trailing={puedeAgendar ? (
+                    <button type="button" onClick={() => setShowCreate(true)} className="inline-flex h-[34px] items-center rounded-full bg-tint-soft px-3.5 text-[15px] font-semibold text-tint">
+                      Agendar
+                    </button>
+                  ) : undefined}
                 />
+              ) : filas(dayAppts)}
+            </GroupedList>
+          ) : (
+            <p className="px-5 text-[15px] text-label-2">Elegí un día para ver sus turnos.</p>
+          )}
+        </div>
+      ) : (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <h2 className="title-2">Turnos</h2>
+            <Segmented
+              ariaLabel="Qué turnos mostrar"
+              value={view}
+              onChange={setView}
+              className="w-[180px]"
+              options={[{ value: 'upcoming', label: 'Próximos' }, { value: 'all', label: 'Todos' }]}
+            />
+          </div>
+
+          {!appointments?.length ? (
+            <EmptyState
+              icon={CalendarDays}
+              title={view === 'upcoming' ? 'No tenés turnos próximos' : 'Todavía no hay turnos'}
+              message={view === 'upcoming' ? 'Vacunas, veterinario o herraje: agendalos y aparecen acá.' : 'Los turnos que cargues aparecen en esta lista.'}
+              action={puedeAgendar ? { label: 'Agendar turno', onClick: () => setShowCreate(true) } : undefined}
+            />
+          ) : (
+            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+              {grouped.map((g) => (
+                <GroupedList key={g.key} header={g.label}>
+                  {filas(g.items)}
+                </GroupedList>
               ))}
             </div>
-          ))}
-        </Container>
+          )}
+        </section>
       )}
 
       {showCreate && horses && horses.length > 0 && (
@@ -426,8 +366,8 @@ export default function AgendaPage() {
 
       {/* `key` fuerza un formulario nuevo por turno: el estado inicial se
           toma de `appt` una sola vez en el useState. */}
-      {editing && horses && horses.length > 0 && (
-        <AppointmentModal key={editing.id} horses={horses} appt={editing} onClose={() => setEditing(null)} />
+      {editing && !deletingId && horses && horses.length > 0 && (
+        <AppointmentModal key={editing.id} horses={horses} appt={editing} onClose={() => setEditing(null)} onDelete={setDeletingId} />
       )}
 
       {deletingId && (
@@ -436,7 +376,7 @@ export default function AgendaPage() {
           message="Se eliminará el turno de la agenda."
           confirmLabel="Eliminar"
           variant="danger"
-          onConfirm={async () => { await deleteAppt.mutateAsync(deletingId); setDeletingId(null); }}
+          onConfirm={async () => { await deleteAppt.mutateAsync(deletingId); setDeletingId(null); setEditing(null); }}
           onCancel={() => setDeletingId(null)}
         />
       )}

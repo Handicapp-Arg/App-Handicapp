@@ -17,7 +17,7 @@ interface EmptyStateProps {
 
 function renderIcon(icon: EmptyStateProps['icon'], illustration?: boolean): ReactNode {
   if (!icon) {
-    return <Inbox className="h-6 w-6" strokeWidth={1.7} aria-hidden />;
+    return <Inbox className="h-12 w-12" strokeWidth={1.5} aria-hidden />;
   }
   if (isValidElement(icon)) {
     return icon;
@@ -25,8 +25,8 @@ function renderIcon(icon: EmptyStateProps['icon'], illustration?: boolean): Reac
   const Icon = icon as ComponentType<SVGProps<SVGSVGElement> & { className?: string }>;
   return (
     <Icon
-      className={illustration ? 'h-32 w-32' : 'h-6 w-6'}
-      {...(illustration ? {} : { strokeWidth: 1.7 })}
+      className={illustration ? 'h-32 w-32' : 'h-12 w-12'}
+      {...(illustration ? {} : { strokeWidth: 1.5 })}
       aria-hidden
     />
   );
@@ -50,29 +50,27 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--surface-card-border)] bg-[var(--surface-card)] px-8 py-16 text-center',
+        'flex flex-col items-center justify-center px-8 py-14 text-center',
         className,
       )}
     >
       <div
         className={cn(
           'mb-4 flex items-center justify-center',
-          illustration
-            ? 'h-32 w-32 text-[var(--color-bark-400)]'
-            : 'h-14 w-14 rounded-2xl bg-gray-100 text-gray-400',
+          illustration ? 'h-32 w-32 text-label-3' : 'h-14 w-14 text-label-3',
         )}
       >
         {renderIcon(icon, illustration)}
       </div>
-      <p className="font-display text-base font-semibold text-[var(--foreground)]">{title}</p>
+      <p className="text-[20px] font-semibold leading-6 text-label">{title}</p>
       {message && (
-        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[var(--color-slate-500)]">{message}</p>
+        <p className="mt-1.5 max-w-sm text-[15px] leading-5 text-label-2">{message}</p>
       )}
       {(action || secondary) && (
         <div className="mt-5 flex items-center gap-2">
-          {action && <Button onClick={action.onClick}>{action.label}</Button>}
+          {action && <Button size="sm" onClick={action.onClick}>{action.label}</Button>}
           {secondary && (
-            <Button variant="secondary" onClick={secondary.onClick}>
+            <Button size="sm" variant="secondary" onClick={secondary.onClick}>
               {secondary.label}
             </Button>
           )}

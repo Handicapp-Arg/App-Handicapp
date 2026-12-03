@@ -37,7 +37,7 @@ function ResetForm() {
     return (
       <div className="text-center space-y-4">
         <p className="text-sm text-gray-500">Enlace inválido.</p>
-        <Link href="/olvide-contrasena" className="text-sm font-semibold text-clay-500 hover:text-clay-600 transition">
+        <Link href="/olvide-contrasena" className="text-sm font-semibold text-tint hover:underline transition">
           Solicitar nuevo enlace
         </Link>
       </div>
@@ -65,7 +65,7 @@ function ResetForm() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Nueva contraseña</h1>
+        <h1 className="text-[28px] font-bold leading-[34px] tracking-[-0.02em] text-label">Nueva contraseña</h1>
         <p className="mt-1 text-sm text-gray-400">Elegí una contraseña nueva para tu cuenta.</p>
       </div>
 
@@ -81,7 +81,7 @@ function ResetForm() {
           { label: 'Confirmar contraseña', value: confirm, setter: setConfirm, placeholder: 'Repetí la contraseña' },
         ].map((field) => (
           <div key={field.label}>
-            <label className="block text-sm font-medium text-gray-500 mb-1.5">{field.label}</label>
+            <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">{field.label}</label>
             <input
               type="password"
               required
@@ -89,7 +89,7 @@ function ResetForm() {
               value={field.value}
               onChange={(e) => field.setter(e.target.value)}
               placeholder={field.placeholder}
-              className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition-all focus:border-clay-400 focus:bg-[var(--surface-card)] focus:ring-4 focus:ring-clay-500/15"
+              className="w-full rounded-xl border border-transparent bg-surface px-4 py-3.5 text-[17px] text-label placeholder:text-label-3 outline-none transition focus:border-tint"
             />
           </div>
         ))}
@@ -97,7 +97,7 @@ function ResetForm() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl py-3 text-sm font-semibold text-white bg-clay-500 hover:bg-clay-600 transition-colors disabled:opacity-50 cursor-pointer"
+          className="w-full h-[52px] rounded-full text-[17px] font-semibold text-white bg-tint hover:bg-tint-hover transition-colors disabled:opacity-50 cursor-pointer"
         >
           {loading ? 'Guardando...' : 'Guardar contraseña'}
         </button>

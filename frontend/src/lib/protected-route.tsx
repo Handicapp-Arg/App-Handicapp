@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { HorseshoeH } from '@/components/icons/equine';
+import { AppIcon } from '@/components/nativo/app-icon';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -16,15 +16,10 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }, [user, loading, router]);
 
   if (loading) {
-    // Splash de carga coherente con el login y el splash del móvil:
-    // mismo fondo cálido + logo de marca, en vez de un spinner genérico.
+    // Arranque como en iOS: fondo agrupado y el ícono de la app centrado.
     return (
-      <div
-        className="flex min-h-screen flex-col items-center justify-center gap-4"
-        style={{ background: 'linear-gradient(180deg, var(--color-cream-100) 0%, var(--surface-page) 58%)' }}
-      >
-        <HorseshoeH size={56} className="animate-pulse text-[var(--color-primary)]" />
-        <span className="font-display text-lg font-semibold tracking-tight text-gray-900">HandicApp</span>
+      <div className="flex min-h-dvh items-center justify-center bg-grouped" role="status" aria-label="Cargando">
+        <AppIcon size={88} className="animate-pulse" />
       </div>
     );
   }

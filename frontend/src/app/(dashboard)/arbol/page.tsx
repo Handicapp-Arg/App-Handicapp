@@ -226,15 +226,15 @@ function PedigreeCard({
   );
 }
 
-// ─── Theme detection (web usa [data-theme="dark"]) ────────────────────────────
+// ─── Modo oscuro: sigue al sistema (prefers-color-scheme) ──────────────────────
 function useDarkMode() {
   const [dark, setDark] = useState(false);
   useEffect(() => {
-    const read = () => setDark(document.documentElement.dataset.theme === 'dark');
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const read = () => setDark(mq.matches);
     read();
-    const obs = new MutationObserver(read);
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => obs.disconnect();
+    mq.addEventListener('change', read);
+    return () => mq.removeEventListener('change', read);
   }, []);
   return dark;
 }

@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { rutaDeInicio } from '@/lib/navegacion';
+import { AppIcon } from '@/components/nativo/app-icon';
 
 export default function Home() {
   const { user, loading } = useAuth();
@@ -20,10 +21,10 @@ export default function Home() {
     }
   }, [user, loading, router]);
 
-  // Splash mínimo mientras resuelve la sesión y redirige.
+  // Splash mínimo mientras resuelve la sesión y redirige: fondo agrupado y el ícono de la app.
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#1b130c]">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-[#d2aa78]" />
+    <div className="flex min-h-dvh items-center justify-center bg-grouped" role="status" aria-label="Cargando">
+      <AppIcon size={88} className="animate-pulse" />
     </div>
   );
 }

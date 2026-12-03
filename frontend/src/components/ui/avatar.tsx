@@ -59,10 +59,10 @@ export function Avatar({
     <span
       title={title}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-bold uppercase leading-none text-white shadow-sm',
+        'inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold uppercase leading-none text-white',
         SIZE[size],
         SHAPE[shape],
-        ring && 'ring-4 ring-[var(--surface-card)]',
+        ring && 'ring-4 ring-surface',
         className,
       )}
       style={avatarUrl ? undefined : { backgroundImage: avatarGradient(name, avatarColor) }}

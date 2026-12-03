@@ -3,46 +3,31 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState, useRef, useEffect } from 'react';
-import { Bell, ChevronDown, LogOut, User as UserIcon } from 'lucide-react';
+import { LogOut, User as UserIcon } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useUnreadCount } from '@/hooks/use-notifications';
 import { Avatar } from '@/components/ui/avatar';
+import { IconCampana } from '@/components/nativo/icons';
+import { cn } from '@/lib/cn';
 
-// Título de página resuelto por la ruta más específica (soporta subrutas).
-const PAGE_TITLES: Record<string, string> = {
-  panel: 'Hoy', muro: 'Muro', caballos: 'Caballos', padron: 'Padrón',
-  arbol: 'Árbol genealógico', eventos: 'Eventos', remates: 'Remates',
-  notificaciones: 'Avisos',
-  agenda: 'Agenda', contratos: 'Contratos',
-  facturacion: 'Facturación', directorio: 'Directorio', organizacion: 'Caballeriza',
-  solicitudes: 'Solicitudes de pensión', catalogo: 'Catálogo', perfil: 'Mi perfil',
-  superadmin: 'Organizaciones', 'superadmin/panel': 'Superadmin', 'superadmin/planes': 'Planes', permisos: 'Permisos',
-  reportes: 'Reportes', supervision: 'Supervisión', 'mi-plan': 'Mi plan',
-  invitacion: 'Invitación',
-};
-
-// Resuelve el título por la ruta más específica: prueba el path completo y va
-// acortando segmentos (así /superadmin/planes gana sobre /superadmin).
-function resolvePageTitle(pathname: string): string {
-  const segments = pathname.split('/').filter(Boolean);
-  for (let i = segments.length; i > 0; i--) {
-    const title = PAGE_TITLES[segments.slice(0, i).join('/')];
-    if (title) return title;
-  }
-  return '';
+/** Rutas con foto a sangre arriba: en el celular llevan su propia barra sobre la foto. */
+export function esRutaConFoto(pathname: string) {
+  return /^\/caballos\/[^/]+$/.test(pathname);
 }
 
-/** Barra superior (desktop) con notificaciones + menú de usuario. */
+/**
+ * Barra de navegación (iOS): botones de vidrio circulares a la derecha —
+ * campana de avisos y avatar—. Sin logo al centro ni hamburguesa.
+ * En el celular el avatar lleva al Perfil; en computadora abre un menú.
+ */
 export function Topbar() {
   const { user, logout } = useAuth();
   const { data: unread } = useUnreadCount();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-
-  const pageTitle = resolvePageTitle(pathname);
-
   const unreadCount = unread?.count ?? 0;
+  const conFoto = esRutaConFoto(pathname);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -53,64 +38,54 @@ export function Topbar() {
   }, []);
 
   return (
-    <header className="hidden md:flex sticky top-0 z-30 h-16 items-center justify-between gap-1 bg-[var(--surface-page)] px-6">
-
-      {/* Título de la página */}
-      <h1 className="font-display text-xl font-bold tracking-tight text-gray-900">{pageTitle}</h1>
-
-      <div className="flex items-center gap-1 rounded-2xl bg-[var(--surface-card)] p-1 shadow-[var(--shadow-card)]">
-
-      {/* Notificaciones */}
-      <Link
-        href="/notificaciones"
-        aria-label="Notificaciones"
-        className="relative flex h-10 w-10 items-center justify-center rounded-xl text-gray-500 transition hover:bg-gray-100 hover:text-gray-800"
-      >
-        <Bell className="h-5 w-5" strokeWidth={1.8} />
+    <header
+      className={cn('relative z-30 flex h-[60px] items-center justify-end gap-2.5 px-4 sm:px-6 lg:px-8', conFoto && 'hidden md:flex')}
+      style={{ paddingTop: 'env(safe-area-inset-top)' }}
+    >
+      <Link href="/notificaciones" aria-label={unreadCount ? `Avisos, ${unreadCount} sin leer` : 'Avisos'} className="glass-button relative">
+        <IconCampana size={20} />
         {unreadCount > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-danger-500)] px-1 text-[10px] font-bold leading-none text-white">
+          <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--sys-red)] px-1 text-[11px] font-bold leading-none text-white tabular-nums">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </Link>
 
-      {/* Menú de usuario */}
-      <div className="relative" ref={ref}>
+      {/* Celular: avatar → Perfil */}
+      <Link href="/perfil" aria-label="Perfil" className="rounded-full md:hidden">
+        <Avatar name={user?.name} avatarUrl={user?.avatar_url} avatarColor={user?.avatar_color} className="!h-11 !w-11 text-[16px]" />
+      </Link>
+
+      {/* Computadora: menú de cuenta */}
+      <div className="relative hidden md:block" ref={ref}>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex items-center gap-2.5 rounded-xl py-1.5 pl-1.5 pr-3 transition hover:bg-gray-100 cursor-pointer"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label="Cuenta"
+          className="rounded-full transition active:scale-95"
         >
-          <Avatar name={user?.name} avatarUrl={user?.avatar_url} avatarColor={user?.avatar_color} size="sm" />
-          <span className="flex flex-col items-start leading-tight">
-            <span className="text-[13px] font-semibold text-gray-900">{user?.name}</span>
-          </span>
-          <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+          <Avatar name={user?.name} avatarUrl={user?.avatar_url} avatarColor={user?.avatar_color} className="!h-11 !w-11 text-[16px]" />
         </button>
-
         {open && (
-          <div className="absolute right-0 top-full mt-2 w-56 overflow-hidden rounded-2xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] py-1 shadow-[var(--shadow-lg)]">
-            <Link
-              href="/perfil"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-            >
-              <UserIcon className="h-4 w-4 text-gray-400" strokeWidth={1.8} />
-              Mi perfil
+          <div role="menu" className="animate-scale-in absolute right-0 top-full mt-2 w-60 overflow-hidden rounded-[14px] bg-[var(--glass-strong)] py-1 shadow-[var(--shadow-lg)] backdrop-blur-2xl">
+            <div className="px-4 py-2.5">
+              <p className="truncate text-[15px] font-semibold text-label">{user?.name}</p>
+              <p className="truncate text-[13px] text-label-2">{user?.email}</p>
+            </div>
+            <div className="h-px bg-separator" />
+            <Link href="/perfil" role="menuitem" onClick={() => setOpen(false)}
+              className="flex items-center justify-between px-4 py-2.5 text-[15px] text-label transition hover:bg-fill">
+              Perfil <UserIcon className="h-4 w-4 text-label-2" aria-hidden />
             </Link>
-            <div className="my-1 h-px bg-gray-100" />
-            <button
-              type="button"
-              onClick={() => { setOpen(false); logout(); }}
-              className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-red-600 transition hover:bg-red-50 cursor-pointer dark:text-red-400 dark:hover:bg-red-500/10"
-            >
-              <LogOut className="h-4 w-4" strokeWidth={1.8} />
-              Cerrar sesión
+            <div className="h-px bg-separator" />
+            <button type="button" role="menuitem" onClick={() => { setOpen(false); logout(); }}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-[15px] text-sys-red-text transition hover:bg-fill">
+              Cerrar sesión <LogOut className="h-4 w-4" aria-hidden />
             </button>
           </div>
         )}
-      </div>
-
       </div>
     </header>
   );

@@ -55,7 +55,7 @@ export default function PrivacidadPage() {
         <p>
           Tratamos tus datos con tu consentimiento y para la ejecución del servicio que solicitás,
           conforme a la Ley N.º 25.326 de Protección de los Datos Personales de la República
-          Argentina. Podés retirar tu consentimiento en cualquier momento eliminando tu cuenta o
+          Argentina. Podés retirar tu consentimiento en cualquier momento borrando tu cuenta o
           escribiéndonos.
         </p>
       </LegalSection>
@@ -97,7 +97,7 @@ export default function PrivacidadPage() {
       <LegalSection title="8. Conservación">
         <p>
           Conservamos tus datos mientras tu cuenta esté activa y durante el plazo necesario para
-          cumplir obligaciones legales o contractuales. Si eliminás tu cuenta, borramos o
+          cumplir obligaciones legales o contractuales. Si borrás tu cuenta, borramos o
           anonimizamos tus datos personales, salvo lo que debamos conservar por ley.
         </p>
       </LegalSection>
@@ -109,7 +109,7 @@ export default function PrivacidadPage() {
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <strong>Baja de la cuenta:</strong> desde <strong>Perfil &gt; Configuración &gt; Eliminar
+            <strong>Baja de la cuenta:</strong> desde <strong>Perfil &gt; Cuenta &gt; Borrar
             cuenta</strong>, en la web o en la app. Se borran tus caballos y tus datos personales y
             no se puede deshacer.
           </li>
@@ -118,7 +118,7 @@ export default function PrivacidadPage() {
             el email de tu cuenta para ejercer cualquiera de estos derechos.
           </li>
         </ul>
-        <p className="text-sm text-gray-500">
+        <p className="text-[13px] leading-[18px] text-label-3">
           La Agencia de Acceso a la Información Pública (AAIP), en su carácter de Órgano de Control
           de la Ley N.º 25.326, tiene la atribución de atender las denuncias y reclamos que se
           interpongan con relación al incumplimiento de las normas sobre protección de datos

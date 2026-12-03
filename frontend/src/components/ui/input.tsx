@@ -19,13 +19,13 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="space-y-1.5">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">
+          <label htmlFor={inputId} className="block pl-1 text-[13px] font-semibold text-label-2">
             {label}
           </label>
         )}
         <div className="relative">
           {iconLeft && (
-            <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+            <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-label-3">
               {iconLeft}
             </span>
           )}
@@ -35,12 +35,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             aria-invalid={!!error || undefined}
             aria-describedby={[errorId, hintId].filter(Boolean).join(' ') || undefined}
             className={cn(
-              'w-full rounded-xl border bg-slate-50 px-4 py-2.5 text-sm text-slate-900 transition',
-              'focus:bg-[var(--surface-card)] focus:outline-none focus:ring-2',
+              'w-full rounded-xl border bg-fill px-4 py-3 text-base text-label placeholder:text-label-3 transition',
+              'focus:bg-surface focus:outline-none focus:ring-2',
               'disabled:cursor-not-allowed disabled:opacity-50',
               error
                 ? 'border-danger-500/40 focus:border-danger-500 focus:ring-danger-500/10'
-                : 'border-slate-200 focus:border-clay-500 focus:ring-clay-500/10',
+                : 'border-transparent focus:border-tint focus:ring-tint/15',
               iconLeft && 'pl-10',
               className,
             )}
@@ -48,12 +48,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           />
         </div>
         {hint && !error && (
-          <p id={hintId} className="text-xs text-slate-500">
+          <p id={hintId} className="text-[13px] text-label-2">
             {hint}
           </p>
         )}
         {error && (
-          <p id={errorId} className="text-xs text-danger-700" role="alert">
+          <p id={errorId} className="text-[13px] text-danger-700" role="alert">
             {error}
           </p>
         )}

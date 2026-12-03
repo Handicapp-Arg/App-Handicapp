@@ -3,6 +3,7 @@
 import { useState, useCallback } from 'react';
 import Cropper from 'react-easy-crop';
 import type { Area } from 'react-easy-crop';
+import { Sheet } from '@/components/nativo/sheet';
 
 interface ImageCropModalProps {
   imageSrc: string;
@@ -42,8 +43,7 @@ async function getCroppedFile(imageSrc: string, pixelCrop: Area): Promise<File> 
   });
 }
 
-// Renderiza inline — sin portal, sin segundo modal.
-// El componente padre decide dónde mostrarlo.
+/** Recorte de imagen en una hoja nativa: "Cancelar" a la izquierda y ✓ para guardar. */
 export default function ImageCropModal({
   imageSrc,
   aspect = 4 / 3,
@@ -68,10 +68,17 @@ export default function ImageCropModal({
   };
 
   return (
-    <div className="rounded-xl overflow-hidden border border-gray-200">
-
-      {/* Cropper */}
-      <div className="relative bg-black" style={{ height: 240 }}>
+    <Sheet
+      open
+      onClose={onCancel}
+      title="Recortar"
+      size="md"
+      onConfirm={handleSave}
+      confirmLabel="Guardar"
+      confirmDisabled={!croppedArea}
+      confirmLoading={saving}
+    >
+      <div className="relative overflow-hidden rounded-[26px] bg-black" style={{ height: 300 }}>
         <Cropper
           image={imageSrc}
           crop={crop}
@@ -82,9 +89,8 @@ export default function ImageCropModal({
           onCropComplete={onCropComplete}
         />
       </div>
-
-      {/* Controles */}
-      <div className="px-3 py-3 space-y-2 bg-gray-50 border-t border-gray-200">
+      <div className="mt-3 flex items-center gap-3 rounded-[26px] bg-surface px-4 py-3.5">
+        <span aria-hidden="true" className="text-[13px] text-label-2">−</span>
         <input
           type="range"
           min={1}
@@ -92,28 +98,12 @@ export default function ImageCropModal({
           step={0.01}
           value={zoom}
           onChange={(e) => setZoom(Number(e.target.value))}
+          aria-label="Zoom"
           className="w-full cursor-pointer"
-          style={{ accentColor: 'var(--color-primary)' }}
+          style={{ accentColor: 'var(--tint)' }}
         />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="flex-1 rounded-lg border border-gray-200 py-2 text-xs font-medium text-gray-600 hover:bg-gray-100 cursor-pointer transition"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="flex-1 rounded-lg py-2 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer transition"
-            style={{ backgroundColor: '#16a34a' }}
-          >
-            {saving ? 'Procesando...' : 'Guardar'}
-          </button>
-        </div>
+        <span aria-hidden="true" className="text-[17px] text-label-2">+</span>
       </div>
-    </div>
+    </Sheet>
   );
 }

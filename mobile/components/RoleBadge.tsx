@@ -27,6 +27,8 @@ const ROLE_META: Record<string, RoleMeta> = {
   encargado:       { label: 'Encargado',      Icon: ClipboardList },
   jinete:          { label: 'Jinete',         Icon: HorseIcon },
   peon:            { label: 'Peón',           Icon: Wrench },
+  // Vínculo persona–caballo del backend (`horse_users.role = 'assignee'`): nunca en inglés.
+  assignee:        { label: 'Responsable',    Icon: ClipboardList },
 };
 
 /** Normaliza alias del back (org roles) a las claves canónicas. */

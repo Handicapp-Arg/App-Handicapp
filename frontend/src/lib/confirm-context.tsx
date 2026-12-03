@@ -8,9 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AlertTriangle } from 'lucide-react';
-import { Modal } from '@/components/ui/modal';
-import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/nativo/alert';
 
 export interface ConfirmOptions {
   title: string;
@@ -51,39 +49,16 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <Modal
+      <Alert
         open={state.open}
-        onClose={() => settle(false)}
-        size="sm"
-        dismissible
-      >
-        <div className="flex flex-col items-center text-center sm:flex-row sm:items-start sm:text-left">
-          {state.danger && (
-            <div className="mb-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-danger-50 sm:mb-0 sm:mr-4">
-              <AlertTriangle className="h-5 w-5 text-danger-500" aria-hidden />
-            </div>
-          )}
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold tracking-tight text-gray-900">
-              {state.title}
-            </h2>
-            {state.message && (
-              <div className="mt-1.5 text-sm text-slate-600">{state.message}</div>
-            )}
-          </div>
-        </div>
-        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={() => settle(false)}>
-            {state.cancelLabel ?? 'Cancelar'}
-          </Button>
-          <Button
-            variant={state.danger ? 'danger' : 'primary'}
-            onClick={() => settle(true)}
-          >
-            {state.confirmLabel ?? 'Confirmar'}
-          </Button>
-        </div>
-      </Modal>
+        title={state.title}
+        message={state.message}
+        confirmLabel={state.confirmLabel ?? 'Confirmar'}
+        cancelLabel={state.cancelLabel ?? 'Cancelar'}
+        danger={state.danger}
+        onConfirm={() => settle(true)}
+        onCancel={() => settle(false)}
+      />
     </ConfirmContext.Provider>
   );
 }

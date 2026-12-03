@@ -16,55 +16,39 @@ import { Avatar } from '@/components/ui/avatar';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListSkeleton } from '@/components/ui/page-skeletons';
+import { GroupedList, IconTile } from '@/components/nativo/list';
+import { cn } from '@/lib/cn';
 
-/* ───────────────────────── Tipo de aviso → ícono + tono ─────────────────────────
-   El tono es el color de la insignia sobre el avatar (y del ícono cuando no hay foto
-   ni actor). Solo cuatro tonos: lo que exige acción o alarma va en danger, lo que se
-   resolvió bien en success, dinero en amber, el resto en el acento de marca. */
-type Tone = 'brand' | 'danger' | 'success' | 'amber' | 'neutral';
-
-const TONE_BG: Record<Tone, string> = {
-  brand:   'bg-[var(--color-primary)]',
-  danger:  'bg-[var(--color-danger-500)]',
-  success: 'bg-[var(--color-success-500)]',
-  amber:   'bg-[var(--color-amber-glow)]',
-  neutral: 'bg-gray-300',
-};
-
-const TONE_FG: Record<Tone, string> = {
-  brand:   'text-[var(--color-primary)]',
-  danger:  'text-[var(--color-danger-500)]',
-  success: 'text-[var(--color-success-700)]',
-  amber:   'text-[var(--color-amber-glow)]',
-  neutral: 'text-gray-400',
-};
-
-const TYPE_META: Record<string, { icon: LucideIcon; tone: Tone }> = {
-  event_created:       { icon: FileText,     tone: 'brand' },
-  activity_photo:      { icon: Camera,       tone: 'brand' },
-  routine_filled:      { icon: ClipboardCheck, tone: 'success' },
-  health_reminder:     { icon: AlertCircle,  tone: 'danger' },
-  appointment_reminder:{ icon: CalendarClock, tone: 'brand' },
-  billing:             { icon: Receipt,      tone: 'amber' },
-  bill_created:        { icon: Receipt,      tone: 'amber' },
-  bill_disputed:       { icon: AlertCircle,  tone: 'danger' },
-  contract:            { icon: FileText,     tone: 'brand' },
-  contract_signed:     { icon: CheckCircle2, tone: 'success' },
-  contract_rejected:   { icon: XCircle,      tone: 'danger' },
-  invitation_received: { icon: Plus,         tone: 'brand' },
-  invitation_accepted: { icon: Users,        tone: 'success' },
-  boarding_request:    { icon: Home,         tone: 'brand' },
-  boarding_accepted:   { icon: CheckCircle2, tone: 'success' },
-  boarding_rejected:   { icon: XCircle,      tone: 'danger' },
-  join_request:        { icon: UserPlus,     tone: 'brand' },
-  join_approved:       { icon: Users,        tone: 'success' },
-  join_rejected:       { icon: UserX,        tone: 'danger' },
-  bid_placed:          { icon: Trophy,       tone: 'amber' },
-  auction_won:         { icon: Award,        tone: 'success' },
-  auction_closed:      { icon: Lock,         tone: 'neutral' },
-  auction_outbid:      { icon: ArrowUp,      tone: 'danger' },
-  appointment_done:    { icon: Check,        tone: 'success' },
-  default:             { icon: Bell,         tone: 'neutral' },
+/* ───────────────────────── Tipo de aviso → ícono + color del sistema ─────────────────────────
+   Tiles de color como en Ajustes. Mismo código de color que las categorías de
+   evento: salud rosa, turnos rojo, dinero azul, rutina naranja, lo resuelto
+   en verde, lo que salió mal en rojo, el resto en gris. */
+const TYPE_META: Record<string, { icon: LucideIcon; color: string }> = {
+  event_created:       { icon: FileText,       color: 'var(--sys-green)' },
+  activity_photo:      { icon: Camera,         color: 'var(--sys-indigo)' },
+  routine_filled:      { icon: ClipboardCheck, color: 'var(--sys-orange)' },
+  health_reminder:     { icon: AlertCircle,    color: 'var(--sys-pink)' },
+  appointment_reminder:{ icon: CalendarClock,  color: 'var(--sys-red)' },
+  billing:             { icon: Receipt,        color: 'var(--sys-blue)' },
+  bill_created:        { icon: Receipt,        color: 'var(--sys-blue)' },
+  bill_disputed:       { icon: AlertCircle,    color: 'var(--sys-red)' },
+  contract:            { icon: FileText,       color: 'var(--sys-blue)' },
+  contract_signed:     { icon: CheckCircle2,   color: 'var(--sys-green)' },
+  contract_rejected:   { icon: XCircle,        color: 'var(--sys-red)' },
+  invitation_received: { icon: Plus,           color: 'var(--sys-blue)' },
+  invitation_accepted: { icon: Users,          color: 'var(--sys-green)' },
+  boarding_request:    { icon: Home,           color: 'var(--sys-purple)' },
+  boarding_accepted:   { icon: CheckCircle2,   color: 'var(--sys-green)' },
+  boarding_rejected:   { icon: XCircle,        color: 'var(--sys-red)' },
+  join_request:        { icon: UserPlus,       color: 'var(--sys-purple)' },
+  join_approved:       { icon: Users,          color: 'var(--sys-green)' },
+  join_rejected:       { icon: UserX,          color: 'var(--sys-red)' },
+  bid_placed:          { icon: Trophy,         color: 'var(--sys-orange)' },
+  auction_won:         { icon: Award,          color: 'var(--sys-green)' },
+  auction_closed:      { icon: Lock,           color: 'var(--sys-gray)' },
+  auction_outbid:      { icon: ArrowUp,        color: 'var(--sys-red)' },
+  appointment_done:    { icon: Check,          color: 'var(--sys-green)' },
+  default:             { icon: Bell,           color: 'var(--sys-gray)' },
 };
 
 /* ───────────────────────── Agrupar por día ─────────────────────────
@@ -88,57 +72,56 @@ function dayLabel(iso: string, todayStart: number): string {
 }
 
 function timeOf(iso: string) {
-  return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
-/* ───────────────────────── Avatar del aviso ─────────────────────────
-   Prioridad: foto del caballo (con insignia del tipo abajo a la derecha)
-   → iniciales del actor → ícono del tipo. Leído: todo atenuado. */
+/* ───────────────────────── Imagen del aviso ─────────────────────────
+   Foto del caballo (con el tile del tipo abajo a la derecha) → iniciales del
+   actor (con tile) → tile del tipo solo. */
 function NotifAvatar({ n }: { n: NotificationItem }) {
   const meta = TYPE_META[n.type] ?? TYPE_META.default;
   const Icon = meta.icon;
-  // La insignia lleva el borde del color de fondo de la fila para "recortarse" sobre la foto.
-  const badgeRing = n.read ? 'ring-[var(--surface-page)]' : 'ring-[var(--surface-card)] dark:ring-[var(--surface-page)]';
-  const badgeBg = n.read ? TONE_BG.neutral : TONE_BG[meta.tone];
 
-  const badge = (
-    <span className={`absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full ring-2 ${badgeRing} ${badgeBg}`}>
-      {n.read ? <Check className="h-3 w-3 text-white" strokeWidth={3} /> : <Icon className="h-3 w-3 text-white" strokeWidth={3} />}
+  const insignia = (
+    <span aria-hidden="true" className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-[6px] text-white ring-2 ring-[var(--surface)]"
+      style={{ backgroundColor: meta.color }}>
+      <Icon className="h-3 w-3" strokeWidth={3} />
     </span>
   );
 
   if (n.horse?.image_url) {
     return (
-      <span className={`relative shrink-0 ${n.read ? 'opacity-70' : ''}`}>
+      <span className="relative shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={n.horse.image_url} alt={n.horse.name} className="block h-11 w-11 rounded-2xl object-cover" />
-        {badge}
+        <img src={n.horse.image_url} alt={n.horse.name} className="block h-11 w-11 rounded-full object-cover" />
+        {insignia}
       </span>
     );
   }
 
   if (n.actor) {
     return (
-      <span className={`relative shrink-0 ${n.read ? 'opacity-70' : ''}`}>
-        <Avatar name={n.actor.name} size="md" shape="rounded" className="h-11 w-11 shadow-none" />
-        {badge}
+      <span className="relative shrink-0">
+        <Avatar name={n.actor.name} size="md" className="h-11 w-11 shadow-none" />
+        {insignia}
       </span>
     );
   }
 
   return (
-    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${n.read ? 'bg-gray-100 text-gray-400' : `bg-[var(--surface-card)] ${TONE_FG[meta.tone]}`}`}>
-      <Icon className="h-5 w-5" strokeWidth={1.9} />
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center">
+      <IconTile color={meta.color} size={36}>
+        <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden />
+      </IconTile>
     </span>
   );
 }
 
 /* ───────────────────────── Fila ───────────────────────── */
-const PILL = 'inline-flex h-8 items-center rounded-full px-3.5 text-[13px] font-semibold transition cursor-pointer disabled:opacity-50';
-const PILL_DARK = `${PILL} bg-gray-900 text-[var(--surface-page)] hover:opacity-90`;
-const PILL_LIGHT = `${PILL} bg-[var(--surface-card)] text-gray-900 shadow-sm hover:bg-gray-50`;
-const PILL_MUTED = `${PILL} bg-[var(--surface-card)] text-gray-500 shadow-sm hover:text-gray-700`;
-const PILL_BRAND = `${PILL} bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)]`;
+const PILL = 'inline-flex h-[34px] items-center rounded-full px-3.5 text-[15px] font-semibold transition cursor-pointer disabled:opacity-50 active:scale-[0.97]';
+const PILL_TINT = `${PILL} bg-tint text-white hover:bg-tint-hover`;
+const PILL_SOFT = `${PILL} bg-tint-soft text-tint`;
+const PILL_GRIS = `${PILL} bg-fill text-label hover:bg-fill-2`;
 
 type RowProps = {
   n: NotificationItem;
@@ -162,77 +145,60 @@ function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onAcceptBoarding,
     if (n.type === 'health_reminder' && n.horse_id) {
       actions = (
         <>
-          <button type="button" className={PILL_DARK} onClick={stop(() => { onMarkRead(n); router.push(`/caballos/${n.horse_id}?tab=medico`); })}>Ver libreta</button>
-          <button type="button" className={PILL_LIGHT} onClick={stop(() => { onMarkRead(n); router.push('/agenda'); })}>Agendar turno</button>
+          <button type="button" className={PILL_SOFT} onClick={stop(() => { onMarkRead(n); router.push(`/caballos/${n.horse_id}?tab=medico`); })}>Ver libreta</button>
+          <button type="button" className={PILL_GRIS} onClick={stop(() => { onMarkRead(n); router.push('/agenda'); })}>Agendar turno</button>
         </>
       );
     } else if (n.type === 'invitation_received' && n.ref_id) {
       actions = (
         <>
-          <button type="button" disabled={busy} className={PILL_BRAND} onClick={stop(() => onAcceptInvitation(n))}>Aceptar</button>
-          <button type="button" disabled={busy} className={PILL_MUTED} onClick={stop(() => onMarkRead(n))}>Ahora no</button>
+          <button type="button" disabled={busy} className={PILL_TINT} onClick={stop(() => onAcceptInvitation(n))}>Aceptar</button>
+          <button type="button" disabled={busy} className={PILL_GRIS} onClick={stop(() => onMarkRead(n))}>Ahora no</button>
         </>
       );
     } else if (n.type === 'join_request' && n.ref_id) {
       // Aprobar exige orgId y el rol a asignar, que el aviso no trae: se resuelve en Organización.
       actions = (
-        <button type="button" className={PILL_DARK} onClick={stop(() => { onMarkRead(n); router.push('/organizacion'); })}>Ver solicitud</button>
+        <button type="button" className={PILL_SOFT} onClick={stop(() => { onMarkRead(n); router.push('/organizacion'); })}>Ver solicitud</button>
       );
     } else if (n.type === 'boarding_request' && n.ref_id) {
       actions = (
         <>
-          <button type="button" disabled={busy} className={PILL_BRAND} onClick={stop(() => onAcceptBoarding(n))}>Aceptar</button>
-          <button type="button" disabled={busy} className={PILL_MUTED} onClick={stop(() => onRejectBoarding(n))}>Rechazar</button>
+          <button type="button" disabled={busy} className={PILL_TINT} onClick={stop(() => onAcceptBoarding(n))}>Aceptar</button>
+          <button type="button" disabled={busy} className={PILL_GRIS} onClick={stop(() => onRejectBoarding(n))}>Rechazar</button>
         </>
       );
     }
   }
 
-  if (n.read) {
-    // Leída: mismo contenido, otra cara (sin tinte, sin punto, atenuada). No se
-    // resume: en cualquier app la fila leída conserva su mensaje.
-    return (
+  return (
+    <li className="group/row">
       <div
         role="button"
         tabIndex={0}
         onClick={() => onOpen(n)}
         onKeyDown={(e) => { if (e.key === 'Enter') onOpen(n); }}
-        className="group flex cursor-pointer items-start gap-3 rounded-2xl px-2.5 py-3 transition hover:bg-gray-100/60 dark:hover:bg-white/5"
+        aria-label={n.read ? undefined : `Sin leer: ${n.title}`}
+        className="group flex cursor-pointer items-start gap-3 pl-2.5 transition hover:bg-[rgba(118,118,128,0.06)] active:bg-fill"
       >
-        <NotifAvatar n={n} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <p className="flex-1 text-[15px] font-medium leading-snug tracking-tight text-gray-500">{n.title}</p>
-            <span className="shrink-0 text-xs text-gray-400 tabular-nums">{timeOf(n.updated_at ?? n.created_at)}</span>
+        {/* Punto azul del sistema = sin leer (como Mail) */}
+        <span className="flex w-2 shrink-0 justify-center pt-[30px]" aria-hidden="true">
+          {!n.read && <span className="h-2 w-2 rounded-full bg-[var(--sys-blue)]" />}
+        </span>
+        <span className="py-3"><NotifAvatar n={n} /></span>
+        <div className="flex min-w-0 flex-1 items-start gap-1 border-b border-separator py-3 pr-2 group-last/row:border-b-0">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2">
+              <p className={cn('min-w-0 flex-1 truncate text-[17px] leading-[22px] text-label', !n.read && 'font-semibold')}>{n.title}</p>
+              <span className="shrink-0 text-[15px] tabular-nums text-label-2">{timeOf(n.updated_at ?? n.created_at)}</span>
+            </div>
+            {n.message && <p className="mt-0.5 line-clamp-2 text-[15px] leading-5 text-label-2">{n.message}</p>}
+            {actions && <div className="mt-2.5 flex flex-wrap gap-2">{actions}</div>}
           </div>
-          {n.message && <p className="mt-0.5 text-sm leading-5 text-gray-400">{n.message}</p>}
+          <BotonBorrar onClick={stop(() => onRemove(n))} />
         </div>
-        <BotonBorrar onClick={stop(() => onRemove(n))} />
       </div>
-    );
-  }
-
-  // No leída: fondo suave del acento, título en negrita, mensaje completo, punto.
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpen(n)}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(n); }}
-      className="group flex cursor-pointer items-start gap-3 rounded-2xl bg-clay-500/8 px-2.5 py-3 transition hover:bg-clay-500/12 dark:bg-clay-300/10 dark:hover:bg-clay-300/15"
-    >
-      <NotifAvatar n={n} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <p className="flex-1 text-[15px] font-bold leading-snug tracking-tight text-gray-900">{n.title}</p>
-          <span className="shrink-0 text-xs text-gray-500 tabular-nums">{timeOf(n.updated_at ?? n.created_at)}</span>
-        </div>
-        <p className="mt-0.5 text-sm leading-5 text-gray-600">{n.message}</p>
-        {actions && <div className="mt-2.5 flex flex-wrap gap-2">{actions}</div>}
-      </div>
-      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-primary)]" aria-label="Sin leer" />
-      <BotonBorrar onClick={stop(() => onRemove(n))} />
-    </div>
+    </li>
   );
 }
 
@@ -243,7 +209,7 @@ function BotonBorrar({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
       type="button"
       onClick={onClick}
       aria-label="Borrar el aviso"
-      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:hover:bg-red-500/10 dark:hover:text-red-400 [@media(hover:none)]:opacity-100"
+      className="-mr-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-label-3 opacity-0 transition hover:bg-fill hover:text-sys-red-text focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
     >
       <Trash2 className="h-4 w-4" strokeWidth={2} />
     </button>
@@ -318,54 +284,49 @@ export default function NotificacionesPage() {
   if (isLoading) return <ListSkeleton rows={5} />;
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <PageHeader
         title="Avisos"
-        action={
+        subtitle={notifications?.length ? (unreadCount === 0 ? 'Todo leído' : unreadCount === 1 ? '1 sin leer' : `${unreadCount} sin leer`) : undefined}
+        action={unreadCount > 0 ? (
           <button
             type="button"
             onClick={() => markAsRead.mutate(undefined)}
-            disabled={markAsRead.isPending || unreadCount === 0}
-            className="text-sm font-semibold text-[var(--color-primary)] transition hover:text-[var(--color-primary-hover)] disabled:opacity-40 disabled:cursor-default cursor-pointer"
+            disabled={markAsRead.isPending}
+            className="text-[17px] text-tint transition hover:text-tint-hover disabled:opacity-40"
           >
-            Marcar leídos
+            Marcar todo como leído
           </button>
-        }
+        ) : undefined}
       />
 
       {!notifications?.length && (
         <EmptyState
-          icon={<Bell className="h-7 w-7" strokeWidth={1.5} />}
+          icon={<Bell className="h-12 w-12" strokeWidth={1.5} />}
           title="Sin avisos"
-          message="Cuando haya actividad en tus caballos, aparecerá aquí."
+          message="Cuando haya novedades de tus caballos, aparecen acá."
         />
       )}
 
-      {sections.map((section) => (
-        <section key={section.label} className="space-y-1.5">
-          <p className="px-2 text-xs font-semibold uppercase tracking-wide text-gray-400">{section.label}</p>
-          {section.items.map((n, i) => {
-            // Entre dos leídas seguidas va un hilo fino; las no leídas ya se separan por su fondo.
-            const prev = section.items[i - 1];
-            const divider = n.read && prev?.read;
-            return (
-              <div key={n.id}>
-                {divider && <div className="ml-[3.75rem] mr-2 h-px bg-[var(--surface-card-border)]" />}
-                <NotifRow
-                  n={n}
-                  onOpen={handleOpen}
-                  onMarkRead={markRead}
-                  onAcceptInvitation={handleAcceptInvitation}
-                  onAcceptBoarding={handleAcceptBoarding}
-                  onRejectBoarding={handleRejectBoarding}
-                  onRemove={handleRemove}
-                  busy={busy}
-                />
-              </div>
-            );
-          })}
-        </section>
-      ))}
+      <div className="mx-auto max-w-3xl space-y-6">
+        {sections.map((section) => (
+          <GroupedList key={section.label} header={section.label}>
+            {section.items.map((n) => (
+              <NotifRow
+                key={n.id}
+                n={n}
+                onOpen={handleOpen}
+                onMarkRead={markRead}
+                onAcceptInvitation={handleAcceptInvitation}
+                onAcceptBoarding={handleAcceptBoarding}
+                onRejectBoarding={handleRejectBoarding}
+                onRemove={handleRemove}
+                busy={busy}
+              />
+            ))}
+          </GroupedList>
+        ))}
+      </div>
     </div>
   );
 }

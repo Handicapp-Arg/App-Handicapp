@@ -42,7 +42,7 @@ export default function OlvideContrasenaPage() {
             Si existe una cuenta con <strong>{email}</strong>, vas a recibir un enlace para restablecer tu contraseña en los próximos minutos.
           </p>
         </div>
-        <Link href="/login" className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-clay-500 hover:text-clay-600 transition">
+        <Link href="/login" className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-tint hover:underline transition">
           <ArrowLeft className="h-4 w-4" strokeWidth={2} />
           Volver al inicio de sesión
         </Link>
@@ -67,7 +67,7 @@ export default function OlvideContrasenaPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-500 mb-1.5">Correo electrónico</label>
+          <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Correo electrónico</label>
           <input
             type="email"
             required
@@ -81,14 +81,14 @@ export default function OlvideContrasenaPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full rounded-xl py-3 text-sm font-semibold text-white bg-clay-500 hover:bg-clay-600 transition-colors disabled:opacity-50 cursor-pointer"
+          className="w-full h-[52px] rounded-full text-[17px] font-semibold text-white bg-tint hover:bg-tint-hover transition-colors disabled:opacity-50 cursor-pointer"
         >
           {loading ? 'Enviando...' : 'Enviar enlace'}
         </button>
       </form>
 
       <p className="text-center text-sm text-gray-400">
-        <Link href="/login" className="inline-flex items-center justify-center gap-1.5 font-semibold text-clay-500 hover:text-clay-600 transition">
+        <Link href="/login" className="inline-flex items-center justify-center gap-1.5 font-semibold text-tint hover:underline transition">
           <ArrowLeft className="h-4 w-4" strokeWidth={2} />
           Volver al inicio de sesión
         </Link>
