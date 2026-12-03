@@ -38,6 +38,7 @@ import { FeedLike } from '../feed/feed-like.entity';
 import { FeedComment } from '../feed/feed-comment.entity';
 import { Plan } from '../plans/plan.entity';
 import { Subscription } from '../payments/subscription.entity';
+import { CierreRutinaYAvisos1764770000000 } from '../migrations/1764770000000-CierreRutinaYAvisos';
 
 export const typeOrmConfig = (): TypeOrmModuleOptions => ({
   type: 'postgres',
@@ -48,6 +49,11 @@ export const typeOrmConfig = (): TypeOrmModuleOptions => ({
   database: process.env.DB_NAME || 'handicapp',
   entities: [User, RefreshToken, Horse, HorseUser, HorseDocument, HorseMovement, WeightRecord, ServiceAppointment, DailyRoutine, ActivityPhoto, Bill, TrainingMetrics, EventComment, Contract, ShareToken, MedicalRecord, Event, EventPhoto, Permission, Role, Notification, NotificationSetting, CatalogItem, BoardingRequest, Organization, OrganizationMember, OrganizationInvitation, OrganizationJoinRequest, Pedigree, PedigreeValidation, PedigreeDocument, HorseRecord, HorseOwnershipClaim, Auction, AuctionBid, AuctionWatch, FeedPost, FeedLike, FeedComment, Plan, Subscription],
   synchronize: true,
+  // Migraciones de datos (limpiezas, índices parciales). TypeORM las corre
+  // ANTES de synchronize: cada una tiene que agregar sus propias columnas.
+  // Se listan a mano (no por glob) para no levantar .d.ts ni .map de dist.
+  migrations: [CierreRutinaYAvisos1764770000000],
+  migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN !== 'false',
   logging: process.env.NODE_ENV !== 'production',
   dropSchema: false,
 
