@@ -1,67 +1,39 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import SignatureCanvas from 'react-signature-canvas';
-import {
-  FileSignature, FilePen, Plus, X, Eraser,
-} from 'lucide-react';
+import { FileSignature, Plus } from 'lucide-react';
 import { ContractIllustration } from '@/components/illustrations';
 import {
   useContracts, useCreateContract, useSignContract, useRejectContract, useDeleteContract,
   type Contract,
 } from '@/hooks/use-contracts';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirm } from '@/lib/confirm-context';
 import { usePropietarios, useHorses } from '@/hooks/use-horses';
-import {
-  PageHeader, Card, Badge, Button, Input, Modal, Select, Textarea,
-  EmptyState, ListSkeleton, type BadgeTone,
-} from '@/components/ui';
+import { PageHeader, Button, EmptyState, ListSkeleton } from '@/components/ui';
+import { Sheet } from '@/components/nativo/sheet';
+import { FormGroup, FormRow, IconTile } from '@/components/nativo/list';
+import { EstadoChip } from '@/components/nativo/controls';
+import { Chevron, IconTilde } from '@/components/nativo/icons';
+import { fechaCorta } from '@/components/nativo/caballo';
+import { cn } from '@/lib/cn';
 
-const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
-  pending:  { label: 'Pendiente', tone: 'warning' },
-  signed:   { label: 'Firmado',   tone: 'success' },
-  rejected: { label: 'Rechazado', tone: 'danger' },
+const STATUS_META: Record<string, { label: string; tono: 'ok' | 'alerta' | 'aviso'; color: string }> = {
+  pending:  { label: 'Pendiente', tono: 'aviso',  color: 'var(--sys-orange)' },
+  signed:   { label: 'Firmado',   tono: 'ok',     color: 'var(--sys-green)' },
+  rejected: { label: 'Rechazado', tono: 'alerta', color: 'var(--sys-red)' },
 };
 
-const fmtDate = (d: string | null, withTime = false) =>
-  d
-    ? new Date(d).toLocaleDateString('es-AR', {
-        day: '2-digit', month: 'short', year: 'numeric',
-        ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
-      })
-    : '—';
+const GRUPOS: { status: Contract['status']; titulo: string }[] = [
+  { status: 'pending', titulo: 'Pendientes' },
+  { status: 'signed', titulo: 'Firmados' },
+  { status: 'rejected', titulo: 'Rechazados' },
+];
 
-// Bloque de firma electrónica de una de las partes (imagen + nombre + fecha).
-function SignatureBlock({
-  role, name, at, url,
-}: {
-  role: string;
-  name: string | null;
-  at: string | null;
-  url: string | null;
-}) {
-  return (
-    <div className="flex-1 rounded-xl border border-clay-200 bg-clay-50 p-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-clay-700">{role}</p>
-      {at ? (
-        <>
-          {url && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={url}
-              alt={`Firma de ${name ?? role}`}
-              className="mt-2 h-16 w-full rounded-md bg-white object-contain"
-            />
-          )}
-          <p className="mt-2 text-xs font-medium text-gray-900">{name ?? '—'}</p>
-          <p className="text-[11px] text-slate-500">Firmado el {fmtDate(at, true)}</p>
-        </>
-      ) : (
-        <p className="mt-2 text-xs italic text-slate-400">Pendiente de firma</p>
-      )}
-    </div>
-  );
-}
+/** "3 sep · 14:20" */
+const fechaHora = (iso: string) =>
+  `${fechaCorta(iso)} · ${new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
 
 const DEFAULT_BODY = `CONTRATO DE PENSIÓN EQUINA
 
@@ -75,16 +47,58 @@ Entre el establecimiento ({establecimiento}) y el propietario ({propietario}), s
 
 Firmado electrónicamente en HandicApp.`;
 
-// ─────────────────────────── Contract Card ───────────────────────────
+/* ─── Una parte que firma (línea de tiempo) ─── */
+function FilaFirma({ label, at, ultimo }: { label: string; at: string | null; ultimo?: boolean }) {
+  return (
+    <div className="relative flex min-h-[48px] items-center gap-3 pl-4 pr-4">
+      {!ultimo && <span aria-hidden="true" className="absolute left-[27px] top-[34px] h-[22px] w-0.5 bg-separator" />}
+      {at ? (
+        <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--sys-green)] text-white">
+          <IconTilde size={14} />
+        </span>
+      ) : (
+        <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-[var(--sys-orange)]">
+          <span className="h-2 w-2 rounded-full bg-[var(--sys-orange)]" />
+        </span>
+      )}
+      <span className="min-w-0 flex-1 truncate text-[17px] text-label">{label}</span>
+      {at
+        ? <span className="shrink-0 text-[15px] text-label-2">{fechaCorta(at)}</span>
+        : <span className="shrink-0 text-[15px] font-semibold text-sys-orange-text">Falta firmar</span>}
+    </div>
+  );
+}
+
+/* ─── Firma dibujada (contrato abierto) ─── */
+function FirmaImagen({ role, name, at, url }: { role: string; name: string | null; at: string | null; url: string | null }) {
+  return (
+    <div className="min-w-0 flex-1 rounded-[18px] bg-fill p-3">
+      <p className="truncate text-[13px] font-semibold text-label-2">{role}</p>
+      {at ? (
+        <>
+          {url && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={url} alt={`Firma de ${name ?? role}`} className="mt-2 h-16 w-full rounded-[12px] bg-white object-contain" />
+          )}
+          <p className="mt-2 truncate text-[15px] text-label">{name ?? '—'}</p>
+          <p className="text-[13px] text-label-2">{fechaHora(at)}</p>
+        </>
+      ) : (
+        <p className="mt-2 text-[15px] text-label-3">Sin firmar</p>
+      )}
+    </div>
+  );
+}
+
+/* ─── Tarjeta de contrato ─── */
 function ContractCard({
-  contract, userId,
-  onSign, onReject, onDelete,
+  contract, userId, onSign, onReject, onDelete,
 }: {
   contract: Contract;
   userId: string;
   onSign: (c: Contract) => void;
   onReject: (c: Contract) => void;
-  onDelete: (id: string) => void;
+  onDelete: (c: Contract) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const meta = STATUS_META[contract.status] ?? STATUS_META.pending;
@@ -99,102 +113,76 @@ function ContractCard({
     contract.status === 'pending' &&
     ((isOwner && !ownerSigned) || (isEstablishment && !establishmentSigned));
   const canReject = isOwner && !ownerSigned && contract.status === 'pending';
+  const canCancel = isEstablishment && contract.status === 'pending' && !establishmentSigned && !ownerSigned;
 
-  // Texto del estado real de firmas mientras está pendiente.
-  const pendingSignatureText =
-    ownerSigned && !establishmentSigned
-      ? 'Firmado por el propietario — falta el establecimiento'
-      : establishmentSigned && !ownerSigned
-        ? 'Firmado por el establecimiento — falta el propietario'
-        : 'Pendiente de firma de ambas partes';
+  const contraparte = isOwner ? contract.establishment?.name : contract.owner?.name;
+  const bajada = [contraparte, contract.horse?.name, fechaCorta(contract.created_at)].filter(Boolean).join(' · ');
+  const estName = contract.establishment?.name ?? 'Establecimiento';
+  const ownName = contract.owner?.name ?? 'Propietario';
 
   return (
-    <Card padded={false} className="overflow-hidden">
-      <div className="p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={meta.tone} dot>{meta.label}</Badge>
-              {contract.horse && <Badge tone="info">{contract.horse.name}</Badge>}
-            </div>
-            <h3 className="mt-2 text-base font-semibold tracking-tight text-gray-900">{contract.title}</h3>
-            <p className="mt-1 text-xs text-slate-500">
-              {isOwner ? (
-                <>De <strong className="text-slate-700">{contract.establishment?.name}</strong></>
-              ) : (
-                <>Para <strong className="text-slate-700">{contract.owner?.name}</strong></>
-              )}
-              {' · '}
-              {new Date(contract.created_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {isEstablishment && contract.status === 'pending' && !establishmentSigned && !ownerSigned && (
-              <Button size="sm" variant="ghost" onClick={() => onDelete(contract.id)}>
-                Cancelar
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" onClick={() => setExpanded((p) => !p)}>
-              {expanded ? 'Cerrar' : 'Ver'}
-            </Button>
-          </div>
+    <article className="overflow-hidden rounded-[26px] bg-surface">
+      <div className="flex items-start gap-3 px-4 pb-2 pt-4">
+        <IconTile color={meta.color} size={36}><FileSignature size={18} strokeWidth={2.2} /></IconTile>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-[17px] font-semibold leading-[22px] text-label">{contract.title}</h3>
+          <p className="mt-0.5 truncate text-[15px] leading-5 text-label-2">{bajada}</p>
         </div>
+        <EstadoChip tono={meta.tono}>{meta.label}</EstadoChip>
+      </div>
 
-        {contract.status === 'signed' && (
-          <div className="mt-3 rounded-lg border border-success-500/20 bg-success-50 px-3 py-2">
-            <p className="text-xs text-success-700">
-              Firmado electrónicamente por ambas partes.
-            </p>
-          </div>
-        )}
-        {contract.status === 'pending' && (
-          <div className="mt-3 rounded-lg border border-warning-500/20 bg-warning-50 px-3 py-2">
-            <p className="text-xs text-warning-700">{pendingSignatureText}</p>
-          </div>
-        )}
-        {contract.status === 'rejected' && contract.rejection_reason && (
-          <div className="mt-3 rounded-lg border border-danger-500/20 bg-danger-50 px-3 py-2">
-            <p className="text-xs text-danger-700">Motivo: {contract.rejection_reason}</p>
-          </div>
-        )}
+      {contract.status !== 'rejected' && (
+        <div className="py-1">
+          <FilaFirma label={isEstablishment ? 'Tu firma' : estName} at={contract.establishment_signed_at} />
+          <FilaFirma label={isOwner ? 'Tu firma' : ownName} at={contract.signed_at} ultimo />
+        </div>
+      )}
+      {contract.status === 'rejected' && contract.rejection_reason && (
+        <p className="px-4 pb-3 text-[15px] leading-5 text-sys-red-text">Motivo: {contract.rejection_reason}</p>
+      )}
+
+      <div className="ml-4 border-t border-separator">
+        <button
+          type="button"
+          onClick={() => setExpanded((p) => !p)}
+          aria-expanded={expanded}
+          className="flex min-h-[48px] w-full items-center justify-between pr-4 text-[17px] text-tint"
+        >
+          {expanded ? 'Ocultar contrato' : 'Ver contrato'}
+          <Chevron className={cn('shrink-0 text-chevron transition-transform', expanded && 'rotate-90')} />
+        </button>
       </div>
 
       {expanded && (
-        <div className="border-t border-slate-100 bg-slate-50/50 p-5">
-          <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-700">
+        <div className="space-y-4 px-4 pb-4">
+          <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-[18px] bg-fill p-3 font-sans text-[15px] leading-[22px] text-label">
             {contract.body}
           </pre>
 
-          {/* Firmas electrónicas de ambas partes */}
-          <div className="mt-5">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Firma electrónica
-            </p>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <SignatureBlock
-                role={`Establecimiento${contract.establishment?.name ? ` · ${contract.establishment.name}` : ''}`}
-                name={contract.establishment_signed_name}
-                at={contract.establishment_signed_at}
-                url={contract.establishment_signature_url}
-              />
-              <SignatureBlock
-                role={`Propietario${contract.owner?.name ? ` · ${contract.owner.name}` : ''}`}
-                name={contract.signed_name}
-                at={contract.signed_at}
-                url={contract.owner_signature_url}
-              />
-            </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <FirmaImagen
+              role={estName}
+              name={contract.establishment_signed_name}
+              at={contract.establishment_signed_at}
+              url={contract.establishment_signature_url}
+            />
+            <FirmaImagen
+              role={ownName}
+              name={contract.signed_name}
+              at={contract.signed_at}
+              url={contract.owner_signature_url}
+            />
           </div>
 
           {(canSign || canReject) && (
-            <div className="mt-5 flex gap-2">
+            <div className="flex gap-2">
               {canReject && (
-                <Button variant="secondary" className="flex-1" onClick={() => onReject(contract)}>
+                <Button variant="outline" className="flex-1" onClick={() => onReject(contract)}>
                   Rechazar
                 </Button>
               )}
               {canSign && (
-                <Button className="flex-1" iconLeft={<FileSignature className="h-4 w-4" />} onClick={() => onSign(contract)}>
+                <Button className="flex-1" onClick={() => onSign(contract)}>
                   Firmar
                 </Button>
               )}
@@ -202,13 +190,43 @@ function ContractCard({
           )}
         </div>
       )}
-    </Card>
+
+      {canCancel && (
+        <div className="ml-4 border-t border-separator">
+          <button type="button" onClick={() => onDelete(contract)} className="flex min-h-[48px] w-full items-center pr-4 text-[17px] text-sys-red-text">
+            Cancelar contrato
+          </button>
+        </div>
+      )}
+    </article>
   );
 }
 
-// ─────────────────────────── Page ───────────────────────────
+/* ─── Lienzo de firma: toma el ancho de su contenedor ─── */
+function PadFirma({ padRef, onEnd }: { padRef: React.RefObject<SignatureCanvas | null>; onEnd: () => void }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (boxRef.current) setWidth(Math.floor(boxRef.current.clientWidth));
+  }, []);
+  return (
+    <div ref={boxRef} className="overflow-hidden rounded-[26px] bg-white">
+      {width > 0 && (
+        <SignatureCanvas
+          ref={padRef}
+          penColor="black"
+          onEnd={onEnd}
+          canvasProps={{ className: 'block touch-none', width, height: 180 }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ─── Page ─── */
 export default function ContratosPage() {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const { data: contracts, isLoading } = useContracts();
   const { data: propietarios } = usePropietarios();
   const { data: horses } = useHorses();
@@ -236,8 +254,9 @@ export default function ContratosPage() {
   const resetForm = () => {
     setForm({ owner_id: '', horse_id: '', title: 'Contrato de Pensión', body: DEFAULT_BODY });
   };
+  const closeCreate = () => { setShowCreate(false); resetForm(); };
 
-  // Abre el modal de firma autocompletando con el nombre del usuario actual.
+  // Abre la hoja de firma autocompletando con el nombre del usuario actual.
   const openSign = (c: Contract) => {
     setSigningContract(c);
     setSignedName(user?.name ?? '');
@@ -264,77 +283,86 @@ export default function ContratosPage() {
     await signContract.mutateAsync({ id: signingContract.id, signature: file, signed_name: signedName.trim() });
     closeSign();
   };
+  const closeReject = () => { setRejectingContract(null); setRejectReason(''); };
+  const confirmReject = async () => {
+    if (!rejectingContract) return;
+    await rejectContract.mutateAsync({ id: rejectingContract.id, reason: rejectReason });
+    closeReject();
+  };
+  const handleDelete = async (c: Contract) => {
+    const ok = await confirm({ title: 'Cancelar contrato', message: `“${c.title}” se borra y nadie lo va a poder firmar.`, confirmLabel: 'Cancelar contrato', cancelLabel: 'Volver', danger: true });
+    if (ok) deleteContract.mutate(c.id);
+  };
+
+  const pendientes = (contracts ?? []).filter((c) => c.status === 'pending').length;
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-[1100px]">
       <PageHeader
-        title="Contratos de pensión"
-        subtitle="Contratos digitales firmados entre el establecimiento y los propietarios."
+        title="Contratos"
+        subtitle={pendientes > 0 ? `${pendientes} sin cerrar` : 'De pensión, con firma electrónica'}
         action={isEstablishment ? (
-          <Button onClick={() => setShowCreate(true)} iconLeft={<Plus className="h-4 w-4" />}>
+          <Button size="sm" onClick={() => setShowCreate(true)} iconLeft={<Plus className="h-4 w-4" />}>
             Nuevo contrato
           </Button>
         ) : undefined}
       />
 
-      {/* Lista o estados */}
       {isLoading ? (
         <ListSkeleton rows={4} />
       ) : !contracts?.length ? (
-        <EmptyState
-          icon={ContractIllustration}
-          illustration
-          title={isEstablishment ? 'Todavía no creaste contratos' : 'No tenés contratos pendientes'}
-          message={
-            isEstablishment
-              ? 'Generá un contrato digital para que tus propietarios lo firmen sin papel.'
-              : 'Cuando un establecimiento te envíe un contrato, lo verás acá.'
-          }
-          action={isEstablishment ? { label: 'Crear primer contrato', onClick: () => setShowCreate(true) } : undefined}
-        />
+        <div className="rounded-[26px] bg-surface">
+          <EmptyState
+            icon={ContractIllustration}
+            illustration
+            title={isEstablishment ? 'Todavía no creaste contratos' : 'No tenés contratos'}
+            message={isEstablishment ? 'Tus propietarios los firman desde la app, sin papel.' : 'Cuando un establecimiento te mande uno, aparece acá.'}
+            action={isEstablishment ? { label: 'Crear contrato', onClick: () => setShowCreate(true) } : undefined}
+          />
+        </div>
       ) : (
-        <div className="space-y-3">
-          {contracts.map((c) => (
-            <ContractCard
-              key={c.id}
-              contract={c}
-              userId={user?.id ?? ''}
-              onSign={openSign}
-              onReject={setRejectingContract}
-              onDelete={(id) => deleteContract.mutate(id)}
-            />
-          ))}
+        <div className="space-y-7">
+          {GRUPOS.map(({ status, titulo }) => {
+            const items = contracts.filter((c) => c.status === status);
+            if (!items.length) return null;
+            return (
+              <section key={status}>
+                <h2 className="group-header">{titulo}</h2>
+                <div className="grid items-start gap-3 lg:grid-cols-2">
+                  {items.map((c) => (
+                    <ContractCard
+                      key={c.id}
+                      contract={c}
+                      userId={user?.id ?? ''}
+                      onSign={openSign}
+                      onReject={setRejectingContract}
+                      onDelete={handleDelete}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
 
-      {/* ── Modal: crear contrato ── */}
-      <Modal
+      {/* ── Hoja: crear contrato ── */}
+      <Sheet
         open={showCreate}
-        onClose={() => { setShowCreate(false); resetForm(); }}
-        title="Crear contrato"
-        description="El propietario va a recibir una notificación para firmarlo."
+        onClose={closeCreate}
+        title="Nuevo contrato"
         size="xl"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => { setShowCreate(false); resetForm(); }}>
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              form="create-contract-form"
-              loading={createContract.isPending}
-              disabled={!form.owner_id || !form.title}
-            >
-              Crear contrato
-            </Button>
-          </>
-        }
+        formId="create-contract-form"
+        confirmLabel="Crear contrato"
+        confirmLoading={createContract.isPending}
+        confirmDisabled={!form.owner_id || !form.title}
       >
         <form
           id="create-contract-form"
-          className="space-y-4"
+          className="space-y-5"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (!form.owner_id || !form.title) return;
             // Reemplazar tokens del template con los nombres reales antes de enviar.
             const establecimiento = user?.name ?? 'el establecimiento';
             const propietario = (propietarios ?? []).find((p) => p.id === form.owner_id)?.name ?? 'el propietario';
@@ -342,139 +370,88 @@ export default function ContratosPage() {
               .replace(/\{establecimiento\}/g, establecimiento)
               .replace(/\{propietario\}/g, propietario);
             await createContract.mutateAsync({ ...form, body, horse_id: form.horse_id || undefined });
-            setShowCreate(false);
-            resetForm();
+            closeCreate();
           }}
         >
-          <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="Propietario"
-              value={form.owner_id}
-              onChange={(e) => setForm((p) => ({ ...p, owner_id: e.target.value }))}
-              options={(propietarios ?? []).map((p) => ({ value: p.id, label: p.name }))}
-              placeholder="Seleccionar propietario"
-              required
-            />
-            <Select
-              label="Caballo (opcional)"
-              value={form.horse_id}
-              onChange={(e) => setForm((p) => ({ ...p, horse_id: e.target.value }))}
-              options={[
-                { value: '', label: 'Sin caballo específico' },
-                ...(horses ?? []).map((h) => ({ value: h.id, label: h.name })),
-              ]}
-            />
-          </div>
-          <Input
-            label="Título"
-            value={form.title}
-            onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-            required
-          />
-          <Textarea
-            label="Cuerpo del contrato"
-            value={form.body}
-            onChange={(e) => setForm((p) => ({ ...p, body: e.target.value }))}
-            rows={10}
-            required
-          />
+          <FormGroup footer="El propietario recibe un aviso para firmarlo.">
+            <FormRow label="Propietario" htmlFor="ct-owner">
+              <select id="ct-owner" className="field-input" required value={form.owner_id}
+                onChange={(e) => setForm((p) => ({ ...p, owner_id: e.target.value }))}>
+                <option value="">Elegir</option>
+                {(propietarios ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </FormRow>
+            <FormRow label="Caballo" htmlFor="ct-horse">
+              <select id="ct-horse" className="field-input" value={form.horse_id}
+                onChange={(e) => setForm((p) => ({ ...p, horse_id: e.target.value }))}>
+                <option value="">Ninguno en particular</option>
+                {(horses ?? []).map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+              </select>
+            </FormRow>
+            <FormRow label="Título" htmlFor="ct-title">
+              <input id="ct-title" className="field-input" required value={form.title}
+                onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} />
+            </FormRow>
+          </FormGroup>
+          <FormGroup header="Texto del contrato">
+            <div className="px-4">
+              <textarea aria-label="Texto del contrato" className="field-input" rows={12} required value={form.body}
+                onChange={(e) => setForm((p) => ({ ...p, body: e.target.value }))} />
+            </div>
+          </FormGroup>
         </form>
-      </Modal>
+      </Sheet>
 
-      {/* ── Modal: firmar ── */}
-      <Modal
+      {/* ── Hoja: firmar ── */}
+      <Sheet
         open={!!signingContract}
         onClose={closeSign}
-        title="Firma electrónica"
-        description={signingContract ? `“${signingContract.title}”` : undefined}
+        title="Firmar"
+        description={signingContract?.title}
         size="md"
-        footer={
-          <>
-            <Button variant="secondary" onClick={closeSign}>
-              Cancelar
-            </Button>
-            <Button
-              loading={signContract.isPending}
-              disabled={!signedName.trim() || !hasSignature}
-              iconLeft={<FilePen className="h-4 w-4" />}
-              onClick={confirmSign}
-            >
-              Confirmar firma
-            </Button>
-          </>
-        }
+        onConfirm={confirmSign}
+        confirmLabel="Confirmar firma"
+        confirmLoading={signContract.isPending}
+        confirmDisabled={!signedName.trim() || !hasSignature}
       >
-        <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Dibujá tu firma con el mouse o el dedo y escribí tu nombre completo.
-            Quedará registrada con fecha y hora.
-          </p>
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-600">Tu firma</label>
-              <button
-                type="button"
-                onClick={clearSignature}
-                className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-clay-600"
-              >
-                <Eraser className="h-3.5 w-3.5" /> Borrar
-              </button>
+        <div className="space-y-5">
+          <section>
+            <div className="mb-2 flex items-baseline justify-between px-5">
+              <h3 className="text-[15px] font-semibold text-label">Tu firma</h3>
+              <button type="button" onClick={clearSignature} className="text-[15px] text-tint">Borrar</button>
             </div>
-            <div className="overflow-hidden rounded-xl border border-slate-300 bg-white">
-              <SignatureCanvas
-                ref={sigPadRef}
-                penColor="#382514"
-                onEnd={() => setHasSignature(true)}
-                canvasProps={{ className: 'mx-auto block touch-none', width: 460, height: 180 }}
-              />
-            </div>
-          </div>
-
-          <Input
-            label="Tu nombre completo"
-            value={signedName}
-            onChange={(e) => setSignedName(e.target.value)}
-            placeholder="Ej. Juan Pérez"
-          />
+            {signingContract && <PadFirma padRef={sigPadRef} onEnd={() => setHasSignature(true)} />}
+            <p className="mt-2 px-5 text-[13px] leading-[18px] text-label-2">Dibujala con el dedo o el mouse. Queda con fecha y hora.</p>
+          </section>
+          <FormGroup>
+            <FormRow label="Nombre" htmlFor="ct-signed-name">
+              <input id="ct-signed-name" className="field-input" value={signedName} placeholder="Nombre completo"
+                onChange={(e) => setSignedName(e.target.value)} />
+            </FormRow>
+          </FormGroup>
         </div>
-      </Modal>
+      </Sheet>
 
-      {/* ── Modal: rechazar ── */}
-      <Modal
+      {/* ── Hoja: rechazar ── */}
+      <Sheet
         open={!!rejectingContract}
-        onClose={() => { setRejectingContract(null); setRejectReason(''); }}
+        onClose={closeReject}
         title="Rechazar contrato"
         size="sm"
         footer={
-          <>
-            <Button variant="secondary" onClick={() => { setRejectingContract(null); setRejectReason(''); }}>
-              Cancelar
-            </Button>
-            <Button
-              variant="danger"
-              loading={rejectContract.isPending}
-              iconLeft={<X className="h-4 w-4" />}
-              onClick={async () => {
-                if (!rejectingContract) return;
-                await rejectContract.mutateAsync({ id: rejectingContract.id, reason: rejectReason });
-                setRejectingContract(null);
-                setRejectReason('');
-              }}
-            >
-              Confirmar rechazo
-            </Button>
-          </>
+          <Button variant="danger" fullWidth loading={rejectContract.isPending} onClick={confirmReject}>
+            Rechazar
+          </Button>
         }
       >
-        <Textarea
-          label="Motivo del rechazo (opcional)"
-          value={rejectReason}
-          onChange={(e) => setRejectReason(e.target.value)}
-          rows={3}
-          placeholder="¿Hay algo que querés que ajusten antes de firmar?"
-        />
-      </Modal>
+        <FormGroup header="Motivo (opcional)">
+          <div className="px-4">
+            <textarea aria-label="Motivo del rechazo" className="field-input" rows={3} value={rejectReason}
+              placeholder="¿Qué querés que ajusten?"
+              onChange={(e) => setRejectReason(e.target.value)} />
+          </div>
+        </FormGroup>
+      </Sheet>
     </div>
   );
 }

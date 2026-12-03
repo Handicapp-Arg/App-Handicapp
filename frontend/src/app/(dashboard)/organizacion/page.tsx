@@ -1,33 +1,34 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  CheckCircle2, Copy, KeyRound, MessageCircle, Plus, Sparkles, UserMinus,
-} from 'lucide-react';
+import { Copy, KeyRound, Mail, MessageCircle, Plus, UserPlus, X } from 'lucide-react';
 import { OrganizationIllustration } from '@/components/illustrations';
 import {
   useMyOrganizations, useOrganization, useOrgInvitations,
   useCreateInvitation, useCancelInvitation, useRemoveMember, useChangeMemberRole,
   useJoinRequests, useApproveJoinRequest, useRejectJoinRequest, useRequestJoin,
-  ROLE_LABELS, PLAN_LABELS, type OrgRole, type OrgJoinRequest,
+  ROLE_LABELS, PLAN_LABELS, type OrgRole, type OrgJoinRequest, type OrgMember,
 } from '@/hooks/use-organizations';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/lib/toast-context';
-import {
-  PageHeader, EmptyState, Card, Badge, Button, Input, Modal, Select,
-  OrganizacionSkeleton, Avatar, RoleBadge,
-} from '@/components/ui';
+import { useConfirm } from '@/lib/confirm-context';
+import { PageHeader, EmptyState, Button, OrganizacionSkeleton, Avatar } from '@/components/ui';
+import { ErrorState } from '@/components/ui/error-state';
+import { Sheet } from '@/components/nativo/sheet';
+import { GroupedList, ListRow, IconTile, FormGroup, FormRow } from '@/components/nativo/list';
+import { Progress } from '@/components/nativo/controls';
+import { IconCaballo, IconTilde } from '@/components/nativo/icons';
+import { fechaCorta, fechaLarga } from '@/components/nativo/caballo';
 import { cn } from '@/lib/cn';
-import { Container } from '@/components/ui/container';
 
 const ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
-  { value: 'staff',      label: 'Staff',          desc: 'Cuidador / personal de la caballeriza — gestiona caballos y eventos' },
-  { value: 'owner_role', label: 'Propietario',    desc: 'Solo ve los caballos de su propiedad' },
-  { value: 'vet',        label: 'Veterinario',    desc: 'Solo ve los caballos a los que esté asignado' },
-  { value: 'encargado',  label: 'Encargado',      desc: 'Brazo derecho — gestiona caballos, eventos y agenda (sin facturación ni plan)' },
-  { value: 'jinete',     label: 'Jinete',         desc: 'Monta y entrena — ve caballos asignados y registra entrenamientos' },
-  { value: 'peon',       label: 'Peón',           desc: 'Tareas de campo — registra tareas sobre caballos asignados' },
-  { value: 'admin',      label: 'Administrador',  desc: 'Control total sobre la caballeriza' },
+  { value: 'staff',      label: 'Staff',          desc: 'Gestiona caballos y eventos' },
+  { value: 'owner_role', label: 'Propietario',    desc: 'Ve solo sus caballos' },
+  { value: 'vet',        label: 'Veterinario',    desc: 'Ve los caballos que tiene asignados' },
+  { value: 'encargado',  label: 'Encargado',      desc: 'Caballos, eventos y agenda; sin facturación ni plan' },
+  { value: 'jinete',     label: 'Jinete',         desc: 'Ve sus caballos y carga entrenamientos' },
+  { value: 'peon',       label: 'Peón',           desc: 'Carga tareas de sus caballos' },
+  { value: 'admin',      label: 'Administrador',  desc: 'Control total de la caballeriza' },
 ];
 
 // Cupo de caballos por plan (el nombre comercial sale del mapa canónico PLAN_LABELS).
@@ -38,94 +39,61 @@ const PLAN_HORSES: Record<string, string> = {
   enterprise: 'Sin límite',
 };
 
-// ─────────────────────────── KPI Card ───────────────────────────
-function Kpi({
-  label, value, hint, tone = 'neutral',
-}: {
-  label: string;
-  value: React.ReactNode;
-  hint?: React.ReactNode;
-  tone?: 'neutral' | 'gold' | 'success' | 'danger';
-}) {
-  const accent = {
-    neutral: 'text-gray-900',
-    gold:    'text-gold-600',
-    success: 'text-success-700',
-    danger:  'text-danger-700',
-  }[tone];
-  return (
-    <Card className="p-5">
-      <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">{label}</p>
-      <p className={cn('mt-2 text-2xl font-bold tracking-tight', accent)}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-    </Card>
-  );
-}
+// Roles habilitados al aprobar una solicitud de ingreso.
+const JOIN_ROLE_OPTIONS: { value: OrgRole; label: string }[] = [
+  { value: 'jinete',    label: 'Jinete' },
+  { value: 'peon',      label: 'Peón' },
+  { value: 'encargado', label: 'Encargado' },
+  { value: 'vet',       label: 'Veterinario' },
+];
 
-// ─────────────────────────── Plan section ───────────────────────────
-function PlanPanel({
+const IconCorona = (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 7.5 7.5 11 12 4l4.5 7L21 7.5 19 18H5L3 7.5ZM5 20h14v1.5H5V20Z" /></svg>
+);
+
+/* ─── Plan ─── */
+function PlanGroup({
   plan, horseCount, horseLimit, expiresAt,
 }: { plan: string; horseCount: number; horseLimit: number | null; expiresAt: string | null }) {
-  const pct = horseLimit ? Math.min((horseCount / horseLimit) * 100, 100) : 0;
   const isPro = plan !== 'free';
-  const meta = { horses: PLAN_HORSES[plan] ?? '—', price: PLAN_LABELS[plan] ?? plan };
-  const barTone = pct >= 100 ? 'bg-danger-500' : pct >= 80 ? 'bg-warning-500' : 'bg-navy-700';
+  const cerca = !!horseLimit && horseCount / horseLimit >= 0.8;
   // Número de soporte para el CTA "Mejorar plan". Sin número configurado, no se muestra el CTA.
   const supportWhatsapp = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
 
   return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Plan actual</p>
-          <p className="mt-1 text-xl font-bold tracking-tight text-gray-900">{meta.price}</p>
-          <p className="mt-0.5 text-sm text-slate-500">{meta.horses}</p>
-          {expiresAt && isPro && (
-            <p className="mt-2 text-xs text-slate-500">
-              Renueva el {new Date(expiresAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })}
-            </p>
-          )}
-        </div>
-        <Badge tone={isPro ? 'gold' : 'neutral'} dot>
-          {isPro ? 'Activo' : PLAN_LABELS.free}
-        </Badge>
-      </div>
-
-      <div className="mt-5">
-        <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="text-sm font-semibold text-slate-700">
-            {horseCount} {horseLimit ? `de ${horseLimit}` : ''} caballos
-          </span>
-          {horseLimit && pct >= 80 && (
-            <span className="text-xs font-medium text-warning-700">Cerca del límite</span>
-          )}
-        </div>
-        {horseLimit ? (
-          <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-            <div className={cn('h-full rounded-full transition-all', barTone)} style={{ width: `${pct}%` }} />
+    <GroupedList header="Plan" footer={cerca ? 'Estás cerca del límite de caballos.' : undefined}>
+      <ListRow
+        leading={<IconTile color="var(--sys-indigo)">{IconCorona}</IconTile>}
+        title="Plan"
+        value={PLAN_LABELS[plan] ?? plan}
+        subtitle={PLAN_HORSES[plan]}
+      />
+      <li className="group/row flex items-center gap-3 pl-4">
+        <span className="flex shrink-0 py-2.5"><IconTile color="var(--sys-purple)"><IconCaballo size={18} /></IconTile></span>
+        <div className="min-w-0 flex-1 border-b border-separator py-[11px] pr-4 group-last/row:border-b-0">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[17px] text-label">Caballos</span>
+            <span className={cn('text-[17px]', cerca ? 'text-sys-orange-text' : 'text-label-2')}>
+              {horseLimit ? `${horseCount} de ${horseLimit}` : `${horseCount} · sin límite`}
+            </span>
           </div>
-        ) : (
-          <p className="text-xs text-slate-500">Sin límite de caballos</p>
-        )}
-      </div>
-
+          {horseLimit ? <Progress value={horseCount} max={horseLimit} className="mt-2" /> : null}
+        </div>
+      </li>
+      {expiresAt && isPro && <ListRow title="Renueva" value={fechaLarga(expiresAt)} />}
       {!isPro && supportWhatsapp && (
-        <Button
-          className="mt-5 w-full"
-          iconLeft={<Sparkles className="h-4 w-4" />}
+        <ListRow
+          title="Mejorar plan"
+          tint
           onClick={() => window.open(`https://wa.me/${supportWhatsapp}?text=Hola,%20quiero%20mejorar%20el%20plan%20de%20mi%20organizaci%C3%B3n%20en%20HandicApp`, '_blank')}
-        >
-          Mejorar plan
-        </Button>
+        />
       )}
-    </Card>
+    </GroupedList>
   );
 }
 
-// ─────────────────────────── Invite modal ───────────────────────────
-function InviteModal({
-  orgId, open, onClose,
-}: { orgId: string; open: boolean; onClose: () => void }) {
+/* ─── Hoja: invitar ─── */
+function InviteSheet({ orgId, open, onClose }: { orgId: string; open: boolean; onClose: () => void }) {
   const create = useCreateInvitation(orgId);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<OrgRole>('staff');
@@ -174,78 +142,69 @@ function InviteModal({
   };
 
   return (
-    <Modal
+    <Sheet
       open={open}
       onClose={handleClose}
-      title={createdLink ? 'Invitación lista' : 'Invitar miembro'}
-      description={createdLink ? 'Compartí este link con la persona invitada. Válido 7 días.' : 'Generá un link único de invitación y compartilo por el medio que quieras.'}
+      title={createdLink ? 'Invitación lista' : 'Invitar'}
       size="md"
-      footer={
-        createdLink ? (
-          <Button variant="secondary" onClick={handleClose}>Cerrar</Button>
-        ) : (
-          <>
-            <Button variant="secondary" onClick={handleClose}>Cancelar</Button>
-            <Button type="submit" form="invite-form" loading={create.isPending} disabled={!email.trim()}>
-              Generar invitación
-            </Button>
-          </>
-        )
-      }
+      formId={createdLink ? undefined : 'invite-form'}
+      onConfirm={createdLink ? handleClose : undefined}
+      confirmLabel={createdLink ? 'Listo' : 'Generar invitación'}
+      confirmLoading={create.isPending}
+      confirmDisabled={!createdLink && !email.trim()}
     >
       {!createdLink ? (
-        <form id="invite-form" onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            type="email"
-            label="Email"
-            placeholder="ejemplo@email.com"
-            value={email}
-            onChange={(e) => { setEmail(e.target.value); setEmailError(null); }}
-            error={emailError ?? undefined}
-            autoFocus
-            required
-          />
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-slate-700 mb-2">Rol</legend>
-            {ROLE_OPTIONS.map((opt) => (
-              <label
-                key={opt.value}
-                className={cn(
-                  'flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition',
-                  role === opt.value
-                    ? 'border-navy-700 bg-navy-50'
-                    : 'border-slate-200 hover:border-slate-300',
-                )}
-              >
-                <input
-                  type="radio"
-                  name="role"
-                  value={opt.value}
-                  checked={role === opt.value}
-                  onChange={() => setRole(opt.value)}
-                  className="mt-1 h-4 w-4 accent-navy-700"
-                />
-                <div className="flex-1">
-                  <p className="text-sm font-semibold text-slate-900">{opt.label}</p>
-                  <p className="mt-0.5 text-xs text-slate-500 leading-snug">{opt.desc}</p>
-                </div>
-              </label>
-            ))}
+        <form id="invite-form" onSubmit={handleSubmit} className="space-y-5">
+          <FormGroup footer={emailError ? <span className="text-sys-red-text">{emailError}</span> : 'Le generamos un link para que entre.'}>
+            <FormRow label="Email" htmlFor="inv-email">
+              <input
+                id="inv-email"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                className="field-input"
+                placeholder="nombre@email.com"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setEmailError(null); }}
+                required
+              />
+            </FormRow>
+          </FormGroup>
+
+          <fieldset>
+            <legend className="mb-2 pl-5 text-[15px] font-semibold text-label">Rol</legend>
+            <div className="overflow-hidden rounded-[26px] bg-surface">
+              {ROLE_OPTIONS.map((opt) => (
+                <label key={opt.value} className="group/row flex cursor-pointer items-center gap-3 pl-4 hover:bg-[rgba(118,118,128,0.06)]">
+                  <input
+                    type="radio"
+                    name="role"
+                    value={opt.value}
+                    checked={role === opt.value}
+                    onChange={() => setRole(opt.value)}
+                    className="sr-only"
+                  />
+                  <span className="flex min-w-0 flex-1 items-center gap-3 border-b border-separator py-[11px] pr-4 group-last/row:border-b-0">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[17px] leading-[22px] text-label">{opt.label}</span>
+                      <span className="mt-0.5 block text-[13px] leading-[18px] text-label-2">{opt.desc}</span>
+                    </span>
+                    <span className={cn('shrink-0 text-tint', role !== opt.value && 'invisible')}><IconTilde size={20} /></span>
+                  </span>
+                </label>
+              ))}
+            </div>
           </fieldset>
-          {submitError && (
-            <p className="rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700" role="alert">{submitError}</p>
-          )}
+
+          {submitError && <p className="px-5 text-[13px] text-sys-red-text" role="alert">{submitError}</p>}
         </form>
       ) : (
-        <div className="space-y-4">
-          <div className="flex justify-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-success-50">
-              <CheckCircle2 className="h-7 w-7 text-success-500" strokeWidth={1.8} aria-hidden />
-            </div>
+        <div className="space-y-5">
+          <div className="flex flex-col items-center gap-2 pt-2 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--sys-green)] text-white"><IconTilde size={28} /></span>
+            <p className="text-[15px] text-label-2">Compartí el link. Vale 7 días.</p>
           </div>
-          <div className="break-all rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-700">
-            {createdLink}
-          </div>
+          <div className="break-all rounded-[26px] bg-surface px-4 py-3.5 font-mono text-[13px] leading-[18px] text-label">{createdLink}</div>
           <div className="grid grid-cols-2 gap-2">
             <Button onClick={handleCopy} iconLeft={<Copy className="h-4 w-4" />}>
               {copied ? 'Copiado' : 'Copiar link'}
@@ -265,44 +224,55 @@ function InviteModal({
           </div>
         </div>
       )}
-    </Modal>
+    </Sheet>
   );
 }
 
-// ─────────────────────────── Remove member confirm ───────────────────────────
-function ConfirmRemoveModal({
-  open, name, onCancel, onConfirm, loading,
-}: { open: boolean; name: string; onCancel: () => void; onConfirm: () => void; loading?: boolean }) {
+/* ─── Hoja: miembro (cambiar rol, quitar) ─── */
+function MemberSheet({
+  member, isMe, onClose, onChangeRole, onRemove,
+}: {
+  member: OrgMember | null;
+  isMe: boolean;
+  onClose: () => void;
+  onChangeRole: (role: OrgRole) => void;
+  onRemove: () => void;
+}) {
   return (
-    <Modal
-      open={open}
-      onClose={onCancel}
-      title="Quitar miembro"
-      size="sm"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onCancel}>Cancelar</Button>
-          <Button variant="danger" onClick={onConfirm} loading={loading}>Quitar</Button>
-        </>
-      }
-    >
-      <p className="text-sm text-slate-600">
-        <strong className="text-slate-900">{name}</strong> dejará de ser miembro y perderá el acceso. Podés volver a invitarla cuando quieras.
-      </p>
-    </Modal>
+    <Sheet open={!!member} onClose={onClose} title="Miembro" size="md">
+      {member && (
+        <div className="space-y-5">
+          <div className="flex flex-col items-center gap-2 pt-1 text-center">
+            <Avatar name={member.user.name} avatarUrl={member.user.avatar_url} avatarColor={member.user.avatar_color} size="xl" />
+            <div>
+              <p className="text-[20px] font-semibold leading-6 text-label">{member.user.name}</p>
+              <p className="text-[15px] text-label-2">{member.user.email}</p>
+            </div>
+          </div>
+          <GroupedList header="Rol">
+            {ROLE_OPTIONS.map((opt) => (
+              <ListRow
+                key={opt.value}
+                title={opt.label}
+                subtitle={opt.desc}
+                onClick={() => onChangeRole(opt.value)}
+                trailing={<span className={cn('shrink-0 text-tint', member.role_in_org !== opt.value && 'invisible')}><IconTilde size={20} /></span>}
+              />
+            ))}
+          </GroupedList>
+          {!isMe && (
+            <GroupedList>
+              <ListRow title="Quitar de la caballeriza" destructive onClick={onRemove} />
+            </GroupedList>
+          )}
+        </div>
+      )}
+    </Sheet>
   );
 }
 
-// Roles habilitados al aprobar una solicitud de ingreso.
-const JOIN_ROLE_OPTIONS: { value: OrgRole; label: string }[] = [
-  { value: 'jinete',    label: 'Jinete' },
-  { value: 'peon',      label: 'Peón' },
-  { value: 'encargado', label: 'Encargado' },
-  { value: 'vet',       label: 'Veterinario' },
-];
-
-// ─────────────────────────── Join code (haras) ───────────────────────────
-function JoinCodeCard({ code }: { code: string }) {
+/* ─── Código de la caballeriza ─── */
+function JoinCodeGroup({ code }: { code: string }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
 
@@ -314,30 +284,25 @@ function JoinCodeCard({ code }: { code: string }) {
   };
 
   return (
-    <Card className="p-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">
-            Código de la caballeriza
-          </p>
-          <p className="mt-2 font-mono text-3xl font-bold tracking-[0.2em] text-gray-900">{code}</p>
-          <p className="mt-1.5 text-xs text-slate-500">
-            Compartí este código para que se unan a tu caballeriza.
-          </p>
-        </div>
-        <Button
-          variant="secondary"
-          iconLeft={<Copy className="h-4 w-4" />}
+    <section>
+      <h2 className="group-header">Código de la caballeriza</h2>
+      <div className="flex items-center justify-between gap-3 rounded-[26px] bg-surface py-3 pl-5 pr-3">
+        <span className="truncate font-mono text-[28px] font-bold tracking-[0.18em] text-label">{code}</span>
+        <button
+          type="button"
           onClick={handleCopy}
+          className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-tint-soft px-3.5 text-[15px] font-semibold text-tint"
         >
-          {copied ? 'Copiado' : 'Copiar código'}
-        </Button>
+          {copied ? <IconTilde size={16} /> : <Copy className="h-4 w-4" aria-hidden />}
+          {copied ? 'Copiado' : 'Copiar'}
+        </button>
       </div>
-    </Card>
+      <p className="mt-2 px-5 text-[13px] leading-[18px] text-label-2">Con este código piden entrar; vos aprobás.</p>
+    </section>
   );
 }
 
-// ─────────────────────────── Join requests (admin) ───────────────────────────
+/* ─── Solicitudes de ingreso (admin) ─── */
 function JoinRequestRow({
   req, onApprove, onReject, loading,
 }: {
@@ -348,43 +313,52 @@ function JoinRequestRow({
 }) {
   const [role, setRole] = useState<OrgRole>('jinete');
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-gray-900">{req.requester.name}</p>
-        <p className="mt-0.5 truncate text-xs text-slate-500">
-          {req.requester.email}
-          {' · '}pidió el {new Date(req.created_at).toLocaleDateString('es-AR')}
-        </p>
-        {req.message && (
-          <p className="mt-1 line-clamp-3 text-xs italic text-slate-500">“{req.message}”</p>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <div className="w-36">
-          <Select
+    <li className="group/row flex gap-3 pl-4">
+      <span className="shrink-0 pt-3"><Avatar name={req.requester.name} size="md" /></span>
+      <div className="min-w-0 flex-1 border-b border-separator py-3 pr-4 group-last/row:border-b-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-[17px] font-semibold leading-[22px] text-label">{req.requester.name}</p>
+            <p className="truncate text-[15px] leading-5 text-label-2">{req.requester.email}</p>
+          </div>
+          <span className="shrink-0 text-[15px] text-label-2">{fechaCorta(req.created_at)}</span>
+        </div>
+        {req.message && <p className="mt-1.5 line-clamp-3 text-[15px] leading-5 text-label">“{req.message}”</p>}
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor={`jr-role-${req.id}`}>Rol para {req.requester.name}</label>
+          <select
+            id={`jr-role-${req.id}`}
             value={role}
             onChange={(e) => setRole(e.target.value as OrgRole)}
-            options={JOIN_ROLE_OPTIONS}
-            aria-label={`Rol para ${req.requester.name}`}
-          />
+            className="h-[34px] appearance-none rounded-full bg-fill pl-3.5 pr-8 text-[15px] font-semibold text-label"
+          >
+            {JOIN_ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" className="pointer-events-none -ml-7 mr-2 text-label-3"><path d="m7 15 5 5 5-5M7 9l5-5 5 5" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <span className="flex-1" />
+          <button
+            type="button"
+            onClick={onReject}
+            aria-label={`Rechazar solicitud de ${req.requester.name}`}
+            className="h-[34px] rounded-full bg-fill px-3.5 text-[15px] font-semibold text-label"
+          >
+            Rechazar
+          </button>
+          <button
+            type="button"
+            onClick={() => onApprove(role)}
+            disabled={loading}
+            className="h-[34px] rounded-full bg-tint px-3.5 text-[15px] font-semibold text-white disabled:opacity-50"
+          >
+            {loading ? '…' : 'Aprobar'}
+          </button>
         </div>
-        <Button size="sm" onClick={() => onApprove(role)} loading={loading}>
-          Aprobar
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={onReject}
-          aria-label={`Rechazar solicitud de ${req.requester.name}`}
-        >
-          Rechazar
-        </Button>
       </div>
     </li>
   );
 }
 
-function JoinRequestsCard({ orgId }: { orgId: string }) {
+function JoinRequestsGroup({ orgId, className }: { orgId: string; className?: string }) {
   const toast = useToast();
   const { data: requests } = useJoinRequests(orgId);
   const approve = useApproveJoinRequest(orgId);
@@ -394,43 +368,36 @@ function JoinRequestsCard({ orgId }: { orgId: string }) {
   if (pending.length === 0) return null;
 
   return (
-    <Card padded={false} className="overflow-hidden border-clay-500/30 bg-clay-50/40">
-      <div className="border-b border-clay-500/20 px-5 py-3">
-        <p className="text-xs font-semibold uppercase tracking-widest text-clay-600 dark:text-clay-300">
-          Solicitudes de ingreso ({pending.length})
-        </p>
-      </div>
-      <ul className="divide-y divide-clay-500/10">
-        {pending.map((req) => (
-          <JoinRequestRow
-            key={req.id}
-            req={req}
-            loading={approve.isPending}
-            onApprove={async (role) => {
-              try {
-                await approve.mutateAsync({ requestId: req.id, role_in_org: role });
-                toast.success(`${req.requester.name} se unió a la caballeriza`);
-              } catch {
-                toast.error('No pudimos aprobar la solicitud');
-              }
-            }}
-            onReject={async () => {
-              try {
-                await reject.mutateAsync(req.id);
-                toast.success('Solicitud rechazada');
-              } catch {
-                toast.error('No pudimos rechazar la solicitud');
-              }
-            }}
-          />
-        ))}
-      </ul>
-    </Card>
+    <GroupedList className={className} header={`Solicitudes de ingreso · ${pending.length}`} footer="Al aprobar, elegís su rol.">
+      {pending.map((req) => (
+        <JoinRequestRow
+          key={req.id}
+          req={req}
+          loading={approve.isPending}
+          onApprove={async (role) => {
+            try {
+              await approve.mutateAsync({ requestId: req.id, role_in_org: role });
+              toast.success(`${req.requester.name} se unió a la caballeriza`);
+            } catch {
+              toast.error('No pudimos aprobar la solicitud');
+            }
+          }}
+          onReject={async () => {
+            try {
+              await reject.mutateAsync(req.id);
+              toast.success('Solicitud rechazada');
+            } catch {
+              toast.error('No pudimos rechazar la solicitud');
+            }
+          }}
+        />
+      ))}
+    </GroupedList>
   );
 }
 
-// ─────────────────────────── Join org with code (sin caballeriza) ───────────────────────────
-function JoinOrgCard() {
+/* ─── Unirme con código (sin caballeriza) ─── */
+function JoinOrgGroup() {
   const toast = useToast();
   const requestJoin = useRequestJoin();
   const [code, setCode] = useState('');
@@ -458,57 +425,45 @@ function JoinOrgCard() {
 
   if (sent) {
     return (
-      <Card className="p-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-success-50">
-            <CheckCircle2 className="h-7 w-7 text-success-500" strokeWidth={1.8} aria-hidden />
-          </div>
-          <p className="text-sm font-semibold text-gray-900">Solicitud enviada</p>
-          <p className="text-sm text-slate-500">
-            Le avisamos al establecimiento. Vas a poder entrar cuando aprueben tu ingreso.
-          </p>
-          <Button variant="secondary" onClick={() => setSent(false)}>
-            Enviar otra solicitud
-          </Button>
-        </div>
-      </Card>
+      <div className="flex flex-col items-center gap-2 rounded-[26px] bg-surface px-6 py-8 text-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--sys-green)] text-white"><IconTilde size={28} /></span>
+        <p className="mt-1 text-[20px] font-semibold leading-6 text-label">Solicitud enviada</p>
+        <p className="text-[15px] leading-5 text-label-2">Vas a poder entrar cuando la aprueben.</p>
+        <Button size="sm" variant="secondary" className="mt-3" onClick={() => setSent(false)}>
+          Enviar otra
+        </Button>
+      </div>
     );
   }
 
   return (
-    <Card className="p-6">
-      <div className="flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-clay-50 text-clay-600 dark:text-clay-300">
-          <KeyRound className="h-5 w-5" aria-hidden />
-        </div>
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-gray-900">Unirme a una caballeriza</p>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Pedí el código a tu establecimiento e ingresalo para solicitar el ingreso.
-          </p>
-        </div>
-      </div>
-      <form onSubmit={handleSubmit} className="mt-4 flex flex-wrap items-end gap-3">
-        <div className="min-w-[12rem] flex-1">
-          <Input
-            label="Código de la caballeriza"
-            placeholder="Ej: ABC123"
+    <form onSubmit={handleSubmit}>
+      <FormGroup
+        header="Unirme a una caballeriza"
+        footer={error ? <span className="text-sys-red-text">{error}</span> : 'Pedile el código a tu establecimiento.'}
+      >
+        <FormRow label={<span className="flex items-center gap-2"><IconTile color="var(--sys-gray)"><KeyRound size={16} aria-hidden /></IconTile>Código</span>} htmlFor="join-code">
+          <input
+            id="join-code"
+            className="field-input font-mono uppercase tracking-widest"
+            placeholder="ABC123"
+            autoCapitalize="characters"
             value={code}
             onChange={(e) => { setCode(e.target.value); setError(null); }}
-            error={error ?? undefined}
           />
-        </div>
-        <Button type="submit" loading={requestJoin.isPending} disabled={!code.trim()}>
-          Enviar solicitud
-        </Button>
-      </form>
-    </Card>
+          <Button type="submit" size="sm" className="shrink-0" loading={requestJoin.isPending} disabled={!code.trim()}>
+            Enviar
+          </Button>
+        </FormRow>
+      </FormGroup>
+    </form>
   );
 }
 
-// ─────────────────────────── Page ───────────────────────────
+/* ─── Página ─── */
 export default function OrganizacionPage() {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const { data: myOrgs, isLoading: loadingOrgs, error: orgsError } = useMyOrganizations();
   const orgId = myOrgs?.[0]?.id ?? null;
   const { data: org, isLoading: loadingOrg, error: orgError } = useOrganization(orgId);
@@ -516,40 +471,33 @@ export default function OrganizacionPage() {
   const removeMember = useRemoveMember(orgId ?? '');
   const cancelInv = useCancelInvitation(orgId ?? '');
   const changeRole = useChangeMemberRole(orgId ?? '');
+  const toast = useToast();
   const [showInvite, setShowInvite] = useState(false);
-  const [memberToRemove, setMemberToRemove] = useState<{ id: string; name: string } | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
 
   if (loadingOrgs || loadingOrg) return <OrganizacionSkeleton />;
 
   if (orgsError || orgError) {
     return (
-      <Container width="narrow" className="space-y-6">
-        <PageHeader title="Organización" />
-        <Card>
-          <p className="text-sm font-semibold text-danger-700">No pudimos cargar tu organización.</p>
-          <p className="mt-1 text-sm text-slate-500">
-            Revisá tu conexión y volvé a intentar. Si persiste, contactanos.
-          </p>
-          <Button className="mt-4" variant="secondary" onClick={() => window.location.reload()}>
-            Reintentar
-          </Button>
-        </Card>
-      </Container>
+      <div className="mx-auto max-w-3xl">
+        <PageHeader title="Caballeriza" />
+        <ErrorState onRetry={() => window.location.reload()} />
+      </div>
     );
   }
 
   if (!org) {
     return (
-      <Container width="narrow" className="space-y-6">
-        <PageHeader title="Organización" />
-        <JoinOrgCard />
+      <div className="mx-auto max-w-3xl space-y-7">
+        <PageHeader title="Caballeriza" />
+        <JoinOrgGroup />
         <EmptyState
           icon={OrganizationIllustration}
           illustration
-          title="Todavía no pertenecés a ninguna organización"
-          message="Las organizaciones permiten al establecimiento centralizar el plan, los miembros y los caballos. Si te invitaron, abrí el link de invitación; si querés crear una, escribinos."
+          title="Todavía no estás en ninguna caballeriza"
+          message="Si te invitaron, abrí el link de la invitación."
         />
-      </Container>
+      </div>
     );
   }
 
@@ -557,158 +505,133 @@ export default function OrganizacionPage() {
   const isAdmin = myMember?.role_in_org === 'admin';
   const isOwner = org.owner_id === user?.id;
   const canInvite = isAdmin || isOwner;
+  const selected = org.members.find((m) => m.id === memberId) ?? null;
+
+  const quitar = async (m: OrgMember) => {
+    const ok = await confirm({
+      title: `¿Quitar a ${m.user.name}?`,
+      message: 'Pierde el acceso a la caballeriza. Podés volver a invitarla cuando quieras.',
+      confirmLabel: 'Quitar',
+      danger: true,
+    });
+    if (!ok) return;
+    await removeMember.mutateAsync(m.id);
+    setMemberId(null);
+  };
+
+  const copiarInvitacion = async (token: string) => {
+    await navigator.clipboard.writeText(`${window.location.origin}/invitacion/${token}`);
+    toast.success('Link copiado');
+  };
 
   return (
-    <Container width="content" className="space-y-6">
+    <div className="mx-auto max-w-[1100px]">
       <PageHeader
         title={org.name}
-        subtitle="Tu organización en HandicApp"
-        badge={{ label: PLAN_LABELS[org.plan], tone: org.plan !== 'free' ? 'gold' : 'neutral' }}
-        action={canInvite && (
-          <Button onClick={() => setShowInvite(true)} iconLeft={<Plus className="h-4 w-4" />}>
-            Invitar miembro
-          </Button>
-        )}
+        subtitle={`Caballeriza · ${org.members.length} miembro${org.members.length === 1 ? '' : 's'}`}
+        action={canInvite ? (
+          <span className="hidden sm:block">
+            <Button size="sm" onClick={() => setShowInvite(true)} iconLeft={<UserPlus className="h-4 w-4" />}>
+              Invitar
+            </Button>
+          </span>
+        ) : undefined}
       />
 
-      {/* KPIs + Plan */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="grid grid-cols-2 gap-4 md:col-span-2">
-          <Kpi label="Caballos" value={org.horse_count} hint={org.horse_limit ? `de ${org.horse_limit} permitidos` : 'sin límite'} />
-          <Kpi label="Miembros" value={org.members.length} hint="activos" />
+      {/* Celular: una columna en el orden de la app. Compu: dos columnas. */}
+      <div className="flex flex-col gap-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5">
+        <div className="contents lg:flex lg:flex-col lg:gap-7">
+          <div className="order-1 lg:order-none">
+            <PlanGroup plan={org.plan} horseCount={org.horse_count} horseLimit={org.horse_limit} expiresAt={org.plan_expires_at} />
+          </div>
+
+          {invitations && invitations.length > 0 && (
+            <GroupedList className="order-4 lg:order-none" header={`Invitaciones pendientes · ${invitations.length}`}>
+              {invitations.map((inv) => (
+                <ListRow
+                  key={inv.id}
+                  leading={<span className="flex h-10 w-10 items-center justify-center rounded-full bg-fill text-label-2"><Mail size={18} aria-hidden /></span>}
+                  title={inv.email}
+                  subtitle={`${ROLE_LABELS[inv.role_in_org]} · vence el ${fechaCorta(inv.expires_at)}`}
+                  trailing={
+                    <span className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => copiarInvitacion(inv.token)}
+                        aria-label={`Copiar link de ${inv.email}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-tint-soft text-tint"
+                      >
+                        <Copy size={15} aria-hidden />
+                      </button>
+                      {canInvite && (
+                        <button
+                          type="button"
+                          onClick={() => cancelInv.mutate(inv.id)}
+                          aria-label={`Cancelar invitación de ${inv.email}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-fill text-label-2 hover:text-sys-red-text"
+                        >
+                          <X size={15} aria-hidden />
+                        </button>
+                      )}
+                    </span>
+                  }
+                />
+              ))}
+            </GroupedList>
+          )}
+
+          {canInvite && org.join_code && (
+            <div className="order-5 lg:order-none"><JoinCodeGroup code={org.join_code} /></div>
+          )}
         </div>
-        <PlanPanel
-          plan={org.plan}
-          horseCount={org.horse_count}
-          horseLimit={org.horse_limit}
-          expiresAt={org.plan_expires_at}
-        />
+
+        <div className="contents lg:flex lg:flex-col lg:gap-7">
+          {canInvite && orgId && <JoinRequestsGroup orgId={orgId} className="order-2 lg:order-none" />}
+
+          <GroupedList
+            className="order-3 lg:order-none"
+            header="Miembros"
+            headerAction={<span className="text-[15px] text-label-2">{org.members.length}</span>}
+          >
+            {org.members.map((member) => {
+              const isOrgOwner = member.user_id === org.owner_id;
+              const isMe = member.user_id === user?.id;
+              const editable = canInvite && !isOrgOwner;
+              return (
+                <ListRow
+                  key={member.id}
+                  onClick={editable ? () => setMemberId(member.id) : undefined}
+                  chevron={editable}
+                  leading={<Avatar name={member.user.name} avatarUrl={member.user.avatar_url} avatarColor={member.user.avatar_color} size="md" />}
+                  title={<>{member.user.name}{isMe && <span className="text-label-2"> (vos)</span>}</>}
+                  subtitle={ROLE_LABELS[member.role_in_org]}
+                  trailing={isOrgOwner ? (
+                    <span className="shrink-0 rounded-full bg-fill px-2.5 py-1 text-[13px] font-semibold text-label-2">Dueño</span>
+                  ) : undefined}
+                />
+              );
+            })}
+            {canInvite && (
+              <ListRow
+                onClick={() => setShowInvite(true)}
+                leading={<span className="flex h-10 w-10 items-center justify-center rounded-full bg-tint-soft text-tint"><Plus size={20} aria-hidden /></span>}
+                title="Invitar miembro"
+                tint
+              />
+            )}
+          </GroupedList>
+        </div>
       </div>
 
-      {/* Código de la caballeriza */}
-      {canInvite && org.join_code && <JoinCodeCard code={org.join_code} />}
+      {orgId && <InviteSheet orgId={orgId} open={showInvite} onClose={() => setShowInvite(false)} />}
 
-      {/* Invitaciones pendientes */}
-      {invitations && invitations.length > 0 && (
-        <Card padded={false} className="overflow-hidden border-warning-500/30 bg-warning-50/40">
-          <div className="border-b border-warning-500/20 px-5 py-3">
-            <p className="text-xs font-semibold uppercase tracking-widest text-warning-700">
-              Invitaciones pendientes ({invitations.length})
-            </p>
-          </div>
-          <ul className="divide-y divide-warning-500/10">
-            {invitations.map((inv) => (
-              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-gray-900">{inv.email}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {ROLE_LABELS[inv.role_in_org]} · expira el {new Date(inv.expires_at).toLocaleDateString('es-AR')}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => navigator.clipboard.writeText(`${window.location.origin}/invitacion/${inv.token}`)}
-                  >
-                    Copiar link
-                  </Button>
-                  {canInvite && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => cancelInv.mutate(inv.id)}
-                      aria-label={`Cancelar invitación de ${inv.email}`}
-                    >
-                      Cancelar
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {/* Solicitudes de ingreso */}
-      {canInvite && orgId && <JoinRequestsCard orgId={orgId} />}
-
-      {/* Miembros */}
-      <Card padded={false} className="overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-gray-900">
-            Miembros <span className="font-normal text-slate-400">({org.members.length})</span>
-          </h2>
-        </div>
-        <ul className="divide-y divide-slate-100">
-          {org.members.map((member) => {
-            const isOrgOwner = member.user_id === org.owner_id;
-            const isMe = member.user_id === user?.id;
-            return (
-              <li key={member.id} className="flex items-center gap-3 px-5 py-3.5">
-                <Avatar
-                  name={member.user.name}
-                  avatarUrl={member.user.avatar_url}
-                  avatarColor={member.user.avatar_color}
-                  size="md"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-gray-900">
-                    {member.user.name}
-                    {isMe && <span className="ml-2 text-[10px] font-normal text-slate-400">(vos)</span>}
-                  </p>
-                  <p className="truncate text-xs text-slate-400">{member.user.email}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {canInvite && !isOrgOwner ? (
-                    <div className="w-36">
-                      <Select
-                        value={member.role_in_org}
-                        onChange={(e) =>
-                          changeRole.mutate({ memberId: member.id, role_in_org: e.target.value as OrgRole })
-                        }
-                        options={ROLE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-                        aria-label={`Cambiar rol de ${member.user.name}`}
-                      />
-                    </div>
-                  ) : isOrgOwner ? (
-                    <RoleBadge role="owner_role" label="Dueño" />
-                  ) : (
-                    <RoleBadge role={member.role_in_org} label={ROLE_LABELS[member.role_in_org]} />
-                  )}
-                  {canInvite && !isOrgOwner && !isMe && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconLeft={<UserMinus className="h-3.5 w-3.5" />}
-                      onClick={() => setMemberToRemove({ id: member.id, name: member.user.name })}
-                      aria-label={`Quitar a ${member.user.name}`}
-                    >
-                      Quitar
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
-
-      {orgId && (
-        <InviteModal orgId={orgId} open={showInvite} onClose={() => setShowInvite(false)} />
-      )}
-      <ConfirmRemoveModal
-        open={!!memberToRemove}
-        name={memberToRemove?.name ?? ''}
-        loading={removeMember.isPending}
-        onCancel={() => setMemberToRemove(null)}
-        onConfirm={async () => {
-          if (memberToRemove) {
-            await removeMember.mutateAsync(memberToRemove.id);
-            setMemberToRemove(null);
-          }
-        }}
+      <MemberSheet
+        member={selected}
+        isMe={selected?.user_id === user?.id}
+        onClose={() => setMemberId(null)}
+        onChangeRole={(role) => selected && role !== selected.role_in_org && changeRole.mutate({ memberId: selected.id, role_in_org: role })}
+        onRemove={() => selected && quitar(selected)}
       />
-    </Container>
+    </div>
   );
 }

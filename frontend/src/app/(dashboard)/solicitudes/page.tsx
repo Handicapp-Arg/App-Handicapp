@@ -8,17 +8,18 @@ import {
   useRejectBoardingRequest,
   type BoardingRequest,
 } from '@/hooks/use-boarding-requests';
-import { Horse } from '@phosphor-icons/react';
 import { Inbox } from 'lucide-react';
-import {
-  PageHeader, Badge, Button, EmptyState, ListSkeleton, type BadgeTone,
-} from '@/components/ui';
+import { PageHeader, EmptyState, ListSkeleton } from '@/components/ui';
+import { Segmented, EstadoChip } from '@/components/nativo/controls';
+import { IconTile } from '@/components/nativo/list';
+import { IconCaballo } from '@/components/nativo/icons';
+import { fechaCorta } from '@/components/nativo/caballo';
 
-/* ─── Status ─── */
-const STATUS_META: Record<BoardingRequest['status'], { label: string; tone: BadgeTone }> = {
-  pending:  { label: 'Pendiente',  tone: 'warning' },
-  accepted: { label: 'Aceptada',  tone: 'success' },
-  rejected: { label: 'Rechazada', tone: 'danger' },
+/* ─── Estado ─── */
+const STATUS_META: Record<BoardingRequest['status'], { label: string; tono: 'ok' | 'alerta' | 'aviso' }> = {
+  pending:  { label: 'Pendiente', tono: 'aviso' },
+  accepted: { label: 'Aceptada',  tono: 'ok' },
+  rejected: { label: 'Rechazada', tono: 'alerta' },
 };
 
 type Filter = 'all' | BoardingRequest['status'];
@@ -29,8 +30,8 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'rejected', label: 'Rechazadas' },
 ];
 
-/* ─── Card ─── */
-function RequestCard({
+/* ─── Fila ─── */
+function RequestRow({
   req,
   isEstab,
   onAccept,
@@ -44,68 +45,52 @@ function RequestCard({
   pending: boolean;
 }) {
   const meta = STATUS_META[req.status];
-  const dateStr = new Date(req.created_at).toLocaleDateString('es-AR', {
-    day: '2-digit', month: 'short', year: 'numeric',
-  });
+  const quien = isEstab
+    ? [req.requester?.name, req.requester?.email].filter(Boolean).join(' · ')
+    : `A ${req.establishment?.name ?? '—'}`;
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-surface-border bg-[var(--surface-card)] p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-start sm:justify-between">
-      <div className="flex items-start gap-4 min-w-0">
-        {/* Ícono caballo */}
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-500">
-          <Horse size={22} weight="regular" />
-        </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-gray-900">
-              {req.horse?.name ?? '—'}
-            </p>
-            <Badge tone={meta.tone}>{meta.label}</Badge>
+    <li className="group/req flex gap-3 pl-4">
+      <span className="flex shrink-0 pt-3">
+        <IconTile color="var(--sys-indigo)" size={36}><IconCaballo size={20} /></IconTile>
+      </span>
+      <div className="min-w-0 flex-1 border-b border-separator py-3 pr-4 group-last/req:border-b-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-[17px] font-semibold leading-[22px] text-label">{req.horse?.name ?? '—'}</p>
+            <p className="mt-0.5 truncate text-[15px] leading-5 text-label-2">{quien}</p>
           </div>
+          <span className="shrink-0 pt-0.5 text-[15px] text-label-2">{fechaCorta(req.created_at)}</span>
+        </div>
 
-          {isEstab ? (
-            <p className="mt-0.5 text-xs text-gray-500">
-              Solicitado por <span className="font-medium text-gray-700">{req.requester?.name}</span>
-              {req.requester?.email && <span className="text-gray-400"> · {req.requester.email}</span>}
-            </p>
-          ) : (
-            <p className="mt-0.5 text-xs text-gray-500">
-              A <span className="font-medium text-gray-700">{req.establishment?.name ?? '—'}</span>
-            </p>
+        {req.message && <p className="mt-1.5 text-[15px] leading-5 text-label">“{req.message}”</p>}
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <EstadoChip tono={meta.tono}>{meta.label}</EstadoChip>
+          {/* Acciones: solo el establecimiento, con la solicitud pendiente */}
+          {isEstab && req.status === 'pending' && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => onReject(req.id)}
+                className="h-[34px] rounded-full bg-fill px-3.5 text-[15px] font-semibold text-sys-red-text disabled:opacity-50"
+              >
+                Rechazar
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => onAccept(req.id)}
+                className="h-[34px] rounded-full bg-tint px-3.5 text-[15px] font-semibold text-white disabled:opacity-50"
+              >
+                {pending ? '…' : 'Aceptar'}
+              </button>
+            </div>
           )}
-
-          {req.message && (
-            <p className="mt-1.5 rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 italic">
-              "{req.message}"
-            </p>
-          )}
-
-          <p className="mt-1.5 text-[11px] text-gray-400">{dateStr}</p>
         </div>
       </div>
-
-      {/* Acciones — solo para establecimiento con solicitud pendiente */}
-      {isEstab && req.status === 'pending' && (
-        <div className="flex shrink-0 gap-2">
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={pending}
-            onClick={() => onReject(req.id)}
-          >
-            Rechazar
-          </Button>
-          <Button
-            size="sm"
-            disabled={pending}
-            loading={pending}
-            onClick={() => onAccept(req.id)}
-          >
-            Aceptar
-          </Button>
-        </div>
-      )}
-    </div>
+    </li>
   );
 }
 
@@ -138,63 +123,53 @@ export default function SolicitudesPage() {
     setActingId(null);
   };
 
+  const subtitulo = pendingCount > 0
+    ? `${pendingCount} pendiente${pendingCount > 1 ? 's' : ''}`
+    : isEstab ? 'Pedidos para traer caballos' : 'Las que enviaste';
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Solicitudes de pensión"
-        subtitle={isEstab ? 'Propietarios que quieren traer sus caballos a tu establecimiento' : 'Tus solicitudes de pensión enviadas'}
-        badge={pendingCount > 0 ? { label: `${pendingCount} pendiente${pendingCount > 1 ? 's' : ''}`, tone: 'warning' } : undefined}
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Solicitudes de pensión" subtitle={subtitulo} />
+
+      <Segmented
+        ariaLabel="Filtrar solicitudes"
+        value={filter}
+        onChange={setFilter}
+        scroll
+        className="mb-5 sm:max-w-lg"
+        options={FILTERS.map((f) => ({ ...f, badge: f.value === 'pending' ? pendingCount : undefined }))}
       />
 
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            onClick={() => setFilter(f.value)}
-            className={`rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-              filter === f.value
-                ? 'bg-clay-500 text-white border-transparent shadow-sm'
-                : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-            }`}
-          >
-            {f.label}
-            {f.value === 'pending' && pendingCount > 0 && (
-              <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-[10px] text-white">
-                {pendingCount}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Contenido */}
       {isLoading ? (
         <ListSkeleton rows={4} />
       ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title="Sin solicitudes"
-          message={
-            filter !== 'all'
-              ? `No hay solicitudes ${STATUS_META[filter as BoardingRequest['status']]?.label.toLowerCase() ?? ''}.`
-              : isEstab
-              ? 'Cuando un propietario solicite traer su caballo, aparecerá aquí.'
-              : 'Buscá establecimientos en el Directorio para enviar solicitudes.'
-          }
-        />
+        <div className="rounded-[26px] bg-surface">
+          <EmptyState
+            icon={Inbox}
+            title="Sin solicitudes"
+            message={
+              filter !== 'all'
+                ? `No hay solicitudes ${FILTERS.find((f) => f.value === filter)?.label.toLowerCase() ?? ''}.`
+                : isEstab
+                ? 'Cuando un propietario pida traer su caballo, aparece acá.'
+                : 'Buscá establecimientos en el Directorio para enviar una.'
+            }
+          />
+        </div>
       ) : (
-        <div className="grid gap-4 sm:gap-5 lg:gap-6 grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
-          {filtered.map((req) => (
-            <RequestCard
-              key={req.id}
-              req={req}
-              isEstab={isEstab}
-              onAccept={handleAccept}
-              onReject={handleReject}
-              pending={actingId === req.id}
-            />
-          ))}
+        <div className="overflow-hidden rounded-[26px] bg-surface">
+          <ul>
+            {filtered.map((req) => (
+              <RequestRow
+                key={req.id}
+                req={req}
+                isEstab={isEstab}
+                onAccept={handleAccept}
+                onReject={handleReject}
+                pending={actingId === req.id}
+              />
+            ))}
+          </ul>
         </div>
       )}
     </div>
