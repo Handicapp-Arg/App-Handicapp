@@ -36,7 +36,7 @@
  */
 import { createContext, createElement, useContext, type Context } from 'react';
 import { StyleSheet, type TextStyle } from 'react-native';
-import { fontFamily } from './fonts';
+import { fontFamily, usaFuenteSistema } from './fonts';
 
 /** Peso declarado → variante de Inter que hay que usar de verdad. */
 const VARIANTE: Record<string, string> = {
@@ -72,6 +72,8 @@ for (const familia of Object.values(fontFamily)) {
  *   negrita volvería a peso normal).
  */
 function resolver(style: unknown, anidado: boolean): TextStyle | null {
+  // iOS: SF Pro del sistema. No se fija familia; solo queda el tope de escala.
+  if (usaFuenteSistema) return null;
   const plano = StyleSheet.flatten(style as TextStyle | undefined) as TextStyle | undefined;
   // Quien declara la familia a mano manda: no se le pisa.
   if (plano?.fontFamily) return null;
@@ -92,6 +94,7 @@ function resolver(style: unknown, anidado: boolean): TextStyle | null {
 const YA_RESUELTO = new Map<string, TextStyle | null>();
 
 function familiaPara(style: unknown, anidado: boolean): TextStyle | null {
+  if (usaFuenteSistema) return null;
   // Sin estilo no hay nada que mirar: va la variante normal.
   if (style == null) return anidado ? null : ESTILO_FAMILIA[fontFamily.regular];
 

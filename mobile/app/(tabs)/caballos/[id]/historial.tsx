@@ -1,16 +1,13 @@
-import { useState, useMemo, useCallback, memo } from 'react';
-import { View, Text, StyleSheet, FlatList, ScrollView, TextInput } from 'react-native';
+import { useState, useMemo, memo } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, RefreshControl, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  MessageCircle, ArrowUp, X, Plus, HeartPulse, Activity, ClipboardCheck, Receipt, StickyNote,
+  ArrowUp, X, Plus, Activity, ClipboardCheck, DollarSign, StickyNote, Trash2, Calendar, Flag, Bell,
   type LucideIcon,
 } from 'lucide-react-native';
-import Animated from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 
 import { useHorse } from '../../../../hooks/use-horses';
-import { useEventsByHorse } from '../../../../hooks/use-events';
+import { useEventsByHorse, useDeleteEvent } from '../../../../hooks/use-events';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '../../../../hooks/use-event-comments';
 import { TrainingMetricsPanel } from '../../../../components/TrainingMetricsPanel';
 import { Avatar } from '../../../../components/Avatar';
@@ -18,26 +15,31 @@ import { useAuth } from '../../../../lib/auth';
 import { haptic } from '../../../../lib/haptics';
 import { useToast } from '../../../../components/Toast';
 import { formatCurrency } from '../../../../lib/currency';
-import { colors, makeEventTypeColors } from '../../../../lib/colors';
-import { fechaHumana, hora } from '../../../../lib/fechas';
+import { makeEventTypeColors, type EventTypeStyle } from '../../../../lib/colors';
+import { hora } from '../../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { space, text, weight, touch, radius, brandShadow } from '../../../../styles/tokens';
-import { entradaLista } from '../../../../styles/motion';
-import { ScreenHeader } from '../../../../components/ScreenHeader';
-import { PressableScale } from '../../../../components/PressableScale';
+import { usePieConBarra } from '../../../../lib/barra';
+import { nav } from '../../../../lib/routes';
 import { EmptyState } from '../../../../components/EmptyState';
-import { ErrorState } from '../../../../components/ErrorState';
-import { Skeleton } from '../../../../components/Skeleton';
-import { Routes, nav } from '../../../../lib/routes';
+import { FormSheet } from '../../../../components/FormSheet';
+import { SwipeableRow } from '../../../../components/SwipeableRow';
+import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
+import { claveMes, diaCorto, tituloMes } from '../../../../components/caballo/fechasFicha';
+import { ProgresoJinete } from '../../../../components/campo/ProgresoJinete';
+import { HorseGlyph, IconTile, Row, Section, ios } from '../../../../components/ui';
 import type { Event } from '../../../../../packages/shared/src';
 
-/** Ícono por tipo de evento. El color sale de `makeEventTypeColors` (theme). */
+/** Ícono por tipo de evento (en tile de color, como Ajustes de iOS). */
 const ICONO_TIPO: Record<string, LucideIcon> = {
-  salud: HeartPulse,
+  salud: Plus,
   entrenamiento: Activity,
   tarea: ClipboardCheck,
-  gasto: Receipt,
+  gasto: DollarSign,
   nota: StickyNote,
+  turno: Calendar,
+  carrera: Flag,
+  aviso: Bell,
 };
 
 /**
@@ -52,26 +54,23 @@ const FILTROS: { key: string; label: string; tipos: string[] | null }[] = [
   { key: 'notas',   label: 'Notas',   tipos: ['nota'] },
 ];
 
-/** Fila de la lista: o un encabezado de día, o un evento. */
-type Fila =
-  | { kind: 'dia'; key: string; label: string }
-  | { kind: 'evento'; key: string; event: Event; ultimoDelDia: boolean };
+type Item = { kind: 'evento'; ev: Event } | { kind: 'alta'; fecha: string };
+type Grupo = { clave: string; titulo: string; items: Item[] };
 
-/* ─── EventCommentThread ─── */
-const EventCommentThread = memo(function EventCommentThread({ eventId, currentUserId, c, s }: { eventId: string; currentUserId?: string; c: ThemeColors; s: Styles }) {
-  const [open, setOpen] = useState(false);
+/* ─── Comentarios del evento (dentro de la hoja de detalle) ─── */
+function Comentarios({ eventId, currentUserId, c }: { eventId: string; currentUserId?: string; c: ThemeColors }) {
   const [texto, setTexto] = useState('');
-  const { data: comments } = useEventComments(eventId, open);
+  const { data: comments } = useEventComments(eventId, true);
   const add = useAddEventComment(eventId);
   const del = useDeleteEventComment(eventId);
   const toast = useToast();
 
-  const sendComment = async () => {
-    const trimmed = texto.trim();
-    if (!trimmed) return;
+  const enviar = async () => {
+    const t = texto.trim();
+    if (!t) return;
     haptic.light();
     try {
-      await add.mutateAsync(trimmed);
+      await add.mutateAsync(t);
       setTexto('');
     } catch {
       haptic.error();
@@ -80,119 +79,74 @@ const EventCommentThread = memo(function EventCommentThread({ eventId, currentUs
   };
 
   return (
-    <View style={s.commentRoot}>
-      <PressableScale
-        scaleTo={0.97}
-        style={s.commentToggle}
-        onPress={() => { haptic.selection(); setOpen((p) => !p); }}
-        accessibilityRole="button"
-        accessibilityLabel={open ? 'Ocultar comentarios' : 'Ver comentarios'}
-      >
-        <MessageCircle size={13} color={c.textFaint} strokeWidth={2} />
-        <Text style={s.commentToggleText}>
-          {open ? 'Ocultar' : 'Comentarios'}{comments && comments.length > 0 ? ` (${comments.length})` : ''}
-        </Text>
-      </PressableScale>
-      {open && (
-        <View style={s.commentBody}>
-          {comments?.map((cm) => (
-            <View key={cm.id} style={s.commentRow}>
-              <Avatar name={cm.user?.name} size={24} />
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={s.commentAuthor}>{cm.user?.name}</Text>
-                  <Text style={s.commentDate}>{fechaHumana(cm.created_at)}</Text>
-                </View>
-                <Text style={s.commentText}>{cm.text}</Text>
-              </View>
-              {cm.user_id === currentUserId && (
-                <PressableScale
-                  onPress={() => { haptic.light(); del.mutate(cm.id); }}
-                  style={{ paddingLeft: 6 }}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Eliminar comentario"
-                >
-                  <X size={14} color={c.textFaint} strokeWidth={2} />
-                </PressableScale>
-              )}
-            </View>
-          ))}
-          <View style={s.commentInputRow}>
-            <TextInput
-              style={s.commentInput}
-              value={texto}
-              onChangeText={setTexto}
-              placeholder="Escribí un comentario…"
-              placeholderTextColor={c.textFaint}
-              multiline
-              returnKeyType="send"
-              onSubmitEditing={sendComment}
-            />
-            <PressableScale
-              style={[s.commentSend, (!texto.trim() || add.isPending) && { opacity: 0.4 }]}
-              disabled={!texto.trim() || add.isPending}
-              onPress={sendComment}
+    <Section header="Comentarios" style={st.enHoja} separatorIndent={58}>
+      {(comments ?? []).map((cm) => (
+        <Row
+          key={cm.id}
+          title={cm.user?.name ?? 'Alguien'}
+          subtitle={cm.text}
+          numberOfLines={1}
+          subtitleStyle={{ color: c.text }}
+          left={<Avatar name={cm.user?.name} size={30} />}
+          value={diaCorto(cm.created_at)}
+          valueStyle={ios.footnote}
+          right={cm.user_id === currentUserId ? (
+            <Pressable
+              onPress={() => { haptic.light(); del.mutate(cm.id); }}
+              hitSlop={10}
+              style={{ marginLeft: 8 }}
               accessibilityRole="button"
-              accessibilityLabel="Enviar comentario"
+              accessibilityLabel="Eliminar comentario"
             >
-              <ArrowUp size={16} color={colors.white} strokeWidth={2.2} />
-            </PressableScale>
-          </View>
-        </View>
-      )}
-    </View>
+              <X size={16} color={c.textFaint} strokeWidth={2.4} />
+            </Pressable>
+          ) : undefined}
+        />
+      ))}
+      <View style={st.comentarFila}>
+        <TextInput
+          style={[ios.body, st.comentarInput, { color: c.text }]}
+          value={texto}
+          onChangeText={setTexto}
+          placeholder="Escribí un comentario"
+          placeholderTextColor={c.textFaint}
+          multiline
+          returnKeyType="send"
+          onSubmitEditing={enviar}
+        />
+        <Pressable
+          onPress={enviar}
+          disabled={!texto.trim() || add.isPending}
+          style={[st.enviar, { backgroundColor: c.brand, opacity: !texto.trim() || add.isPending ? 0.4 : 1 }]}
+          accessibilityRole="button"
+          accessibilityLabel="Enviar comentario"
+        >
+          <ArrowUp size={18} color={c.onBrand} strokeWidth={2.6} />
+        </Pressable>
+      </View>
+    </Section>
   );
-});
+}
 
-/**
- * Fila del timeline, memoizada y a nivel de módulo: cada una monta un panel de
- * métricas y un hilo de comentarios, así que re-renderizarlas de más es caro.
- */
-const FilaTimeline = memo(function FilaTimeline({
-  ev, ultimoDelDia, meta, canEdit, currentUserId, c, s,
-}: {
-  ev: Event;
-  ultimoDelDia: boolean;
-  meta: { bg: string; text: string; label: string };
-  canEdit: boolean;
-  currentUserId?: string;
-  c: ThemeColors;
-  s: Styles;
-}) {
+/* ─── Fila de evento ─── */
+const FilaEvento = memo(function FilaEvento({
+  ev, meta, onPress, textoMonto,
+}: { ev: Event; meta: EventTypeStyle; onPress: () => void; textoMonto: string }) {
   const Icono = ICONO_TIPO[ev.type] ?? StickyNote;
-  const horaEv = hora(ev.created_at);
-  // Firma del registro: "Joaquín Pérez · 10:20". Los eventos viejos se
-  // guardaron sin autor, así que la línea se arma con lo que haya.
-  const firma = [ev.author?.name, horaEv].filter(Boolean).join(' · ');
-
-  // Sin `entering` por fila: la FlatList recicla celdas al scrollear.
+  const sub = [meta.label, diaCorto(ev.date)].filter(Boolean).join(' · ');
   return (
-    <View style={s.timelineRow}>
-      {/* Riel: la cajita del ícono y la línea que baja hasta el próximo item. */}
-      <View style={s.riel}>
-        <View style={[s.rielIcono, { backgroundColor: meta.bg }]}>
-          <Icono size={19} color={meta.text} strokeWidth={1.9} />
-        </View>
-        {!ultimoDelDia && <View style={s.rielLinea} />}
-      </View>
-
-      <View style={s.timelineBody}>
-        <View style={s.timelineTitulo}>
-          <Text style={s.eventoTipo}>{meta.label}</Text>
-          {ev.amount != null && (
-            <Text style={s.eventoMonto}>{formatCurrency(ev.amount, ev.currency ?? 'ARS')}</Text>
-          )}
-        </View>
-        {!!ev.description && <Text style={s.eventoDesc}>{ev.description}</Text>}
-        {!!firma && <Text style={s.eventoMeta}>{firma}</Text>}
-
-        {ev.type === 'entrenamiento' && (
-          <TrainingMetricsPanel eventId={ev.id} canEdit={canEdit} />
-        )}
-        <EventCommentThread eventId={ev.id} currentUserId={currentUserId} c={c} s={s} />
-      </View>
-    </View>
+    <Row
+      title={ev.description || meta.label}
+      numberOfLines={2}
+      subtitle={sub}
+      subtitleStyle={ios.footnote}
+      left={<IconTile color={meta.solid}><Icono size={18} color="#fff" strokeWidth={2.4} /></IconTile>}
+      value={ev.amount != null ? formatCurrency(ev.amount, ev.currency ?? 'ARS') : undefined}
+      valueStyle={ev.amount != null ? [st.monto, { color: textoMonto }] : undefined}
+      chevron
+      onPress={onPress}
+      accessibilityLabel={`${meta.label}: ${ev.description}`}
+    />
   );
 });
 
@@ -200,237 +154,217 @@ export default function HistorialScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { can, user } = useAuth();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const toast = useToast();
   const tipoColors = useMemo(() => makeEventTypeColors(c), [c]);
   const [filtro, setFiltro] = useState('todo');
+  const [abierto, setAbierto] = useState<Event | null>(null);
 
-  const { data: horse, isLoading, isError, refetch } = useHorse(id);
-  const { data: events } = useEventsByHorse(id);
+  const { data: horse, isLoading, refetch, isRefetching } = useHorse(id);
+  const { data: events, refetch: refetchEvents } = useEventsByHorse(id);
+  const deleteEvent = useDeleteEvent();
 
-  /**
-   * El historial se aplana en una sola lista de filas (encabezado de día +
-   * eventos) para que la FlatList virtualice todo junto: con SectionList o con
-   * un map anidado el scroll de un caballo con cientos de eventos se traba.
-   */
-  const filas = useMemo<Fila[]>(() => {
-    const tipos = FILTROS.find((f) => f.key === filtro)?.tipos ?? null;
-    const ordenados = [...(events ?? [])]
-      .filter((e) => !tipos || tipos.includes(e.type))
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-    const out: Fila[] = [];
-    let diaActual = '';
-    ordenados.forEach((ev, i) => {
-      const label = fechaHumana(ev.date) || 'Sin fecha';
-      if (label !== diaActual) {
-        diaActual = label;
-        out.push({ kind: 'dia', key: `dia-${label}-${i}`, label });
-      }
-      const siguiente = ordenados[i + 1];
-      const ultimoDelDia = !siguiente || (fechaHumana(siguiente.date) || 'Sin fecha') !== label;
-      out.push({ kind: 'evento', key: ev.id, event: ev, ultimoDelDia });
-    });
-    return out;
-  }, [events, filtro]);
-
-  const totalEventos = events?.length ?? 0;
   const puedeCrear = can('events', 'create');
+  const puedeBorrar = can('events', 'delete');
 
-  /** `renderItem` estable: cambiar de filtro no re-renderiza celda por celda. */
-  const renderFila = useCallback(({ item }: { item: Fila }) => {
-    if (item.kind === 'dia') {
-      return <Text style={s.diaLabel}>{item.label}</Text>;
+  /** Eventos filtrados y agrupados por mes (más nuevo primero). */
+  const grupos = useMemo<Grupo[]>(() => {
+    const tipos = FILTROS.find((f) => f.key === filtro)?.tipos ?? null;
+    const items: { fecha: string; item: Item }[] = [...(events ?? [])]
+      .filter((e) => !tipos || tipos.includes(e.type))
+      .map((ev) => ({ fecha: ev.date, item: { kind: 'evento' as const, ev } }));
+    // El alta del caballo cierra el historial (solo sin filtro).
+    if (!tipos && horse?.created_at) items.push({ fecha: horse.created_at, item: { kind: 'alta', fecha: horse.created_at } });
+    items.sort((a, b) => (claveDia(b.fecha)).localeCompare(claveDia(a.fecha)));
+
+    const out: Grupo[] = [];
+    for (const { fecha, item } of items) {
+      const clave = claveMes(fecha) || 'sin-fecha';
+      let g = out.find((x) => x.clave === clave);
+      if (!g) { g = { clave, titulo: tituloMes(fecha), items: [] }; out.push(g); }
+      g.items.push(item);
     }
-    return (
-      <FilaTimeline
-        ev={item.event}
-        ultimoDelDia={item.ultimoDelDia}
-        meta={tipoColors[item.event.type] ?? tipoColors.nota}
-        canEdit={puedeCrear}
-        currentUserId={user?.id}
-        c={c}
-        s={s}
-      />
-    );
-  }, [s, c, tipoColors, puedeCrear, user?.id]);
+    return out;
+  }, [events, filtro, horse?.created_at]);
 
-  if (isError && !horse) {
-    return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Historial" />
-        <ErrorState onRetry={refetch} />
-      </View>
-    );
-  }
+  const borrar = (ev: Event) => {
+    Alert.alert('Borrar evento', '¿Borrás este evento del historial?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Borrar',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteEvent.mutateAsync(ev.id);
+            haptic.success();
+          } catch {
+            haptic.error();
+            toast.error('No se pudo borrar el evento.');
+          }
+        },
+      },
+    ]);
+  };
 
-  if (isLoading || !horse) {
-    // Silueta real: fila de chips y después items de timeline con su cajita.
-    return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Historial" />
-        <View style={s.chipsRow}>
-          {[64, 76, 88, 80].map((w, i) => <Skeleton key={i} width={w} height={36} borderRadius={radius.full} />)}
-        </View>
-        <View style={{ paddingHorizontal: space[4], marginTop: space[6], gap: space[5] }}>
-          {[1, 2, 3, 4].map((i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: space[3] + 2 }}>
-              <Skeleton width={40} height={40} borderRadius={radius.thumb - 2} />
-              <View style={{ flex: 1, gap: space[2] }}>
-                <Skeleton width="55%" height={17} />
-                <Skeleton height={14} />
-              </View>
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-  }
+  if (isLoading) return <FichaCargando />;
+  if (!horse) return <FichaNoEncontrada onRetry={refetch} />;
+
+  const agregar = () => {
+    haptic.light();
+    nav.push(router, `/nuevo-evento?horse_id=${horse.id}`);
+  };
+  const hayEventos = (events?.length ?? 0) > 0;
+  const metaAbierto = abierto ? tipoColors[abierto.type] ?? tipoColors.nota : null;
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader
-        scrollable
-        showBack
-        title="Historial"
-        subtitle={`${horse.name}${totalEventos > 0 ? ` · ${totalEventos} registro${totalEventos === 1 ? '' : 's'}` : ''}`}
-      />
-
-      {/* ─── Filtros ─── */}
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.chipsRow}
-        keyboardShouldPersistTaps="handled"
-      >
-        {FILTROS.map((f) => {
-          const activo = f.key === filtro;
-          return (
-            <PressableScale
-              key={f.key}
-              style={[s.chip, activo ? s.chipActivo : s.chipInactivo]}
-              onPress={() => { haptic.selection(); setFiltro(f.key); }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activo }}
-              accessibilityLabel={`Filtrar por ${f.label}`}
-            >
-              <Text style={[s.chipText, activo ? s.chipTextActivo : s.chipTextInactivo]}>{f.label}</Text>
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
-
-      {/* Entra el timeline completo, una vez, no fila por fila. */}
-      <Animated.View entering={entradaLista()} style={{ flex: 1 }}>
-      <FlatList
-        data={filas}
-        keyExtractor={(f) => f.key}
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: insets.bottom + space[20], paddingTop: space[5] }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <View style={{ paddingHorizontal: space[4] }}>
+        refreshControl={(
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => { refetch(); refetchEvents(); }}
+            tintColor={c.brand}
+          />
+        )}
+      >
+        <CabeceraFicha horse={horse} seccion="historial" />
+
+        {user?.role === 'jinete' ? <ProgresoJinete horseId={id} /> : null}
+
+        {/* Filtros: solo si hay algo que filtrar. */}
+        {hayEventos ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={st.chips}
+            style={{ flexGrow: 0, marginTop: 16 }}
+          >
+            {FILTROS.map((f) => {
+              const activo = f.key === filtro;
+              return (
+                <Pressable
+                  key={f.key}
+                  onPress={() => { if (!activo) { haptic.selection(); setFiltro(f.key); } }}
+                  style={[st.chip, { backgroundColor: activo ? c.brand : c.surface }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activo }}
+                  accessibilityLabel={`Filtrar por ${f.label}`}
+                >
+                  <Text style={[ios.subhead, { color: activo ? c.onBrand : c.text, fontWeight: '600' }]}>{f.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
+        {grupos.length === 0 ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>
             <EmptyState
               icon="newspaper-outline"
-              title={filtro === 'todo' ? 'Sin eventos registrados' : 'Nada en este filtro'}
-              message={filtro === 'todo'
-                ? 'Registrá notas, entrenamientos, salud y gastos para armar el historial.'
-                : 'Probá con otro filtro o agregá el primero.'}
+              title={filtro === 'todo' ? 'Sin eventos' : 'Nada en este filtro'}
+              message={filtro === 'todo' ? 'Cargá entrenamientos, salud y gastos para armar el historial.' : 'Probá con otro filtro.'}
+              actionLabel={puedeCrear && filtro === 'todo' ? 'Agregar al historial' : undefined}
+              onAction={agregar}
             />
           </View>
-        }
-        renderItem={renderFila}
-        // Filas altas (panel de métricas + hilo de comentarios): conviene
-        // montar pocas y soltar las que salen de pantalla.
-        initialNumToRender={8}
-        maxToRenderPerBatch={6}
-        windowSize={7}
-      />
-      </Animated.View>
-
-      {/* ─── CTA fijo ─── */}
-      {can('events', 'create') && (
-        <>
-          <LinearGradient
-            pointerEvents="none"
-            colors={['transparent', c.bg]}
-            style={[s.velo, { height: insets.bottom + space[20] }]}
-          />
-          <View style={[s.ctaWrap, { paddingBottom: insets.bottom + space[4] }]}>
-            <PressableScale
-              style={s.cta}
-              // El formulario de nuevo evento es una pantalla empujada
-              // (./evento-nuevo.tsx); el caballo va implícito en la ruta.
-              onPress={() => { haptic.light(); nav.push(router, Routes.caballoEventoNuevo(id)); }}
-              accessibilityRole="button"
-              accessibilityLabel="Agregar un evento al historial"
+        ) : (
+          grupos.map((g, gi) => (
+            <Section
+              key={g.clave}
+              header={g.titulo}
+              headerRight={(
+                <View style={st.headerRight}>
+                  <Text style={[ios.subhead, { color: c.textMuted }]}>
+                    {g.items.length} {g.items.length === 1 ? 'evento' : 'eventos'}
+                  </Text>
+                  {gi === 0 && puedeCrear ? (
+                    <Pressable onPress={agregar} hitSlop={10} accessibilityRole="button" accessibilityLabel="Agregar al historial">
+                      <Text style={[ios.subhead, { color: c.brand, fontWeight: '600' }]}>Agregar</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              )}
+              separatorIndent={58}
+              footer={gi === grupos.length - 1 && puedeBorrar && hayEventos ? 'Deslizá un evento para borrarlo.' : undefined}
             >
-              <Plus size={19} color={colors.white} strokeWidth={2.4} />
-              <Text style={s.ctaText}>Agregar al historial</Text>
-            </PressableScale>
+              {g.items.map((it) => (it.kind === 'alta' ? (
+                <Row
+                  key="alta"
+                  title={`${horse.name} se sumó a HandicApp`}
+                  subtitle={['Alta', diaCorto(it.fecha)].filter(Boolean).join(' · ')}
+                  subtitleStyle={ios.footnote}
+                  left={<IconTile color={c.sys.gray}><HorseGlyph size={18} color="#fff" /></IconTile>}
+                />
+              ) : (
+                <View key={it.ev.id} style={{ backgroundColor: c.surface }}>
+                  <SwipeableRow
+                    acciones={puedeBorrar ? [{
+                      label: 'Borrar', Icon: Trash2, color: c.sys.red, onPress: () => borrar(it.ev),
+                    }] : []}
+                  >
+                    <View style={{ backgroundColor: c.surface }}>
+                      <FilaEvento
+                        ev={it.ev}
+                        meta={tipoColors[it.ev.type] ?? tipoColors.nota}
+                        onPress={() => setAbierto(it.ev)}
+                        textoMonto={c.text}
+                      />
+                    </View>
+                  </SwipeableRow>
+                </View>
+              )))}
+            </Section>
+          ))
+        )}
+      </ScrollView>
+
+      {/* ─── Detalle del evento: métricas y comentarios ─── */}
+      <FormSheet
+        visible={!!abierto}
+        onClose={() => setAbierto(null)}
+        title={metaAbierto?.label ?? 'Evento'}
+      >
+        {abierto && metaAbierto ? (
+          <View>
+            <Section style={[st.enHoja, { marginTop: 0 }]}>
+              <Row title={abierto.description || metaAbierto.label} numberOfLines={0} />
+              <Row title="Fecha" value={[diaCorto(abierto.date), abierto.event_time ?? ''].filter(Boolean).join(' · ')} />
+              {abierto.amount != null ? (
+                <Row title="Monto" value={formatCurrency(abierto.amount, abierto.currency ?? 'ARS')} />
+              ) : null}
+              {abierto.author?.name ? (
+                <Row title="Cargado por" value={[abierto.author.name, hora(abierto.created_at)].filter(Boolean).join(' · ')} />
+              ) : null}
+            </Section>
+            {abierto.type === 'entrenamiento' ? (
+              <TrainingMetricsPanel eventId={abierto.id} canEdit={puedeCrear} style={st.enHoja} />
+            ) : null}
+            <Comentarios eventId={abierto.id} currentUserId={user?.id} c={c} />
           </View>
-        </>
-      )}
+        ) : null}
+      </FormSheet>
     </View>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
+/** "2026-09-01" de cualquier fecha, para ordenar sin parsear. */
+function claveDia(iso: string): string {
+  return (iso ?? '').slice(0, 10);
+}
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-
-  /* Chips de filtro */
-  chipsRow: { flexDirection: 'row', gap: space[2], paddingHorizontal: space[4], paddingVertical: space[1] },
-  chip: { height: 36, paddingHorizontal: space[4] - 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  chipActivo: { backgroundColor: c.text },
-  chipInactivo: { backgroundColor: c.surfaceAlt },
-  chipText: { fontSize: text.sm },
-  chipTextActivo: { color: c.bg, fontWeight: weight.semibold },
-  chipTextInactivo: { color: c.textMuted, fontWeight: weight.medium },
-
-  /* Timeline */
-  diaLabel: {
-    fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint,
-    paddingHorizontal: space[4], marginTop: space[3], marginBottom: space[3],
-  },
-  timelineRow: { flexDirection: 'row', gap: space[3] + 2, paddingHorizontal: space[4] },
-  riel: { width: 40, alignItems: 'center' },
-  rielIcono: { width: 40, height: 40, borderRadius: radius.thumb - 2, alignItems: 'center', justifyContent: 'center' },
-  // La línea crece hasta el alto del item: es lo que encadena el día completo.
-  rielLinea: { width: 2, flex: 1, backgroundColor: c.border, marginTop: space[2] - 2 },
-  timelineBody: { flex: 1, paddingBottom: space[5] },
-  timelineTitulo: { flexDirection: 'row', alignItems: 'baseline', gap: space[2] },
-  eventoTipo: { fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  eventoMonto: { fontSize: text.base, fontWeight: weight.bold, color: c.text, fontVariant: ['tabular-nums'] },
-  eventoDesc: { fontSize: text.base - 1, color: c.textMuted, lineHeight: 21, marginTop: 3 },
-  eventoMeta: { fontSize: text.sm - 1, color: c.textFaint, marginTop: 6 },
-
-  /* Comentarios */
-  commentRoot: { marginTop: space[2] },
-  commentToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: space[1] },
-  commentToggleText: { fontSize: text.sm, color: c.textFaint, fontWeight: weight.semibold },
-  commentBody: { marginTop: space[2], gap: space[2] },
-  commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] },
-  commentAuthor: { fontSize: text.sm, fontWeight: weight.bold, color: c.text },
-  commentDate: { fontSize: text.xs, color: c.textFaint },
-  commentText: { fontSize: text.base - 1, color: c.text, marginTop: 2 },
-  commentInputRow: { flexDirection: 'row', gap: space[2] - 2, alignItems: 'flex-end', marginTop: space[1] },
-  commentInput: {
-    flex: 1, borderRadius: radius.field, paddingHorizontal: space[3], paddingVertical: space[2],
-    fontSize: text.base, color: c.text, backgroundColor: c.surfaceAlt, minHeight: touch.min, maxHeight: 96,
-  },
-  commentSend: { width: touch.min, height: touch.min, borderRadius: radius.field, backgroundColor: c.brand, justifyContent: 'center', alignItems: 'center' },
-
-  /* CTA */
-  velo: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  ctaWrap: { position: 'absolute', left: space[4], right: space[4], bottom: 0 },
-  cta: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2] + 1,
-    height: touch.button, borderRadius: radius.button, backgroundColor: c.brand,
-    ...(c.isDark ? {} : brandShadow(c.brand)),
-  },
-  ctaText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
+const st = StyleSheet.create({
+  chips: { gap: 8, paddingHorizontal: 16 },
+  chip: { height: 34, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  headerRight: { flexDirection: 'row', alignItems: 'baseline', gap: 14 },
+  monto: { fontWeight: '600' },
+  enHoja: { marginHorizontal: 0 },
+  comentarFila: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
+  comentarInput: { flex: 1, paddingVertical: 8, maxHeight: 110 },
+  enviar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
 });

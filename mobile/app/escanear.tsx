@@ -15,7 +15,8 @@ import { Routes, nav } from '../lib/routes';
 import { getItemAsync, setItemAsync } from '../lib/secure-storage';
 import { AUTH_DARK } from '../components/auth-dark';
 import { PressableScale } from '../components/PressableScale';
-import { space, text, radius, weight, touch } from '../styles/tokens';
+import { space, radius, touch } from '../styles/tokens';
+import { ios } from '../components/ui/type';
 import { duration, easing } from '../styles/motion';
 import api from '../lib/api';
 
@@ -39,12 +40,12 @@ const RECORRIDO = 210;   // cuánto viaja la línea de barrido dentro del cuadro
 
 /**
  * El escáner no sigue el tema claro/oscuro: es una pantalla de cámara y vive
- * siempre en el mundo oscuro de la marca, el mismo de auth. Por eso los colores
- * salen de `AUTH_DARK` y no de `useTheme()`: sobre la imagen de la cámara, el
- * verde profundo de día no se ve.
+ * siempre oscura, como la Cámara de iOS. Por eso los colores salen de
+ * `AUTH_DARK` (paleta oscura del sistema) y no de `useTheme()`: sobre la imagen
+ * de la cámara, el verde profundo de día no se ve.
  */
-const VIDRIO = 'rgba(243,240,233,0.14)';   // botón de vidrio sobre la cámara
-const PANEL = 'rgba(21,20,15,0.72)';       // panel inferior sobre la cámara
+const VIDRIO = 'rgba(255,255,255,0.16)';   // botón de vidrio sobre la cámara
+const PANEL = 'rgba(30,30,32,0.72)';       // panel inferior sobre la cámara
 
 export default function EscanearScreen() {
   const router = useRouter();
@@ -261,7 +262,7 @@ export default function EscanearScreen() {
               <Text style={s.ultimoEtiqueta}>El último que escaneaste</Text>
               <Text style={s.ultimoNombre} numberOfLines={1}>{ultimo.name}</Text>
             </View>
-            <ChevronRight size={17} color={AUTH_DARK.textMuted} strokeWidth={2.2} />
+            <ChevronRight size={18} color={AUTH_DARK.textMuted} strokeWidth={2.6} />
           </PressableScale>
         </Animated.View>
       )}
@@ -282,7 +283,7 @@ const s = StyleSheet.create({
   botonVidrio: {
     width: touch.min,
     height: touch.min,
-    borderRadius: radius.thumb,
+    borderRadius: touch.min / 2,
     backgroundColor: VIDRIO,
     alignItems: 'center',
     justifyContent: 'center',
@@ -312,28 +313,28 @@ const s = StyleSheet.create({
   },
 
   mensaje: { alignItems: 'center', gap: space[2], paddingHorizontal: space[10] },
-  mensajeTitulo: { fontSize: text.lg - 2, fontWeight: weight.semibold, color: AUTH_DARK.text, textAlign: 'center' },
-  mensajeSub: { fontSize: text.base, color: AUTH_DARK.textMuted, textAlign: 'center', lineHeight: 21 },
-  mensajeError: { fontSize: text.base, fontWeight: weight.semibold, color: AUTH_DARK.danger, textAlign: 'center' },
+  mensajeTitulo: { ...ios.headline, color: AUTH_DARK.text, textAlign: 'center' },
+  mensajeSub: { ...ios.subhead, color: AUTH_DARK.textMuted, textAlign: 'center' },
+  mensajeError: { ...ios.headline, color: AUTH_DARK.danger, textAlign: 'center' },
 
   botonClaro: {
     marginTop: space[3],
-    height: touch.button,
+    height: 52,
     paddingHorizontal: space[8],
-    borderRadius: radius.button,
+    borderRadius: 999,
     backgroundColor: AUTH_DARK.text,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  botonClaroTexto: { fontSize: text.md, fontWeight: weight.semibold, color: AUTH_DARK.bg },
+  botonClaroTexto: { ...ios.headline, color: AUTH_DARK.bg },
 
   permiso: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[6], gap: space[3] },
   permisoIcono: {
-    width: 76, height: 76, borderRadius: radius.card,
+    width: 76, height: 76, borderRadius: 20,
     backgroundColor: VIDRIO, alignItems: 'center', justifyContent: 'center', marginBottom: space[2],
   },
-  permisoTitulo: { fontSize: text.xl, fontWeight: weight.bold, color: AUTH_DARK.text, letterSpacing: -0.6, textAlign: 'center' },
-  permisoTexto: { fontSize: text.md, color: AUTH_DARK.textMuted, textAlign: 'center', lineHeight: 24 },
+  permisoTitulo: { ...ios.title2, color: AUTH_DARK.text, textAlign: 'center' },
+  permisoTexto: { ...ios.body, color: AUTH_DARK.textMuted, textAlign: 'center' },
 
   pie: { paddingHorizontal: space[4] },
   ultimo: {
@@ -341,14 +342,15 @@ const s = StyleSheet.create({
     alignItems: 'center',
     gap: space[3],
     backgroundColor: PANEL,
-    borderRadius: radius['2xl'],
+    borderRadius: 26,
     padding: space[3] + 2,
+    overflow: 'hidden',
   },
   ultimoInicial: {
-    width: 46, height: 46, borderRadius: radius.thumb, backgroundColor: VIDRIO,
+    width: 46, height: 46, borderRadius: 23, backgroundColor: VIDRIO,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  ultimoInicialTexto: { fontSize: text.md, fontWeight: weight.bold, color: AUTH_DARK.text },
-  ultimoEtiqueta: { fontSize: text.sm, color: AUTH_DARK.textMuted },
-  ultimoNombre: { fontSize: text.md, fontWeight: weight.semibold, color: AUTH_DARK.text, marginTop: 2 },
+  ultimoInicialTexto: { ...ios.headline, color: AUTH_DARK.text },
+  ultimoEtiqueta: { ...ios.footnote, color: AUTH_DARK.textMuted },
+  ultimoNombre: { ...ios.headline, color: AUTH_DARK.text, marginTop: 1 },
 });

@@ -52,8 +52,8 @@ export function EmptyState({ icon, title, message, actionLabel, onAction, tint }
       {(() => {
         const L = ICON_MAP[icon];
         return L
-          ? <L size={52} color={c.textFaint} strokeWidth={1.3} />
-          : <Ionicons name={icon} size={52} color={c.textFaint} />;
+          ? <L size={48} color={c.textFaint} strokeWidth={1.6} />
+          : <Ionicons name={icon} size={48} color={c.textFaint} />;
       })()}
       <Text style={s.title}>{title}</Text>
       {message && <Text style={s.message}>{message}</Text>}
@@ -75,26 +75,26 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     gap: space[3],
   },
   title: {
-    fontSize: text.lg,
-    fontWeight: weight.bold,
+    fontSize: 20,
+    fontWeight: weight.semibold,
     color: c.text,
     textAlign: 'center',
   },
   message: {
-    fontSize: text.md,
-    color: c.textFaint,
+    fontSize: 15,
+    color: c.textMuted,
     textAlign: 'center',
-    lineHeight: 24,
+    lineHeight: 20,
     maxWidth: 300,
   },
   btn: {
     marginTop: space[3],
-    minHeight: 44,
+    minHeight: 34,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: radius.full,
-    paddingHorizontal: space[5],
-    backgroundColor: c.surfaceAlt,
+    paddingHorizontal: 14,
+    backgroundColor: c.brandSoft,
   },
   btnText: {
     fontSize: text.base,

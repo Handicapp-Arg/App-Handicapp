@@ -1,327 +1,278 @@
 import { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Wheat, Syringe, Hammer, Activity, Wrench, Truck, Package, Plus, type LucideIcon,
+  Wheat, Syringe, Hammer, Activity, Wrench, Truck, Package, DollarSign, BarChart3, type LucideIcon,
 } from 'lucide-react-native';
-import Animated from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
+import { format, subMonths } from 'date-fns';
 
 import { useHorse, useFinancialSummary } from '../../../../hooks/use-horses';
 import { useAuth } from '../../../../lib/auth';
 import { haptic } from '../../../../lib/haptics';
-import { Routes } from '../../../../lib/routes';
+import { nav } from '../../../../lib/routes';
 import { formatMoney } from '../../../../lib/currency';
-import { fechaHumana, mesCorto } from '../../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { space, text, weight, radius, touch, shadow, brandShadow } from '../../../../styles/tokens';
-import { entradaFila } from '../../../../styles/motion';
-import { ScreenHeader } from '../../../../components/ScreenHeader';
-import { PressableScale } from '../../../../components/PressableScale';
+import { usePieConBarra } from '../../../../lib/barra';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ErrorState } from '../../../../components/ErrorState';
-import { Skeleton } from '../../../../components/Skeleton';
-import { colors } from '../../../../lib/colors';
+import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
+import { diaCorto, mesEje, mesLargo } from '../../../../components/caballo/fechasFicha';
+import { Card, IconTile, ProgressBar, Row, Section, SectionTitle, ios } from '../../../../components/ui';
 
-/** Colores por categoría con tokens semánticos del theme (legibles en ambos temas). */
-function makeExpenseCategoryMeta(c: ThemeColors): Record<string, { Icon: LucideIcon; color: string; bg: string; label: string }> {
+/** Tile por categoría de gasto (colores del sistema iOS). */
+function makeCategoryMeta(c: ThemeColors): Record<string, { Icon: LucideIcon; color: string; label: string }> {
   return {
-    alimentacion:  { Icon: Wheat,    color: c.success,   bg: c.successSoft, label: 'Alimentación' },
-    veterinario:   { Icon: Syringe,  color: c.danger,    bg: c.dangerSoft,  label: 'Veterinario' },
-    herradero:     { Icon: Hammer,   color: c.goldText,  bg: c.goldSoft,    label: 'Herradero' },
-    entrenamiento: { Icon: Activity, color: c.info,      bg: c.infoSoft,    label: 'Entrenamiento' },
-    mantenimiento: { Icon: Wrench,   color: c.textMuted, bg: c.surfaceAlt,  label: 'Mantenimiento' },
-    transporte:    { Icon: Truck,    color: c.info,      bg: c.infoSoft,    label: 'Transporte' },
-    otros:         { Icon: Package,  color: c.textMuted, bg: c.surfaceAlt,  label: 'Otros' },
+    alimentacion:  { Icon: Wheat,    color: c.sys.blue,   label: 'Alimentación' },
+    veterinario:   { Icon: Syringe,  color: c.sys.pink,   label: 'Veterinario' },
+    herradero:     { Icon: Hammer,   color: c.sys.orange, label: 'Herradero' },
+    entrenamiento: { Icon: Activity, color: c.sys.green,  label: 'Entrenamiento' },
+    mantenimiento: { Icon: Wrench,   color: c.sys.gray,   label: 'Mantenimiento' },
+    transporte:    { Icon: Truck,    color: c.sys.indigo, label: 'Transporte' },
+    otros:         { Icon: Package,  color: c.sys.gray,   label: 'Otros' },
   };
 }
 
-const BARRA_MAX = 58;  // alto máximo de una barra del mini gráfico del hero
-const BARRA_MIN = 6;
+const ALTO_GRAFICO = 136;
+
+/** "$120 mil" para el eje del gráfico. */
+function montoCorto(n: number): string {
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1).replace('.', ',')} M`;
+  if (n >= 1_000) return `$${Math.round(n / 1_000)} mil`;
+  return `$${Math.round(n)}`;
+}
 
 export default function FinanzasScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
-  const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { user, can } = useAuth();
   const router = useRouter();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const categoryMeta = useMemo(() => makeCategoryMeta(c), [c]);
 
-  const { data: horse, isLoading, isError: isHorseError, refetch: refetchHorse } = useHorse(id);
+  const { data: horse, isLoading, refetch: refetchHorse, isRefetching } = useHorse(id);
   const isJineteOrPeon = user?.role === 'jinete' || user?.role === 'peon';
   const { data: financial, isError, refetch } = useFinancialSummary(id, !isJineteOrPeon);
-  const categoryMeta = useMemo(() => makeExpenseCategoryMeta(c), [c]);
 
-  // Cargar un gasto sin salir del caballo: el formulario abre ya en tipo "gasto".
+  // Cargar un gasto sin salir del caballo: la hoja abre ya en tipo "gasto".
   const puedeRegistrar = can('horses', 'update');
   const irARegistrarGasto = () => {
     haptic.light();
-    router.push({ pathname: Routes.caballoEventoNuevo(id), params: { tipo: 'gasto' } } as never);
+    nav.push(router, `/nuevo-evento?horse_id=${id}&tipo=gasto`);
   };
 
   /**
-   * Serie del mini gráfico: el backend manda los meses del más nuevo al más
-   * viejo, y un gráfico se lee de izquierda (pasado) a derecha (presente), así
-   * que se invierte. El delta sale de comparar los dos meses más recientes.
+   * Los últimos 6 meses calendario (hasta el actual), con 0 en los meses sin
+   * gastos: el backend solo manda los meses que tienen datos ('YYYY-MM').
    */
-  const serie = useMemo(() => {
-    const meses = (financial?.monthly ?? []).slice(0, 6);
-    const max = Math.max(...meses.map((m) => m.total), 1);
-    const delta = meses.length >= 2 && meses[1].total > 0
-      ? Math.round(((meses[0].total - meses[1].total) / meses[1].total) * 100)
-      : null;
-    return { barras: [...meses].reverse(), max, delta };
+  const grafico = useMemo(() => {
+    const porMes = new Map((financial?.monthly ?? []).map((m) => [m.month, Number(m.total)]));
+    const hoy = new Date();
+    const meses = Array.from({ length: 6 }, (_, i) => {
+      const clave = format(subMonths(hoy, 5 - i), 'yyyy-MM');
+      return { clave, total: porMes.get(clave) ?? 0 };
+    });
+    const pico = meses.reduce((a, b) => (b.total > a.total ? b : a), meses[0]);
+    const max = Math.max(pico.total, 1);
+    const primerMes = [...(financial?.monthly ?? [])].map((m) => m.month).sort()[0];
+    return { meses, pico, max, primerMes };
   }, [financial]);
 
-  /**
-   * Gastado en el año en curso. El backend manda hasta 24 meses en `monthly`
-   * (clave 'YYYY-MM'), así que el año calendario se suma acá y no hace falta
-   * un endpoint nuevo. Es lo que dice el hero: el acumulado histórico no le
-   * sirve a nadie para decidir nada.
-   */
-  const gastadoEsteAnio = useMemo(() => {
-    const anio = String(new Date().getFullYear());
-    return (financial?.monthly ?? [])
-      .filter((m) => m.month.startsWith(anio))
-      .reduce((acc, m) => acc + m.total, 0);
-  }, [financial]);
-
-  if (isHorseError && !horse) {
-    return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Finanzas" />
-        <ErrorState onRetry={refetchHorse} />
-      </View>
-    );
-  }
-
-  if (isLoading || !horse) {
-    // Silueta idéntica a la real: la tarjeta hero grande y después filas.
-    return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Finanzas" />
-        <View style={{ paddingHorizontal: space[4], paddingTop: space[5] }}>
-          <Skeleton height={196} borderRadius={radius.sheet} />
-        </View>
-        <View style={{ paddingHorizontal: space[4], marginTop: space[8], gap: space[5] }}>
-          <Skeleton width={140} height={20} />
-          {[1, 2, 3, 4].map((i) => <Skeleton key={i} height={42} />)}
-        </View>
-      </View>
-    );
-  }
+  if (isLoading) return <FichaCargando />;
+  if (!horse) return <FichaNoEncontrada onRetry={refetchHorse} />;
 
   const sinDatos = isError && !financial ? 'error' : (!financial || financial.total === 0) ? 'vacio' : null;
+  const rango = `${mesEje(grafico.meses[0].clave)} – ${mesEje(grafico.meses[5].clave)} ${grafico.meses[5].clave.slice(0, 4)}`;
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader scrollable showBack title="Finanzas" subtitle={horse.name} />
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{ paddingBottom: pie }}
+      showsVerticalScrollIndicator={false}
+      refreshControl={(
+        <RefreshControl refreshing={isRefetching} onRefresh={() => { refetchHorse(); refetch(); }} tintColor={c.brand} />
+      )}
+    >
+      <CabeceraFicha horse={horse} seccion="finanzas" />
 
       {sinDatos === 'error' ? (
         <ErrorState onRetry={refetch} />
-      ) : sinDatos === 'vacio' ? (
-        <EmptyState
-          icon="receipt-outline"
-          title="Sin gastos registrados"
-          message="Cargá el primer gasto de este caballo y vas a ver acá el total, en qué se va y el detalle mes a mes."
-          actionLabel={puedeRegistrar ? 'Registrar gasto' : undefined}
-          onAction={puedeRegistrar ? irARegistrarGasto : undefined}
-        />
-      ) : financial ? (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: insets.bottom + space[20] }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* ─── Hero: la tarjeta de tinta con el único número que importa ─── */}
-          <Animated.View entering={entradaFila(0)} style={s.heroWrap}>
-            <View style={s.hero}>
-              <Text style={s.heroLabel}>Gastado este año</Text>
-              <Text style={s.heroValor} numberOfLines={1} adjustsFontSizeToFit>
-                {formatMoney(gastadoEsteAnio)}
-              </Text>
-
-              <View style={s.heroMetaRow}>
-                {serie.delta !== null && (
-                  <View style={s.chip}>
-                    {/* El relleno translúcido se hace con una capa aparte: aplicar
-                        opacity al chip entero también apagaría el texto. */}
-                    <View style={[StyleSheet.absoluteFill, s.chipFondo]} />
-                    <Text style={s.chipText}>
-                      {serie.delta > 0 ? '+' : serie.delta < 0 ? '−' : ''}{Math.abs(serie.delta)}%
-                    </Text>
-                  </View>
-                )}
-                <Text style={s.heroMeta}>
-                  {serie.delta !== null ? 'vs. el mes pasado' : `Promedio ${formatMoney(financial.average_monthly)} por mes`}
-                </Text>
+      ) : sinDatos === 'vacio' || !financial ? (
+        <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>
+          <EmptyState
+            icon="receipt-outline"
+            title="Sin gastos"
+            message="Cargá el primer gasto y vas a ver el total, en qué se va y el detalle mes a mes."
+            actionLabel={puedeRegistrar ? 'Cargar gasto' : undefined}
+            onAction={puedeRegistrar ? irARegistrarGasto : undefined}
+          />
+        </View>
+      ) : (
+        <>
+          {/* ─── Total y promedio ─── */}
+          <View style={st.tarjetas}>
+            <Card style={st.tarjeta}>
+              <View style={st.tarjetaCab}>
+                <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Total</Text>
+                <View style={[st.tarjetaIcono, { backgroundColor: c.infoSoft }]}>
+                  <DollarSign size={18} color={c.info} strokeWidth={2.4} />
+                </View>
               </View>
+              <Text style={[ios.title2, st.tarjetaValor, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+                {formatMoney(financial.total)}
+              </Text>
+              <Text style={[ios.footnote, { color: c.textMuted }]} numberOfLines={1}>
+                {grafico.primerMes ? `Acumulado desde ${mesEje(grafico.primerMes)}` : 'Acumulado'}
+              </Text>
+            </Card>
+            <Card style={st.tarjeta}>
+              <View style={st.tarjetaCab}>
+                <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Por mes</Text>
+                <View style={[st.tarjetaIcono, { backgroundColor: c.surfaceAlt }]}>
+                  <BarChart3 size={18} color={c.text} strokeWidth={2.4} />
+                </View>
+              </View>
+              <Text style={[ios.title2, st.tarjetaValor, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
+                {formatMoney(financial.average_monthly)}
+              </Text>
+              <Text style={[ios.footnote, { color: c.textMuted }]} numberOfLines={1}>Promedio mensual</Text>
+            </Card>
+          </View>
 
-              {serie.barras.length > 0 && (
-                <View style={s.grafico}>
-                  {serie.barras.map((m, i) => {
-                    const esUltimo = i === serie.barras.length - 1;
+          {/* ─── Gasto por mes ─── */}
+          <Card style={st.grafico}>
+            <Text style={[ios.footnote, { color: c.textMuted, fontWeight: '600' }]}>Gasto por mes</Text>
+            <Text style={[ios.title3, { color: c.text, fontWeight: '700', marginTop: 2 }]} numberOfLines={1}>
+              {formatMoney(grafico.pico.total)}
+              <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '400' }]}>
+                {grafico.pico.total > 0 ? `  en ${mesLargo(grafico.pico.clave)}` : ''}
+              </Text>
+            </Text>
+            <Text style={[ios.footnote, { color: c.textMuted }]}>{rango}</Text>
+
+            <View style={st.graficoCuerpo}>
+              <View style={{ flex: 1 }}>
+                <View style={[st.barras, { height: ALTO_GRAFICO }]}>
+                  {/* Líneas guía al tope y a la mitad */}
+                  <View style={[st.guia, { top: 0, borderColor: c.border }]} />
+                  <View style={[st.guia, { top: ALTO_GRAFICO / 2, borderColor: c.border }]} />
+                  {grafico.meses.map((m) => {
+                    const alto = m.total > 0 ? Math.max(6, (m.total / grafico.max) * ALTO_GRAFICO) : 3;
                     return (
-                      <View key={m.month} style={s.graficoCol}>
+                      <View key={m.clave} style={st.col}>
                         <View
-                          style={[
-                            s.barra,
-                            { height: Math.max(BARRA_MIN, (m.total / serie.max) * BARRA_MAX) },
-                            // El mes corriente va a plena opacidad: es el que se lee.
-                            esUltimo ? s.barraActual : s.barraPasada,
-                          ]}
+                          style={[st.barra, {
+                            height: alto,
+                            backgroundColor: m.total > 0 ? c.sys.blue : c.surfaceAlt,
+                          }]}
                         />
-                        <Text style={[s.graficoLabel, esUltimo && s.graficoLabelActual]}>{mesCorto(m.month)}</Text>
                       </View>
                     );
                   })}
                 </View>
-              )}
-            </View>
-          </Animated.View>
-
-          {/* ─── En qué se va ─── */}
-          {(financial.by_category ?? []).length > 0 && (
-            <>
-              <View style={s.tituloRow}>
-                <Text style={s.tituloSeccion}>En qué se va</Text>
-                <Text style={s.tituloMeta}>del total</Text>
-              </View>
-              <View style={s.lista}>
-                {financial.by_category.map((cat, i, arr) => {
-                  const meta = categoryMeta[cat.category] ?? { Icon: Package, color: c.textMuted, bg: c.surfaceAlt, label: cat.category };
-                  const MetaIcon = meta.Icon;
-                  const pct = financial.total > 0 ? (cat.total / financial.total) * 100 : 0;
-                  return (
-                    <Animated.View
-                      key={cat.category}
-                      entering={entradaFila(i + 1)}
-                      style={[s.fila, i < arr.length - 1 && s.filaBorde]}
+                <View style={st.etiquetas}>
+                  {grafico.meses.map((m) => (
+                    <Text
+                      key={m.clave}
+                      style={[ios.footnote, st.etiqueta, {
+                        color: m.clave === grafico.pico.clave && m.total > 0 ? c.text : c.textMuted,
+                        fontWeight: m.clave === grafico.pico.clave && m.total > 0 ? '700' : '400',
+                      }]}
                     >
-                      <View style={[s.filaIcono, { backgroundColor: meta.bg }]}>
-                        <MetaIcon size={19} color={meta.color} strokeWidth={1.9} />
-                      </View>
+                      {mesEje(m.clave)}
+                    </Text>
+                  ))}
+                </View>
+              </View>
+              <View style={[st.eje, { height: ALTO_GRAFICO }]}>
+                <Text style={[ios.caption, { color: c.textMuted }]}>{montoCorto(grafico.max)}</Text>
+                <Text style={[ios.caption, { color: c.textMuted }]}>{montoCorto(grafico.max / 2)}</Text>
+                <Text style={[ios.caption, { color: c.textMuted }]}>$0</Text>
+              </View>
+            </View>
+          </Card>
+
+          {/* ─── Por categoría ─── */}
+          {(financial.by_category ?? []).length > 0 ? (
+            <>
+              <SectionTitle title="Por categoría" />
+              <Section style={{ marginTop: 0 }} separatorIndent={64}>
+                {financial.by_category.map((cat) => {
+                  const meta = categoryMeta[cat.category] ?? { Icon: Package, color: c.sys.gray, label: cat.category };
+                  const pct = financial.total > 0 ? cat.total / financial.total : 0;
+                  return (
+                    <View key={cat.category} style={st.cat}>
+                      <IconTile color={meta.color} size={36} radius={10}>
+                        <meta.Icon size={19} color="#fff" strokeWidth={2.3} />
+                      </IconTile>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={s.filaNombre} numberOfLines={1}>{meta.label}</Text>
-                        <Text style={s.filaSub}>{pct.toFixed(0)}% del total</Text>
+                        <View style={st.catFila}>
+                          <Text style={[ios.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{meta.label}</Text>
+                          <Text style={[ios.headline, { color: c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(cat.total)}</Text>
+                        </View>
+                        <View style={st.catFila}>
+                          <ProgressBar value={pct} color={meta.color} height={6} style={{ flex: 1 }} />
+                          <Text style={[ios.footnote, { color: c.textMuted, minWidth: 44, textAlign: 'right' }]}>
+                            {Math.round(pct * 100)} %
+                          </Text>
+                        </View>
                       </View>
-                      <Text style={s.filaMonto}>{formatMoney(cat.total)}</Text>
-                    </Animated.View>
+                    </View>
                   );
                 })}
-              </View>
+              </Section>
             </>
-          )}
+          ) : null}
 
           {/* ─── Últimos gastos ─── */}
-          {(financial.recent_expenses ?? []).length > 0 && (
+          {(financial.recent_expenses ?? []).length > 0 ? (
             <>
-              <View style={s.tituloRow}>
-                <Text style={s.tituloSeccion}>Últimos gastos</Text>
-              </View>
-              <View style={s.lista}>
-                {financial.recent_expenses.map((exp, i, arr) => {
-                  const meta = categoryMeta[exp.expense_category ?? ''] ?? { Icon: Package, color: c.textMuted, bg: c.surfaceAlt, label: exp.expense_category ?? 'Otros' };
-                  const MetaIcon = meta.Icon;
+              <SectionTitle
+                title="Últimos gastos"
+                action={puedeRegistrar ? 'Cargar' : undefined}
+                onAction={irARegistrarGasto}
+              />
+              <Section style={{ marginTop: 0 }} separatorIndent={58}>
+                {financial.recent_expenses.map((exp) => {
+                  const meta = categoryMeta[exp.expense_category ?? ''] ?? { Icon: DollarSign, color: c.sys.blue, label: exp.expense_category ?? 'Gasto' };
                   return (
-                    <Animated.View
+                    <Row
                       key={exp.id}
-                      entering={entradaFila(i)}
-                      style={[s.fila, i < arr.length - 1 && s.filaBorde]}
-                    >
-                      <View style={[s.filaIcono, { backgroundColor: meta.bg }]}>
-                        <MetaIcon size={19} color={meta.color} strokeWidth={1.9} />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={s.filaNombre} numberOfLines={1}>{exp.description}</Text>
-                        <Text style={s.filaSub}>{fechaHumana(exp.date) || meta.label}</Text>
-                      </View>
-                      <Text style={s.filaMonto}>{formatMoney(exp.amount, exp.currency === 'USD' ? 'USD' : 'ARS')}</Text>
-                    </Animated.View>
+                      title={exp.description}
+                      subtitle={[meta.label, diaCorto(exp.date)].filter(Boolean).join(' · ')}
+                      subtitleStyle={ios.footnote}
+                      left={<IconTile color={c.sys.blue}><DollarSign size={17} color="#fff" strokeWidth={2.4} /></IconTile>}
+                      value={formatMoney(exp.amount, exp.currency === 'USD' ? 'USD' : 'ARS')}
+                      valueStyle={{ color: c.text, fontWeight: '600', fontVariant: ['tabular-nums'] }}
+                    />
                   );
                 })}
-              </View>
+              </Section>
             </>
-          )}
-        </ScrollView>
-      ) : null}
-
-      {/* ─── CTA fijo ─── */}
-      {puedeRegistrar && sinDatos !== 'vacio' && (
-        <>
-          <LinearGradient
-            pointerEvents="none"
-            colors={['transparent', c.bg]}
-            style={[s.velo, { height: insets.bottom + space[20] }]}
-          />
-          <View style={[s.ctaWrap, { paddingBottom: insets.bottom + space[4] }]}>
-            <PressableScale
-              style={s.cta}
-              onPress={irARegistrarGasto}
-              accessibilityRole="button"
-              accessibilityLabel="Registrar un gasto de este caballo"
-            >
-              <Plus size={19} color={colors.white} strokeWidth={2.4} />
-              <Text style={s.ctaText}>Registrar un gasto</Text>
-            </PressableScale>
-          </View>
+          ) : null}
         </>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-
-  /**
-   * Hero de tinta: `c.text` como fondo y `c.bg` como texto. Es la "superficie
-   * invertida" del sistema, y se da vuelta sola en oscuro sin tocar nada.
-   */
-  heroWrap: { paddingHorizontal: space[4], paddingTop: space[5] },
-  hero: { backgroundColor: c.text, borderRadius: radius.sheet, padding: space[5], ...(c.isDark ? {} : shadow.md) },
-  heroLabel: { fontSize: text.sm - 1, color: c.textMuted },
-  heroValor: { fontSize: text.display + 4, fontWeight: weight.bold, color: c.bg, letterSpacing: -1.6, marginTop: space[1], fontVariant: ['tabular-nums'] },
-  heroMetaRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], marginTop: space[3] },
-  chip: { height: 24, paddingHorizontal: space[2] + 1, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  chipFondo: { backgroundColor: c.bg, opacity: 0.16, borderRadius: radius.full },
-  chipText: { fontSize: text.xs, fontWeight: weight.bold, color: c.bg },
-  heroMeta: { fontSize: text.sm - 1, color: c.textMuted, flexShrink: 1 },
-
-  grafico: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2], marginTop: space[5] },
-  graficoCol: { flex: 1, alignItems: 'center', gap: space[2] - 1 },
-  barra: { width: '100%', borderRadius: radius.sm - 1 },
-  barraPasada: { backgroundColor: c.bg, opacity: 0.16 },
-  barraActual: { backgroundColor: c.bg },
-  graficoLabel: { fontSize: text.xs - 2, color: c.textMuted },
-  graficoLabelActual: { color: c.bg, fontWeight: weight.bold },
-
-  /* Secciones */
-  tituloRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: space[4], marginTop: space[7], marginBottom: space[1],
-  },
-  tituloSeccion: { fontSize: text.md + 1, fontWeight: weight.bold, color: c.text, letterSpacing: -0.4 },
-  tituloMeta: { fontSize: text.sm, color: c.textFaint },
-
-  /* Filas planas sobre el lienzo */
-  lista: { paddingHorizontal: space[4] },
-  fila: { flexDirection: 'row', alignItems: 'center', gap: space[3] + 2, paddingVertical: space[3] + 2 },
-  filaBorde: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  filaIcono: { width: 40, height: 40, borderRadius: radius.thumb - 2, alignItems: 'center', justifyContent: 'center' },
-  filaNombre: { fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  filaSub: { fontSize: text.sm - 1, color: c.textFaint, marginTop: 2 },
-  filaMonto: { fontSize: text.md, fontWeight: weight.bold, color: c.text, fontVariant: ['tabular-nums'] },
-
-  /* CTA */
-  velo: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  ctaWrap: { position: 'absolute', left: space[4], right: space[4], bottom: 0 },
-  cta: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2] + 1,
-    height: touch.button, borderRadius: radius.button, backgroundColor: c.brand,
-    ...(c.isDark ? {} : brandShadow(c.brand)),
-  },
-  ctaText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
+const st = StyleSheet.create({
+  tarjetas: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, marginTop: 20 },
+  tarjeta: { flex: 1 },
+  tarjetaCab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tarjetaIcono: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  tarjetaValor: { marginTop: 14, marginBottom: 4, fontVariant: ['tabular-nums'] },
+  grafico: { marginHorizontal: 16, marginTop: 12 },
+  graficoCuerpo: { flexDirection: 'row', gap: 8, marginTop: 18 },
+  barras: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  guia: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1, borderStyle: 'dashed' },
+  col: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
+  barra: { width: '100%', borderRadius: 6 },
+  etiquetas: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  etiqueta: { flex: 1, textAlign: 'center' },
+  eje: { justifyContent: 'space-between', marginTop: -6, marginBottom: 20 },
+  cat: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  catFila: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
 });

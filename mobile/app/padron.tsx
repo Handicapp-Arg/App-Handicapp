@@ -1,16 +1,15 @@
 import { useState, useCallback, useMemo, memo } from 'react';
 import {
-  View, Text, TextInput, FlatList,
+  View, Text, TextInput, FlatList, ScrollView,
   StyleSheet, ActivityIndicator, RefreshControl, TouchableOpacity,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Search, Globe, ChevronRight, XCircle, GitBranch } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Routes, nav } from '../lib/routes';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, radius, weight, shadow, touch } from '../styles/tokens';
+import { IconTile, ios, ui } from '../components/ui';
 import { entradaLista } from '../styles/motion';
 import { haptic } from '../lib/haptics';
 import { useSearchLiveStudbook, type HorseRecord } from '../hooks/use-horse-records';
@@ -78,14 +77,15 @@ const FilaRegistro = memo(function FilaRegistro({ record, ultima, onPress, c, s 
   // animación se re-disparaba sobre vistas ya vistas.
   return (
       <PressableScale
-        style={[s.fila, !ultima && s.filaDivisor]}
+        scaleTo={0.99}
+        style={s.fila}
         onPress={() => onPress(record.id)}
         accessibilityRole="button"
         accessibilityLabel={`Ver ${record.name} en el padrón`}
       >
-        <View style={[s.cajita, { backgroundColor: verificado ? c.successSoft : c.surfaceAlt }]}>
-          <GitBranch size={20} color={verificado ? c.success : c.textFaint} strokeWidth={1.9} />
-        </View>
+        <IconTile color={verificado ? c.sys.green : c.sys.gray}>
+          <GitBranch size={17} color="#FFFFFF" strokeWidth={2.4} />
+        </IconTile>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={s.filaTituloFila}>
             <Text style={s.filaTitulo} numberOfLines={1}>{record.name}</Text>
@@ -98,13 +98,13 @@ const FilaRegistro = memo(function FilaRegistro({ record, ultima, onPress, c, s 
           {!!meta && <Text style={s.filaMeta} numberOfLines={1}>{meta}</Text>}
           {(record.sire_name || record.dam_name) && (
             <Text style={s.filaPedigri} numberOfLines={1}>
-              {record.sire_name ? `♂ ${record.sire_name}` : ''}
-              {record.sire_name && record.dam_name ? '   ' : ''}
-              {record.dam_name ? `♀ ${record.dam_name}` : ''}
+              {[record.sire_name ? `Padre ${record.sire_name}` : null, record.dam_name ? `Madre ${record.dam_name}` : null]
+                .filter(Boolean).join(' · ')}
             </Text>
           )}
         </View>
-        <ChevronRight size={17} color={c.textFaint} strokeWidth={2.2} />
+        <ChevronRight size={18} color={c.chevron} strokeWidth={2.6} />
+        {!ultima ? <View style={[s.filaDivisor, { backgroundColor: c.border }]} /> : null}
       </PressableScale>
   );
 });
@@ -113,7 +113,6 @@ const FilaRegistro = memo(function FilaRegistro({ record, ultima, onPress, c, s 
 
 function PadronScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -137,13 +136,13 @@ function PadronScreen() {
    * en el buscador re-renderizaba todas las celdas montadas.
    */
   const renderFila = useCallback(({ item, index }: { item: HorseRecord; index: number }) => (
-    <View style={s.cuerpo}>
+    <View style={[s.celda, index === 0 && s.primera, index === items.length - 1 && s.ultima]}>
       <FilaRegistro
         record={item} ultima={index === items.length - 1}
         onPress={handleSelect} c={c} s={s}
       />
     </View>
-  ), [s, c, items.length, handleSelect]);
+  ), [s, items.length, handleSelect, c]);
 
   const term = query.trim();
   const liveActive = !!term && liveSearch.variables === term;
@@ -161,8 +160,6 @@ function PadronScreen() {
   const header = (
     <>
       <ScreenHeader
-        scrollable
-        showBack
         backTo={Routes.mas}
         title="Padrón"
         right={isFetching ? <ActivityIndicator size="small" color={c.brand} /> : undefined}
@@ -170,11 +167,12 @@ function PadronScreen() {
       <View style={s.cuerpo}>
         {/* Buscador: campo blanco apoyado, sin borde. */}
         <View style={s.buscador}>
-          <Search size={18} color={c.textFaint} strokeWidth={1.9} />
+          <Search size={18} color={c.textMuted} strokeWidth={2.2} />
           <TextInput
             style={s.buscadorInput}
             placeholder="Buscar por nombre"
             placeholderTextColor={c.textFaint}
+            selectionColor={c.brand}
             value={query}
             onChangeText={setQuery}
             autoCapitalize="words"
@@ -210,13 +208,15 @@ function PadronScreen() {
         liveItems.length > 0 ? (
           <>
             <Text style={s.grupo}>{liveItems.length} en el Stud Book Argentino</Text>
-            {liveItems.map((record, index) => (
-              <FilaRegistro
-                key={record.id} record={record}
-                ultima={index === liveItems.length - 1}
-                onPress={handleSelect} c={c} s={s}
-              />
-            ))}
+            <View style={[s.grupoLive, { backgroundColor: c.surface }]}>
+              {liveItems.map((record, index) => (
+                <FilaRegistro
+                  key={record.id} record={record}
+                  ultima={index === liveItems.length - 1}
+                  onPress={handleSelect} c={c} s={s}
+                />
+              ))}
+            </View>
           </>
         ) : (
           <Text style={s.liveEmpty}>No aparece en el Stud Book Argentino.</Text>
@@ -235,11 +235,11 @@ function PadronScreen() {
           accessibilityRole="button"
           accessibilityLabel="Buscar en el Stud Book Argentino"
         >
-          <View style={[s.cajita, { backgroundColor: c.goldSoft }]}>
+          <IconTile color={c.sys.blue}>
             {liveSearch.isPending
-              ? <ActivityIndicator size="small" color={c.goldText} />
-              : <Globe size={20} color={c.goldText} strokeWidth={1.9} />}
-          </View>
+              ? <ActivityIndicator size="small" color="#FFFFFF" />
+              : <Globe size={17} color="#FFFFFF" strokeWidth={2.4} />}
+          </IconTile>
           <View style={{ flex: 1 }}>
             <Text style={s.ayudaTitulo}>{liveSearch.isPending ? 'Buscando en el registro' : '¿No lo encontrás?'}</Text>
             <Text style={s.ayudaMeta}>
@@ -248,22 +248,22 @@ function PadronScreen() {
                 : 'Lo buscamos en el Stud Book Argentino'}
             </Text>
           </View>
-          {!liveSearch.isPending && <ChevronRight size={17} color={c.textFaint} strokeWidth={2.2} />}
+          {!liveSearch.isPending && <ChevronRight size={18} color={c.chevron} strokeWidth={2.6} />}
         </PressableScale>
       )}
     </View>
   );
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={s.root}>
       {isLoading && items.length === 0 ? (
-        <View>
+        <ScrollView contentInsetAdjustmentBehavior="automatic">
           {header}
           {/* Misma silueta que la fila real: cajita + nombre + metadatos. */}
-          <View style={s.cuerpo}>
+          <View style={[s.grupoLive, { backgroundColor: c.surface, marginHorizontal: ui.inset }]}>
             {Array.from({ length: 6 }).map((_, i) => (
-              <View key={i} style={[s.fila, i < 5 && s.filaDivisor]}>
-                <Skeleton width={44} height={44} borderRadius={radius.thumb} />
+              <View key={i} style={s.fila}>
+                <Skeleton width={30} height={30} borderRadius={8} />
                 <View style={{ flex: 1, gap: 6 }}>
                   <Skeleton width="50%" height={15} />
                   <Skeleton width="35%" height={12} />
@@ -271,13 +271,14 @@ function PadronScreen() {
               </View>
             ))}
           </View>
-        </View>
+        </ScrollView>
       ) : isError && items.length === 0 ? (
-        <View>{header}<ErrorState onRetry={() => refetch()} /></View>
+        <ScrollView contentInsetAdjustmentBehavior="automatic">{header}<ErrorState onRetry={() => refetch()} /></ScrollView>
       ) : (
         // La entrada es de la lista completa, una sola vez.
         <Animated.View entering={entradaLista()} style={{ flex: 1 }}>
         <FlatList
+          contentInsetAdjustmentBehavior="automatic"
           data={items}
           keyExtractor={item => item.id}
           renderItem={renderFila}
@@ -312,39 +313,44 @@ type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
-  list: { paddingBottom: 120 },
-  cuerpo: { paddingHorizontal: space[4] },
+  list: { paddingBottom: 40 },
+  cuerpo: { paddingHorizontal: ui.inset },
 
+  // Campo de búsqueda de iOS: relleno secundario, sin borde ni sombra.
   buscador: {
-    flexDirection: 'row', alignItems: 'center', gap: space[2] + 2,
-    height: touch.field - 8, paddingHorizontal: space[4],
-    backgroundColor: c.surface, borderRadius: radius.thumb,
-    marginTop: space[2], ...(c.isDark ? {} : shadow.sm),
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    height: 40, paddingHorizontal: 12,
+    backgroundColor: c.surfaceAlt, borderRadius: 999,
+    marginTop: 4,
   },
-  buscadorInput: { flex: 1, fontSize: text.base, color: c.text, height: '100%' },
-  hint: { fontSize: text.sm, color: c.textFaint, marginTop: space[2] + 2 },
+  buscadorInput: { flex: 1, ...ios.body, color: c.text, height: '100%' },
+  hint: { ...ios.footnote, color: c.textMuted, marginTop: 8, paddingHorizontal: 20 },
 
-  grupo: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint, marginTop: space[5], marginBottom: space[1] },
+  grupo: { ...ios.subhead, fontWeight: '600', color: c.text, marginTop: 20, marginBottom: 8, paddingHorizontal: 20 },
 
-  cajita: { width: 44, height: 44, borderRadius: radius.thumb, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  fila: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[4] },
-  filaDivisor: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  filaTituloFila: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  filaTitulo: { flexShrink: 1, fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  filaMeta: { fontSize: text.sm, color: c.textMuted, marginTop: 3 },
-  filaPedigri: { fontSize: text.xs, color: c.textFaint, marginTop: 2 },
-  chip: { borderRadius: radius.full, paddingHorizontal: space[2], paddingVertical: 2 },
-  chipText: { fontSize: text.xs, fontWeight: weight.bold },
+  celda: { marginHorizontal: ui.inset, backgroundColor: c.surface },
+  primera: { borderTopLeftRadius: ui.groupRadius, borderTopRightRadius: ui.groupRadius },
+  ultima: { borderBottomLeftRadius: ui.groupRadius, borderBottomRightRadius: ui.groupRadius },
+  grupoLive: { borderRadius: ui.groupRadius, overflow: 'hidden' },
+
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 16, minHeight: ui.rowMinSub },
+  filaDivisor: { position: 'absolute', left: 58, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
+  filaTituloFila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filaTitulo: { flexShrink: 1, ...ios.body, color: c.text },
+  filaMeta: { ...ios.subhead, color: c.textMuted, marginTop: 1 },
+  filaPedigri: { ...ios.footnote, color: c.textMuted, marginTop: 1 },
+  chip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  chipText: { ...ios.caption, fontWeight: '600' },
 
   tarjetaAyuda: {
-    flexDirection: 'row', alignItems: 'center', gap: space[3],
-    backgroundColor: c.surface, borderRadius: radius.card, padding: space[4],
-    marginTop: space[6], ...(c.isDark ? {} : shadow.sm),
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: c.surface, borderRadius: ui.groupRadius, paddingVertical: 14, paddingHorizontal: 16,
+    marginTop: 24,
   },
-  ayudaTitulo: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  ayudaMeta: { fontSize: text.sm, color: c.textMuted, marginTop: 2 },
-  liveEmpty: { fontSize: text.base, color: c.textFaint, textAlign: 'center', marginTop: space[5] },
-  liveError: { fontSize: text.sm, color: c.danger, textAlign: 'center', marginTop: space[3] },
+  ayudaTitulo: { ...ios.body, color: c.text },
+  ayudaMeta: { ...ios.subhead, color: c.textMuted, marginTop: 1 },
+  liveEmpty: { ...ios.subhead, color: c.textMuted, textAlign: 'center', marginTop: 20 },
+  liveError: { ...ios.subhead, color: c.danger, textAlign: 'center', marginTop: 12 },
 });
 
 // Sección "próximamente" (ver lib/features.ts): apagada, muestra Proximamente.

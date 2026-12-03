@@ -1,13 +1,13 @@
 import Svg, { Path, Circle } from 'react-native-svg';
 import { Image } from 'react-native';
 import { FontAwesome5 } from '@expo/vector-icons';
-import { Horse } from 'phosphor-react-native';
+import { HorseGlyph } from '../ui/HorseGlyph';
 
 type Props = { size?: number; color?: string; strokeWidth?: number };
 
 /** Caballo completo en línea (Phosphor) — reconocible y coherente con Lucide. */
 export function HorseIcon({ size = 24, color = '#000' }: Props) {
-  return <Horse size={size} color={color} weight="regular" />;
+  return <HorseGlyph size={size} color={color} />;
 }
 
 // Isotipo LOCAL (herradura + H). Antes se descargaba de Cloudinary en runtime:
@@ -62,6 +62,6 @@ export function HorseHeadOutline({ size = 24, color = '#000', strokeWidth = 26 }
 }
 
 /** Caballo para el nav inferior: el glifo profesional de Phosphor. */
-export function HorseHeadNav({ size = 24, color = '#000', strokeWidth = 2 }: Props) {
-  return <Horse size={size} color={color} weight={strokeWidth >= 2 ? 'regular' : 'light'} />;
+export function HorseHeadNav({ size = 24, color = '#000' }: Props) {
+  return <HorseGlyph size={size} color={color} />;
 }

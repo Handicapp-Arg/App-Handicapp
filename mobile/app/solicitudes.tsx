@@ -1,17 +1,13 @@
-import { useState, useMemo } from 'react';
-import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  RefreshControl, Alert,
-} from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useState } from 'react';
+import { View, Text, StyleSheet, FlatList, RefreshControl, Alert } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Routes } from '../lib/routes';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { ListRowSkeleton } from '../components/Skeleton';
-import { colors } from '../lib/colors';
+import { Segmented, Button, Pill, ios, ui } from '../components/ui';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, radius, weight, touch } from '../styles/tokens';
 import {
   useBoardingRequests, useAcceptBoardingRequest, useRejectBoardingRequest,
   type BoardingRequest,
@@ -28,55 +24,34 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'rejected', label: 'Rechazadas' },
 ];
 
-// Estados de la solicitud -> semánticos del theme (dark-safe), igual que en contratos.tsx.
-const makeStatusMeta = (c: ThemeColors): Record<Filter, { bg: string; text: string; label: string }> => ({
+const statusMeta = (c: ThemeColors): Record<Filter, { bg: string; text: string; label: string }> => ({
   pending:  { bg: c.warningSoft, text: c.warning, label: 'Pendiente' },
   accepted: { bg: c.successSoft, text: c.success, label: 'Aceptada' },
   rejected: { bg: c.dangerSoft,  text: c.danger,  label: 'Rechazada' },
 });
 
-function RequestRow({
-  req, onAccept, onReject, pending, s, c,
-}: { req: BoardingRequest; onAccept: () => void; onReject: () => void; pending: boolean; s: Styles; c: ThemeColors }) {
-  const status = makeStatusMeta(c)[req.status];
-  const isPending = req.status === 'pending';
-
+function RequestRow({ req, onAccept, onReject, pending }: {
+  req: BoardingRequest; onAccept: () => void; onReject: () => void; pending: boolean;
+}) {
+  const { c } = useTheme();
+  const status = statusMeta(c)[req.status];
   return (
     <View style={s.row}>
       <View style={s.rowHead}>
-        <Text style={s.horseName} numberOfLines={1}>
-          {req.horse?.name ?? 'Caballo'}
-        </Text>
-        <View style={[s.statusPill, { backgroundColor: status.bg }]}>
-          <Text style={[s.statusText, { color: status.text }]}>{status.label}</Text>
-        </View>
+        <Text style={[ios.headline, { color: c.text, flex: 1 }]} numberOfLines={1}>{req.horse?.name ?? 'Caballo'}</Text>
+        <Text style={[ios.subhead, { color: c.textMuted }]}>{fechaHumana(req.created_at)}</Text>
       </View>
-      <Text style={s.requester} numberOfLines={1}>
-        {req.requester?.name ?? 'Solicitante'} <Text style={s.muted}>· {req.requester?.email ?? ''}</Text>
+      <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={1}>
+        {req.requester?.name ?? 'Solicitante'}{req.requester?.email ? ` · ${req.requester.email}` : ''}
       </Text>
-      {req.message && (
-        <Text style={s.message} numberOfLines={3}>“{req.message}”</Text>
-      )}
-      <Text style={s.date}>{fechaHumana(req.created_at)}</Text>
-      {isPending && (
+      {req.message ? <Text style={[ios.subhead, { color: c.text, marginTop: 6 }]} numberOfLines={3}>“{req.message}”</Text> : null}
+      {req.status === 'pending' ? (
         <View style={s.actions}>
-          <TouchableOpacity
-            onPress={onReject}
-            disabled={pending}
-            style={[s.actionBtn, s.actionReject, pending && s.actionDisabled]}
-            activeOpacity={0.8}
-          >
-            <Text style={s.actionRejectText}>Rechazar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={onAccept}
-            disabled={pending}
-            style={[s.actionBtn, s.actionAccept, pending && s.actionDisabled]}
-            activeOpacity={0.85}
-          >
-            <Text style={s.actionAcceptText}>Aceptar</Text>
-          </TouchableOpacity>
+          <Button title="Rechazar" kind="gray" small disabled={pending} onPress={onReject} style={{ flex: 1 }} />
+          <Button title="Aceptar" small disabled={pending} onPress={onAccept} style={{ flex: 1 }} />
         </View>
+      ) : (
+        <Pill label={status.label} color={status.text} bg={status.bg} style={{ alignSelf: 'flex-start', marginTop: 8 }} />
       )}
     </View>
   );
@@ -88,152 +63,82 @@ function SolicitudesScreen() {
   const accept = useAcceptBoardingRequest();
   const reject = useRejectBoardingRequest();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const insets = useSafeAreaInsets();
 
   const filtered = (data ?? []).filter((r) => r.status === filter);
 
   const handleAccept = (id: string, name: string) => {
-    Alert.alert('Aceptar solicitud', `Confirmar el alojamiento de "${name}"?`, [
+    Alert.alert('Aceptar solicitud', `¿Confirmás el alojamiento de ${name}?`, [
       { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Aceptar', onPress: () => {
-          haptic.light();
-          accept.mutate(id);
-        },
-      },
+      { text: 'Aceptar', onPress: () => accept.mutate(id, { onSuccess: () => haptic.success(), onError: () => haptic.error() }) },
     ]);
   };
 
   const handleReject = (id: string, name: string) => {
-    Alert.alert('Rechazar solicitud', `Rechazar el alojamiento de "${name}"?`, [
+    Alert.alert('Rechazar solicitud', `¿Rechazás el alojamiento de ${name}?`, [
       { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Rechazar', style: 'destructive', onPress: () => {
-          haptic.light();
-          reject.mutate(id);
-        },
-      },
+      { text: 'Rechazar', style: 'destructive', onPress: () => { haptic.light(); reject.mutate(id); } },
     ]);
   };
 
-  return (
-    <View style={s.container}>
-      <ScreenHeader title="Solicitudes" subtitle="Pensión de caballos" showBack backTo={Routes.mas} />
-
-      <View style={s.filterChips}>
-        {FILTERS.map((f) => (
-          <TouchableOpacity
-            key={f.value}
-            onPress={() => { haptic.selection(); setFilter(f.value); }}
-            style={[s.filterChip, filter === f.value && s.filterChipActive]}
-            activeOpacity={0.7}
-          >
-            <Text style={[s.filterChipText, filter === f.value && s.filterChipTextActive]}>{f.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {isLoading ? (
-        <View style={s.list}>
-          {Array.from({ length: 6 }).map((_, i) => <ListRowSkeleton key={i} />)}
-        </View>
-      ) : isError ? (
-        <ErrorState onRetry={refetch} />
-      ) : !filtered.length ? (
-        <EmptyState
-          icon="document-text-outline"
-          title={`Sin solicitudes ${makeStatusMeta(c)[filter].label.toLowerCase()}s`}
-          message={filter === 'pending' ? 'Cuando alguien pida alojar a un caballo, aparecerá acá.' : 'Esta sección está vacía por ahora.'}
-        />
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(r) => r.id}
-          contentContainerStyle={s.list}
-          ItemSeparatorComponent={() => <View style={s.separator} />}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
-          renderItem={({ item, index }) => (
-            <Animated.View entering={FadeInDown.duration(320).delay(Math.min(index, 8) * 45)}>
-              <RequestRow
-                req={item}
-                pending={accept.isPending || reject.isPending}
-                onAccept={() => handleAccept(item.id, item.horse?.name ?? 'el caballo')}
-                onReject={() => handleReject(item.id, item.horse?.name ?? 'el caballo')}
-                s={s}
-                c={c}
-              />
-            </Animated.View>
-          )}
-        />
-      )}
+  const cabecera = (
+    <View>
+      <ScreenHeader title="Solicitudes" subtitle="Pensión de caballos" backTo={Routes.mas} />
+      <Segmented options={FILTERS} value={filter} onChange={setFilter} style={s.seg} />
     </View>
+  );
+
+  return (
+    <FlatList
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      data={isLoading || isError ? [] : filtered}
+      keyExtractor={(r) => r.id}
+      ListHeaderComponent={cabecera}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 32, flexGrow: 1 }}
+      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
+      ListEmptyComponent={
+        isLoading ? (
+          <View style={{ padding: ui.inset, gap: 8 }}>{Array.from({ length: 5 }).map((_, i) => <ListRowSkeleton key={i} />)}</View>
+        ) : isError ? (
+          <ErrorState onRetry={refetch} />
+        ) : (
+          <EmptyState
+            icon="document-text-outline"
+            title={filter === 'pending' ? 'Sin solicitudes pendientes' : filter === 'accepted' ? 'Sin solicitudes aceptadas' : 'Sin solicitudes rechazadas'}
+            message={filter === 'pending' ? 'Cuando alguien pida alojar un caballo, aparece acá.' : undefined}
+          />
+        )
+      }
+      renderItem={({ item, index }) => (
+        <View style={[
+          s.celda,
+          { backgroundColor: c.surface },
+          index === 0 && s.primera,
+          index === filtered.length - 1 && s.ultima,
+        ]}>
+          {index > 0 ? <View style={[s.sep, { backgroundColor: c.border }]} /> : null}
+          <RequestRow
+            req={item}
+            pending={accept.isPending || reject.isPending}
+            onAccept={() => handleAccept(item.id, item.horse?.name ?? 'el caballo')}
+            onReject={() => handleReject(item.id, item.horse?.name ?? 'el caballo')}
+          />
+        </View>
+      )}
+    />
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: c.bg },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  filterChips: {
-    flexDirection: 'row',
-    padding: space[3],
-    gap: space[2],
-  },
-  filterChip: {
-    flex: 1,
-    minHeight: touch.min,
-    justifyContent: 'center',
-    paddingVertical: space[2],
-    borderRadius: radius.md,
-    backgroundColor: c.surfaceAlt,
-    alignItems: 'center',
-  },
-  filterChipActive: {
-    backgroundColor: c.brand,
-  },
-  filterChipText: {
-    fontSize: text.sm,
-    fontWeight: weight.semibold,
-    color: c.textMuted,
-  },
-  filterChipTextActive: { color: colors.white },
-  list: { paddingHorizontal: space[4], paddingBottom: space[8] },
-  separator: { height: 1, backgroundColor: c.border },
-  row: {
-    paddingVertical: space[4],
-  },
-  rowHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: space[2],
-  },
-  horseName: { flex: 1, fontSize: text.md, fontWeight: weight.bold, color: c.text, marginRight: space[2] },
-  statusPill: { paddingHorizontal: space[2], paddingVertical: 3, borderRadius: radius.full },
-  statusText: { fontSize: text.xs, fontWeight: weight.bold },
-  requester: { fontSize: text.sm, color: c.text, marginBottom: space[2] },
-  muted: { color: c.textFaint },
-  message: { fontSize: text.sm, color: c.textMuted, fontStyle: 'italic', marginBottom: space[2] },
-  date: { fontSize: text.xs, color: c.textFaint },
-  actions: {
-    flexDirection: 'row',
-    gap: space[2],
-    marginTop: space[3],
-  },
-  actionBtn: {
-    flex: 1,
-    minHeight: touch.min,
-    justifyContent: 'center',
-    paddingVertical: space[3],
-    borderRadius: radius.md,
-    alignItems: 'center',
-  },
-  actionDisabled: { opacity: 0.5 },
-  actionReject: { backgroundColor: c.surfaceAlt },
-  actionRejectText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  actionAccept: { backgroundColor: c.brand },
-  actionAcceptText: { fontSize: text.sm, fontWeight: weight.bold, color: colors.white },
+const s = StyleSheet.create({
+  seg: { marginHorizontal: ui.inset, marginTop: 4, marginBottom: 16 },
+  celda: { marginHorizontal: ui.inset },
+  primera: { borderTopLeftRadius: ui.groupRadius, borderTopRightRadius: ui.groupRadius },
+  ultima: { borderBottomLeftRadius: ui.groupRadius, borderBottomRightRadius: ui.groupRadius },
+  sep: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  row: { padding: 16 },
+  rowHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 2 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
 });
 
 // Sección "próximamente" (ver lib/features.ts): apagada, muestra Proximamente.

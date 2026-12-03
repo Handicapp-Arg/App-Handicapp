@@ -1,19 +1,14 @@
-import { useState, useMemo, useEffect } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView,
-  TextInput, ActivityIndicator,
-  Alert, Share,
-} from 'react-native';
+import { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert, Share, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Share2, X, XCircle } from 'lucide-react-native';
+import { Copy, Crown, Home, Mail, Plus, Share as ShareIcon, UserPlus, UserMinus, X } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
   useMyOrganizations, useOrganization, useOrgInvitations,
   useCreateInvitation, useCancelInvitation, useRemoveMember,
   useJoinRequests, useApproveJoinRequest, useRejectJoinRequest,
-  ROLE_LABELS, PLAN_LABELS, type OrgRole, type JoinRequest,
+  ROLE_LABELS, PLAN_LABELS, type OrgRole, type JoinRequest, type OrgMember,
 } from '../hooks/use-organizations';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../components/Toast';
@@ -23,72 +18,42 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { ListRowSkeleton } from '../components/Skeleton';
 import { FormSheet } from '../components/FormSheet';
-import { PressableScale } from '../components/PressableScale';
-import { haptic } from '../lib/haptics';
-import { colors } from '../lib/colors';
+import { SwipeableRow } from '../components/SwipeableRow';
+import { ActionSheet } from '../components/ActionSheet';
 import { Avatar } from '../components/Avatar';
-import { RoleBadge } from '../components/RoleBadge';
-import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, radius, weight, touch } from '../styles/tokens';
-import { makeCard } from '../styles/common';
+import { Section, Row, Separator, Button, IconTile, Pill, ProgressBar, HorseGlyph, ios, ui } from '../components/ui';
+import { CampoFila, OpcionFila, Grupo } from '../components/gestion/Campos';
+import { fechaCorta } from '../components/gestion/fechas';
+import { haptic } from '../lib/haptics';
+import { useTheme } from '../lib/theme';
 import { fechaHumana } from '../lib/fechas';
 
 // Descripciones de rol unificadas con la web (fuente de verdad: ROLE_OPTIONS de organizacion/page.tsx).
 const ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
-  { value: 'staff',      label: 'Staff',          desc: 'Cuidador / personal de la caballeriza — gestiona caballos y eventos' },
+  { value: 'staff',      label: 'Staff',          desc: 'Personal de la caballeriza: caballos y eventos' },
   { value: 'owner_role', label: 'Propietario',    desc: 'Solo ve los caballos de su propiedad' },
-  { value: 'vet',        label: 'Veterinario',    desc: 'Solo ve los caballos a los que esté asignado' },
-  { value: 'encargado',  label: 'Encargado',      desc: 'Brazo derecho — gestiona caballos, eventos y agenda (sin facturación ni plan)' },
-  { value: 'jinete',     label: 'Jinete',         desc: 'Monta y entrena — ve caballos asignados y registra entrenamientos' },
-  { value: 'peon',       label: 'Peón',           desc: 'Tareas de campo — registra tareas sobre caballos asignados' },
+  { value: 'vet',        label: 'Veterinario',    desc: 'Solo ve los caballos que tenga asignados' },
+  { value: 'encargado',  label: 'Encargado',      desc: 'Caballos, eventos y agenda (sin facturación ni plan)' },
+  { value: 'jinete',     label: 'Jinete',         desc: 'Caballos asignados y entrenamientos' },
+  { value: 'peon',       label: 'Peón',           desc: 'Tareas de campo sobre caballos asignados' },
   { value: 'admin',      label: 'Administrador',  desc: 'Control total sobre la caballeriza' },
 ];
 
 // Roles habilitados al aprobar una solicitud de ingreso (solo roles operativos, sin admin/propietario/staff).
-const JOIN_ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
-  { value: 'jinete',    label: 'Jinete',       desc: 'Monta y entrena — ve caballos asignados y registra entrenamientos' },
-  { value: 'peon',      label: 'Peón',         desc: 'Tareas de campo — registra tareas sobre caballos asignados' },
-  { value: 'encargado', label: 'Encargado',    desc: 'Brazo derecho — gestiona caballos, eventos y agenda (sin facturación ni plan)' },
-  { value: 'vet',       label: 'Veterinario',  desc: 'Solo ve los caballos a los que esté asignado' },
-];
+const JOIN_ROLE_OPTIONS = ROLE_OPTIONS.filter((r) => ['jinete', 'peon', 'encargado', 'vet'].includes(r.value));
 
 function getInviteUrl(token: string): string {
   const base = (process.env.EXPO_PUBLIC_WEB_URL ?? process.env.EXPO_PUBLIC_APP_URL ?? 'https://app.handicapp.com.ar').replace(/\/$/, '');
   return `${base}/invitacion/${token}`;
 }
 
-/**
- * Selector de rol compartido por las dos hojas (invitar y aprobar ingreso).
- * Se hunde apenas (0.98): es una fila que se elige, no un botón que se aprieta.
- */
-function OpcionRol({ opt, activa, onPress, s }: { opt: { value: OrgRole; label: string; desc: string }; activa: boolean; onPress: () => void; s: Styles }) {
-  return (
-    <PressableScale
-      scaleTo={0.98}
-      style={[s.roleCard, activa && s.roleCardActive]}
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: activa }}
-      accessibilityLabel={opt.label}
-    >
-      <View style={[s.radio, activa && s.radioActive]}>
-        {activa && <View style={s.radioDot} />}
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[s.roleCardTitle, activa && s.roleCardTitleActive]}>{opt.label}</Text>
-        <Text style={s.roleCardDesc}>{opt.desc}</Text>
-      </View>
-    </PressableScale>
-  );
-}
-
-function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgId: string; onClose: () => void; c: ThemeColors; s: Styles }) {
+function InviteModal({ visible, orgId, onClose }: { visible: boolean; orgId: string; onClose: () => void }) {
   const create = useCreateInvitation(orgId);
   const toast = useToast();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<OrgRole>('staff');
 
-  // La hoja ya no se destruye al cerrarse, así que el formulario se limpia al abrir.
+  // La hoja no se destruye al cerrarse, así que el formulario se limpia al abrir.
   useEffect(() => {
     if (!visible) return;
     setEmail('');
@@ -97,7 +62,14 @@ function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgI
 
   const handleSubmit = async () => {
     if (!email.trim()) return;
-    const inv = await create.mutateAsync({ email: email.trim().toLowerCase(), role_in_org: role });
+    let inv;
+    try {
+      inv = await create.mutateAsync({ email: email.trim().toLowerCase(), role_in_org: role });
+    } catch {
+      haptic.error();
+      toast.error('No se pudo crear la invitación');
+      return;
+    }
     haptic.success();
     const link = getInviteUrl(inv.token);
     onClose();
@@ -106,11 +78,11 @@ function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgI
       const result = await Share.share({ message });
       if (result.action === Share.dismissedAction) {
         await Clipboard.setStringAsync(link);
-        toast.success('Invitación creada — link copiado');
+        toast.success('Invitación creada, link copiado');
       }
     } catch {
       await Clipboard.setStringAsync(link);
-      toast.success('Invitación creada — link copiado');
+      toast.success('Invitación creada, link copiado');
     }
   };
 
@@ -121,49 +93,49 @@ function InviteModal({ visible, orgId, onClose, c, s }: { visible: boolean; orgI
       visible={visible}
       onClose={onClose}
       title="Invitar miembro"
-      footer={
-        // Un solo CTA: la X de la hoja ya cancela.
-        <PressableScale
-          style={[s.btn, s.btnPrimary, { flex: 1 }, !puedeEnviar && s.disabled]}
-          disabled={!puedeEnviar}
-          onPress={handleSubmit}
-          accessibilityRole="button"
-          accessibilityLabel="Generar invitación"
-        >
-          {create.isPending ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={s.btnPrimaryText}>Generar</Text>}
-        </PressableScale>
-      }
+      footer={<Button title="Generar invitación" onPress={handleSubmit} disabled={!puedeEnviar} loading={create.isPending} style={{ flex: 1 }} />}
     >
-      <TextInput
-        style={s.input}
-        value={email}
-        onChangeText={setEmail}
-        placeholder="Email *, ej. ejemplo@email.com"
-        placeholderTextColor={c.textFaint}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        textContentType="emailAddress"
-      />
-
-      <Text style={[s.fieldLabel, { marginTop: space[3] }]}>Rol</Text>
-      <View style={{ gap: space[2] }}>
-        {ROLE_OPTIONS.map((opt) => (
-          <OpcionRol
-            key={opt.value}
-            opt={opt}
-            activa={role === opt.value}
-            onPress={() => { haptic.selection(); setRole(opt.value); }}
-            s={s}
-          />
-        ))}
-      </View>
+      <Grupo>
+        <CampoFila
+          label="Email"
+          labelWidth={72}
+          value={email}
+          onChangeText={setEmail}
+          placeholder="nombre@email.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          textContentType="emailAddress"
+        />
+      </Grupo>
+      <RolPicker opciones={ROLE_OPTIONS} value={role} onChange={setRole} />
     </FormSheet>
   );
 }
 
+function RolPicker({ opciones, value, onChange }: {
+  opciones: { value: OrgRole; label: string; desc: string }[]; value: OrgRole; onChange: (r: OrgRole) => void;
+}) {
+  const { c } = useTheme();
+  return (
+    <View>
+      <Text style={[ios.subhead, { color: c.text, fontWeight: '600', paddingLeft: 20, marginBottom: 8 }]}>Rol</Text>
+      <Grupo>
+        {opciones.map((opt, i) => (
+          <View key={opt.value}>
+            {i > 0 ? <Separator /> : null}
+            <OpcionFila title={opt.label} subtitle={opt.desc} selected={value === opt.value} onPress={() => onChange(opt.value)} />
+          </View>
+        ))}
+      </Grupo>
+    </View>
+  );
+}
+
 function ApproveJoinModal({
-  visible, request, onClose, onConfirm, pending, c, s,
-}: { visible: boolean; request: JoinRequest | null; onClose: () => void; onConfirm: (role: OrgRole) => void; pending: boolean; c: ThemeColors; s: Styles }) {
+  visible, request, onClose, onConfirm, pending,
+}: { visible: boolean; request: JoinRequest | null; onClose: () => void; onConfirm: (role: OrgRole) => void; pending: boolean }) {
+  const { c } = useTheme();
   const [role, setRole] = useState<OrgRole>('jinete');
   // La hoja no se destruye al cerrarse: durante la animación de salida seguimos
   // mostrando la última solicitud (evita que el texto desaparezca de golpe).
@@ -180,33 +152,12 @@ function ApproveJoinModal({
       visible={visible}
       onClose={onClose}
       title="Aprobar ingreso"
-      footer={
-        // Un solo CTA: la X de la hoja ya cancela.
-        <PressableScale
-          style={[s.btn, s.btnPrimary, { flex: 1 }, pending && s.disabled]}
-          disabled={pending}
-          onPress={() => onConfirm(role)}
-          accessibilityRole="button"
-          accessibilityLabel="Aprobar ingreso"
-        >
-          {pending ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={s.btnPrimaryText}>Aprobar</Text>}
-        </PressableScale>
-      }
+      footer={<Button title="Aprobar" onPress={() => onConfirm(role)} loading={pending} style={{ flex: 1 }} />}
     >
-      <Text style={{ fontSize: text.sm, color: c.textMuted, marginBottom: space[1] }}>
-        Asigná un rol a <Text style={{ fontWeight: weight.bold, color: c.text }}>{displayRequest?.requester.name}</Text>
+      <Text style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 4 }]}>
+        Elegí el rol de <Text style={{ fontWeight: '600', color: c.text }}>{displayRequest?.requester.name}</Text>
       </Text>
-      <View style={{ gap: space[2] }}>
-        {JOIN_ROLE_OPTIONS.map((opt) => (
-          <OpcionRol
-            key={opt.value}
-            opt={opt}
-            activa={role === opt.value}
-            onPress={() => { haptic.selection(); setRole(opt.value); }}
-            s={s}
-          />
-        ))}
-      </View>
+      <RolPicker opciones={JOIN_ROLE_OPTIONS} value={role} onChange={setRole} />
     </FormSheet>
   );
 }
@@ -217,7 +168,6 @@ export default function OrganizacionScreen() {
   const { user } = useAuth();
   const { c } = useTheme();
   const toast = useToast();
-  const s = useMemo(() => makeStyles(c), [c]);
   const { data: myOrgs, isLoading: loadingOrgs, isError: errorOrgs, refetch: refetchOrgs } = useMyOrganizations();
   const orgId = myOrgs?.[0]?.id ?? null;
   const { data: org, isLoading: loadingOrg, isError: errorOrg, refetch: refetchOrg } = useOrganization(orgId);
@@ -229,277 +179,284 @@ export default function OrganizacionScreen() {
   const rejectJoin = useRejectJoinRequest(orgId ?? '');
   const [showInvite, setShowInvite] = useState(false);
   const [approveTarget, setApproveTarget] = useState<JoinRequest | null>(null);
+  const [menuMiembro, setMenuMiembro] = useState<OrgMember | null>(null);
 
   const myMember = org?.members.find((m) => m.user_id === user?.id);
   const isAdmin = myMember?.role_in_org === 'admin' || (org && org.owner_id === user?.id);
   const pendingJoins = (joinRequests ?? []).filter((r) => r.status === 'pending');
 
+  const abrirInvitar = () => { haptic.light(); setShowInvite(true); };
+
+  const header = (
+    <ScreenHeader
+      title="Caballeriza"
+      backTo={Routes.mas}
+      right={isAdmin ? (
+        <Pressable onPress={abrirInvitar} hitSlop={10} accessibilityRole="button" accessibilityLabel="Invitar miembro">
+          <UserPlus size={22} color={c.brand} strokeWidth={2.2} />
+        </Pressable>
+      ) : undefined}
+    />
+  );
+
   if (loadingOrgs || loadingOrg) {
     return (
-      <View style={s.root}>
-        <ScreenHeader title="Caballeriza" showBack backTo={Routes.mas} />
-        <View style={{ padding: space[4], gap: space[2] }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }}>
+        {header}
+        <View style={{ padding: ui.inset, gap: 8 }}>
           {Array.from({ length: 6 }).map((_, i) => <ListRowSkeleton key={i} />)}
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
   if (errorOrgs || errorOrg) {
     return (
-      <View style={s.root}>
-        <ScreenHeader title="Caballeriza" showBack backTo={Routes.mas} />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1 }}>
+        {header}
         <ErrorState onRetry={() => { refetchOrgs(); refetchOrg(); }} />
-      </View>
+      </ScrollView>
     );
   }
 
   if (!org) {
     return (
-      <View style={s.root}>
-        <ScreenHeader title="Caballeriza" showBack backTo={Routes.mas} />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1 }}>
+        {header}
         <EmptyState
           icon="business-outline"
-          title="No pertenecés a ninguna caballeriza"
-          message="Las caballerizas permiten centralizar el plan, los miembros y los caballos. Si te compartieron un código, unite para pedir el ingreso."
+          title="No sos parte de una caballeriza"
+          message="Si te pasaron un código, pedí el ingreso con él."
           actionLabel="Unirme con un código"
-          onAction={() => { haptic.medium(); nav.push(router, Routes.unirme); }}
+          onAction={() => { haptic.light(); nav.push(router, Routes.unirme); }}
         />
-      </View>
+      </ScrollView>
     );
   }
 
   const horseLimit = org.horse_limit;
-  const pct = horseLimit ? Math.min((org.horse_count / horseLimit) * 100, 100) : 0;
+  const pct = horseLimit ? Math.min(org.horse_count / horseLimit, 1) : 0;
+  const ownerEmail = org.members.find((m) => m.user_id === org.owner_id)?.user.email;
+
+  const quitar = (m: OrgMember) => {
+    Alert.alert('Quitar miembro', `¿Quitar a ${m.user.name} de la caballeriza?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Quitar', style: 'destructive', onPress: () => {
+          removeMember.mutate(m.id, {
+            onSuccess: () => haptic.success(),
+            onError: () => { haptic.error(); toast.error('No se pudo quitar al miembro'); },
+          });
+        },
+      },
+    ]);
+  };
+
+  const rechazar = (req: JoinRequest) => {
+    Alert.alert('Rechazar solicitud', `¿Rechazar el ingreso de ${req.requester.name}?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Rechazar', style: 'destructive', onPress: () => {
+          haptic.light();
+          rejectJoin.mutate(req.id, {
+            onSuccess: () => toast.info('Solicitud rechazada'),
+            onError: () => toast.error('No se pudo rechazar'),
+          });
+        },
+      },
+    ]);
+  };
+
+  const compartirCodigo = async () => {
+    haptic.light();
+    await Share.share({ message: `Unite a ${org.name} en HandicApp con el código: ${org.join_code}` });
+  };
 
   return (
-    <View style={s.root}>
-      <ScreenHeader title="Caballeriza" showBack backTo={Routes.mas} />
-
-      {/* Fuera de (tabs) no hay barra que reserve el pie: el inset va a mano. */}
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: space[4], paddingBottom: insets.bottom + space[6], gap: space[6] }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Info de la caballeriza — vive directo sobre el fondo, sin envoltorio */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], flexWrap: 'wrap' }}>
-            <Text style={s.orgName}>{org.name}</Text>
-            <View style={[s.badge, org.plan === 'free' ? s.badgeGray : s.badgeGold]}>
-              <Text style={[s.badgeText, org.plan === 'free' ? s.badgeTextGray : s.badgeTextGold]}>
-                {PLAN_LABELS[org.plan]}
+        {header}
+
+        {/* Identidad + plan + cupo */}
+        <View style={[s.hero, { backgroundColor: c.surface }]}>
+          <View style={s.heroTop}>
+            <IconTile color={c.brand} size={76} radius={18}><Home size={36} color={c.onBrand} strokeWidth={2.2} /></IconTile>
+            <Text style={[ios.title2, { color: c.text, marginTop: 12, textAlign: 'center' }]} numberOfLines={2}>{org.name}</Text>
+            {ownerEmail ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>{ownerEmail}</Text> : null}
+          </View>
+          <Separator />
+          <Row
+            title="Plan"
+            value={PLAN_LABELS[org.plan] ?? org.plan}
+            left={<IconTile color={c.brand}><Crown size={17} color={c.onBrand} strokeWidth={2.4} /></IconTile>}
+            chevron
+            onPress={() => nav.push(router, Routes.miPlan)}
+          />
+          <Separator indent={58} />
+          <View style={s.cupo}>
+            <View style={s.cupoTop}>
+              <IconTile color={c.sys.purple}><HorseGlyph size={18} color="#FFFFFF" /></IconTile>
+              <Text style={[ios.body, { color: c.text, flex: 1, marginLeft: 12 }]}>Caballos</Text>
+              <Text style={[ios.body, { color: pct >= 1 ? c.danger : c.textMuted }]}>
+                {horseLimit ? `${org.horse_count} de ${horseLimit}` : String(org.horse_count)}
               </Text>
             </View>
+            {horseLimit ? (
+              <ProgressBar value={pct} height={6} color={pct >= 1 ? c.sys.red : pct >= 0.8 ? c.sys.orange : c.brand} style={{ marginTop: 10, marginLeft: 42 }} />
+            ) : null}
           </View>
-          {horseLimit && (
-            <View style={{ marginTop: space[3], gap: space[2] }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ fontSize: text.xs, color: c.textMuted }}>
-                  {org.horse_count} de {horseLimit} caballos
-                </Text>
-                <Text style={{ fontSize: text.xs, fontWeight: weight.semibold, color: pct >= 80 ? c.warning : c.textMuted }}>
-                  {Math.round(pct)}%
-                </Text>
-              </View>
-              <View style={s.progressTrack}>
-                <View style={[s.progressFill, {
-                  width: `${pct}%` as any,
-                  backgroundColor: pct >= 100 ? c.danger : pct >= 80 ? c.warning : c.brand,
-                }]} />
-              </View>
-            </View>
-          )}
         </View>
 
-        {/* Código de invitación — dato copiable autónomo: conserva superficie */}
-        {isAdmin && org.join_code && (
-          <View style={{ gap: space[2] }}>
-            <Text style={s.sectionLabel}>Código de invitación</Text>
-            <View style={s.codeBlock}>
-              <Text style={s.codeValue}>{org.join_code}</Text>
-              <PressableScale
-                style={s.codeBtn}
-                onPress={async () => {
-                  haptic.light();
-                  await Share.share({ message: `Unite a ${org.name} en HandicApp con el código: ${org.join_code}` });
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Compartir código de invitación"
-              >
-                <Share2 size={15} color={c.brand} strokeWidth={2.2} />
-                <Text style={s.codeBtnText}>Compartir</Text>
-              </PressableScale>
-            </View>
-          </View>
-        )}
-
-        {/* Invitaciones pendientes — filas planas sobre el fondo */}
-        {invitations && invitations.length > 0 && (
-          <View style={{ gap: space[2] }}>
-            <Text style={s.sectionLabel}>Invitaciones pendientes ({invitations.length})</Text>
-            <View>
-              {invitations.map((inv, index) => (
-                <Animated.View
-                  key={inv.id}
-                  entering={FadeInDown.duration(320).delay(Math.min(index, 8) * 45)}
-                  style={[s.invRow, index > 0 && s.rowDivider]}
-                >
+        {/* Solicitudes de ingreso */}
+        {isAdmin && pendingJoins.length > 0 ? (
+          <Section
+            header={pendingJoins.length === 1 ? 'Solicitud de ingreso' : `Solicitudes de ingreso (${pendingJoins.length})`}
+            footer="Al aprobar, elegís su rol."
+          >
+            {pendingJoins.map((req) => (
+              <View key={req.id} style={s.solicitud}>
+                <View style={s.solicitudTop}>
+                  <Avatar name={req.requester.name} size={36} />
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={s.invEmail} numberOfLines={1}>{inv.email}</Text>
-                    <Text style={s.invMeta} numberOfLines={1}>{ROLE_LABELS[inv.role_in_org]} · expira {fechaHumana(inv.expires_at)}</Text>
+                    <Text style={[ios.headline, { color: c.text }]} numberOfLines={1}>{req.requester.name}</Text>
+                    <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={1}>{req.requester.email}</Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: space[1] }}>
-                    <PressableScale
-                      onPress={() => Share.share({ message: `Te invito a HandicApp: ${getInviteUrl(inv.token)}` })}
-                      style={s.invBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel="Compartir invitación"
-                      hitSlop={8}
-                    >
-                      <Share2 size={14} color={c.brand} strokeWidth={2} />
-                    </PressableScale>
-                    {isAdmin && (
-                      <PressableScale
-                        onPress={() => cancelInv.mutate(inv.id)}
-                        style={s.invBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel="Cancelar invitación"
-                        hitSlop={8}
-                      >
-                        <X size={16} color={c.danger} strokeWidth={2} />
-                      </PressableScale>
-                    )}
-                  </View>
-                </Animated.View>
-              ))}
-            </View>
-          </View>
-        )}
+                  <Text style={[ios.subhead, { color: c.textMuted }]}>{fechaHumana(req.created_at)}</Text>
+                </View>
+                {req.message ? (
+                  <Text style={[ios.subhead, { color: c.text, marginLeft: 48 }]} numberOfLines={3}>“{req.message}”</Text>
+                ) : null}
+                <View style={s.solicitudBtns}>
+                  <Button title="Rechazar" kind="gray" small onPress={() => rechazar(req)} style={{ flex: 1 }} accessibilityLabel={`Rechazar a ${req.requester.name}`} />
+                  <Button title="Aprobar" small onPress={() => setApproveTarget(req)} style={{ flex: 1 }} accessibilityLabel={`Aprobar a ${req.requester.name}`} />
+                </View>
+              </View>
+            ))}
+          </Section>
+        ) : null}
 
-        {/* Solicitudes de ingreso — filas expandidas: info + acciones en la misma fila, sin envoltorio */}
-        {isAdmin && pendingJoins.length > 0 && (
-          <View style={{ gap: space[2] }}>
-            <Text style={s.sectionLabel}>Solicitudes de ingreso ({pendingJoins.length})</Text>
-            <View>
-              {pendingJoins.map((req, index) => (
-                <Animated.View
-                  key={req.id}
-                  entering={FadeInDown.duration(320).delay(Math.min(index, 8) * 45)}
-                  style={[s.joinRow, index > 0 && s.rowDivider]}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
-                    <Avatar name={req.requester.name} size={36} />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={s.memberName} numberOfLines={1}>{req.requester.name}</Text>
-                      <Text style={s.memberEmail} numberOfLines={1}>{req.requester.email}</Text>
-                    </View>
-                  </View>
-                  {req.message ? <Text style={s.joinMessage} numberOfLines={3}>“{req.message}”</Text> : null}
-                  <View style={{ flexDirection: 'row', gap: space[2], marginTop: space[1] }}>
-                    <PressableScale
-                      style={[s.btn, s.btnSecondary, { flex: 1 }]}
-                      onPress={() => {
-                        Alert.alert('Rechazar solicitud', `¿Rechazar el ingreso de ${req.requester.name}?`, [
-                          { text: 'Cancelar', style: 'cancel' },
-                          {
-                            text: 'Rechazar', style: 'destructive', onPress: () => {
-                              haptic.light();
-                              rejectJoin.mutate(req.id, {
-                                onSuccess: () => toast.info('Solicitud rechazada'),
-                                onError: () => toast.error('No se pudo rechazar'),
-                              });
-                            },
-                          },
-                        ]);
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Rechazar a ${req.requester.name}`}
-                    >
-                      <Text style={s.btnSecondaryText}>Rechazar</Text>
-                    </PressableScale>
-                    <PressableScale
-                      style={[s.btn, s.btnPrimary, { flex: 1 }]}
-                      onPress={() => { haptic.medium(); setApproveTarget(req); }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Aprobar a ${req.requester.name}`}
-                    >
-                      <Text style={s.btnPrimaryText}>Aprobar</Text>
-                    </PressableScale>
-                  </View>
-                </Animated.View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Miembros — filas planas, patrón de "Más" */}
-        <View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space[2] }}>
-            <Text style={s.sectionLabel}>Miembros ({org.members.length})</Text>
-            {isAdmin && (
-              <PressableScale
-                style={s.inviteBtn}
-                onPress={() => { haptic.medium(); setShowInvite(true); }}
-                accessibilityRole="button"
-                accessibilityLabel="Invitar miembro"
-              >
-                <Text style={s.inviteBtnText}>+ Invitar</Text>
-              </PressableScale>
-            )}
-          </View>
-
-          <View>
-            {org.members.map((m, index) => {
-              const isOrgOwner = m.user_id === org.owner_id;
-              return (
-                <Animated.View
-                  key={m.id}
-                  entering={FadeInDown.duration(320).delay(Math.min(index, 8) * 45)}
-                  style={[s.memberRow, index > 0 && s.rowDivider]}
-                >
-                  <Avatar name={m.user.name} avatarColor={m.user.avatar_color} size={36} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={s.memberName} numberOfLines={1}>
-                      {m.user.name}
-                      {m.user_id === user?.id && <Text style={s.vos}> (vos)</Text>}
-                    </Text>
-                    <Text style={s.memberEmail} numberOfLines={1}>{m.user.email}</Text>
-                  </View>
-                  {isOrgOwner ? (
-                    <View style={[s.roleBadge, s.roleBadgeOwner]}>
-                      <Text style={[s.roleBadgeText, s.roleBadgeTextOwner]}>Dueño</Text>
-                    </View>
-                  ) : (
-                    <RoleBadge role={m.role_in_org} size="sm" />
-                  )}
-                  {isAdmin && !isOrgOwner && m.user_id !== user?.id && (
-                    <PressableScale
-                      onPress={() => {
-                        Alert.alert('Quitar miembro', `¿Quitar a ${m.user.name} de la caballeriza?`, [
-                          { text: 'Cancelar', style: 'cancel' },
-                          {
-                            text: 'Quitar', style: 'destructive', onPress: () => {
-                              removeMember.mutate(m.id, { onError: () => toast.error('No se pudo quitar al miembro') });
-                            },
-                          },
-                        ]);
-                      }}
-                      style={s.invBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Quitar a ${m.user.name}`}
-                      hitSlop={8}
-                    >
-                      <XCircle size={18} color={c.textFaint} strokeWidth={2} />
-                    </PressableScale>
-                  )}
-                </Animated.View>
+        {/* Miembros */}
+        <View style={s.tituloFila}>
+          <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">Miembros</Text>
+          <Text style={[ios.body, { color: c.textMuted }]}>{org.members.length}</Text>
+        </View>
+        <Section
+          style={{ marginTop: 0 }}
+          separatorIndent={64}
+          footer={isAdmin && org.members.length > 1 ? 'Deslizá a la izquierda para quitar a alguien.' : undefined}
+        >
+          {[
+            ...org.members.map((m) => {
+              const esDuenio = m.user_id === org.owner_id;
+              const soyYo = m.user_id === user?.id;
+              const sePuedeQuitar = !!isAdmin && !esDuenio && !soyYo;
+              const fila = (
+                <Row
+                  title={`${m.user.name}${soyYo ? ' (vos)' : ''}`}
+                  subtitle={ROLE_LABELS[m.role_in_org]}
+                  left={<Avatar name={m.user.name} avatarColor={m.user.avatar_color} size={36} />}
+                  right={esDuenio ? <Pill label="Dueño" color={c.brand} bg={c.brandSoft} /> : undefined}
+                  onPress={sePuedeQuitar ? () => setMenuMiembro(m) : undefined}
+                  style={{ backgroundColor: c.surface }}
+                  accessibilityLabel={`${m.user.name}, ${ROLE_LABELS[m.role_in_org]}`}
+                />
               );
-            })}
-          </View>
-        </View>
+              return sePuedeQuitar ? (
+                <SwipeableRow
+                  key={m.id}
+                  acciones={[{ label: 'Quitar', Icon: UserMinus, color: c.sys.red, onPress: () => quitar(m), accessibilityLabel: `Quitar a ${m.user.name}` }]}
+                >
+                  {fila}
+                </SwipeableRow>
+              ) : <View key={m.id}>{fila}</View>;
+            }),
+            ...(isAdmin ? [
+              <Row
+                key="__invitar"
+                title="Invitar miembro"
+                tinted
+                left={<View style={[s.circulo, { backgroundColor: c.brandSoft }]}><Plus size={20} color={c.brand} strokeWidth={2.4} /></View>}
+                onPress={abrirInvitar}
+              />,
+            ] : []),
+          ]}
+        </Section>
+
+        {/* Invitaciones pendientes */}
+        {invitations && invitations.length > 0 ? (
+          <Section header={invitations.length === 1 ? 'Invitación pendiente' : 'Invitaciones pendientes'} separatorIndent={64}>
+            {invitations.map((inv) => (
+              <Row
+                key={inv.id}
+                title={inv.email}
+                subtitle={`${ROLE_LABELS[inv.role_in_org]} · vence el ${fechaCorta(inv.expires_at)}`}
+                left={<View style={[s.circulo, { backgroundColor: c.surfaceAlt }]}><Mail size={18} color={c.textMuted} strokeWidth={2.2} /></View>}
+                right={
+                  <View style={s.invBtns}>
+                    <Pressable
+                      onPress={() => { haptic.light(); Share.share({ message: `Te invito a HandicApp: ${getInviteUrl(inv.token)}` }); }}
+                      style={[s.miniBtn, { backgroundColor: c.brandSoft }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Compartir invitación a ${inv.email}`}
+                      hitSlop={6}
+                    >
+                      <ShareIcon size={16} color={c.brand} strokeWidth={2.4} />
+                    </Pressable>
+                    {isAdmin ? (
+                      <Pressable
+                        onPress={() => {
+                          haptic.light();
+                          cancelInv.mutate(inv.id, { onError: () => toast.error('No se pudo cancelar la invitación') });
+                        }}
+                        style={[s.miniBtn, { backgroundColor: c.surfaceAlt }]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Cancelar invitación a ${inv.email}`}
+                        hitSlop={6}
+                      >
+                        <X size={16} color={c.textMuted} strokeWidth={2.6} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                }
+              />
+            ))}
+          </Section>
+        ) : null}
+
+        {/* Código de la caballeriza */}
+        {isAdmin && org.join_code ? (
+          <Section header="Código de la caballeriza" footer="Con este código piden entrar; vos aprobás.">
+            <View style={s.codigo}>
+              <Text style={[s.codigoTxt, { color: c.text }]} selectable accessibilityLabel={`Código ${org.join_code.split('').join(' ')}`}>
+                {org.join_code}
+              </Text>
+              <Pressable
+                onPress={async () => { await Clipboard.setStringAsync(org.join_code ?? ''); haptic.success(); toast.success('Código copiado'); }}
+                style={[s.miniBtn, { backgroundColor: c.surfaceAlt }]}
+                accessibilityRole="button"
+                accessibilityLabel="Copiar código"
+                hitSlop={6}
+              >
+                <Copy size={15} color={c.text} strokeWidth={2.2} />
+              </Pressable>
+              <Button
+                title="Compartir"
+                kind="secondary"
+                small
+                icon={<ShareIcon size={15} color={c.brand} strokeWidth={2.4} />}
+                onPress={compartirCodigo}
+                accessibilityLabel="Compartir código de la caballeriza"
+              />
+            </View>
+          </Section>
+        ) : null}
       </ScrollView>
 
-      <InviteModal visible={showInvite} orgId={orgId ?? ''} onClose={() => setShowInvite(false)} c={c} s={s} />
+      <InviteModal visible={showInvite} orgId={orgId ?? ''} onClose={() => setShowInvite(false)} />
       <ApproveJoinModal
         visible={!!approveTarget}
         request={approveTarget}
@@ -507,97 +464,37 @@ export default function OrganizacionScreen() {
         onClose={() => setApproveTarget(null)}
         onConfirm={(role) => {
           if (!approveTarget) return;
-          haptic.success();
           approveJoin.mutate(
             { id: approveTarget.id, role_in_org: role },
             {
-              onSuccess: () => { toast.success('Solicitud aprobada'); setApproveTarget(null); },
-              onError: () => toast.error('No se pudo aprobar'),
+              onSuccess: () => { haptic.success(); toast.success('Solicitud aprobada'); setApproveTarget(null); },
+              onError: () => { haptic.error(); toast.error('No se pudo aprobar'); },
             },
           );
         }}
-        c={c}
-        s={s}
+      />
+      <ActionSheet
+        visible={!!menuMiembro}
+        onClose={() => setMenuMiembro(null)}
+        title={menuMiembro?.user.name}
+        acciones={menuMiembro ? [{ label: 'Quitar de la caballeriza', Icon: UserMinus, destructiva: true, onPress: () => quitar(menuMiembro) }] : []}
       />
     </View>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  sectionLabel: { fontSize: text.xs, fontWeight: weight.bold, color: c.textFaint, textTransform: 'uppercase', letterSpacing: 0.5 },
-
-  orgName: { fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5 },
-  badge: { alignSelf: 'flex-start', borderRadius: radius.full, paddingHorizontal: space[3], paddingVertical: space[1] },
-  badgeGray: { backgroundColor: c.surfaceAlt },
-  badgeGold: { backgroundColor: c.goldSoft, borderWidth: 1, borderColor: c.goldBorder },
-  badgeText: { fontSize: text.xs, fontWeight: weight.bold },
-  badgeTextGray: { color: c.textMuted },
-  badgeTextGold: { color: c.goldText },
-
-  progressTrack: { height: space[2], borderRadius: radius.full, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: radius.full },
-
-  // Código de invitación: único bloque que conserva superficie — es un dato
-  // autónomo copiable ("hero de dato"), no una fila de menú.
-  codeBlock: {
-    ...makeCard(c).padded,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3],
-  },
-  // Sin monoespaciada: la familia la pone fuente-global. El espaciado ancho y
-  // los dígitos tabulares ya hacen que el código se lea como código.
-  codeValue: { fontSize: text.xl, fontWeight: weight.bold, color: c.brand, letterSpacing: 2, fontVariant: ['tabular-nums'] },
-  codeBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: touch.min,
-    borderRadius: radius.full, backgroundColor: c.brandSoft, paddingHorizontal: space[4],
-  },
-  codeBtnText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.brand },
-
-  joinRow: { gap: space[2], paddingVertical: space[3] },
-  joinMessage: { fontSize: text.sm, color: c.textMuted, fontStyle: 'italic' },
-
-  invRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingVertical: space[3] },
-  invEmail: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  invMeta: { fontSize: text.sm, color: c.textFaint, marginTop: 2 },
-  // Botón de ícono al mínimo táctil de Apple; antes medía 28 y se erraba el toque.
-  invBtn: { width: touch.min, height: touch.min, borderRadius: radius.full, justifyContent: 'center', alignItems: 'center' },
-
-  // Hairline separador DENTRO de una lista de filas (permitido por la regla de bordes).
-  rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-
-  inviteBtn: { borderRadius: radius.full, backgroundColor: c.brand, paddingHorizontal: space[4], minHeight: touch.min, justifyContent: 'center' },
-  inviteBtnText: { fontSize: text.sm, fontWeight: weight.semibold, color: colors.white },
-
-  memberRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[3] },
-  memberName: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  memberEmail: { fontSize: text.sm, color: c.textFaint, marginTop: 2 },
-  vos: { color: c.textFaint, fontSize: text.xs, fontWeight: weight.regular },
-  roleBadge: { borderRadius: radius.full, backgroundColor: c.surfaceAlt, paddingHorizontal: space[2], paddingVertical: space[1] },
-  roleBadgeOwner: { backgroundColor: c.goldSoft, borderWidth: 1, borderColor: c.goldBorder },
-  roleBadgeText: { fontSize: text.xs, fontWeight: weight.semibold, color: c.textMuted },
-  roleBadgeTextOwner: { color: c.goldText },
-
-  fieldLabel: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-  input: {
-    minHeight: touch.field, borderRadius: radius.field, paddingHorizontal: space[4], paddingVertical: space[3],
-    fontSize: text.base, color: c.text, backgroundColor: c.surfaceAlt,
-  },
-
-  roleCard: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3], borderRadius: radius.field, backgroundColor: c.surfaceAlt, padding: space[3] },
-  roleCardActive: { backgroundColor: c.brandSoft },
-  radio: { width: space[5], height: space[5], borderRadius: radius.full, borderWidth: 1.5, borderColor: c.borderStrong, marginTop: 2, justifyContent: 'center', alignItems: 'center' },
-  radioActive: { borderColor: c.brand },
-  radioDot: { width: space[2], height: space[2], borderRadius: radius.full, backgroundColor: c.brand },
-  roleCardTitle: { fontSize: text.base, fontWeight: weight.bold, color: c.text },
-  roleCardTitleActive: { color: c.brand },
-  roleCardDesc: { fontSize: text.sm, color: c.textFaint, marginTop: 2, lineHeight: 18 },
-
-  btn: { height: touch.button, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
-  btnPrimary: { backgroundColor: c.brand },
-  btnPrimaryText: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white },
-  btnSecondary: { backgroundColor: c.surfaceAlt },
-  btnSecondaryText: { fontSize: text.md, fontWeight: weight.semibold, color: c.textMuted },
-  disabled: { opacity: 0.5 },
+const s = StyleSheet.create({
+  hero: { marginHorizontal: ui.inset, marginTop: 8, borderRadius: ui.groupRadius, overflow: 'hidden' },
+  heroTop: { alignItems: 'center', paddingTop: 22, paddingBottom: 16, paddingHorizontal: 16 },
+  cupo: { paddingHorizontal: 16, paddingVertical: 12, minHeight: ui.rowMin, justifyContent: 'center' },
+  cupoTop: { flexDirection: 'row', alignItems: 'center' },
+  solicitud: { padding: 16, gap: 10 },
+  solicitudTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  solicitudBtns: { flexDirection: 'row', gap: 10 },
+  tituloFila: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 20, marginTop: 28, marginBottom: 10 },
+  circulo: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  invBtns: { flexDirection: 'row', gap: 8, marginLeft: 8 },
+  miniBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  codigo: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, minHeight: 64 },
+  codigoTxt: { flex: 1, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: 4, fontVariant: ['tabular-nums'] },
 });

@@ -48,7 +48,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
       name: 'General',
       importance: Notifications.AndroidImportance.DEFAULT,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#17715a',
+      lightColor: '#0B7350',
     });
   }
 

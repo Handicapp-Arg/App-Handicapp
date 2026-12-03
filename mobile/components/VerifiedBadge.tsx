@@ -17,12 +17,12 @@ import { space, text, radius, weight } from '../styles/tokens';
 
 // Azul "verificado" estilo redes (blue-700). El check queda legible sobre
 // fondos claros y oscuros, por eso no cambia con el tema.
-const VET_BLUE = '#1d4ed8';
-const VET_BLUE_DARK = '#60a5fa';
+const VET_BLUE = '#007AFF';
+const VET_BLUE_DARK = '#0A84FF';
 
 // Verde padrón (emerald-600), consistente con el dot de la lista de caballos.
-const HORSE_GREEN = '#059669';
-const HORSE_GREEN_DARK = '#34d399';
+const HORSE_GREEN = '#248A3D';
+const HORSE_GREEN_DARK = '#30D158';
 
 export type BadgeSize = 'sm' | 'md';
 
@@ -82,7 +82,7 @@ export function HorseVerifiedBadge({
         styles.pill,
         {
           backgroundColor: c.isDark ? green + '26' : c.successSoft,
-          borderColor: c.isDark ? green + '40' : '#a7f3d0',
+          borderColor: c.isDark ? green + '40' : 'rgba(52,199,89,0.35)',
         },
       ]}
       accessibilityRole="image"

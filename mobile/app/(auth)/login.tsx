@@ -1,24 +1,21 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, Pressable,
-  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Keyboard } from 'react-native';
+  View, Text, TextInput, StyleSheet, Pressable,
+  KeyboardAvoidingView, Platform, ScrollView, Keyboard,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { Eye, EyeOff } from 'lucide-react-native';
-import { Link } from 'expo-router';
+import { Eye, EyeOff, ScanFace } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
-import { colors } from '../../lib/colors';
 import { haptic } from '../../lib/haptics';
-import { useTheme, type ThemeColors } from '../../lib/theme';
-import { AUTH_DARK as D, AuthDarkBackground } from '../../components/auth-dark';
+import { useTheme } from '../../lib/theme';
+import { AuthBackground, BrandMark, PieLegal } from '../../components/auth-dark';
 import { mostrarCortina, ocultarCortina } from '../../components/IngresoCurtain';
 import { loginBiometrico, mensajeBiometrico, guardarCredencialesBiometricas, hayCredencialesGuardadas, biometriaDisponible } from '../../lib/biometria';
-import { ScanFace } from 'lucide-react-native';
 import { BottomSheet } from '../../components/BottomSheet';
-import { PressableScale } from '../../components/PressableScale';
-import { HorseshoeH } from '../../components/icons/equine';
-
-
+import { Button, Separator, Row, ios, ui } from '../../components/ui';
+import { CampoFila, Grupo } from '../../components/gestion/Campos';
 
 type DevUser = { email: string; password: string; name: string; role: string };
 
@@ -36,49 +33,40 @@ function cargarDevUsers(): DevUser[] {
   return [];
 }
 
-function DevUserPicker({ onSelect, s }: { onSelect: (email: string, password: string) => void; s: Styles }) {
+/** Solo en desarrollo (`__DEV__`): nunca aparece en el build de producción. */
+function DevUserPicker({ onSelect }: { onSelect: (email: string, password: string) => void }) {
+  const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const devUsers = useMemo(cargarDevUsers, []);
   return (
     <>
-      <TouchableOpacity style={s.devBtn} onPress={() => setOpen(true)} activeOpacity={0.8}>
-        <Text style={s.devBtnText}>Acceso rápido · dev</Text>
-      </TouchableOpacity>
-
+      <Pressable style={s.devBtn} onPress={() => setOpen(true)} accessibilityRole="button">
+        <Text style={[ios.footnote, { color: c.textFaint }]}>Acceso rápido · dev</Text>
+      </Pressable>
       <BottomSheet visible={open} onClose={() => setOpen(false)} title="Acceso rápido · dev">
-        <View style={s.picker}>
+        <Grupo style={{ marginBottom: 8 }}>
           {devUsers.map((u, i) => (
-            <TouchableOpacity
-              key={u.email}
-              style={[s.pickerRow, i === 0 && s.pickerRowFirst]}
-              activeOpacity={0.7}
-              onPress={() => { onSelect(u.email, u.password); setOpen(false); }}
-            >
-              <Text style={s.pickerRole}>{u.role}</Text>
-              <Text style={s.pickerEmail}>{u.email}</Text>
-            </TouchableOpacity>
+            <View key={u.email}>
+              {i > 0 ? <Separator /> : null}
+              <Row title={u.role} value={u.email} onPress={() => { onSelect(u.email, u.password); setOpen(false); }} />
+            </View>
           ))}
-        </View>
+        </Grupo>
       </BottomSheet>
     </>
   );
 }
 
-
-
-
-
 export default function LoginScreen() {
   const { login } = useAuth();
   const { c } = useTheme();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const s = useMemo(() => makeStyles(c), [c]);
   const passwordRef = useRef<TextInput>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [focused, setFocused] = useState<'email' | 'password' | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   /** Solo se prende si el Face ID automático no entró: ver el botón más abajo. */
@@ -128,10 +116,9 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     Keyboard.dismiss();
-    if (!email || !password) { setError('Completá todos los campos'); haptic.error(); return; }
+    if (!email || !password) { setError('Completá el email y la contraseña'); haptic.error(); return; }
     setError('');
     setLoading(true);
-    haptic.light();
     mostrarCortina();
     try {
       await login(email.trim().toLowerCase(), password);
@@ -141,7 +128,7 @@ export default function LoginScreen() {
       setTimeout(() => ocultarCortina(), 250);
     } catch {
       ocultarCortina();
-      setError('Credenciales inválidas. Verificá tu email y contraseña.');
+      setError('Email o contraseña incorrectos.');
       haptic.error();
     } finally {
       setLoading(false);
@@ -149,145 +136,105 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={s.root}>
-      <AuthDarkBackground />
-
-      <KeyboardAvoidingView
-        style={s.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+    <View style={{ flex: 1 }}>
+      <AuthBackground />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[
-            s.scroll,
-            { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 },
-          ]}
+          contentContainerStyle={[s.scroll, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
-          automaticallyAdjustKeyboardInsets
           showsVerticalScrollIndicator={false}
         >
-          {/*
-            Bloque de arriba: marca + promesa. Ocupa todo el aire sobrante
-            (flexGrow) y se centra en él, así el formulario queda anclado abajo,
-            cerca del pulgar, como en la maqueta. El logo va arriba a la
-            izquierda, alineado con el título: es un encabezado, no un sello.
-            Una sola entrada sobria para toda la pantalla; el stack ya la desliza.
-          */}
+          {/* Marca: ícono de la app + nombre + promesa, centrado en el aire sobrante */}
           <Animated.View style={s.hero} entering={FadeIn.duration(420)}>
-            <HorseshoeH size={76} color={D.text} />
-            <Text style={s.title}>Todo lo de tus{'\n'}caballos, acá</Text>
-            <Text style={s.subtitle}>Sanidad, gastos y trabajo del día, en un solo lugar.</Text>
+            <BrandMark size={96} />
+            <Text style={[ios.largeTitle, { color: c.text, marginTop: 20 }]} accessibilityRole="header">HandicApp</Text>
+            <Text style={[ios.body, { color: c.textMuted, marginTop: 4 }]}>Tus caballos, al día.</Text>
           </Animated.View>
 
-          {/* Formulario */}
-          <View style={s.form}>
-            {error ? (
-              <Animated.View style={s.errorBox} entering={FadeIn.duration(200)}>
-                <Text style={s.errorText}>{error}</Text>
-              </Animated.View>
-            ) : null}
-
-            <View style={[s.inputWrap, focused === 'email' && s.inputWrapFocused]}>
-              <TextInput
-                style={s.input}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="Correo"
-                placeholderTextColor={D.textFaint}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
-                returnKeyType="next"
-                onSubmitEditing={() => passwordRef.current?.focus()}
-                onFocus={() => setFocused('email')}
-                onBlur={() => setFocused(null)}
-                submitBehavior="submit"
-              />
-            </View>
-
-            <View style={[s.inputWrap, s.inputRow, focused === 'password' && s.inputWrapFocused]}>
-              <TextInput
-                ref={passwordRef}
-                style={[s.input, s.inputFlex]}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Contraseña"
-                placeholderTextColor={D.textFaint}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                autoCorrect={false}
-                textContentType="password"
-                autoComplete="password"
-                returnKeyType="go"
-                onSubmitEditing={handleLogin}
-                onFocus={() => setFocused('password')}
-                onBlur={() => setFocused(null)}
-              />
-              <Pressable
-                onPress={() => { haptic.selection(); setShowPassword(v => !v); }}
-                style={s.eyeBtn}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-              >
-                {showPassword
-                  ? <EyeOff size={20} color={D.textMuted} />
-                  : <Eye size={20} color={D.textMuted} />
-                }
-              </Pressable>
-            </View>
-
-            <PressableScale
-              style={[s.btn, loading && s.btnDisabled]}
-              onPress={() => { haptic.light(); void handleLogin(); }}
-              disabled={loading}
-              accessibilityRole="button"
-              accessibilityLabel="Entrar"
+          {error ? (
+            <Animated.Text
+              entering={FadeIn.duration(200)}
+              style={[ios.subhead, { color: c.danger, textAlign: 'center', marginBottom: 10, paddingHorizontal: 20 }]}
+              accessibilityLiveRegion="polite"
             >
-              {loading
-                ? <ActivityIndicator color={colors.white} />
-                : <Text style={s.btnText}>Entrar</Text>
-              }
-            </PressableScale>
+              {error}
+            </Animated.Text>
+          ) : null}
 
+          {/* Campos en lista agrupada */}
+          <Grupo style={s.grupo}>
+            <CampoFila
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="tu@email.com"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              textContentType="emailAddress"
+              autoComplete="email"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              submitBehavior="submit"
+            />
+            <Separator />
+            <CampoFila
+              ref={passwordRef}
+              label="Contraseña"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Requerida"
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="password"
+              autoComplete="password"
+              returnKeyType="go"
+              onSubmitEditing={handleLogin}
+              right={
+                <Pressable
+                  onPress={() => { haptic.selection(); setShowPassword((v) => !v); }}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                >
+                  {showPassword ? <EyeOff size={20} color={c.textMuted} /> : <Eye size={20} color={c.textMuted} />}
+                </Pressable>
+              }
+            />
+          </Grupo>
+
+          <Pressable
+            onPress={() => { haptic.selection(); router.push('/(auth)/olvide-contrasena'); }}
+            style={s.olvide}
+            hitSlop={8}
+            accessibilityRole="link"
+          >
+            <Text style={[ios.subhead, { color: c.brand }]}>Olvidé mi contraseña</Text>
+          </Pressable>
+
+          <View style={s.botones}>
+            <Button title="Ingresar" onPress={() => { void handleLogin(); }} loading={loading} />
             {/*
               El botón de Face ID NO se muestra en el camino normal: al abrir el
-              login la cara ya se lee sola y se entra, así que un botón para
-              pedir lo que acaba de pasar solo. Aparece únicamente cuando ese
-              intento automático no entró —porque lo cancelaste— y ahí sí hace
-              falta una forma de reintentar sin salir y volver a la pantalla.
+              login la cara ya se lee sola y se entra. Aparece únicamente cuando
+              ese intento automático no entró (lo cancelaste), para reintentar.
             */}
-            {bioReintento && (
-              <PressableScale
-                style={s.bioBtn}
-                onPress={() => { haptic.selection(); void entrarConBiometria(); }}
-                accessibilityRole="button"
-                accessibilityLabel="Entrar con Face ID"
-              >
-                <ScanFace size={21} color={D.brand} strokeWidth={1.7} />
-                <Text style={s.bioBtnText}>Entrar con Face ID</Text>
-              </PressableScale>
-            )}
-
-            <Link href="/(auth)/olvide-contrasena" asChild>
-              <TouchableOpacity style={s.forgotBtn} hitSlop={8} activeOpacity={0.7}>
-                <Text style={s.forgotText}>Me olvidé la contraseña</Text>
-              </TouchableOpacity>
-            </Link>
-
-            {__DEV__ && <DevUserPicker onSelect={(e, p) => { setEmail(e); setPassword(p); }} s={s} />}
+            {bioReintento ? (
+              <Button
+                title="Ingresar con Face ID"
+                kind="gray"
+                icon={<ScanFace size={20} color={c.text} strokeWidth={2} />}
+                onPress={() => { void entrarConBiometria(); }}
+              />
+            ) : null}
+            <Button title="Crear cuenta" kind="secondary" onPress={() => router.push('/(auth)/registro')} />
+            {__DEV__ ? <DevUserPicker onSelect={(e, p) => { setEmail(e); setPassword(p); }} /> : null}
           </View>
 
-          {/* Registro */}
-          <View style={s.footer}>
-            <Text style={s.footerText}>¿Todavía no tenés cuenta? </Text>
-            <Link href="/(auth)/registro" asChild>
-              <TouchableOpacity hitSlop={8} activeOpacity={0.7}>
-                <Text style={s.link}>Crear una</Text>
-              </TouchableOpacity>
-            </Link>
+          <View style={s.pie}>
+            <PieLegal />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -295,90 +242,14 @@ export default function LoginScreen() {
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: D.bg },
-  flex: { flex: 1 },
-  scroll: { flexGrow: 1, paddingHorizontal: 24 },
-
+const s = StyleSheet.create({
+  scroll: { flexGrow: 1 },
   // flexGrow + justifyContent: el bloque de marca se come el aire sobrante y
   // queda centrado en él; con el teclado abierto se comprime primero.
-  hero: { flexGrow: 1, justifyContent: 'center', paddingVertical: 24 },
-  title: {
-    marginTop: 26,
-    fontSize: 34, lineHeight: 38, fontWeight: '700',
-    letterSpacing: -1.3, color: D.text,
-  },
-  subtitle: { marginTop: 12, fontSize: 16, lineHeight: 23, color: D.textMuted },
-
-  form: { gap: 10 },
-
-  errorBox: {
-    backgroundColor: D.dangerBg, borderRadius: 18, padding: 14, marginBottom: 2,
-  },
-  errorText: { fontSize: 14, color: D.danger, lineHeight: 19 },
-
-  inputWrap: {
-    height: 58, borderRadius: 18,
-    borderWidth: 1.5, borderColor: 'transparent',
-    backgroundColor: D.surface,
-    justifyContent: 'center',
-  },
-  inputWrapFocused: { borderColor: D.brand },
-  inputRow: { flexDirection: 'row', alignItems: 'center' },
-  input: {
-    height: '100%', paddingHorizontal: 18,
-    fontSize: 17, color: D.text,
-  },
-  inputFlex: { flex: 1 },
-  eyeBtn: { paddingHorizontal: 18, height: '100%', justifyContent: 'center' },
-
-  btn: {
-    backgroundColor: D.brandSolid, borderRadius: 20, height: 58,
-    alignItems: 'center', justifyContent: 'center', marginTop: 4,
-    // Sombra teñida con el verde: hace que el botón principal flote sobre el
-    // negro sin necesidad de un borde.
-    shadowColor: D.brandSolid, shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18, shadowRadius: 14, elevation: 4,
-  },
-  btnDisabled: { opacity: 0.6 },
-  btnText: { color: colors.white, fontSize: 17, fontWeight: '600' },
-
-  bioBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    height: 58, borderRadius: 20, backgroundColor: D.surface, marginTop: 2,
-  },
-  bioBtnText: { fontSize: 17, fontWeight: '600', color: D.text },
-
-  forgotBtn: { alignSelf: 'center', paddingVertical: 8, marginTop: 8 },
-  forgotText: { fontSize: 15, color: D.textMuted },
-
-  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingTop: 26, paddingBottom: 12 },
-  footerText: { fontSize: 15, color: D.textMuted },
-  link: { fontSize: 15, fontWeight: '600', color: D.brand },
-
-  devBtn: {
-    alignItems: 'center', justifyContent: 'center',
-    paddingVertical: 11, marginTop: 2,
-    borderRadius: 18, backgroundColor: D.surface,
-  },
-  devBtnText: { fontSize: 12.5, fontWeight: '600', color: D.textFaint },
-
-  picker: {
-    backgroundColor: c.surfaceAlt, borderRadius: 16, overflow: 'hidden',
-    marginBottom: 8,
-    ...(c.isDark ? {} : {
-      shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.05, shadowRadius: 8, elevation: 2,
-    }),
-  },
-  pickerRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 14,
-    borderTopWidth: 1, borderTopColor: c.border,
-  },
-  pickerRowFirst: { borderTopWidth: 0 },
-  pickerRole: { fontSize: 13.5, fontWeight: '600', color: c.text },
-  pickerEmail: { fontSize: 11, color: c.textFaint },
+  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 32 },
+  grupo: { marginHorizontal: ui.inset },
+  olvide: { alignSelf: 'flex-end', paddingHorizontal: 20, paddingVertical: 10 },
+  botones: { marginHorizontal: ui.inset, gap: 12, marginTop: 8 },
+  devBtn: { alignItems: 'center', paddingVertical: 8 },
+  pie: { paddingHorizontal: 32, paddingTop: 28 },
 });

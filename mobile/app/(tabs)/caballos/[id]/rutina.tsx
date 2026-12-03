@@ -1,269 +1,315 @@
-import { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Check, User } from 'lucide-react-native';
-import Animated from 'react-native-reanimated';
-import Svg, { Circle } from 'react-native-svg';
+import { useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Check, FileText, Network } from 'lucide-react-native';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 
-import { useHorse } from '../../../../hooks/use-horses';
-import { useRoutines, useSetRoutineTask, ROUTINE_ITEMS, ROLES_RUTINA, todayISO } from '../../../../hooks/use-routines';
+import { useHorse, useHorseAssignees, useHorseDocuments } from '../../../../hooks/use-horses';
+import { usePedigree } from '../../../../hooks/use-pedigree';
+import {
+  CATEGORIAS, useRutinaDelDia, useRutinaUltimosDias, useTildarTarea, hoyISO,
+  type RutinaDelDia, type TareaDelDia,
+} from '../../../../hooks/use-rutina';
 import { useAuth } from '../../../../lib/auth';
-import { useToast } from '../../../../components/Toast';
+import { ROLES_RUTINA } from '../../../../hooks/use-routines';
+import { useTheme } from '../../../../lib/theme';
 import { haptic } from '../../../../lib/haptics';
-import { hora, diaLargo, diaInicial } from '../../../../lib/fechas';
-import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { space, text, weight, radius } from '../../../../styles/tokens';
-import { entradaFila } from '../../../../styles/motion';
-import { ScreenHeader } from '../../../../components/ScreenHeader';
-import { PressableScale } from '../../../../components/PressableScale';
+import { usePieConBarra } from '../../../../lib/barra';
+import { useToast } from '../../../../components/Toast';
 import { ErrorState } from '../../../../components/ErrorState';
 import { Skeleton } from '../../../../components/Skeleton';
+import { Avatar } from '../../../../components/Avatar';
+import { HERO_ALTO } from '../../../../components/caballo/HorseHero';
+import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { Card, IconTile, ProgressBar, Row, Section, ios, ui } from '../../../../components/ui';
+import { FilaTarea, SANGRIA_TAREA } from '../../../../components/campo/piezas';
+import { AccionesPeon } from '../../../../components/campo/AccionesPeon';
+import { capitalizar, hoyLargo } from '../../../../components/campo/campo-util';
 
-const RING = 96;
-const RING_STROKE = 11;
-const TREND_MAX = 50;  // alto máximo de la barra de un día en la tendencia
-const TREND_MIN = 6;
+/** Roles que hacen la rutina: tildan directo. El propietario entra con "Editar"; el veterinario no tilda (ROLES_RUTINA). */
+const TILDAN_DIRECTO = ['peon', 'jinete', 'encargado', 'establecimiento', 'admin'];
 
-/**
- * Anillo de avance del día: un solo arco sobre una pista neutra. Va con SVG
- * porque en React Native no hay `conic-gradient` y una barra circular hecha con
- * Views siempre deja costura donde se unen las mitades.
- */
-function AnilloRutina({ hechas, total, c }: { hechas: number; total: number; c: ThemeColors }) {
-  const r = (RING - RING_STROKE) / 2;
-  const circ = 2 * Math.PI * r;
-  const largo = total > 0 ? (hechas / total) * circ : 0;
-  return (
-    <Svg width={RING} height={RING}>
-      <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={c.border} strokeWidth={RING_STROKE} fill="none" />
-      {largo > 0 && (
-        <Circle
-          cx={RING / 2}
-          cy={RING / 2}
-          r={r}
-          stroke={c.success}
-          strokeWidth={RING_STROKE}
-          strokeLinecap="round"
-          fill="none"
-          strokeDasharray={`${largo} ${circ - largo}`}
-          // -90° para que el arco arranque arriba, no a las 3 en punto.
-          transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
-        />
-      )}
-    </Svg>
-  );
+const ROL: Record<string, string> = {
+  encargado: 'Encargado', jinete: 'Jinete', peon: 'Peón', veterinario: 'Veterinario',
+  propietario: 'Propietario', establecimiento: 'Establecimiento',
+};
+
+function fechaCorta(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso);
+  return isNaN(d.getTime()) ? '' : format(d, 'd MMM yyyy', { locale: es }).replace('.', '');
 }
 
+/**
+ * Rutina del caballo (para todos los roles). Renders: nativo-caballo-rutina
+ * (propietario/encargado) y nativo-peon-rutina (peón, con Ficha/Equipo/Archivo
+ * y sus acciones de campo). Cada tilde se guarda sola (servicio `use-rutina`).
+ */
 export default function RutinaScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
-  const insets = useSafeAreaInsets();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
-
-  const { data: horse, isLoading, isError, refetch } = useHorse(id);
-  const { data: routines } = useRoutines(id);
-  const setTask = useSetRoutineTask(id);
   const { user } = useAuth();
   const toast = useToast();
-  // Tildan peón, jinete, encargado, establecimiento y propietario; el veterinario solo mira.
-  const puedeTildar = ROLES_RUTINA.includes(user?.role ?? '');
-  const today = todayISO();
-  const todayRoutine = routines?.find((r) => r.date === today);
-  // La última tilde del día: quién y a qué hora (cada tarea guarda la suya).
-  const ultimaTilde = Object.values(todayRoutine?.task_log ?? {})
-    .filter((t): t is NonNullable<typeof t> => !!t)
-    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  const pie = usePieConBarra();
+  const hoy = hoyISO();
+  const rol = user?.role ?? '';
+  const esPeon = rol === 'peon';
 
-  // Cada tilde se guarda sola. Sin señal queda en la cola del teléfono.
-  const tildar = (key: (typeof ROUTINE_ITEMS)[number]['key'], checked: boolean) => {
-    if (!puedeTildar) return;
-    haptic.selection();
-    setTask.mutate(
-      { date: today, task: key, done: !checked },
+  const { data: horse, isLoading, isError, refetch } = useHorse(id);
+
+  const { data: rutina, isLoading: cargandoRutina } = useRutinaDelDia(id, hoy);
+  const { data: ultimos } = useRutinaUltimosDias(id);
+  const tildar = useTildarTarea(id, hoy);
+
+  const directo = TILDAN_DIRECTO.includes(rol);
+  const puedeEditar = ROLES_RUTINA.includes(rol);
+  const [editando, setEditando] = useState(false);
+  const puedeTildar = directo || editando;
+
+  const onTildar = (t: TareaDelDia) => {
+    if (!puedeTildar || !rutina) return;
+    const hecha = !t.hecha;
+    if (hecha && rutina.hechas + 1 === rutina.total) haptic.success(); else haptic.selection();
+    tildar.mutate(
+      { tarea: t.key, hecha },
       {
-        onSuccess: (res) => { if (res.resultado === 'en_cola') toast.info('Sin señal: se guarda cuando vuelva'); },
+        onSuccess: (res) => { if (res.resultado === 'en_cola') toast.info('Sin señal: se manda sola cuando vuelva'); },
         onError: () => { haptic.error(); toast.error('No se pudo guardar. Probá de nuevo.'); },
       },
     );
   };
 
-  const hechas = ROUTINE_ITEMS.filter(({ key }) => todayRoutine?.[key]).length;
-  const total = ROUTINE_ITEMS.length;
-  const pendientes = ROUTINE_ITEMS.filter(({ key }) => !todayRoutine?.[key]);
-
   if (isError && !horse) {
-    return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Rutina" />
-        <ErrorState onRetry={refetch} />
-      </View>
-    );
+    return <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}><ErrorState onRetry={refetch} /></View>;
   }
 
   if (isLoading || !horse) {
-    // Silueta real: anillo + resumen, y después la checklist plana.
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable showBack title="Rutina" />
-        <View style={s.resumen}>
-          <Skeleton width={RING} height={RING} borderRadius={radius.full} />
-          <View style={{ flex: 1, gap: space[2] }}>
-            <Skeleton height={18} />
-            <Skeleton width="70%" height={14} />
-          </View>
-        </View>
-        <View style={{ paddingHorizontal: space[4], marginTop: space[8], gap: space[4] }}>
-          {[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} height={26} />)}
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <Skeleton height={HERO_ALTO} borderRadius={0} />
+        <View style={{ padding: ui.inset, gap: 12 }}>
+          <Skeleton height={36} borderRadius={999} />
+          <Skeleton height={96} borderRadius={ui.groupRadius} />
+          <Skeleton height={220} borderRadius={ui.groupRadius} />
         </View>
       </View>
     );
   }
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader scrollable showBack title="Rutina" subtitle={`${horse.name} · ${diaLargo(today)}`} />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: insets.bottom + space[10] }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ─── Resumen del día ─── */}
-        <Animated.View entering={entradaFila(0)} style={s.resumen}>
-          <View style={s.anilloWrap}>
-            <AnilloRutina hechas={hechas} total={total} c={c} />
-            <View style={s.anilloCentro}>
-              <Text style={s.anilloValor}>{hechas}/{total}</Text>
-              <Text style={s.anilloCaption}>hoy</Text>
-            </View>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.resumenTitulo}>
-              {hechas === total ? 'La rutina de hoy está completa' : `Van ${hechas} de ${total} tareas`}
-            </Text>
-            {pendientes.length > 0 && (
-              <Text style={s.resumenSub}>
-                Falta{pendientes.length === 1 ? '' : 'n'} {pendientes.map((p) => p.label.toLowerCase()).join(', ')}.
-              </Text>
-            )}
-            {/* Prueba de trabajo: quién cargó la rutina de hoy. */}
-            {(ultimaTilde?.by_name || todayRoutine?.filler?.name) && (
-              <View style={s.autorRow}>
-                <User size={14} color={c.textFaint} strokeWidth={1.9} />
-                <Text style={s.autorText}>
-                  {ultimaTilde
-                    ? `Último: ${ultimaTilde.by_name ?? 'alguien'} · ${hora(ultimaTilde.at)}`
-                    : `Cargó ${todayRoutine?.filler?.name}${todayRoutine?.created_at ? ` · ${hora(todayRoutine.created_at)}` : ''}`}
-                  {todayRoutine?.pendiente ? ' · sin enviar' : ''}
-                </Text>
-              </View>
-            )}
-          </View>
-        </Animated.View>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{ paddingBottom: pie }}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Misma cabecera que las otras secciones de la ficha (acciones, chip sanitario). */}
+      <CabeceraFicha horse={horse} seccion="rutina" />
 
-        {/* ─── Checklist de hoy ─── */}
-        <Text style={s.tituloSeccion}>Hoy</Text>
-        <View style={s.lista}>
-          {ROUTINE_ITEMS.map(({ key, label }, i) => {
-            const checked = todayRoutine?.[key] ?? false;
-            return (
-              <Animated.View key={key} entering={entradaFila(i + 1)}>
-                <PressableScale
-                  scaleTo={0.98}
-                  style={[s.fila, i < ROUTINE_ITEMS.length - 1 && s.filaBorde]}
-                  onPress={() => tildar(key, checked)}
-                  disabled={!puedeTildar}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                  accessibilityLabel={checked ? `${label}, hecho` : `${label}, sin hacer`}
-                >
-                  <View style={[s.marca, checked ? s.marcaHecha : s.marcaVacia]}>
-                    {checked && <Check size={15} color={c.bg} strokeWidth={3} />}
-                  </View>
-                  <Text style={[s.filaLabel, !checked && s.filaLabelPendiente]}>{label}</Text>
-                  {checked
-                    ? (
-                      <Text style={s.filaHecho}>
-                        {todayRoutine?.task_log?.[key]
-                          ? `${todayRoutine.task_log[key]!.by_name?.split(' ')[0] ?? 'Hecho'} · ${hora(todayRoutine.task_log[key]!.at)}`
-                          : 'Hecho'}
-                      </Text>
-                    )
-                    : <Text style={s.filaMarcar}>{puedeTildar ? 'Marcar' : 'Pendiente'}</Text>}
-                </PressableScale>
-              </Animated.View>
-            );
-          })}
+      {/* ─── Encabezado ─── */}
+      <View style={st.encabezado}>
+        <View style={{ flex: 1 }}>
+          <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">Rutina de hoy</Text>
+          <Text style={[ios.subhead, { color: c.textMuted }]}>{hoyLargo(hoy)}</Text>
         </View>
-
-        {/* ─── Tendencia ─── */}
-        {routines && routines.length > 1 && (
-          <>
-            <Text style={s.tituloSeccion}>Últimos {routines.length} días</Text>
-            <View style={s.tendencia}>
-              {[...routines].reverse().map((r) => {
-                const hechasDia = ROUTINE_ITEMS.filter(({ key }) => r[key]).length;
-                const pct = hechasDia / total;
-                const esHoy = r.date === today;
-                return (
-                  <View key={r.date} style={s.tendenciaCol}>
-                    <View
-                      style={[
-                        s.tendenciaBarra,
-                        { height: Math.max(TREND_MIN, pct * TREND_MAX) },
-                        // Verde cuando el día cerró bien, ámbar si quedó a medias
-                        // y neutro si no se cargó nada: el color es el diagnóstico.
-                        { backgroundColor: pct >= 0.7 ? c.success : pct >= 0.4 ? c.warning : pct > 0 ? c.danger : c.border },
-                      ]}
-                    />
-                    <Text style={[s.tendenciaLabel, esHoy && s.tendenciaLabelHoy]}>{diaInicial(r.date)}</Text>
-                  </View>
-                );
-              })}
+        {directo ? (
+          tildar.isPending ? (
+            <View style={[st.pill, { backgroundColor: c.surface }]}>
+              <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Guardando…</Text>
             </View>
-          </>
-        )}
-      </ScrollView>
-    </View>
+          ) : rutina?.pendiente ? (
+            <View style={[st.pill, { backgroundColor: c.surface }]} accessibilityLabel="Sin señal, se manda después">
+              <Text style={[ios.subhead, { color: c.warning, fontWeight: '600' }]}>Sin señal · en cola</Text>
+            </View>
+          ) : tildar.isSuccess ? (
+            <View style={[st.pill, { backgroundColor: c.surface }]} accessibilityLabel="Guardado">
+              <View style={[st.tildeChica, { backgroundColor: c.sys.green }]}><Check size={11} color="#fff" strokeWidth={3.4} /></View>
+              <Text style={[ios.subhead, { color: c.success, fontWeight: '600' }]}>Guardado</Text>
+            </View>
+          ) : null
+        ) : puedeEditar ? (
+          <Pressable
+            onPress={() => { haptic.selection(); setEditando((e) => !e); }}
+            accessibilityRole="button"
+            accessibilityLabel={editando ? 'Terminar de editar' : 'Editar rutina'}
+            hitSlop={8}
+            style={[st.pill, { backgroundColor: c.brandSoft }]}
+          >
+            <Text style={[ios.subhead, { color: c.brand, fontWeight: '600' }]}>{editando ? 'Listo' : 'Editar'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {/* ─── Avance ─── */}
+      <Card style={st.avance}>
+        <View style={st.avanceTop}>
+          <Text accessibilityLabel={rutina ? `${rutina.hechas} de ${rutina.total} hechas` : undefined}>
+            <Text style={[ios.bigNumber, { color: c.text }]}>{rutina?.hechas ?? 0}</Text>
+            <Text style={[ios.title3, { color: c.textMuted }]}> de {rutina?.total ?? 0} hechas</Text>
+          </Text>
+          {rutina ? (
+            <Text style={[ios.body, { color: rutina.hechas === rutina.total ? c.success : c.textMuted, fontWeight: rutina.hechas === rutina.total ? '600' : '400' }]}>
+              {rutina.hechas === rutina.total ? 'Todo hecho' : `Faltan ${rutina.total - rutina.hechas}`}
+            </Text>
+          ) : null}
+        </View>
+        <ProgressBar value={rutina && rutina.total ? rutina.hechas / rutina.total : 0} height={10} style={{ marginTop: 12 }} />
+      </Card>
+
+      {/* ─── Tareas por grupo ─── */}
+      {cargandoRutina || !rutina ? (
+        <View style={{ paddingHorizontal: ui.inset, marginTop: 20 }}><Skeleton height={220} borderRadius={ui.groupRadius} /></View>
+      ) : (
+        CATEGORIAS.map((cat, i) => {
+          const tareas = rutina.tareas.filter((t) => t.categoria === cat.key);
+          if (!tareas.length) return null;
+          const ultimo = i === CATEGORIAS.length - 1;
+          return (
+            <Section
+              key={cat.key}
+              header={cat.label}
+              separatorIndent={SANGRIA_TAREA}
+              footer={ultimo
+                ? (directo ? 'Tocá para tildar. Cada tilde se guarda sola, con quién la hizo y la hora.' : 'Cada tilde se guarda sola, con quién la hizo y la hora.')
+                : undefined}
+            >
+              {tareas.map((t) => (
+                <FilaTarea
+                  key={t.key}
+                  titulo={t.label}
+                  hecha={t.hecha}
+                  detalle={t.hecha ? [t.autor, t.hora].filter(Boolean).join(' · ') || undefined : undefined}
+                  onPress={() => onTildar(t)}
+                  bloqueada={!puedeTildar}
+                />
+              ))}
+            </Section>
+          );
+        })
+      )}
+
+      {/* ─── Acciones del peón / nota del día ─── */}
+      {esPeon ? (
+        <AccionesPeon horseId={id} nota={rutina?.observaciones ?? null} />
+      ) : rutina?.observaciones ? (
+        <Section header="Nota del día">
+          <Row title={rutina.observaciones} numberOfLines={6} />
+        </Section>
+      ) : null}
+
+      {/* ─── Últimos días ─── */}
+      {ultimos && ultimos.length > 0 ? (
+        <Section header="Últimos días" separatorIndent={70}>
+          {ultimos.map((d) => <FilaDia key={d.fecha} dia={d} />)}
+        </Section>
+      ) : null}
+
+      {esPeon ? <DatosPeon horseId={id} /> : null}
+    </ScrollView>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
+/** Un día anterior: tile de calendario, "Miércoles 2", "7 de 7 · Ramón". */
+function FilaDia({ dia }: { dia: RutinaDelDia & { autor?: string } }) {
+  const { c } = useTheme();
+  const d = new Date(`${dia.fecha}T12:00:00`);
+  const completo = dia.total > 0 && dia.hechas === dia.total;
+  const faltan = dia.tareas.filter((t) => !t.hecha);
+  const detalle = [
+    dia.hechas === 0 ? 'Sin registros' : `${dia.hechas} de ${dia.total}`,
+    dia.hechas > 0 && faltan.length === 1 ? `Faltó ${faltan[0].label}` : null,
+    dia.autor ?? null,
+  ].filter(Boolean).join(' · ');
+  return (
+    <Row
+      title={capitalizar(format(d, 'EEEE d', { locale: es }))}
+      subtitle={detalle}
+      left={(
+        <View style={[st.cal, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <Text style={[st.calDia, { color: c.sys.red }]}>{format(d, 'EEE', { locale: es }).replace('.', '').toUpperCase()}</Text>
+          <Text style={[st.calNum, { color: c.text }]}>{format(d, 'd')}</Text>
+        </View>
+      )}
+      right={completo
+        ? <View style={[st.tildeDia, { backgroundColor: c.sys.green }]}><Check size={13} color="#fff" strokeWidth={3.4} /></View>
+        : <Text style={[ios.body, { color: c.textMuted }]}>{dia.hechas}/{dia.total}</Text>}
+      accessibilityLabel={`${format(d, "EEEE d 'de' MMMM", { locale: es })}: ${detalle}`}
+    />
+  );
+}
 
-  /* Resumen */
-  resumen: { flexDirection: 'row', alignItems: 'center', gap: space[5], paddingHorizontal: space[4], paddingTop: space[5] },
-  anilloWrap: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
-  anilloCentro: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  anilloValor: { fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
-  anilloCaption: { fontSize: text.xs - 1, color: c.textFaint, marginTop: 3 },
-  resumenTitulo: { fontSize: text.md, fontWeight: weight.semibold, color: c.text, lineHeight: 23 },
-  resumenSub: { fontSize: text.sm, color: c.textMuted, marginTop: space[1], lineHeight: 20 },
-  autorRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] - 1, marginTop: space[2] + 2 },
-  autorText: { fontSize: text.sm - 1, color: c.textFaint, flexShrink: 1 },
+/** Ficha, Equipo y Archivo para el peón (render nativo-peon-rutina). */
+function DatosPeon({ horseId }: { horseId: string }) {
+  const { c } = useTheme();
+  const router = useRouter();
+  const { user } = useAuth();
+  const { data: horse } = useHorse(horseId);
+  const { data: equipo } = useHorseAssignees(horseId);
+  const { data: docs } = useHorseDocuments(horseId);
+  const { data: pedigri } = usePedigree(horseId);
+  if (!horse) return null;
 
-  /* Secciones y filas planas sobre el lienzo */
-  tituloSeccion: {
-    fontSize: text.md + 1, fontWeight: weight.bold, color: c.text, letterSpacing: -0.4,
-    paddingHorizontal: space[4], marginTop: space[8], marginBottom: space[1],
-  },
-  lista: { paddingHorizontal: space[4] },
-  fila: { flexDirection: 'row', alignItems: 'center', gap: space[3] + 2, paddingVertical: space[3] + 1 },
-  filaBorde: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  marca: { width: 26, height: 26, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  marcaHecha: { backgroundColor: c.success },
-  // El pendiente es un anillo, no un círculo relleno: pesa menos que lo hecho.
-  marcaVacia: { borderWidth: 2, borderColor: c.borderStrong },
-  filaLabel: { flex: 1, fontSize: text.md, fontWeight: weight.medium, color: c.text },
-  filaLabelPendiente: { color: c.textMuted },
-  filaHecho: { fontSize: text.sm, color: c.textFaint },
-  filaMarcar: { fontSize: text.sm, fontWeight: weight.semibold, color: c.brand },
+  const pct = horse.co_owners?.find((o) => o.user_id === horse.owner_id)?.percentage;
+  const tienePedigri = !!(pedigri && (pedigri.sire_name || pedigri.dam_name || pedigri.sire_id || pedigri.dam_id));
+  const datos = [
+    { t: 'Nacimiento', v: fechaCorta(horse.birth_date) },
+    { t: 'Propietario', v: horse.owner?.name ? `${horse.owner.name}${pct != null ? ` · ${pct} %` : ''}` : '' },
+    { t: 'Registrado', v: fechaCorta(horse.created_at) },
+  ].filter((x) => x.v);
 
-  /* Tendencia */
-  tendencia: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] + 1, paddingHorizontal: space[4], marginTop: space[3] },
-  tendenciaCol: { flex: 1, alignItems: 'center', gap: space[2] - 1 },
-  tendenciaBarra: { width: '100%', borderRadius: radius.sm - 1 },
-  tendenciaLabel: { fontSize: text.xs - 1, color: c.textFaint },
-  tendenciaLabelHoy: { color: c.text, fontWeight: weight.bold },
+  return (
+    <>
+      {datos.length ? (
+        <Section header="Ficha">
+          {datos.map((x) => <Row key={x.t} title={x.t} value={x.v} />)}
+        </Section>
+      ) : null}
+
+      {equipo && equipo.length ? (
+        <Section header="Equipo" separatorIndent={64}>
+          {equipo.map((a) => (
+            <Row
+              key={a.id}
+              title={a.user.name}
+              titleStyle={{ fontWeight: '500' }}
+              subtitle={ROL[a.user.role] ?? capitalizar(a.user.role)}
+              left={<Avatar name={a.user.name} size={36} />}
+              right={a.user.id === user?.id ? <Text style={[ios.subhead, { color: c.textMuted }]}>vos</Text> : undefined}
+            />
+          ))}
+        </Section>
+      ) : null}
+
+      <Section header="Archivo" separatorIndent={58}>
+        <Row
+          title="Documentos"
+          value={docs ? (docs.length ? `${docs.length} ${docs.length === 1 ? 'archivo' : 'archivos'}` : 'Sin adjuntos') : undefined}
+          left={<IconTile color={c.sys.gray}><FileText size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+          chevron
+          onPress={() => router.push(`/(tabs)/caballos/${horseId}/documentos` as never)}
+        />
+        <Row
+          title="Genealogía"
+          value={pedigri !== undefined ? (tienePedigri ? 'Cargada' : 'Sin pedigrí') : undefined}
+          left={<IconTile color={c.sys.indigo}><Network size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+          chevron
+          onPress={() => router.push(`/(tabs)/caballos/${horseId}/pedigree` as never)}
+        />
+      </Section>
+    </>
+  );
+}
+
+const st = StyleSheet.create({
+  encabezado: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, marginTop: 24, gap: 12 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 999 },
+  tildeChica: { width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  avance: { marginHorizontal: ui.inset, marginTop: 14, padding: 20 },
+  avanceTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  cal: { width: 42, height: 44, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  calDia: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
+  calNum: { fontSize: 19, lineHeight: 22, fontWeight: '600' },
+  tildeDia: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,338 +1,296 @@
-import {
-  View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert,
-} from 'react-native';
-import Animated from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMemo, useState, type ReactNode } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
 import Constants from 'expo-constants';
 import {
-  User, ChevronRight, Phone, ShieldCheck, CreditCard, Check,
-  Sun, FileText, Lock, type LucideIcon,
+  User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, CircleHelp, Shield, FileText,
+  ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BookOpen, Gavel, MapPin, BadgeCheck,
+  ChevronRight, type LucideIcon,
 } from 'lucide-react-native';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
-import { Routes } from '../../../lib/routes';
+import { Routes, nav } from '../../../lib/routes';
 import { Avatar } from '../../../components/Avatar';
-import { RoleBadge } from '../../../components/RoleBadge';
 import { ScreenHeader } from '../../../components/ScreenHeader';
-import { PressableScale } from '../../../components/PressableScale';
-import { Skeleton } from '../../../components/Skeleton';
-import { BottomSheet } from '../../../components/BottomSheet';
-import { useTheme, type ThemeColors, type ThemePreference } from '../../../lib/theme';
-import { useCommonStyles } from '../../../styles/common';
-import { entradaFila } from '../../../styles/motion';
-import { space, text, radius, weight, touch } from '../../../styles/tokens';
+import { EliminarCuentaSheet } from '../../../components/EliminarCuentaSheet';
+import { VetVerifiedBadge, isVetVerified } from '../../../components/VerifiedBadge';
+import { Section, Row, IconTile, Pill, CountBadge, ios, ui } from '../../../components/ui';
+import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { usePieConBarra } from '../../../lib/barra';
 import { usePlanStatus } from '../../../hooks/use-plan';
-import { VetVerifiedBadge, isVetVerified } from '../../../components/VerifiedBadge';
-import { EliminarCuentaSheet } from '../../../components/EliminarCuentaSheet';
-import { puedeVer } from '../../../lib/menu-rol';
-import { abrirLegal } from '../../../lib/legal';
-
-const LICENSE_LABELS: Record<string, string> = {
-  none: 'Sin cargar',
-  pending: 'Pendiente',
-  approved: 'Aprobada',
-  rejected: 'Rechazada',
-};
-
-const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: 'auto', label: 'Automático' },
-  { value: 'light', label: 'Claro' },
-  { value: 'dark', label: 'Oscuro' },
-];
+import { useContracts } from '../../../hooks/use-contracts';
+import { useNotifications } from '../../../lib/notifications';
+import { puedeVer, type Seccion } from '../../../lib/menu-rol';
 
 /** Versión que muestra el pie: la del `app.json`, nunca una constante a mano. */
 const APP_VERSION = Constants.expoConfig?.version ?? '';
 
-/* ─── Fila de sección estilo Ajustes ─── */
-function SectionRow({ Icon, label, valor, onPress, ultima, c, s }: {
-  Icon: LucideIcon; label: string; valor?: string; onPress: () => void;
-  ultima?: boolean; c: ThemeColors; s: Styles;
-}) {
+/** Sangría del separador en filas con tile de 30 (16 + 30 + 12). */
+const CON_TILE = 58;
+
+const MATRICULA: Record<string, { titulo: string; sub: string; pie: string }> = {
+  none: {
+    titulo: 'Matrícula sin cargar',
+    sub: 'Cargala para emitir certificados',
+    pie: 'Cuando la cargues, la revisa a mano el equipo de HandicApp.',
+  },
+  pending: {
+    titulo: 'Matrícula en revisión',
+    sub: 'La revisa a mano el equipo de HandicApp',
+    pie: 'Te avisamos cuando quede aprobada.',
+  },
+  approved: {
+    titulo: 'Matrícula aprobada',
+    sub: 'Validada a mano por HandicApp',
+    pie: 'Te ven como veterinario verificado y podés emitir certificados. Si la cambiás, vuelve a revisión.',
+  },
+  rejected: {
+    titulo: 'Matrícula rechazada',
+    sub: 'Revisá los datos y volvé a enviarla',
+    pie: 'Corregí el número, la provincia o la foto y enviala de nuevo.',
+  },
+};
+
+type Fila = {
+  seccion: Seccion;
+  label: string;
+  Icon: LucideIcon;
+  color: (c: ThemeColors) => string;
+  path: string;
+};
+
+/** Secciones del día a día (antes en "Más"). Qué ve cada rol lo decide `lib/menu-rol`. */
+const DIA_A_DIA: Fila[] = [
+  { seccion: 'supervision', label: 'Supervisión', Icon: ClipboardCheck, color: (c) => c.sys.teal, path: Routes.supervision },
+  { seccion: 'eventos', label: 'Eventos', Icon: Activity, color: (c) => c.sys.green, path: Routes.tabsEventos },
+  { seccion: 'avisos', label: 'Avisos', Icon: Inbox, color: (c) => c.sys.orange, path: Routes.notificaciones },
+  { seccion: 'escanear', label: 'Escanear QR', Icon: QrCode, color: (c) => c.sys.indigo, path: Routes.escanear },
+];
+
+/** Gestión (propietario/establecimiento) o Trabajo (veterinario). */
+const GESTION: Fila[] = [
+  { seccion: 'facturacion', label: 'Facturación', Icon: Receipt, color: (c) => c.sys.green, path: Routes.tabsFacturacion },
+  { seccion: 'contratos', label: 'Contratos', Icon: FilePen, color: (c) => c.sys.orange, path: Routes.contratos },
+  { seccion: 'reportes', label: 'Reportes', Icon: ChartColumn, color: (c) => c.sys.purple, path: Routes.reportes },
+  { seccion: 'unirme', label: 'Unirme a una caballeriza', Icon: KeyRound, color: (c) => c.sys.orange, path: Routes.unirme },
+  { seccion: 'padron', label: 'Padrón de caballos', Icon: BookOpen, color: (c) => c.sys.purple, path: Routes.padron },
+  { seccion: 'solicitudes', label: 'Solicitudes de pensión', Icon: Inbox, color: (c) => c.sys.blue, path: Routes.solicitudes },
+  { seccion: 'remates', label: 'Remates', Icon: Gavel, color: (c) => c.sys.blue, path: Routes.remates },
+  { seccion: 'directorio', label: 'Directorio', Icon: MapPin, color: (c) => c.sys.teal, path: Routes.directorio },
+];
+
+function Tile({ Icon, color }: { Icon: LucideIcon; color: string }) {
   return (
-    <PressableScale
-      style={[s.row, !ultima && s.rowBorde]}
+    <IconTile color={color}>
+      <Icon size={18} color="#FFFFFF" strokeWidth={2.2} />
+    </IconTile>
+  );
+}
+
+/**
+ * Fila de Contratos con "N pendientes" a la derecha. Vive aparte para que la
+ * consulta de contratos solo se haga cuando el rol ve la sección.
+ */
+function FilaContratos({ fila, onPress }: { fila: Fila; onPress: () => void }) {
+  const { c } = useTheme();
+  const { data } = useContracts();
+  const pendientes = (data ?? []).filter((k) => k.status === 'pending').length;
+  return (
+    <Row
+      title={fila.label}
+      left={<Tile Icon={fila.Icon} color={fila.color(c)} />}
+      value={pendientes ? `${pendientes} pendiente${pendientes === 1 ? '' : 's'}` : undefined}
+      chevron
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={valor ? `${label}: ${valor}` : label}
-    >
-      <View style={s.rowIconWrap}>
-        <Icon size={21} color={c.text} strokeWidth={1.9} />
-      </View>
-      <Text style={s.rowLabel} numberOfLines={1}>{label}</Text>
-      {valor ? <Text style={s.rowValor} numberOfLines={1}>{valor}</Text> : null}
-      <ChevronRight size={17} color={c.textFaint} strokeWidth={2.3} />
-    </PressableScale>
+    />
   );
 }
 
-/** Una celda del bloque de números. Los tres comparten forma para que el ojo
- *  los lea como una sola tira, no como tres tarjetas. */
-function Stat({ valor, label, s }: { valor: string; label: string; s: Styles }) {
-  return (
-    <View style={s.statCell}>
-      <Text style={s.statValor}>{valor}</Text>
-      <Text style={s.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
+/**
+ * Perfil: identidad, cuenta, todo lo que antes estaba en "Más" (con las mismas
+ * reglas `puedeVer`), soporte y legal, y la salida. Peón y jinete no tienen
+ * secciones de gestión en `menu-rol`, así que les queda un perfil simple.
+ */
 export default function PerfilScreen() {
   const { user, logout } = useAuth();
-  const insets = useSafeAreaInsets();
   const pie = usePieConBarra();
   const router = useRouter();
-  const { c, preference, setPreference } = useTheme();
-  const { typography } = useCommonStyles();
+  const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
-  const { data: planStatus, isLoading: cargandoPlan } = usePlanStatus();
-  const [themeSheet, setThemeSheet] = useState(false);
+  const { data: plan } = usePlanStatus();
+  const { unread } = useNotifications();
   const [eliminarSheet, setEliminarSheet] = useState(false);
 
   if (!user) return null;
 
-  const isVet = user.role === 'veterinario';
-  // Quién ve "Mi plan" lo decide la misma tabla que el menú "Más".
-  const showPlan = puedeVer(user.role, 'miPlan');
+  const role = user.role;
+  const isVet = role === 'veterinario';
+  const features = plan?.features ?? [];
+  const ve = (sec: Seccion) => puedeVer(role, sec, features);
+  const ir = (path: string) => nav.push(router, path);
+  const irPerfil = (sub: string) => nav.push(router, `/(tabs)/perfil/${sub}`);
 
-  const goto = (path: string) => { haptic.selection(); router.push(`/perfil/${path}` as never); };
+  const planValor = plan
+    ? plan.horse_limit != null
+      ? `${plan.label} · ${plan.horse_count} de ${plan.horse_limit}`
+      : plan.label
+    : undefined;
 
-  const themeLabel = THEME_OPTIONS.find((o) => o.value === preference)?.label;
+  const diaADia = DIA_A_DIA.filter((f) => ve(f.seccion));
+  const gestion = GESTION.filter((f) => ve(f.seccion));
+  const estado = user.vet_license_status ?? 'none';
+  const mat = MATRICULA[estado] ?? MATRICULA.none;
 
-  // Filas de la lista, armadas antes de pintar para que el escalonado use un
-  // índice corrido aunque el rol saque filas del medio.
-  const filas: { key: string; Icon: LucideIcon; label: string; valor?: string; onPress: () => void }[] = [
-    { key: 'cuenta', Icon: User, label: 'Datos personales', onPress: () => goto('cuenta') },
-    {
-      key: 'contacto', Icon: Phone, label: 'Contacto y avisos',
-      valor: user.phone ?? 'Sin cargar',
-      onPress: () => goto('contacto'),
-    },
-    ...(showPlan ? [{
-      key: 'plan', Icon: CreditCard, label: 'Mi plan',
-      valor: planStatus?.label,
-      onPress: () => { haptic.selection(); router.push(Routes.miPlan as never); },
-    }] : []),
-    ...(isVet ? [{
-      key: 'matricula', Icon: ShieldCheck, label: 'Matrícula profesional',
-      valor: LICENSE_LABELS[user.vet_license_status ?? 'none'],
-      onPress: () => goto('matricula'),
-    }] : []),
-    // "Gestión de planes" (admin) salió de acá: el superadmin es solo web.
-    {
-      key: 'apariencia', Icon: Sun, label: 'Apariencia',
-      valor: themeLabel,
-      onPress: () => { haptic.selection(); setThemeSheet(true); },
-    },
-  ];
+  const filaDe = (f: Fila): ReactNode => {
+    if (f.seccion === 'contratos') return <FilaContratos key={f.seccion} fila={f} onPress={() => ir(f.path)} />;
+    return (
+      <Row
+        key={f.seccion}
+        title={f.label}
+        left={<Tile Icon={f.Icon} color={f.color(c)} />}
+        right={f.seccion === 'avisos' && unread > 0 ? <CountBadge count={unread} /> : undefined}
+        chevron
+        onPress={() => ir(f.path)}
+      />
+    );
+  };
+
+  const cerrarSesion = () => {
+    haptic.medium();
+    Alert.alert('Cerrar sesión', '¿Salir de tu cuenta?', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Cerrar sesión', style: 'destructive', onPress: () => { void logout(); } },
+    ]);
+  };
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: pie }}
-        showsVerticalScrollIndicator={false}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: pie }}
+      showsVerticalScrollIndicator={false}
+    >
+      <ScreenHeader title="Perfil" large />
+
+      {/* Identidad → datos personales */}
+      <Pressable
+        onPress={() => { haptic.selection(); irPerfil('cuenta'); }}
+        style={({ pressed }) => [s.identidad, pressed && { opacity: 0.7 }]}
+        accessibilityRole="button"
+        accessibilityLabel={`${user.name}, ver tus datos`}
       >
-        <ScreenHeader
-          scrollable
-          showBack
-          backTo={Routes.mas}
-          title="Perfil"
-          right={(
-            <TouchableOpacity
-              onPress={() => { haptic.selection(); router.push(Routes.perfilEditar as never); }}
-              style={s.editarBtn}
-              activeOpacity={0.6}
-              accessibilityRole="button"
-              accessibilityLabel="Editar mis datos"
-            >
-              <Text style={s.editarBtnText}>Editar</Text>
-            </TouchableOpacity>
-          )}
-        />
-
-        {/* Hero: identidad centrada */}
-        <Animated.View entering={entradaFila(0)} style={s.hero}>
-          <Avatar name={user.name} avatarColor={user.avatar_color} size={92} />
-          <View style={s.userNameRow}>
-            <Text style={s.userName}>{user.name}</Text>
-            {isVetVerified(user) && <VetVerifiedBadge size="md" />}
+        <Avatar name={user.name} avatarColor={user.avatar_color} size={60} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={s.nombreFila}>
+            <Text style={[ios.title3, s.nombre, { color: c.text }]} numberOfLines={1}>{user.name}</Text>
+            {isVetVerified(user) ? <VetVerifiedBadge size="md" /> : null}
           </View>
-          <Text style={s.userEmail}>{user.email}</Text>
-          <RoleBadge role={user.role} />
-        </Animated.View>
+          <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>{user.email}</Text>
+        </View>
+        <ChevronRight size={18} color={c.chevron} strokeWidth={2.6} />
+      </Pressable>
 
-        {/* Números del plan. Solo mostramos lo que manda `/plans/status`:
-            el tamaño del equipo y la caballeriza no vienen en ningún endpoint
-            que este rol pueda pedir, así que esas celdas no existen. */}
-        {showPlan && (cargandoPlan || planStatus) && (
-          <Animated.View entering={entradaFila(1)} style={s.stats}>
-            {cargandoPlan || !planStatus ? (
-              // Misma silueta que el resultado: dos números y sus etiquetas.
-              <>
-                <View style={s.statCell}>
-                  <Skeleton width={32} height={24} />
-                  <Skeleton width={56} height={11} style={{ marginTop: space[1] }} />
-                </View>
-                <View style={s.statDivider} />
-                <View style={s.statCell}>
-                  <Skeleton width={32} height={24} />
-                  <Skeleton width={56} height={11} style={{ marginTop: space[1] }} />
-                </View>
-              </>
-            ) : (
-              <>
-                <Stat valor={String(planStatus.horse_count)} label="caballos" s={s} />
-                <View style={s.statDivider} />
-                <Stat
-                  valor={planStatus.horse_limit == null ? '∞' : String(planStatus.horse_limit)}
-                  label="tope del plan"
-                  s={s}
+      {isVet ? (
+        <Section header="Matrícula profesional" footer={mat.pie}>
+          <Row
+            title={mat.titulo}
+            subtitle={mat.sub}
+            titleStyle={{ fontWeight: '600' }}
+            left={(
+              <View style={[s.matTile, { backgroundColor: estado === 'approved' ? c.successSoft : estado === 'rejected' ? c.dangerSoft : estado === 'pending' ? c.warningSoft : c.surfaceAlt }]}>
+                <BadgeCheck
+                  size={24}
+                  strokeWidth={2.2}
+                  color={estado === 'approved' ? c.success : estado === 'rejected' ? c.danger : estado === 'pending' ? c.warning : c.textMuted}
                 />
-              </>
+              </View>
             )}
-          </Animated.View>
-        )}
+            onPress={() => irPerfil('matricula')}
+          />
+          <Row title="Número" value={user.vet_license_number || 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} />
+          <Row title="Provincia" value={user.vet_province || 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} />
+          <Row title="Foto del carnet" value={user.vet_license_url ? 'Cargada' : 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} />
+        </Section>
+      ) : null}
 
-        <View style={s.section}>
-          <Text style={[typography.sectionEyebrow, s.sectionTitle]}>Tu cuenta</Text>
-          {filas.map((f, i) => (
-            <Animated.View key={f.key} entering={entradaFila(i + 2)}>
-              <SectionRow
-                Icon={f.Icon}
-                label={f.label}
-                valor={f.valor}
-                onPress={f.onPress}
-                ultima={i === filas.length - 1}
-                c={c} s={s}
-              />
-            </Animated.View>
-          ))}
+      <Section header="Tu cuenta" separatorIndent={CON_TILE}>
+        {isVet ? (
+          <Row title="Datos personales" left={<Tile Icon={User} color={c.sys.gray} />} chevron onPress={() => irPerfil('cuenta')} />
+        ) : null}
+        <Row
+          title="Contacto y avisos"
+          left={<Tile Icon={Phone} color={c.sys.green} />}
+          value={user.phone ?? 'Sin cargar'}
+          chevron
+          onPress={() => irPerfil('contacto')}
+        />
+        {ve('miPlan') ? (
+          <Row title="Mi plan" left={<Tile Icon={Crown} color={c.brand} />} value={planValor} chevron onPress={() => ir(Routes.miPlan)} />
+        ) : null}
+        {ve('organizacion') ? (
+          <Row title="Equipo" left={<Tile Icon={Users} color={c.sys.blue} />} chevron onPress={() => ir(Routes.organizacion)} />
+        ) : null}
+        <Row title="Notificaciones" left={<Tile Icon={Bell} color={c.sys.red} />} chevron onPress={() => ir(Routes.notificacionesConfig)} />
+      </Section>
 
-        </View>
+      {diaADia.length ? (
+        <Section header="Día a día" separatorIndent={CON_TILE}>
+          {diaADia.map(filaDe)}
+        </Section>
+      ) : null}
 
-        <View style={s.section}>
-          <Text style={[typography.sectionEyebrow, s.sectionTitle]}>Legal</Text>
-          <SectionRow Icon={FileText} label="Términos y condiciones" onPress={() => { haptic.selection(); abrirLegal('terminos'); }} c={c} s={s} />
-          <SectionRow Icon={Lock} label="Privacidad" onPress={() => { haptic.selection(); abrirLegal('privacidad'); }} ultima c={c} s={s} />
+      {gestion.length ? (
+        <Section header={isVet ? 'Trabajo' : 'Gestión'} separatorIndent={CON_TILE}>
+          {gestion.map(filaDe)}
+        </Section>
+      ) : null}
 
-          <PressableScale
-            style={s.logoutBtn}
-            onPress={() => {
-              haptic.medium();
-              Alert.alert('Cerrar sesión', '¿Salir de tu cuenta?', [
-                { text: 'Cancelar', style: 'cancel' },
-                { text: 'Cerrar sesión', style: 'destructive', onPress: () => { void logout(); } },
-              ]);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="Cerrar sesión"
-          >
-            <Text style={s.logoutText}>Cerrar sesión</Text>
-          </PressableScale>
+      <Section header="Soporte y legal" separatorIndent={CON_TILE}>
+        <Row
+          title="Ayuda"
+          left={<Tile Icon={CircleHelp} color={c.sys.indigo} />}
+          right={<Pill label="Pronto" />}
+          accessibilityLabel="Ayuda, próximamente"
+        />
+        <Row
+          title="Privacidad"
+          left={<Tile Icon={Shield} color={c.sys.gray} />}
+          chevron
+          onPress={() => ir('/legal?doc=privacidad')}
+        />
+        <Row
+          title="Términos y condiciones"
+          left={<Tile Icon={FileText} color={c.sys.gray} />}
+          chevron
+          onPress={() => ir('/legal?doc=terminos')}
+        />
+      </Section>
 
-          {/* Al final y sin peso: es una puerta que tiene que existir
-              (App Store 5.1.1), no una acción que se invite a tocar. */}
-          <PressableScale
-            style={s.eliminarRow}
-            onPress={() => { haptic.medium(); setEliminarSheet(true); }}
-            accessibilityRole="button"
-            accessibilityLabel="Eliminar cuenta"
-          >
-            <Text style={s.eliminarText}>Eliminar cuenta</Text>
-          </PressableScale>
+      {/* Al final y sin peso: borrar la cuenta tiene que existir (App Store
+          5.1.1), no es una acción que se invite a tocar. */}
+      <Section footer="Se borran tus datos para siempre." style={{ marginTop: 32 }}>
+        <Row title="Cerrar sesión" destructive onPress={cerrarSesion} />
+        <Row title="Borrar cuenta" destructive onPress={() => { haptic.medium(); setEliminarSheet(true); }} />
+      </Section>
 
-          {APP_VERSION ? <Text style={s.version}>HandicApp {APP_VERSION}</Text> : null}
-        </View>
-      </ScrollView>
+      {APP_VERSION ? (
+        <Text style={[ios.footnote, s.version, { color: c.textFaint }]}>HandicApp {APP_VERSION}</Text>
+      ) : null}
 
       <EliminarCuentaSheet visible={eliminarSheet} onClose={() => setEliminarSheet(false)} />
-
-      <BottomSheet visible={themeSheet} onClose={() => setThemeSheet(false)} title="Apariencia">
-        <View style={s.themeLista}>
-          {THEME_OPTIONS.map((opt, i) => {
-            const active = preference === opt.value;
-            return (
-              <TouchableOpacity
-                key={opt.value}
-                style={[s.themeItem, i > 0 && s.themeItemBorde]}
-                onPress={() => { haptic.selection(); setPreference(opt.value); setThemeSheet(false); }}
-                activeOpacity={0.6}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Tema ${opt.label}`}
-              >
-                <Text style={s.themeItemText}>{opt.label}</Text>
-                {active && <Check size={19} color={c.brand} strokeWidth={2.4} />}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </BottomSheet>
-    </View>
+    </ScrollView>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-
-  editarBtn: { height: touch.min, justifyContent: 'center', paddingHorizontal: space[1] },
-  editarBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: c.brand },
-
-  hero: {
-    alignItems: 'center',
-    gap: space[1],
-    paddingTop: space[4],
-    paddingBottom: space[2],
-    paddingHorizontal: space[5],
+  identidad: {
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    marginHorizontal: ui.inset, marginTop: 8,
+    backgroundColor: c.surface, borderRadius: ui.groupRadius,
+    paddingVertical: 14, paddingHorizontal: 16,
   },
-  userNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space[2] },
-  userName: { fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.8 },
-  userEmail: { fontSize: text.base, color: c.textMuted, marginBottom: space[1] },
-
-  stats: { flexDirection: 'row', paddingHorizontal: space[5], marginTop: space[5] },
-  statCell: { flex: 1, alignItems: 'center' },
-  statValor: {
-    fontSize: text.lg, fontWeight: weight.bold, color: c.text,
-    letterSpacing: -0.8, fontVariant: ['tabular-nums'],
-  },
-  statLabel: { fontSize: text.xs, color: c.textFaint, marginTop: 3 },
-  statDivider: { width: StyleSheet.hairlineWidth, backgroundColor: c.border },
-
-  section: { paddingHorizontal: space[5], marginTop: space[7] },
-  sectionTitle: { marginBottom: space[1] },
-
-  row: {
-    flexDirection: 'row', alignItems: 'center',
-    minHeight: touch.field, gap: space[3] + 2,
-  },
-  rowBorde: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  rowIconWrap: { width: 24, alignItems: 'center', flexShrink: 0 },
-  rowLabel: { flex: 1, fontSize: text.md, fontWeight: weight.regular, color: c.text, letterSpacing: -0.2 },
-  rowValor: { fontSize: text.base, color: c.textFaint, maxWidth: 150 },
-
-  // Botón destructivo en píldora: el rojo sutil de fondo ya avisa, sin borde.
-  logoutBtn: {
-    alignSelf: 'flex-start', marginTop: space[6],
-    height: touch.min + 4, paddingHorizontal: space[5],
-    borderRadius: radius.full, backgroundColor: c.dangerSoft,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  logoutText: { fontSize: text.base, fontWeight: weight.semibold, color: c.danger },
-  eliminarRow: { alignSelf: 'flex-start', minHeight: touch.min, justifyContent: 'center', marginTop: space[3] },
-  eliminarText: { fontSize: text.base, fontWeight: weight.medium, color: c.danger },
-  version: { fontSize: text.xs, color: c.textFaint, marginTop: space[4], fontVariant: ['tabular-nums'] },
-
-  // Opciones de tema: filas planas sobre la hoja, separadas por hairline.
-  themeLista: { paddingBottom: space[1] },
-  themeItem: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    minHeight: touch.min + 6, paddingHorizontal: space[1], gap: space[3],
-  },
-  themeItemBorde: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-  themeItemText: { fontSize: text.md, color: c.text, letterSpacing: -0.2 },
+  nombreFila: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nombre: { fontWeight: '700', flexShrink: 1 },
+  matTile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  version: { textAlign: 'center', marginTop: 20, fontVariant: ['tabular-nums'] },
 });

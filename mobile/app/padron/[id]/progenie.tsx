@@ -7,7 +7,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { useHorseRecordDetail, useHorseRecordProgeny, type HorseRecord } from '../../../hooks/use-horse-records';
 import { useAuth } from '../../../lib/auth';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { space, text, weight, radius, shadow } from '../../../styles/tokens';
+import { space, text, weight, radius } from '../../../styles/tokens';
 import { entradaFila } from '../../../styles/motion';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
@@ -94,8 +94,8 @@ export default function PadronProgenieScreen() {
   let corrido = -1;
 
   return (
-    <ScrollView style={s.root} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-      <ScreenHeader scrollable showBack title="Pedigrí" subtitle={detail?.name ?? 'Hijos'} />
+    <ScrollView style={s.root} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+      <ScreenHeader title="Pedigrí" subtitle={detail?.name ?? 'Hijos'} />
       <PadronTabs id={id} active="progenie" />
 
       {isLoading ? (
@@ -180,10 +180,10 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   fila: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[2], marginBottom: space[1] },
   filaDestacada: {
     backgroundColor: c.surface,
-    borderRadius: radius.card,
+    borderRadius: 26,
     padding: space[3] + 2,
     marginBottom: space[3],
-    ...(c.isDark ? {} : shadow.lg),
+
   },
   filaSkeleton: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[2], marginBottom: space[2] },
 

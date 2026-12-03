@@ -1,167 +1,104 @@
-import { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { Text, Pressable, StyleSheet, View } from 'react-native';
+import { useNavigation, useRouter } from 'expo-router';
 import { ChevronLeft, type LucideIcon } from 'lucide-react-native';
-import { colors } from '../lib/colors';
-import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, weight, radius, touch } from '../styles/tokens';
-import { fontFamily } from '../styles/fonts';
+import { useTheme } from '../lib/theme';
+import { haptic } from '../lib/haptics';
+import { ios } from './ui/type';
 
 interface ScreenHeaderProps {
   title: string;
+  /** Se muestra debajo de la barra, en gris (iOS no tiene subtítulo en la barra). */
   subtitle?: string;
+  /** Sin efecto: el atrás lo pone la barra nativa cuando hay historial. */
   showBack?: boolean;
-  right?: React.ReactNode;
-  /** Usa fondo primario oscuro en lugar de blanco */
+  /** Acción a la derecha de la barra (botón de texto o ícono). */
+  right?: ReactNode;
+  /** Título grande que se achica al scrollear (raíces de pestaña). */
+  large?: boolean;
+  /** @deprecated sin efecto en el sistema Nativo. */
   dark?: boolean;
-  /** Cuando va dentro de un scroll: el contenedor ya aplica el safe-area top */
+  /** @deprecated sin efecto: el header ya no vive dentro del scroll. */
   scrollable?: boolean;
-  /** Ruta a la que vuelve el botón atrás (en vez del back genérico). Útil para
-   *  pantallas abiertas desde "Más", que deben volver a "Más" y no al tab inicial. */
+  /** Ruta a la que vuelve el atrás si NO hay historial (deep link directo). */
   backTo?: string;
 }
 
-export function ScreenHeader({ title, subtitle, showBack, right, dark = false, scrollable = false, backTo }: ScreenHeaderProps) {
-  const insets = useSafeAreaInsets();
+/**
+ * Configura la BARRA DE NAVEGACIÓN NATIVA de iOS de la pantalla (título, atrás
+ * del sistema, acción a la derecha). No dibuja una barra propia: prende el
+ * header del stack (`lib/nav-options`) con `navigation.setOptions`.
+ *
+ * Lo único que devuelve es el subtítulo, si hay, para mostrarlo arriba del
+ * contenido.
+ */
+export function ScreenHeader({ title, subtitle, right, large, backTo }: ScreenHeaderProps) {
+  const navigation = useNavigation();
   const router = useRouter();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
-  // Volvé a donde viniste; backTo es solo el paracaídas para cuando no hay
-  // historial (deep link directo). Antes era al revés y te teletransportaba.
-  const onBack = () => {
-    if (router.canGoBack()) router.back();
-    else if (backTo) router.navigate(backTo as never);
-  };
 
-  return (
-    <View style={[
-      s.wrap,
-      { paddingTop: scrollable ? space[3] : insets.top + space[3] },
-      dark ? s.wrapDark : s.wrapLight,
-    ]}>
-      <View style={s.row}>
-        {showBack && (
-          <TouchableOpacity onPress={onBack} style={s.backBtn} activeOpacity={0.7}>
-            <ChevronLeft
-              size={22}
-              color={dark ? colors.white : c.text}
-              strokeWidth={2}
-            />
-          </TouchableOpacity>
-        )}
-
-        <View style={s.titleBlock}>
-          <Text
-            style={[s.title, dark ? s.titleDark : s.titleLight]}
-            numberOfLines={1}
+  useLayoutEffect(() => {
+    const sinHistorial = !navigation.canGoBack();
+    navigation.setOptions({
+      headerShown: true,
+      title,
+      headerLargeTitle: !!large,
+      headerRight: right ? () => right : undefined,
+      headerLeft: sinHistorial && backTo
+        ? () => (
+          <Pressable
+            onPress={() => { haptic.selection(); router.navigate(backTo as never); }}
+            accessibilityRole="button"
+            accessibilityLabel="Volver"
+            hitSlop={10}
           >
-            {title}
-          </Text>
-          {subtitle && (
-            <Text style={[s.subtitle, dark ? s.subtitleDark : s.subtitleLight]}>
-              {subtitle}
-            </Text>
-          )}
-        </View>
+            <ChevronLeft size={26} color={c.text} strokeWidth={2.4} />
+          </Pressable>
+        )
+        : undefined,
+    } as never);
+  }, [navigation, title, large, right, backTo, router, c.text]);
 
-        {right && <View style={s.rightSlot}>{right}</View>}
-      </View>
+  if (!subtitle) return null;
+  return (
+    <View style={s.subWrap}>
+      <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={2}>{subtitle}</Text>
     </View>
   );
 }
 
-/** Botón estándar para el slot derecho del header */
+/** Botón de texto para la barra de navegación (tinte, 17). */
 export function HeaderButton({
   label,
   onPress,
-  variant = 'primary',
   icon,
   disabled = false,
 }: {
   label: string;
   onPress: () => void;
+  /** @deprecated sin efecto: en la barra nativa los botones son de texto. */
   variant?: 'primary' | 'ghost';
   icon?: LucideIcon;
   disabled?: boolean;
 }) {
-  const Icon = icon;
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const Icon = icon;
   return (
-    <TouchableOpacity
-      style={[s.headerBtn, variant === 'ghost' ? s.headerBtnGhost : s.headerBtnPrimary, disabled && s.headerBtnDisabled]}
-      onPress={onPress}
+    <Pressable
+      onPress={() => { haptic.selection(); onPress(); }}
       disabled={disabled}
-      activeOpacity={0.8}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={[s.headerBtn, disabled && { opacity: 0.4 }]}
     >
-      {Icon && (
-        <Icon
-          size={14}
-          color={c.text}
-          strokeWidth={2}
-          style={{ marginRight: 4 }}
-        />
-      )}
-      <Text style={[s.headerBtnText, variant === 'ghost' ? s.headerBtnTextGhost : s.headerBtnTextPrimary]}>
-        {label}
-      </Text>
-    </TouchableOpacity>
+      {Icon ? <Icon size={18} color={c.brand} strokeWidth={2.2} /> : null}
+      <Text style={[ios.body, { color: c.brand, fontWeight: '600' }]}>{label}</Text>
+    </Pressable>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  wrap: {
-    paddingHorizontal: space[4],
-    paddingBottom: space[3],
-  },
-  wrapLight: {
-    backgroundColor: 'transparent',
-  },
-  wrapDark: {
-    backgroundColor: colors.gray900,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-  },
-  backBtn: {
-    width: touch.min,
-    height: touch.min,
-    borderRadius: radius.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: -space[2],
-  },
-  titleBlock: { flex: 1 },
-  title: {
-    fontSize: text.xl,
-    fontWeight: weight.bold,
-    fontFamily: fontFamily.semibold,
-    letterSpacing: -0.6,
-  },
-  titleLight: { color: c.text },
-  titleDark: { color: colors.white },
-  subtitle: { fontSize: text.sm, marginTop: 1, fontFamily: fontFamily.medium },
-  subtitleLight: { color: c.textFaint },
-  subtitleDark: { color: 'rgba(255,255,255,0.55)' },
-  rightSlot: { flexShrink: 0 },
-  headerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.md,
-    paddingHorizontal: space[4],
-    minHeight: touch.min,
-  },
-  headerBtnPrimary: { backgroundColor: c.surfaceAlt },
-  headerBtnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: c.borderStrong },
-  headerBtnDisabled: { opacity: 0.4 },
-  headerBtnText: { fontSize: text.sm, fontWeight: weight.medium },
-  headerBtnTextPrimary: { color: c.text },
-  headerBtnTextGhost: { color: c.text },
+const s = StyleSheet.create({
+  subWrap: { paddingHorizontal: 20, paddingTop: 2, paddingBottom: 6 },
+  headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
 });

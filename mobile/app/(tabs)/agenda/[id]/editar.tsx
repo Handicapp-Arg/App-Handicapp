@@ -1,20 +1,17 @@
 import { useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   useAppointment, useUpdateAppointment, AVISO_DEFAULT, type ServiceAppointment,
 } from '../../../../hooks/use-agenda';
-import { FormularioTurno, MEDIDA_TURNO, type ValoresTurno } from '../../../../components/FormularioTurno';
+import { FormularioTurno, type ValoresTurno } from '../../../../components/FormularioTurno';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { Skeleton } from '../../../../components/Skeleton';
 import { ErrorState } from '../../../../components/ErrorState';
 import { useToast } from '../../../../components/Toast';
-import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { space, radius, touch, text } from '../../../../styles/tokens';
+import { Section } from '../../../../components/ui';
+import { useTheme } from '../../../../lib/theme';
 import { diaISO } from '../../../../lib/fechas';
-
-/** Alto de la tarjeta del carrusel de caballos en el esqueleto: foto + nombre + padding. */
-const ALTO_CARRUSEL = MEDIDA_TURNO.fotoCaballo + text.sm + space[6];
 
 /** Lo que trae el backend, en la forma que entiende el formulario. */
 function valoresDesde(turno: ServiceAppointment): ValoresTurno {
@@ -29,7 +26,18 @@ function valoresDesde(turno: ServiceAppointment): ValoresTurno {
     aviso: turno.remind_hours_before === undefined ? AVISO_DEFAULT : turno.remind_hours_before,
     date: diaISO(cuando),
     timeDate: cuando,
+    notes: turno.notes ?? '',
   };
+}
+
+/** Fila gris del esqueleto, con la silueta de una celda de la lista. */
+function FilaEsqueleto({ conTile }: { conTile?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16 }}>
+      {conTile ? <Skeleton width={30} height={30} borderRadius={8} /> : null}
+      <Skeleton height={15} width="40%" />
+    </View>
+  );
 }
 
 /**
@@ -42,7 +50,6 @@ export default function EditarTurnoScreen() {
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const { data: turno, isLoading, isError, refetch } = useAppointment(id);
   const update = useUpdateAppointment();
   const toast = useToast();
@@ -51,31 +58,33 @@ export default function EditarTurnoScreen() {
   // el formulario compararía contra un "inicial" que cambia bajo los pies.
   const inicial = useMemo(() => (turno ? valoresDesde(turno) : null), [turno?.id]);
 
-  // Estados de carga y error: el `ScreenHeader` fijo ya pone el inset superior
-  // (§Área segura), así que el root no lo vuelve a sumar.
   if (isError && !turno) {
     return (
-      <View style={s.root}>
-        <ScreenHeader showBack title="Editar turno" />
+      <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentInsetAdjustmentBehavior="automatic">
+        <ScreenHeader title="Editar turno" />
         <ErrorState onRetry={() => refetch()} />
-      </View>
+      </ScrollView>
     );
   }
 
   if ((isLoading && !turno) || !inicial || !id) {
     return (
-      <View style={s.root}>
-        <ScreenHeader showBack title="Editar turno" />
-        {/* Misma silueta que el formulario real: grilla, carrusel y dos filas. */}
-        <View style={s.esqueleto}>
-          <Skeleton height={text.md} width="35%" />
-          <Skeleton height={MEDIDA_TURNO.celdaTipo} borderRadius={radius.button} />
-          <Skeleton height={text.md} width="45%" />
-          <Skeleton height={ALTO_CARRUSEL} borderRadius={radius.button} />
-          <Skeleton height={touch.field} borderRadius={radius.field} />
-          <Skeleton height={touch.field} borderRadius={radius.field} />
-        </View>
-      </View>
+      <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
+        <ScreenHeader title="Editar turno" />
+        {/* Misma silueta que el formulario real: caballo y tipo, detalle, cuándo. */}
+        <Section separatorIndent={58} style={{ marginTop: 12 }}>
+          <FilaEsqueleto conTile />
+          <FilaEsqueleto conTile />
+        </Section>
+        <Section>
+          <FilaEsqueleto />
+          <FilaEsqueleto />
+        </Section>
+        <Section>
+          <FilaEsqueleto />
+          <FilaEsqueleto />
+        </Section>
+      </ScrollView>
     );
   }
 
@@ -89,17 +98,9 @@ export default function EditarTurnoScreen() {
       descarte={{ titulo: '¿Descartar los cambios?', mensaje: 'Vas a perder lo que editaste.' }}
       errorGuardar="No se pudo guardar el turno. Intentá de nuevo."
       pendiente={update.isPending}
-      // Se manda el turno completo, no un diff: son seis campos y el backend
-      // aplica solo lo que llega. Calcular el diff acá agregaba una fuente de
-      // errores sin ahorrar nada medible.
+      // Se manda el turno completo, no un diff: el backend aplica lo que llega.
       onSubmit={(dto) => update.mutateAsync({ id, ...dto })}
       onGuardado={() => { toast.success('Turno actualizado'); router.back(); }}
     />
   );
 }
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  // `space[4] + 2` es el gutter horizontal de toda la app.
-  esqueleto: { paddingHorizontal: space[4] + 2, paddingTop: space[3], gap: space[4] },
-});

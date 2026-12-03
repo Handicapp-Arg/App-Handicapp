@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Switch } from 'react-native';
+import { ScrollView, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  Receipt, FileText, AlertCircle, Stethoscope, Dumbbell,
+  Receipt, FileText, AlertCircle, Plus, Activity,
   type LucideIcon,
 } from 'lucide-react-native';
 import { haptic } from '../../lib/haptics';
-import { colors } from '../../lib/colors';
-import { useTheme, type ThemeColors } from '../../lib/theme';
-import { space, text, weight } from '../../styles/tokens';
+import { makeEventTypeColors, colors } from '../../lib/colors';
+import { useTheme } from '../../lib/theme';
+import { usePieConBarra } from '../../lib/barra';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { Section, Row, IconTile, Toggle } from '../../components/ui';
 import {
   useNotificationSettings, useUpdateNotificationSettings, useEventTypes,
 } from '../../hooks/use-notification-settings';
@@ -26,8 +26,8 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const EVENT_ICONS: Record<string, LucideIcon> = {
-  salud:         Stethoscope,
-  entrenamiento: Dumbbell,
+  salud:         Plus,
+  entrenamiento: Activity,
   gasto:         Receipt,
   nota:          FileText,
 };
@@ -35,9 +35,9 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
 export default function RolNotificacionesScreen() {
   const rawRole = useLocalSearchParams<{ rol: string }>().rol;
   const role = Array.isArray(rawRole) ? rawRole[0] : rawRole;
-  const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const tipos = useMemo(() => makeEventTypeColors(c), [c]);
 
   const { data: settings, isLoading: loadingSettings } = useNotificationSettings();
   const { data: eventTypes = [], isLoading: loadingTypes } = useEventTypes();
@@ -63,7 +63,6 @@ export default function RolNotificacionesScreen() {
   const toggle = async (eventType: string) => {
     if (!role) return;
     const wasEnabled = enabled.has(eventType);
-    haptic.selection();
 
     // Autoguardado: cada toque dispara la mutación directamente, sin botón
     // Guardar ni estado "dirty" — el switch es la fuente de verdad.
@@ -80,56 +79,39 @@ export default function RolNotificacionesScreen() {
     }
   };
 
-  return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader showBack title={ROLE_LABELS[role ?? ''] ?? role ?? ''} subtitle="Tipos de evento que notifican" />
+  const color = (v: string) => (tipos[v] ?? tipos.nota)?.solid ?? c.sys.gray;
 
-      {isLoading ? (
-        <View style={s.centered}>
-          <ActivityIndicator color={c.brand} />
-        </View>
-      ) : (
-        <ScrollView contentContainerStyle={s.list} showsVerticalScrollIndicator={false}>
-          <Text style={s.hint}>
-            Notifica a usuarios con este rol cuando se cree un evento del tipo seleccionado.
-          </Text>
-          {eventTypes.map((et, idx) => {
-            const Icon = EVENT_ICONS[et.value] ?? AlertCircle;
-            const isLast = idx === eventTypes.length - 1;
-            return (
-              <View key={et.value} style={[s.row, !isLast && s.rowBorder]}>
-                <View style={s.rowLeft}>
-                  <Icon size={18} color={c.textMuted} strokeWidth={2} />
-                  <Text style={s.rowLabel}>{et.label}</Text>
-                </View>
-                <Switch
-                  value={enabled.has(et.value)}
-                  onValueChange={() => toggle(et.value)}
-                  trackColor={{ false: c.borderStrong, true: c.brand }}
-                  thumbColor={colors.white}
-                  ios_backgroundColor={c.borderStrong}
+  return (
+    <>
+      <ScreenHeader showBack title={ROLE_LABELS[role ?? ''] ?? role ?? ''} />
+      <ScrollView
+        style={{ flex: 1, backgroundColor: c.bg }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: pie }}
+        showsVerticalScrollIndicator={false}
+      >
+        {isLoading ? (
+          <ActivityIndicator color={c.brand} style={{ marginTop: 32 }} />
+        ) : (
+          <Section
+            header="Tipos de evento que notifican"
+            separatorIndent={58}
+            footer="Le avisa a quien tenga este rol cuando se carga un evento del tipo prendido."
+          >
+            {eventTypes.map((et) => {
+              const Icon = EVENT_ICONS[et.value] ?? AlertCircle;
+              return (
+                <Row
+                  key={et.value}
+                  left={<IconTile color={color(et.value)}><Icon size={17} color={colors.white} strokeWidth={2.4} /></IconTile>}
+                  title={et.label}
+                  right={<Toggle value={enabled.has(et.value)} onValueChange={() => { void toggle(et.value); }} />}
                 />
-              </View>
-            );
-          })}
-        </ScrollView>
-      )}
-    </View>
+              );
+            })}
+          </Section>
+        )}
+      </ScrollView>
+    </>
   );
 }
-
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list: { padding: space[4], paddingBottom: space[10] },
-  hint: { fontSize: text.sm, color: c.textMuted, lineHeight: 19, marginBottom: space[4] },
-  row: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    minHeight: 52, paddingVertical: space[2],
-  },
-  rowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  rowLeft: { flexDirection: 'row', alignItems: 'center', gap: space[3], flex: 1 },
-  rowLabel: { fontSize: text.md, fontWeight: weight.regular, color: c.text },
-});

@@ -40,20 +40,8 @@ export interface DailyRoutine {
   pendiente?: boolean;
 }
 
-/** Alias corto usado por el Modo Peón. */
+/** Alias corto. */
 export type Routine = DailyRoutine;
-
-export const ROUTINE_ITEMS = [
-  { key: 'morning_feed',   label: 'Comida mañana', emoji: '🌅' },
-  { key: 'afternoon_feed', label: 'Comida tarde',  emoji: '☀️' },
-  { key: 'evening_feed',   label: 'Comida noche',  emoji: '🌙' },
-  { key: 'water_ok',       label: 'Agua',          emoji: '💧' },
-  { key: 'box_cleaned',    label: 'Box limpio',    emoji: '🧹' },
-  { key: 'groomed',        label: 'Cepillado',     emoji: '🧽' },
-  { key: 'paddock',        label: 'Paddock',        emoji: '🌿' },
-  { key: 'trained',        label: 'Entrenamiento', emoji: '🏃' },
-  { key: 'health_check',   label: 'Salud',         emoji: '❤️' },
-] as const;
 
 /** Roles que tildan la rutina (el veterinario no). Espejo de ROLES_RUTINA del backend. */
 export const ROLES_RUTINA = ['peon', 'jinete', 'encargado', 'establecimiento', 'propietario', 'admin'];
@@ -86,7 +74,7 @@ export function aplicarPendientes(horseId: string, lista: DailyRoutine[]): Daily
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-async function traerRutinas(horseId: string): Promise<DailyRoutine[]> {
+export async function traerRutinas(horseId: string): Promise<DailyRoutine[]> {
   const { data } = await api.get<DailyRoutine[]>(`/horses/${horseId}/routines?limit=7`);
   return aplicarPendientes(horseId, data);
 }
@@ -114,7 +102,7 @@ export function useRoutines(horseId: string) {
 }
 
 /**
- * Rutina de UN día concreto (`YYYY-MM-DD`). Usada por el Modo Peón para saber
+ * Rutina de UN día concreto (`YYYY-MM-DD`). La UI la consume vía `hooks/use-rutina.ts`. Sirve para saber
  * qué tareas ya se hicieron hoy. Comparte la caché del listado reciente.
  */
 export function useRoutine(horseId: string, date: string) {

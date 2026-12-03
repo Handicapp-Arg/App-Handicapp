@@ -1,26 +1,20 @@
 import { useMemo, useState } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, TextInput,
-  ActivityIndicator, Alert, Platform, ActionSheetIOS,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert, Platform, ActionSheetIOS } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated from 'react-native-reanimated';
-import { Check, CheckCircle2, ChevronRight, Camera, Search } from 'lucide-react-native';
+import { Check, CheckCircle2, Camera } from 'lucide-react-native';
 
 import { useSubmitClaim, useUploadClaimDocument, type HorseRecord } from '../../../../hooks/use-horse-records';
 import { useHorse } from '../../../../hooks/use-horses';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
-import { PressableScale } from '../../../../components/PressableScale';
+import { CampoFila } from '../../../../components/caballo/CampoFila';
+import { Button, IconTile, Row, Section, ios, ui } from '../../../../components/ui';
+import { usePieConBarra } from '../../../../lib/barra';
 import { AppImage } from '../../../../components/AppImage';
 import { EmptyState } from '../../../../components/EmptyState';
 import { haptic } from '../../../../lib/haptics';
-import { colors } from '../../../../lib/colors';
 import { Routes, nav } from '../../../../lib/routes';
-import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { space, text, radius, weight, touch, shadow, brandShadow } from '../../../../styles/tokens';
-import { entradaFila } from '../../../../styles/motion';
+import { useTheme } from '../../../../lib/theme';
 
 const SEX_LABEL: Record<string, string> = { macho: 'Macho', hembra: 'Hembra', castrado: 'Castrado' };
 
@@ -33,16 +27,6 @@ const SOURCE_LABELS: Record<string, string> = {
   manual: 'Manual',
 };
 
-/** Los tres datos que sirven para decidir si un registro es tu caballo. */
-function Dato({ etiqueta, valor, s }: { etiqueta: string; valor: string; s: Styles }) {
-  return (
-    <View style={{ flexShrink: 1 }}>
-      <Text style={s.datoEtiqueta}>{etiqueta}</Text>
-      <Text style={s.datoValor} numberOfLines={1}>{valor}</Text>
-    </View>
-  );
-}
-
 export default function VincularPadronScreen() {
   const params = useLocalSearchParams<{ id: string; matches?: string; microchip?: string; birthDate?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
@@ -51,9 +35,8 @@ export default function VincularPadronScreen() {
   const matchesParam = Array.isArray(params.matches) ? params.matches[0] : params.matches;
 
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const pie = usePieConBarra();
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const { data: horse } = useHorse(id);
   const submitClaim = useSubmitClaim();
   const uploadDoc = useUploadClaimDocument();
@@ -93,7 +76,7 @@ export default function VincularPadronScreen() {
     haptic.light();
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
-        { options: ['Cancelar', 'Tomar foto', 'Elegir de galería'], cancelButtonIndex: 0 },
+        { options: ['Cancelar', 'Tomar foto', 'Elegir de galería'], cancelButtonIndex: 0, tintColor: c.brand },
         (i) => { if (i === 1) pickDoc('camera'); else if (i === 2) pickDoc('gallery'); },
       );
     } else {
@@ -152,284 +135,119 @@ export default function VincularPadronScreen() {
 
   if (enviado) {
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <ScreenHeader scrollable title="Vincular al padrón" subtitle={horse?.name} />
-        <View style={s.listoWrap}>
-          <View style={s.listoIcono}>
-            <CheckCircle2 size={44} color={c.brand} strokeWidth={1.9} />
-          </View>
-          <Text style={s.listoTitulo}>Reclamo enviado</Text>
-          <Text style={s.listoTexto}>
-            Vamos a revisar la documentación y te avisamos cuando {horse?.name ?? 'tu caballo'} quede
-            vinculado al registro oficial.
+      <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: pie }}>
+        <ScreenHeader title="Vincular al padrón" />
+        <View style={st.listo}>
+          <CheckCircle2 size={56} color={c.brand} strokeWidth={1.9} />
+          <Text style={[ios.title2, { color: c.text, marginTop: 12 }]}>Reclamo enviado</Text>
+          <Text style={[ios.body, { color: c.textMuted, textAlign: 'center' }]}>
+            Revisamos la documentación y te avisamos cuando {horse?.name ?? 'tu caballo'} quede vinculado al registro oficial.
           </Text>
+          <Button title="Listo" onPress={irAlCaballo} style={{ alignSelf: 'stretch', marginTop: 20 }} />
         </View>
-        <View style={[s.pie, { paddingBottom: insets.bottom + space[4] }]}>
-          <PressableScale style={s.cta} onPress={irAlCaballo} accessibilityRole="button">
-            <Text style={s.ctaTexto}>Listo</Text>
-          </PressableScale>
-        </View>
-      </View>
+      </ScrollView>
     );
   }
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScreenHeader scrollable showBack title="Vincular al padrón" subtitle={horse?.name} />
-
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScreenHeader title="Vincular al padrón" />
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={s.cuerpo}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode="interactive"
       >
-        <Text style={s.intro}>
-          Si tu caballo está inscripto, vinculalo y traés su pedigrí, su fecha y su número oficial.
+        <Text style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 20, paddingTop: 8 }]}>
+          Si {horse?.name ?? 'tu caballo'} está inscripto, vinculalo y traés su pedigrí, su fecha y su número oficial.
         </Text>
 
-        {/* Lo que buscamos en el padrón fue el nombre del caballo: se muestra
-            como campo lleno, no editable, para que se entienda de dónde salen
-            los resultados de abajo. */}
-        <View style={s.busqueda}>
-          <Search size={18} color={c.textFaint} strokeWidth={1.9} />
-          <Text style={s.busquedaTexto} numberOfLines={1}>{horse?.name ?? 'Tu caballo'}</Text>
-        </View>
-
         {matches.length === 0 ? (
-          <EmptyState
-            icon="search-outline"
-            title="Sin coincidencias"
-            message="No encontramos ejemplares parecidos en el padrón oficial. Puede estar con otro nombre o sin inscribir."
-          />
+          <View style={{ paddingHorizontal: ui.inset, paddingTop: 24 }}>
+            <EmptyState
+              icon="search-outline"
+              title="Sin coincidencias"
+              message="No encontramos ejemplares parecidos en el padrón oficial. Puede estar con otro nombre o sin inscribir."
+            />
+          </View>
         ) : (
           <>
-            <Text style={s.seccion}>Posibles coincidencias</Text>
-
-            {matches.map((r, i) => {
-              const on = elegido?.id === r.id;
-              const vitales = [
-                r.birth_year != null ? String(r.birth_year) : null,
-                r.sex ? SEX_LABEL[r.sex].toLowerCase() : null,
-                SOURCE_LABELS[r.registration_source as string] ?? r.registration_source,
-              ].filter(Boolean).join(' · ');
-
-              return (
-                <Animated.View key={r.id} entering={entradaFila(i)}>
-                  <PressableScale
-                    style={on ? s.tarjeta : [s.fila, i > 0 && s.filaBorde]}
+            <Section header={`Coincidencias con "${horse?.name ?? 'tu caballo'}"`} footer="Tocá el registro que es tu caballo.">
+              {matches.map((r) => {
+                const on = elegido?.id === r.id;
+                const fuente = SOURCE_LABELS[r.registration_source as string] ?? r.registration_source;
+                const vitales = [
+                  r.birth_year != null ? String(r.birth_year) : null,
+                  r.sex ? SEX_LABEL[r.sex] : null,
+                  on && r.sire_name ? `Padre ${r.sire_name}` : null,
+                  fuente,
+                  r.ownership_status === 'pending_claim' ? 'reclamo pendiente' : null,
+                ].filter(Boolean).join(' · ');
+                return (
+                  <Row
+                    key={r.id}
+                    title={r.name}
+                    subtitle={vitales || undefined}
+                    titleStyle={on ? { fontWeight: '600' } : undefined}
+                    right={on ? <Check size={20} color={c.brand} strokeWidth={2.6} /> : undefined}
                     onPress={() => elegir(r)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
                     accessibilityLabel={`Elegir el registro de ${r.name}`}
-                  >
-                    {on ? (
-                      <>
-                        <View style={s.tarjetaCabecera}>
-                          <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text style={s.tarjetaNombre} numberOfLines={1}>{r.name}</Text>
-                            <Text style={s.tarjetaFuente}>
-                              {SOURCE_LABELS[r.registration_source as string] ?? r.registration_source ?? 'Padrón'}
-                              {r.ownership_status === 'pending_claim' ? ' · reclamo pendiente' : ''}
-                            </Text>
-                          </View>
-                          <Check size={20} color={c.brand} strokeWidth={2.4} />
-                        </View>
-                        <View style={s.tarjetaDatos}>
-                          {r.birth_year != null && <Dato etiqueta="Nació" valor={String(r.birth_year)} s={s} />}
-                          {r.sex && <Dato etiqueta="Sexo" valor={SEX_LABEL[r.sex]} s={s} />}
-                          {r.sire_name && <Dato etiqueta="Padre" valor={r.sire_name} s={s} />}
-                        </View>
-                      </>
-                    ) : (
-                      <>
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text style={s.filaNombre} numberOfLines={1}>{r.name}</Text>
-                          {vitales ? <Text style={s.filaVitales} numberOfLines={1}>{vitales}</Text> : null}
-                        </View>
-                        <ChevronRight size={17} color={c.textFaint} strokeWidth={2.2} />
-                      </>
-                    )}
-                  </PressableScale>
-                </Animated.View>
-              );
-            })}
+                  />
+                );
+              })}
+            </Section>
 
-            {/* La prueba solo se pide cuando ya hay un registro elegido: antes
-                de eso no hay nada que probar y la pantalla sería un formulario. */}
-            {elegido && (
-              <Animated.View entering={entradaFila(matches.length)} style={{ gap: space[3] }}>
-                <PressableScale
-                  style={s.certificado}
+            {/* La prueba solo se pide cuando ya hay un registro elegido. */}
+            {elegido ? (
+              <Section header="Prueba" footer="Subí el certificado o escribí el número de registro." separatorIndent={58}>
+                <Row
+                  title={docUri ? 'Certificado adjunto' : 'Subir el certificado'}
+                  subtitle={docUri ? 'Tocá para cambiarlo' : 'Acelera la verificación'}
+                  tinted={!docUri}
+                  left={docUri
+                    ? <AppImage source={{ uri: docUri }} style={st.mini} />
+                    : <IconTile color={c.sys.blue}><Camera size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+                  right={docUri ? <Check size={20} color={c.brand} strokeWidth={2.6} /> : undefined}
+                  chevron={!docUri}
                   onPress={handlePickDoc}
-                  accessibilityRole="button"
-                  accessibilityLabel={docUri ? 'Cambiar el certificado adjunto' : 'Subir el certificado'}
-                >
-                  {docUri ? (
-                    <AppImage source={{ uri: docUri }} style={s.certificadoMiniatura} />
-                  ) : (
-                    <View style={s.certificadoIcono}>
-                      <Camera size={19} color={c.textMuted} strokeWidth={1.9} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={s.certificadoTitulo}>
-                      {docUri ? 'Certificado adjunto' : 'Subir el certificado'}
-                    </Text>
-                    <Text style={s.certificadoSub}>
-                      {docUri ? 'Tocá para cambiarlo' : 'Acelera la verificación'}
-                    </Text>
-                  </View>
-                  {docUri
-                    ? <Check size={19} color={c.brand} strokeWidth={2.4} />
-                    : <ChevronRight size={17} color={c.textFaint} strokeWidth={2.2} />}
-                </PressableScale>
-
-                <TextInput
-                  style={s.input}
+                />
+                <CampoFila
+                  label="Registro"
                   value={registro}
-                  onChangeText={setRegistro}
-                  placeholder="Número de registro (si no tenés el certificado)"
-                  placeholderTextColor={c.textFaint}
+                  onChange={setRegistro}
+                  placeholder="Número"
                   autoCapitalize="characters"
                   autoCorrect={false}
                   returnKeyType="done"
                   onSubmitEditing={enviar}
                 />
-              </Animated.View>
-            )}
+              </Section>
+            ) : null}
           </>
         )}
 
-        {error ? <Text style={s.error}>{error}</Text> : null}
+        {error ? <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]}>{error}</Text> : null}
 
-        <PressableScale
-          style={s.omitir}
-          onPress={irAlCaballo}
-          accessibilityRole="button"
-          accessibilityLabel="Omitir la vinculación por ahora"
-        >
-          <Text style={s.omitirTexto}>Omitir por ahora</Text>
-        </PressableScale>
+        <View style={{ paddingHorizontal: ui.inset, marginTop: 28, gap: 10 }}>
+          {matches.length > 0 ? (
+            <>
+              <Button title="Vincular este registro" onPress={enviar} loading={ocupado} disabled={!elegido} />
+              <Text style={[ios.footnote, { color: c.textMuted, textAlign: 'center' }]}>
+                Lo revisa un administrador antes de quedar firme.
+              </Text>
+            </>
+          ) : null}
+          <Button title="Omitir por ahora" kind="gray" onPress={irAlCaballo} accessibilityLabel="Omitir la vinculación por ahora" />
+        </View>
       </ScrollView>
-
-      <View style={[s.pie, { paddingBottom: insets.bottom + space[4] }]}>
-        <PressableScale
-          style={[s.cta, (!elegido || ocupado) && s.ctaApagado]}
-          onPress={enviar}
-          disabled={ocupado}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: ocupado, busy: ocupado }}
-          accessibilityLabel="Vincular este registro"
-        >
-          {ocupado
-            ? <ActivityIndicator color={colors.white} size="small" />
-            : <Text style={s.ctaTexto}>Vincular este registro</Text>}
-        </PressableScale>
-        <Text style={s.piePie}>Lo revisa un administrador antes de quedar firme</Text>
-      </View>
     </View>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  cuerpo: { paddingHorizontal: space[4], paddingBottom: space[8] },
-
-  intro: { fontSize: text.base, color: c.textMuted, lineHeight: 22 },
-
-  busqueda: {
-    marginTop: space[5],
-    height: touch.min + 4,
-    borderRadius: radius.thumb,
-    backgroundColor: c.surface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2] + 2,
-    paddingHorizontal: space[4],
-    ...(c.isDark ? {} : shadow.sm),
-  },
-  busquedaTexto: { flex: 1, fontSize: text.base, color: c.text },
-
-  seccion: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textFaint, marginTop: space[5], marginBottom: space[3] },
-
-  /* Sin elegir: fila plana, la lista se lee de un vistazo */
-  fila: { flexDirection: 'row', alignItems: 'center', gap: space[3], paddingVertical: space[4] },
-  filaBorde: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-  filaNombre: { fontSize: text.md, fontWeight: weight.semibold, color: c.text },
-  filaVitales: { fontSize: text.sm, color: c.textMuted, marginTop: 3 },
-
-  /* Elegido: sube a tarjeta con el contorno de la marca. El verde marca la
-     decisión tomada, que es la acción de esta pantalla. */
-  tarjeta: {
-    backgroundColor: c.surface,
-    borderRadius: radius.card,
-    padding: space[4],
-    marginVertical: space[2],
-    borderWidth: 2,
-    borderColor: c.brand,
-    ...(c.isDark ? {} : shadow.lg),
-  },
-  tarjetaCabecera: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  tarjetaNombre: { fontSize: text.lg - 4, fontWeight: weight.semibold, color: c.text },
-  tarjetaFuente: { fontSize: text.sm, color: c.textMuted, marginTop: 3 },
-  tarjetaDatos: { flexDirection: 'row', gap: space[5], marginTop: space[3] },
-  datoEtiqueta: { fontSize: text.xs, color: c.textFaint },
-  datoValor: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text, marginTop: 2 },
-
-  certificado: {
-    marginTop: space[5],
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[3],
-    backgroundColor: c.surface,
-    borderRadius: radius.button,
-    padding: space[3] + 2,
-    ...(c.isDark ? {} : shadow.md),
-  },
-  certificadoIcono: {
-    width: 40, height: 40, borderRadius: radius.md + 2, backgroundColor: c.surfaceAlt,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-  certificadoMiniatura: { width: 40, height: 40, borderRadius: radius.md + 2, flexShrink: 0 },
-  certificadoTitulo: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  certificadoSub: { fontSize: text.sm, color: c.textMuted, marginTop: 2 },
-
-  input: {
-    height: touch.field,
-    borderRadius: radius.field,
-    paddingHorizontal: space[4],
-    fontSize: text.base,
-    color: c.text,
-    backgroundColor: c.surfaceAlt,
-  },
-
-  error: { fontSize: text.sm, color: c.danger, marginTop: space[4] },
-
-  omitir: { minHeight: touch.min, marginTop: space[5], alignItems: 'center', justifyContent: 'center' },
-  omitirTexto: { fontSize: text.base, fontWeight: weight.semibold, color: c.textMuted },
-
-  pie: { paddingHorizontal: space[4], paddingTop: space[3] },
-  cta: {
-    height: touch.button,
-    borderRadius: radius.button,
-    backgroundColor: c.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...(c.isDark ? {} : brandShadow(c.brand)),
-  },
-  ctaApagado: { opacity: 0.45, shadowOpacity: 0 },
-  ctaTexto: { fontSize: text.md, fontWeight: weight.semibold, color: colors.white },
-  piePie: { textAlign: 'center', fontSize: text.sm, color: c.textFaint, marginTop: space[3] },
-
-  listoWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[6], gap: space[3] },
-  listoIcono: {
-    width: 84, height: 84, borderRadius: radius.card,
-    backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space[2],
-  },
-  listoTitulo: { fontSize: text.xl, fontWeight: weight.bold, color: c.text, letterSpacing: -0.6 },
-  listoTexto: { fontSize: text.base, color: c.textMuted, textAlign: 'center', lineHeight: 23 },
+const st = StyleSheet.create({
+  listo: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 64, gap: 8 },
+  mini: { width: 30, height: 30, borderRadius: 8 },
 });

@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform, Modal } from 'react-native';
+import { useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import RNDateTimePicker from '@react-native-community/datetimepicker';
-import { Calendar } from 'lucide-react-native';
-import { useTheme, type ThemeColors } from '../lib/theme';
-import { BottomSheet } from './BottomSheet';
-import { space, text, radius, weight, touch } from '../styles/tokens';
+import { useTheme } from '../lib/theme';
+import { haptic } from '../lib/haptics';
+import { fechaHumana, diaISO } from '../lib/fechas';
+import { ios, ui } from './ui/type';
 
 interface Props {
   label: string;
@@ -19,170 +19,74 @@ function toDate(s: string): Date {
   return s ? new Date(s + 'T12:00:00') : new Date();
 }
 
-function toISO(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-export function DatePicker({ label, value, onChange, placeholder = 'Seleccionar fecha', maxDate, minDate }: Props) {
-  const [show, setShow] = useState(false);
-  const [tempDate, setTempDate] = useState<Date>(toDate(value));
+/**
+ * Fila de fecha como en Calendario de iOS: etiqueta a la izquierda y el valor
+ * en una píldora gris a la derecha. Al tocarla:
+ * - iOS: se despliega debajo el calendario nativo (inline), dentro de la misma
+ *   celda de la lista agrupada. Se vuelve a tocar la píldora para plegarlo.
+ * - Android: el diálogo nativo del sistema.
+ *
+ * Pensada para vivir dentro de un `Section` del kit (no dibuja fondo propio).
+ */
+export function DatePicker({ label, value, onChange, placeholder = 'Elegir', maxDate, minDate }: Props) {
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const [show, setShow] = useState(false);
+  const texto = value ? fechaHumana(value) : placeholder;
 
-  const displayText = value
-    ? new Date(value + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
-    : placeholder;
+  const alternar = () => { haptic.selection(); setShow((v) => !v); };
 
-  const handleOpen = () => {
-    setTempDate(toDate(value));
-    setShow(true);
-  };
-
-  const handleConfirm = () => {
-    onChange(toISO(tempDate));
-    setShow(false);
-  };
-
-  const handleCancel = () => setShow(false);
-
-  // ─── Android: inline spinner (works inside any Modal) ────────────────────────
-  if (Platform.OS === 'android') {
-    return (
-      <View style={s.wrap}>
-        <Text style={s.label}>{label}</Text>
-        <TouchableOpacity
-          style={s.btn}
-          onPress={handleOpen}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel={`${label}: ${value ? displayText : placeholder}`}
-        >
-          <Text style={[s.btnText, !value && s.placeholder]}>{displayText}</Text>
-          <Calendar size={17} color={c.textFaint} strokeWidth={2} />
-        </TouchableOpacity>
-
-        {show && (
-          <View style={s.androidInline}>
-            <RNDateTimePicker
-              value={tempDate}
-              mode="date"
-              display="spinner"
-              onChange={(_, selected) => { if (selected) setTempDate(selected); }}
-              maximumDate={maxDate}
-              minimumDate={minDate}
-              style={s.androidPicker}
-            />
-            <View style={s.androidActions}>
-              <TouchableOpacity
-                style={s.androidCancel}
-                onPress={handleCancel}
-                accessibilityRole="button"
-                accessibilityLabel="Cancelar selección de fecha"
-              >
-                <Text style={s.cancelText}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={s.androidConfirm}
-                onPress={handleConfirm}
-                accessibilityRole="button"
-                accessibilityLabel="Confirmar fecha"
-              >
-                <Text style={s.confirmText}>Listo</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-      </View>
-    );
-  }
-
-  // ─── iOS: sheet modal ─────────────────────────────────────────────────────────
   return (
-    <View style={s.wrap}>
-      <Text style={s.label}>{label}</Text>
-      <TouchableOpacity style={s.btn} onPress={handleOpen} activeOpacity={0.7}>
-        <Text style={[s.btnText, !value && s.placeholder]}>{displayText}</Text>
-        <Calendar size={17} color={c.textFaint} strokeWidth={2} />
-      </TouchableOpacity>
+    <View>
+      <View style={s.row}>
+        <Text style={[ios.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{label}</Text>
+        <Pressable
+          onPress={alternar}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${value ? texto : 'sin elegir'}`}
+          accessibilityState={{ expanded: show }}
+          style={[s.pill, { backgroundColor: c.surfaceAlt }]}
+        >
+          <Text style={[ios.body, { color: show ? c.brand : value ? c.text : c.textFaint }]} numberOfLines={1}>
+            {texto}
+          </Text>
+        </Pressable>
+      </View>
 
-      <BottomSheet visible={show} onClose={handleCancel}>
-        <View style={s.header}>
-          <TouchableOpacity
-            onPress={handleCancel}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityRole="button"
-            accessibilityLabel="Cancelar selección de fecha"
-          >
-            <Text style={s.cancelText}>Cancelar</Text>
-          </TouchableOpacity>
-          <Text style={s.title}>{label}</Text>
-          <TouchableOpacity
-            onPress={handleConfirm}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityRole="button"
-            accessibilityLabel="Confirmar fecha"
-          >
-            <Text style={s.confirmText}>Listo</Text>
-          </TouchableOpacity>
-        </View>
+      {show && Platform.OS === 'ios' ? (
         <RNDateTimePicker
-          value={tempDate}
+          value={toDate(value)}
           mode="date"
-          display="spinner"
-          onChange={(_, selected) => { if (selected) setTempDate(selected); }}
+          display="inline"
+          locale="es-AR"
+          accentColor={c.brand}
+          themeVariant={c.isDark ? 'dark' : 'light'}
           maximumDate={maxDate}
           minimumDate={minDate}
-          locale="es-AR"
-          textColor={c.text}
-          style={s.picker}
+          onChange={(_, selected) => { if (selected) { haptic.selection(); onChange(diaISO(selected)); } }}
+          style={s.inline}
         />
-      </BottomSheet>
+      ) : null}
+
+      {show && Platform.OS !== 'ios' ? (
+        <RNDateTimePicker
+          value={toDate(value)}
+          mode="date"
+          display="default"
+          maximumDate={maxDate}
+          minimumDate={minDate}
+          onChange={(e, selected) => {
+            setShow(false);
+            if (e.type === 'set' && selected) onChange(diaISO(selected));
+          }}
+        />
+      ) : null}
     </View>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  wrap: { gap: 6 },
-  label: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textMuted },
-  btn: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    borderRadius: radius.md,
-    paddingHorizontal: space[4], minHeight: touch.field,
-    backgroundColor: c.surfaceAlt,
-  },
-  btnText: { fontSize: text.base, color: c.text },
-  placeholder: { color: c.textFaint },
-
-  // Android inline
-  androidInline: {
-    borderRadius: radius.lg,
-    backgroundColor: c.surface, overflow: 'hidden', marginTop: 4,
-    ...(c.isDark ? {} : { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 }),
-  },
-  androidPicker: { height: 180 },
-  androidActions: {
-    flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.border,
-  },
-  androidCancel: {
-    flex: 1, minHeight: touch.min, justifyContent: 'center', alignItems: 'center',
-    borderRightWidth: 1, borderRightColor: c.border,
-  },
-  androidConfirm: {
-    flex: 1, minHeight: touch.min, justifyContent: 'center', alignItems: 'center',
-  },
-
-  // iOS modal
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: space[2], paddingVertical: space[2],
-  },
-  title: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  cancelText: { fontSize: text.base, color: c.textMuted },
-  confirmText: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  picker: { height: 216 },
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingVertical: 8, paddingHorizontal: 16, gap: 12 },
+  pill: { borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6 },
+  inline: { marginHorizontal: 8, marginBottom: 8 },
 });

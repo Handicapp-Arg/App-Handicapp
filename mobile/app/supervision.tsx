@@ -1,37 +1,53 @@
 import { useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { AlertTriangle } from 'lucide-react-native';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { AppImage } from '../components/AppImage';
+import { Avatar } from '../components/Avatar';
 import { FilaSupervision, FILA_SUPERVISION_SANGRIA } from '../components/FilaSupervision';
+import { Anillos } from '../components/gestion/Anillos';
+import { Section, SectionTitle, Row, Card, Separator, HorseGlyph, ios, ui } from '../components/ui';
 import { useEncargadoDashboard, useHoy, type EncargadoDashboard } from '../hooks/use-dashboard';
-import { AvanceRutina } from '../components/AvanceRutina';
+import { useRoutineSupervision } from '../hooks/use-routines';
+import { CATEGORIAS, type CategoriaTarea } from '../hooks/use-rutina';
 import { useAuth } from '../lib/auth';
+import type { Avance as AvanceApi } from '../../packages/shared/src/rutina';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { haptic } from '../lib/haptics';
+import { usePieConBarra } from '../lib/barra';
 import { Routes, nav } from '../lib/routes';
 import { diaLargo } from '../lib/fechas';
-import { space, text, radius, weight, shadow } from '../styles/tokens';
 
-function StatCard({ value, label, s, alert }: { value: number; label: string; s: Styles; alert?: boolean }) {
-  return (
-    <View style={s.statCard}>
-      <Text style={[s.statValue, alert && value > 0 && s.statValueAlert]}>{value}</Text>
-      <Text style={s.statLabel}>{label}</Text>
-    </View>
-  );
+/** Color de cada categoría de la rutina (anillo de afuera hacia adentro). */
+function colorCategoria(c: ThemeColors, k: CategoriaTarea) {
+  return k === 'comida' ? c.sys.orange : k === 'cuidados' ? c.sys.blue : c.sys.green;
+}
+/** Color de TEXTO legible de cada categoría (sobre blanco). */
+function textoCategoria(c: ThemeColors, k: CategoriaTarea) {
+  return k === 'comida' ? c.warning : k === 'cuidados' ? c.info : c.success;
+}
+
+type Avance = Record<CategoriaTarea, { hecho: number; total: number }>;
+
+/** Avance del backend (`GET /routines/supervision`) → anillos. */
+function avanceDe(por: Partial<Record<CategoriaTarea, AvanceApi>> | undefined): Avance {
+  const v = (k: CategoriaTarea) => ({ hecho: por?.[k]?.hechas ?? 0, total: por?.[k]?.total ?? 0 });
+  return { comida: v('comida'), cuidados: v('cuidados'), trabajo: v('trabajo') };
+}
+
+function horaDe(iso: string | null | undefined): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? undefined : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 export default function SupervisionScreen() {
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const router = useRouter();
-  // El establecimiento no tiene panel de encargado en `/dashboard` (devuelve
-  // su propio resumen, sin feed): su supervisión es el bloque de Hoy, igual
-  // que en la web. Antes la pantalla le quedaba siempre vacía.
+  const pie = usePieConBarra();
+  // El establecimiento no tiene panel de encargado en `/dashboard`: su
+  // supervisión es el bloque de Hoy, igual que en la web.
   const { user } = useAuth();
   const esEst = user?.role === 'establecimiento';
   const dash = useEncargadoDashboard(!esEst);
@@ -41,120 +57,187 @@ export default function SupervisionScreen() {
     ? (bloque?.tipo === 'supervision' ? bloque : undefined)
     : dash.data;
   const { isLoading, isError, refetch } = esEst ? hoy : dash;
+  // Avance de la rutina por categoría, caballo y persona (rutina v2: autor y hora por tarea).
+  const sup = useRoutineSupervision();
 
   const alerts = useMemo(() => (data?.feed ?? []).filter((f) => f.is_alert), [data]);
   const rest = useMemo(() => (data?.feed ?? []).filter((f) => !f.is_alert), [data]);
 
-  const goHorse = (id: string) => { haptic.light(); nav.push(router, Routes.caballo(id)); };
-
-  const header = (
-    <View>
-      <AvanceRutina />
-      <View style={s.stats}>
-        <StatCard value={data?.horses_total ?? 0} label="Caballos" s={s} />
-        <StatCard value={data?.activity_today ?? 0} label="Hoy" s={s} />
-        <StatCard value={data?.alerts_count ?? 0} label="Alertas" s={s} alert />
-      </View>
-
-      {alerts.length > 0 && (
-        <View style={s.section}>
-          <View style={s.alertHeader}>
-            <AlertTriangle size={16} color={c.danger} strokeWidth={2.4} />
-            <Text style={s.alertTitle}>Alertas</Text>
-          </View>
-          <View>
-            {alerts.map((item, i) => (
-              <Animated.View key={`${item.horse_id}-${item.at}-${i}`} entering={FadeInDown.delay(Math.min(i, 6) * 40).duration(300)}>
-                {i > 0 && <View style={s.divider} />}
-                <FilaSupervision item={item} onPress={() => goHorse(item.horse_id)} />
-              </Animated.View>
-            ))}
-          </View>
-        </View>
-      )}
-
-      {rest.length > 0 && (
-        <Text style={s.feedHeading}>Actividad reciente</Text>
-      )}
-    </View>
+  const total = useMemo(
+    () => avanceDe(Object.fromEntries((sup.data?.categorias ?? []).map((k) => [k.key, k]))),
+    [sup.data],
   );
+  const valores = CATEGORIAS.map((k) => ({ ...total[k.key], color: colorCategoria(c, k.key) }));
+  const lista = sup.data?.caballos ?? [];
+  const personas = sup.data?.personas ?? [];
+
+  const goHorse = (id: string) => { haptic.light(); nav.push(router, Routes.caballo(id)); };
+  const goRutina = (id: string) => nav.push(router, `${Routes.caballo(id)}/rutina`);
+
+  const dia = diaLargo(new Date().toISOString());
+  const diaTitulo = dia.charAt(0).toUpperCase() + dia.slice(1);
 
   return (
-    <View style={s.screen}>
-      <ScreenHeader title="Supervisión" subtitle={diaLargo(new Date().toISOString())} showBack backTo={Routes.mas} />
+    <ScrollView
+      style={{ flex: 1, backgroundColor: c.bg }}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{ paddingBottom: pie }}
+      showsVerticalScrollIndicator={false}
+    >
+      <ScreenHeader title="Supervisión" backTo={Routes.mas} />
 
       {isLoading ? (
         <View style={s.center}><ActivityIndicator size="large" color={c.brand} /></View>
       ) : isError ? (
         <ErrorState onRetry={refetch} />
-      ) : (data?.feed?.length ?? 0) === 0 ? (
-        <>
-          {header}
-          <EmptyState
-            icon="file-tray-outline"
-            title="Sin actividad todavía"
-            message="Cuando el equipo registre rutinas, fotos o entrenamientos, vas a verlo acá."
-          />
-        </>
       ) : (
-        <FlatList
-          data={rest}
-          keyExtractor={(item, i) => `${item.horse_id}-${item.at}-${i}`}
-          ListHeaderComponent={header}
-          contentContainerStyle={s.list}
-          showsVerticalScrollIndicator={false}
-          ItemSeparatorComponent={() => <View style={s.divider} />}
-          renderItem={({ item, index }) => (
-            <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 40).duration(300)}>
-              <FilaSupervision item={item} onPress={() => goHorse(item.horse_id)} />
-            </Animated.View>
+        <>
+          {/* Resumen del día: anillos por categoría + contadores */}
+          <Text style={[ios.subhead, s.dia, { color: c.text }]} accessibilityRole="header">{diaTitulo}</Text>
+          <Card style={s.resumen}>
+            <View style={s.resumenTop}>
+              <Anillos valores={valores} size={150} />
+              <View style={s.leyenda}>
+                {CATEGORIAS.map((k) => (
+                  <View key={k.key} accessible accessibilityLabel={`${k.label}: ${total[k.key].hecho} de ${total[k.key].total}`}>
+                    <Text style={[ios.subhead, { color: c.text, fontWeight: '600' }]}>{k.label}</Text>
+                    <Text style={[ios.title2, { color: textoCategoria(c, k.key), fontVariant: ['tabular-nums'] }]}>
+                      {total[k.key].hecho}/{total[k.key].total}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+            <Separator indent={0} />
+            <View style={s.stats}>
+              <Stat value={data?.horses_total ?? 0} label="Caballos" c={c} />
+              <View style={[s.statDiv, { backgroundColor: c.border }]} />
+              <Stat value={data?.activity_today ?? 0} label="Actividad hoy" c={c} />
+              <View style={[s.statDiv, { backgroundColor: c.border }]} />
+              <Stat value={data?.alerts_count ?? 0} label="Alertas" c={c} alert />
+            </View>
+          </Card>
+
+          {alerts.length > 0 ? (
+            <Section header="Alertas" separatorIndent={16 + FILA_SUPERVISION_SANGRIA}>
+              {alerts.map((item, i) => (
+                <View key={`${item.horse_id}-${item.at}-${i}`} style={s.filaPad}>
+                  <FilaSupervision item={item} onPress={() => goHorse(item.horse_id)} />
+                </View>
+              ))}
+            </Section>
+          ) : null}
+
+          {/* Por caballo */}
+          {lista.length > 0 ? (
+            <>
+              <SectionTitle title="Por caballo" action="Caballos" onAction={() => nav.push(router, Routes.tabsCaballos)} />
+              <View style={[s.grupo, { backgroundColor: c.surface }]}>
+                {lista.map((h, i) => {
+                  const r = h.avance;
+                  const av = avanceDe(h.por_categoria);
+                  const faltan = r.total - r.hechas;
+                  const atrasado = r.hechas < r.total / 3;
+                  const ultima = horaDe(h.ultima);
+                  const sub = faltan === 0
+                    ? 'Rutina completa'
+                    : `${r.hechas} de ${r.total} · Faltan ${faltan}${ultima ? ` · última ${ultima}` : ''}`;
+                  return (
+                    <View key={h.horse_id}>
+                      {i > 0 ? <Separator indent={16 + 44 + 12} /> : null}
+                      <Row
+                        title={h.horse_name}
+                        subtitle={sub}
+                        subtitleStyle={atrasado ? { color: c.warning } : faltan === 0 ? { color: c.success } : undefined}
+                        left={h.photo_url
+                          ? <AppImage source={{ uri: h.photo_url }} style={[s.foto, { backgroundColor: c.surfaceAlt }]} />
+                          : <View style={[s.foto, s.fotoVacia, { backgroundColor: c.surfaceAlt }]}><HorseGlyph size={22} color={c.textMuted} /></View>}
+                        right={<Anillos valores={CATEGORIAS.map((k) => ({ ...av[k.key], color: colorCategoria(c, k.key) }))} size={40} grosor={5} separacion={1} />}
+                        chevron
+                        onPress={() => goRutina(h.horse_id)}
+                        accessibilityLabel={`${h.horse_name}, ${sub}`}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
+
+          {/* Por persona */}
+          <SectionTitle title="Por persona" />
+          {personas.length === 0 ? (
+            <Section style={{ marginTop: 0 }}>
+              <Row title="Nadie tildó tareas hoy" titleStyle={{ color: c.textMuted }} />
+            </Section>
+          ) : (
+            <Section style={{ marginTop: 0 }} separatorIndent={64}>
+              {personas.map((p) => {
+                const nombre = p.name ?? 'Sin nombre';
+                const hora = horaDe(p.ultima);
+                return (
+                  <Row
+                    key={p.user_id}
+                    title={nombre}
+                    subtitle={p.caballos === 1 ? '1 caballo' : `${p.caballos} caballos`}
+                    left={<Avatar name={nombre} size={36} />}
+                    right={
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={[ios.headline, { color: c.text }]}>{p.tildes === 1 ? '1 tarea' : `${p.tildes} tareas`}</Text>
+                        {hora ? <Text style={[ios.footnote, { color: c.textMuted }]}>Hoy {hora}</Text> : null}
+                      </View>
+                    }
+                  />
+                );
+              })}
+            </Section>
           )}
-        />
+
+          {/* Actividad */}
+          <SectionTitle title="Actividad" />
+          {rest.length === 0 ? (
+            <Section style={{ marginTop: 0 }}>
+              <Row
+                title="Sin actividad todavía"
+                subtitle="Cuando el equipo registre rutinas, fotos o entrenamientos, lo vas a ver acá."
+                titleStyle={{ color: c.textMuted }}
+              />
+            </Section>
+          ) : (
+            <Section style={{ marginTop: 0 }} separatorIndent={16 + FILA_SUPERVISION_SANGRIA}>
+              {rest.map((item, i) => (
+                <View key={`${item.horse_id}-${item.at}-${i}`} style={s.filaPad}>
+                  <FilaSupervision item={item} onPress={() => goHorse(item.horse_id)} />
+                </View>
+              ))}
+            </Section>
+          )}
+        </>
       )}
+    </ScrollView>
+  );
+}
+
+function Stat({ value, label, c, alert }: { value: number; label: string; c: ThemeColors; alert?: boolean }) {
+  return (
+    <View style={s.stat} accessible accessibilityLabel={`${value} ${label}`}>
+      <Text style={[ios.title2, { color: alert && value > 0 ? c.danger : c.text, fontVariant: ['tabular-nums'] }]}>{value}</Text>
+      <Text style={[ios.footnote, { color: c.textMuted }]} numberOfLines={1}>{label}</Text>
     </View>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: space[16] },
-
-  list: { paddingHorizontal: space[4], paddingBottom: space[10] },
-
-  stats: {
-    flexDirection: 'row',
-    gap: space[3],
-    paddingHorizontal: space[4],
-    paddingTop: space[2],
-    paddingBottom: space[4],
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: c.surface,
-    borderRadius: radius.lg,
-    paddingVertical: space[4],
-    paddingHorizontal: space[2],
-    alignItems: 'center',
-    ...(c.isDark ? {} : shadow.sm),
-  },
-  statValue: { fontSize: text['2xl'], fontWeight: weight.extrabold, color: c.text },
-  statValueAlert: { color: c.danger },
-  statLabel: { fontSize: text.xs, fontWeight: weight.medium, color: c.textFaint, marginTop: 2 },
-
-  section: { paddingHorizontal: space[4], marginBottom: space[4] },
-  alertHeader: { flexDirection: 'row', alignItems: 'center', gap: space[1] + 2, marginBottom: space[2], paddingHorizontal: space[1] },
-  alertTitle: {
-    fontSize: text.xs, fontWeight: weight.bold,
-    color: c.danger, textTransform: 'uppercase', letterSpacing: 1,
-  },
-
-  feedHeading: {
-    fontSize: text.xs, fontWeight: weight.bold,
-    color: c.textFaint, textTransform: 'uppercase', letterSpacing: 1,
-    paddingHorizontal: space[1], marginBottom: space[2],
-  },
-
-  divider: { height: 1, backgroundColor: c.border, marginLeft: FILA_SUPERVISION_SANGRIA },
+const s = StyleSheet.create({
+  center: { paddingVertical: 64, alignItems: 'center' },
+  dia: { fontWeight: '600', paddingHorizontal: 36, marginTop: 8, marginBottom: 8 },
+  resumen: { marginHorizontal: ui.inset, paddingBottom: 8 },
+  resumenTop: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingBottom: 16 },
+  leyenda: { flex: 1, gap: 8 },
+  stats: { flexDirection: 'row', alignItems: 'center', paddingTop: 12 },
+  stat: { flex: 1, alignItems: 'center' },
+  statDiv: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
+  grupo: { marginHorizontal: ui.inset, borderRadius: ui.groupRadius, overflow: 'hidden' },
+  foto: { width: 44, height: 44, borderRadius: 22 },
+  fotoVacia: { alignItems: 'center', justifyContent: 'center' },
+  filaPad: { paddingHorizontal: 16 },
 });

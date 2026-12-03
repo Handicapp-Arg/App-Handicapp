@@ -1,23 +1,22 @@
-import { useState, useEffect, useMemo, useRef, forwardRef } from 'react';
+import { useState, useEffect, useMemo, useRef, forwardRef, type ReactNode } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, TextInput,
+  View, Text, StyleSheet, TextInput, Modal,
   KeyboardAvoidingView, Platform, ActivityIndicator,
   ScrollView, useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import {
-  ChevronLeft, Plus, Pencil, ShieldCheck, Info, File, Mars, Venus,
+  Plus, Pencil, ShieldCheck, Info, File,
   Network, CheckCircle2, AlertTriangle, XCircle, Circle,
 } from 'lucide-react-native';
 import { FormSheet } from './FormSheet';
-import { PressableScale } from './PressableScale';
 import { Skeleton } from './Skeleton';
 import { useToast } from './Toast';
-import { colors } from '../lib/colors';
+import { Button, IconTile, Row, Section, Separator, SheetHeader, ios, ui } from './ui';
 import { haptic } from '../lib/haptics';
+import { usePieConBarra } from '../lib/barra';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, radius, weight, touch, shadow } from '../styles/tokens';
+import { space, text, radius, weight, shadow } from '../styles/tokens';
 import { duration, easing } from '../styles/motion';
 import {
   usePedigree, usePedigreeValidations, useUpsertPedigree,
@@ -240,67 +239,90 @@ const makeN = (c: ThemeColors) => StyleSheet.create({
 });
 
 // ──────────────────────────────────────────────
-// Buscar caballo
+// Campos del formulario (estilo Ajustes)
 // ──────────────────────────────────────────────
 
+/** Fila de campo: etiqueta 17 a la izquierda y el texto a la derecha, alto 52. */
+const CampoFila = forwardRef<TextInput, {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  returnKeyType?: 'next' | 'done';
+  onSubmitEditing?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  autoCapitalize?: 'words' | 'characters' | 'none';
+}>(function CampoFila({ label, value, onChange, placeholder, returnKeyType, onSubmitEditing, onFocus, onBlur, autoCapitalize = 'words' }, ref) {
+  const { c } = useTheme();
+  return (
+    <View style={f.fila}>
+      <Text style={[ios.body, { color: c.text }]} numberOfLines={1}>{label}</Text>
+      <TextInput
+        ref={ref}
+        style={[ios.body, f.input, { color: c.text }]}
+        value={value}
+        onChangeText={onChange}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        placeholder={placeholder}
+        placeholderTextColor={c.textFaint}
+        autoCapitalize={autoCapitalize}
+        returnKeyType={returnKeyType}
+        onSubmitEditing={onSubmitEditing}
+        accessibilityLabel={label}
+      />
+    </View>
+  );
+});
+
+/** Nombre con sugerencias de caballos de HandicApp debajo (se elige uno o se tipea libre). */
 const HorseSearchField = forwardRef<TextInput, {
   label: string; value: string;
   onChange: (v: string) => void;
   onSelect: (id: string, name: string) => void;
-  returnKeyType?: 'next' | 'done' | 'go';
+  returnKeyType?: 'next' | 'done';
   onSubmitEditing?: () => void;
 }>(function HorseSearchField({ label, value, onChange, onSelect, returnKeyType, onSubmitEditing }, ref) {
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
   const [open, setOpen] = useState(false);
   const { data: results = [] } = useSearchHorsesForPedigree(value);
 
   return (
-    <View style={{ marginBottom: 12 }}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      <TextInput
+    <View>
+      <CampoFila
         ref={ref}
-        style={s.input}
+        label={label}
         value={value}
-        onChangeText={(v) => { onChange(v); setOpen(true); }}
+        onChange={(v) => { onChange(v); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
-        placeholder="Buscar en HandicApp..."
-        placeholderTextColor={c.textFaint}
-        autoCapitalize="words"
+        placeholder="Buscar en HandicApp"
         returnKeyType={returnKeyType}
         onSubmitEditing={onSubmitEditing}
       />
-      {open && results.length > 0 && (
-        <View style={s.dropdown}>
-          {results.slice(0, 5).map((r) => (
-            <PressableScale
-              key={r.id}
-              style={s.dropdownItem}
-              onPress={() => { haptic.selection(); onSelect(r.id, r.name); onChange(r.name); setOpen(false); }}
-              accessibilityRole="button"
-              accessibilityLabel={`Elegir ${r.name}`}
-            >
-              <Text style={s.dropdownName}>{r.name}</Text>
-              {r.registration_number && (
-                <Text style={s.dropdownReg}>#{r.registration_number}</Text>
-              )}
-            </PressableScale>
-          ))}
+      {open && results.length > 0 ? results.slice(0, 5).map((r) => (
+        <View key={r.id}>
+          <Separator indent={16} />
+          <Row
+            title={r.name}
+            value={r.registration_number ? `#${r.registration_number}` : undefined}
+            tinted
+            onPress={() => { haptic.selection(); onSelect(r.id, r.name); onChange(r.name); setOpen(false); }}
+            accessibilityLabel={`Elegir ${r.name}`}
+          />
         </View>
-      )}
+      )) : null}
     </View>
   );
 });
 
 // ──────────────────────────────────────────────
-// Formulario edición
+// Formulario edición (hoja)
 // ──────────────────────────────────────────────
 
 function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () => void }) {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
-  const s = useMemo(() => makeStyles(c), [c]);
   const toast = useToast();
   const { data: existing } = usePedigree(horseId);
   const upsert = useUpsertPedigree(horseId);
@@ -323,7 +345,7 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
     maternal_grandsire_name: '', maternal_granddam_name: '',
   });
 
-  // Populate form once existing data resolves (handles re-open after query settles)
+  // Carga los datos existentes una sola vez, cuando la query resuelve.
   useEffect(() => {
     if (existing && !initialized) {
       setForm({
@@ -376,7 +398,7 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
   const resultMap: Record<string, { Icon: typeof CheckCircle2; title: string; msg: string; color: string }> = {
     verified: { Icon: CheckCircle2,  title: 'Pedigrí verificado',   msg: 'Los datos coinciden con registros oficiales.', color: c.success },
     partial:  { Icon: AlertTriangle, title: 'Validación parcial',   msg: 'Algunos datos coinciden. Revisá y corregí para mejorar el resultado.', color: c.warning },
-    failed:   { Icon: XCircle,       title: 'Sin coincidencias',    msg: 'No se encontró en ningún registro oficial. Verificá la ortografía del nombre.', color: c.danger },
+    failed:   { Icon: XCircle,       title: 'Sin coincidencias',    msg: 'No se encontró en ningún registro oficial. Revisá cómo está escrito el nombre.', color: c.danger },
     disputed: { Icon: AlertTriangle, title: 'Datos inconsistentes', msg: 'Distintas fuentes muestran información contradictoria.', color: c.danger },
   };
   const resultCfg = validationResult
@@ -385,501 +407,260 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
   const ResultIcon = resultCfg?.Icon;
 
   const closeResult = () => { setValidationResult(null); onClose(); };
+  const set = (k: keyof CreatePedigreeDto) => (v: string) => setForm((x) => ({ ...x, [k]: v }));
 
   return (
-    <>
-      <View style={[s.formScreen, { paddingTop: insets.top }]}>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          <View style={s.modalHeader}>
-            <TouchableOpacity
-              onPress={onClose}
-              hitSlop={8}
-              style={s.backBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Volver"
-            >
-              <ChevronLeft size={24} color={c.text} strokeWidth={2.2} />
-            </TouchableOpacity>
-            <Text style={s.modalTitle}>Editar pedigrí</Text>
-            <View style={s.backBtn} />
-          </View>
-
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={s.modalBody} keyboardShouldPersistTaps="handled">
-            {/* Padre */}
-            <View style={s.fieldset}>
-              <View style={s.fieldsetHeader}>
-                <Mars size={14} color={c.info} strokeWidth={2} />
-                <Text style={[s.fieldsetTitle, { color: c.info }]}>PADRE</Text>
-              </View>
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: c.isDark ? c.elevated : c.bg }}>
+        <SheetHeader
+          title="Editar pedigrí"
+          onCancel={onClose}
+          onDone={() => { haptic.light(); handleSave(false); }}
+          saving={upsert.isPending && !validate.isPending}
+          doneDisabled={isPending}
+        />
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingBottom: 40 }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+          >
+            <Section header="Padre">
               <HorseSearchField
-                label="Nombre del padre"
+                label="Nombre"
                 value={form.sire_name ?? ''}
-                onChange={(v) => setForm((f) => ({ ...f, sire_name: v, sire_id: undefined }))}
-                onSelect={(id, name) => setForm((f) => ({ ...f, sire_id: id, sire_name: name }))}
+                onChange={(v) => setForm((x) => ({ ...x, sire_name: v, sire_id: undefined }))}
+                onSelect={(id, name) => setForm((x) => ({ ...x, sire_id: id, sire_name: name }))}
                 returnKeyType="next"
                 onSubmitEditing={() => refSireReg.current?.focus()}
               />
-              <Text style={s.fieldLabel}>N° de registro (opcional)</Text>
-              <TextInput ref={refSireReg} style={s.input} value={form.sire_registration_number ?? ''}
-                onChangeText={(v) => setForm((f) => ({ ...f, sire_registration_number: v }))}
-                placeholder="SBA #12345" placeholderTextColor={c.textFaint}
+              <CampoFila ref={refSireReg} label="Registro" value={form.sire_registration_number ?? ''}
+                onChange={set('sire_registration_number')} placeholder="Opcional" autoCapitalize="characters"
                 returnKeyType="next" onSubmitEditing={() => refDamName.current?.focus()} />
-            </View>
+            </Section>
 
-            {/* Madre */}
-            <View style={s.fieldset}>
-              <View style={s.fieldsetHeader}>
-                <Venus size={14} color={c.dam} strokeWidth={2} />
-                <Text style={[s.fieldsetTitle, { color: c.dam }]}>MADRE</Text>
-              </View>
+            <Section header="Madre">
               <HorseSearchField
                 ref={refDamName}
-                label="Nombre de la madre"
+                label="Nombre"
                 value={form.dam_name ?? ''}
-                onChange={(v) => setForm((f) => ({ ...f, dam_name: v, dam_id: undefined }))}
-                onSelect={(id, name) => setForm((f) => ({ ...f, dam_id: id, dam_name: name }))}
+                onChange={(v) => setForm((x) => ({ ...x, dam_name: v, dam_id: undefined }))}
+                onSelect={(id, name) => setForm((x) => ({ ...x, dam_id: id, dam_name: name }))}
                 returnKeyType="next"
                 onSubmitEditing={() => refDamReg.current?.focus()}
               />
-              <Text style={s.fieldLabel}>N° de registro (opcional)</Text>
-              <TextInput ref={refDamReg} style={s.input} value={form.dam_registration_number ?? ''}
-                onChangeText={(v) => setForm((f) => ({ ...f, dam_registration_number: v }))}
-                placeholder="SBA #67890" placeholderTextColor={c.textFaint}
+              <CampoFila ref={refDamReg} label="Registro" value={form.dam_registration_number ?? ''}
+                onChange={set('dam_registration_number')} placeholder="Opcional" autoCapitalize="characters"
                 returnKeyType="next" onSubmitEditing={() => refPatSire.current?.focus()} />
-            </View>
+            </Section>
 
-            {/* Abuelos */}
-            <View style={s.fieldset}>
-              <Text style={s.fieldsetTitle}>ABUELOS (opcional)</Text>
-              <View style={s.grandRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.grandLabel}>Abuelo paterno</Text>
-                  <TextInput ref={refPatSire} style={s.inputSm} value={form.paternal_grandsire_name ?? ''}
-                    onChangeText={(v) => setForm((f) => ({ ...f, paternal_grandsire_name: v }))}
-                    placeholder="Nombre" placeholderTextColor={c.textFaint} autoCapitalize="words"
-                    returnKeyType="next" onSubmitEditing={() => refPatDam.current?.focus()} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.grandLabel}>Abuela paterna</Text>
-                  <TextInput ref={refPatDam} style={s.inputSm} value={form.paternal_granddam_name ?? ''}
-                    onChangeText={(v) => setForm((f) => ({ ...f, paternal_granddam_name: v }))}
-                    placeholder="Nombre" placeholderTextColor={c.textFaint} autoCapitalize="words"
-                    returnKeyType="next" onSubmitEditing={() => refMatSire.current?.focus()} />
-                </View>
-              </View>
-              <View style={s.grandRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.grandLabel}>Abuelo materno</Text>
-                  <TextInput ref={refMatSire} style={s.inputSm} value={form.maternal_grandsire_name ?? ''}
-                    onChangeText={(v) => setForm((f) => ({ ...f, maternal_grandsire_name: v }))}
-                    placeholder="Nombre" placeholderTextColor={c.textFaint} autoCapitalize="words"
-                    returnKeyType="next" onSubmitEditing={() => refMatDam.current?.focus()} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.grandLabel}>Abuela materna</Text>
-                  <TextInput ref={refMatDam} style={s.inputSm} value={form.maternal_granddam_name ?? ''}
-                    onChangeText={(v) => setForm((f) => ({ ...f, maternal_granddam_name: v }))}
-                    placeholder="Nombre" placeholderTextColor={c.textFaint} autoCapitalize="words"
-                    returnKeyType="done" />
-                </View>
-              </View>
-            </View>
+            <Section header="Abuelos" footer="Opcional. Completá los que sepas.">
+              <CampoFila ref={refPatSire} label="Abuelo paterno" value={form.paternal_grandsire_name ?? ''}
+                onChange={set('paternal_grandsire_name')} placeholder="Nombre"
+                returnKeyType="next" onSubmitEditing={() => refPatDam.current?.focus()} />
+              <CampoFila ref={refPatDam} label="Abuela paterna" value={form.paternal_granddam_name ?? ''}
+                onChange={set('paternal_granddam_name')} placeholder="Nombre"
+                returnKeyType="next" onSubmitEditing={() => refMatSire.current?.focus()} />
+              <CampoFila ref={refMatSire} label="Abuelo materno" value={form.maternal_grandsire_name ?? ''}
+                onChange={set('maternal_grandsire_name')} placeholder="Nombre"
+                returnKeyType="next" onSubmitEditing={() => refMatDam.current?.focus()} />
+              <CampoFila ref={refMatDam} label="Abuela materna" value={form.maternal_granddam_name ?? ''}
+                onChange={set('maternal_granddam_name')} placeholder="Nombre" returnKeyType="done" />
+            </Section>
 
-            {(upsert.isError || validate.isError) && (
-              <Text style={s.errorText}>Error al guardar. Intentá de nuevo.</Text>
-            )}
+            {(upsert.isError || validate.isError) ? (
+              <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]}>
+                No se pudo guardar. Probá de nuevo.
+              </Text>
+            ) : null}
 
-            <View style={s.hintRow}>
-              <Info size={13} color={c.textFaint} strokeWidth={2} style={{ marginTop: 2 }} />
-              <Text style={s.hint}>
-                "Guardar y validar" consulta Stud Book Argentino, SRA y PedigreeQuery para verificar los datos automáticamente.
+            <View style={{ paddingHorizontal: ui.inset, marginTop: 28, gap: 8 }}>
+              <Button
+                title="Guardar y verificar"
+                kind="secondary"
+                loading={validate.isPending}
+                disabled={isPending}
+                icon={<ShieldCheck size={18} color={c.brand} strokeWidth={2.2} />}
+                onPress={() => handleSave(true)}
+              />
+              <Text style={[ios.footnote, { color: c.textMuted, paddingHorizontal: 20, textAlign: 'center' }]}>
+                Verificar consulta Stud Book Argentino, SRA y PedigreeQuery.
               </Text>
             </View>
           </ScrollView>
-
-          <View style={[s.modalFooter, { paddingBottom: insets.bottom + space[3] }]}>
-            <PressableScale style={[s.btn, s.btnSecondary, { flex: 1 }]} onPress={() => { haptic.light(); onClose(); }}>
-              <Text style={s.btnSecondaryText}>Cancelar</Text>
-            </PressableScale>
-            <PressableScale style={[s.btn, s.btnOutline, { flex: 1 }]}
-              onPress={() => { haptic.light(); handleSave(false); }} disabled={isPending}>
-              {upsert.isPending && !validate.isPending
-                ? <ActivityIndicator color={c.brand} size="small" />
-                : <Text style={s.btnOutlineText}>Guardar</Text>}
-            </PressableScale>
-            <PressableScale style={[s.btn, s.btnPrimary, { flex: 1.4 }]}
-              onPress={() => { haptic.light(); handleSave(true); }} disabled={isPending}>
-              {validate.isPending
-                ? <ActivityIndicator color={colors.white} size="small" />
-                : <>
-                    <ShieldCheck size={16} color={colors.white} strokeWidth={2} />
-                    <Text style={s.btnPrimaryText}>Validar</Text>
-                  </>}
-            </PressableScale>
-          </View>
         </KeyboardAvoidingView>
       </View>
 
       {/* ─── Resultado de la validación ─── */}
-      <FormSheet visible={!!validationResult} onClose={closeResult} title={resultCfg?.title ?? 'Validación'}>
-        <View style={{ alignItems: 'center', paddingVertical: space[4] }}>
-          {ResultIcon && resultCfg && (
-            <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: resultCfg.color + (c.isDark ? '24' : '18'), justifyContent: 'center', alignItems: 'center', marginBottom: space[4] }}>
-              <ResultIcon size={44} color={resultCfg.color} strokeWidth={2} />
+      <FormSheet visible={!!validationResult} onClose={closeResult} title={resultCfg?.title ?? 'Verificación'}>
+        <View style={{ alignItems: 'center', paddingVertical: 16 }}>
+          {ResultIcon && resultCfg ? (
+            <View style={{ marginBottom: 16 }}>
+              <ResultIcon size={48} color={resultCfg.color} strokeWidth={2} />
             </View>
-          )}
-          {resultCfg?.msg ? <Text style={{ fontSize: text.base, color: c.textMuted, textAlign: 'center', lineHeight: 20 }}>{resultCfg.msg}</Text> : null}
-          <PressableScale style={[s.btn, s.btnPrimary, { marginTop: space[6], width: '100%' }]} onPress={() => { haptic.light(); closeResult(); }}>
-            <Text style={s.btnPrimaryText}>Cerrar</Text>
-          </PressableScale>
+          ) : null}
+          {resultCfg?.msg ? <Text style={[ios.body, { color: c.textMuted, textAlign: 'center' }]}>{resultCfg.msg}</Text> : null}
+          <Button title="Listo" onPress={closeResult} style={{ marginTop: 24, alignSelf: 'stretch' }} />
         </View>
       </FormSheet>
-    </>
+    </Modal>
   );
 }
 
 // ──────────────────────────────────────────────
-// Panel de validación
+// Estado de la verificación
 // ──────────────────────────────────────────────
 
-function ValidationBanner({ validations }: { validations: PedigreeValidation[] }) {
-  const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+const FUENTES: Record<string, string> = { studbook_ar: 'Stud Book', sra: 'SRA', pedigreequery: 'PedigreeQuery', manual_admin: 'Admin' };
+
+/** Resume las validaciones (la última por fuente) en un estado, un texto y las fuentes. */
+function resumenValidacion(validations: PedigreeValidation[], c: ThemeColors) {
   if (!validations.length) return null;
-
   const bySource: Record<string, PedigreeValidation> = {};
-  for (const v of validations) {
-    if (!bySource[v.source]) bySource[v.source] = v;
-  }
+  for (const v of validations) if (!bySource[v.source]) bySource[v.source] = v;
   const latest = Object.values(bySource);
-
-  const anyVerified = latest.some((v) => v.status === 'validated');
-  const anyPartial  = latest.some((v) => v.status === 'partial');
-  const anyDisputed = latest.some((v) => v.status === 'disputed');
-  const allFailed   = latest.every((v) => v.status === 'failed');
-
-  let title: string, msg: string, bg: string, color: string;
-  let Icon: typeof CheckCircle2;
-
-  if (anyVerified) {
-    title = 'Pedigrí verificado'; bg = statusBg('verified', c); color = statusColor('verified', c); Icon = CheckCircle2;
-    msg = 'Los datos coinciden con registros oficiales.';
-  } else if (anyPartial) {
-    title = 'Validación parcial'; bg = statusBg('partial', c); color = statusColor('partial', c); Icon = AlertTriangle;
-    msg = 'Algunos datos coinciden. Editá y re-validá para mejorar.';
-  } else if (anyDisputed) {
-    title = 'Datos inconsistentes'; bg = statusBg('disputed', c); color = statusColor('disputed', c); Icon = XCircle;
-    msg = 'Fuentes contradictorias. Requiere revisión manual.';
-  } else if (allFailed) {
-    title = 'No encontrado'; bg = statusBg('unverified', c); color = c.textMuted; Icon = Circle;
-    msg = 'Sin coincidencias en los registros. Verificá nombres y números.';
-  } else {
-    return null;
-  }
-
-  return (
-    <View style={[s.banner, { backgroundColor: bg, borderColor: color + '30' }]}>
-      <View style={s.bannerTitleRow}>
-        <Icon size={16} color={color} strokeWidth={2.25} />
-        <Text style={[s.bannerTitle, { color }]}>{title}</Text>
-      </View>
-      <Text style={s.bannerMsg}>{msg}</Text>
-      {latest.length > 0 && (
-        <View style={s.sourceRow}>
-          {latest.map((v) => {
-            const sourceLabels: Record<string, string> = { studbook_ar: 'Stud Book', sra: 'SRA', pedigreequery: 'PedigreeQuery', manual_admin: 'Admin' };
-            const stKey = ({ validated: 'verified', partial: 'partial', disputed: 'disputed', failed: 'unverified', pending: 'pending' } as Record<string, string>)[v.status] ?? 'unverified';
-            const stColor = statusColor(stKey, c);
-            return (
-              <View key={v.source} style={[s.sourceChip, { backgroundColor: stColor + '18', borderColor: stColor + '40' }]}>
-                <Text style={[s.sourceChipText, { color: stColor }]}>{sourceLabels[v.source] ?? v.source}</Text>
-              </View>
-            );
-          })}
-        </View>
-      )}
-    </View>
-  );
+  const fuentes = latest.map((v) => FUENTES[v.source] ?? v.source).join(', ');
+  if (latest.some((v) => v.status === 'validated')) return { title: 'Verificado', msg: 'Los datos coinciden con registros oficiales.', color: c.success, Icon: CheckCircle2, fuentes };
+  if (latest.some((v) => v.status === 'partial')) return { title: 'Parcial', msg: 'Algunos datos coinciden. Editá y volvé a verificar.', color: c.warning, Icon: AlertTriangle, fuentes };
+  if (latest.some((v) => v.status === 'disputed')) return { title: 'Inconsistente', msg: 'Las fuentes se contradicen. Requiere revisión manual.', color: c.danger, Icon: XCircle, fuentes };
+  if (latest.every((v) => v.status === 'failed')) return { title: 'No encontrado', msg: 'Sin coincidencias en los registros. Revisá nombres y números.', color: c.textMuted, Icon: Circle, fuentes };
+  return null;
 }
 
 // ──────────────────────────────────────────────
-// Tab principal
+// Pantalla principal
 // ──────────────────────────────────────────────
 
-export function PedigreeTab({ horseId, horseName, canEdit }: {
+/**
+ * Genealogía del caballo: árbol (caballo → padres → abuelos), estado de la
+ * verificación contra registros oficiales, acciones y documentos adjuntos.
+ * Es el contenido scrolleable de la pantalla: `header` va arriba de todo
+ * (p. ej. las pestañas del padrón y los vitales del caballo).
+ */
+export function PedigreeTab({ horseId, horseName, canEdit, header }: {
   horseId: string;
   horseName?: string;
   canEdit: boolean;
+  header?: ReactNode;
 }) {
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
+  const pie = usePieConBarra();
   const [showForm, setShowForm] = useState(false);
   const { data: pedigree, isLoading } = usePedigree(horseId);
   const { data: validations = [] } = usePedigreeValidations(horseId);
   const validate = useValidatePedigree(horseId);
 
-  // Nunca un spinner centrado: el esqueleto tiene la misma silueta que el árbol
-  // (cabecera + tres columnas) para que al cargar nada salte de lugar.
-  if (isLoading) {
-    return (
-      <View style={s.root}>
-        <View style={s.header}>
-          <Skeleton width={150} height={18} />
-        </View>
-        <PedigreeTreeSkeleton />
-      </View>
-    );
-  }
+  const contenido = () => {
+    if (isLoading) {
+      return <View style={{ marginTop: 20 }}><PedigreeTreeSkeleton /></View>;
+    }
 
-  if (!pedigree) {
-    return (
-      <View style={s.empty}>
-        <View style={s.emptyIcon}>
-          <Network size={30} color={c.textMuted} strokeWidth={1.75} />
+    if (!pedigree) {
+      return (
+        <View style={{ alignItems: 'center', paddingHorizontal: 32, paddingTop: 48, gap: 8 }}>
+          <Network size={48} color={c.textFaint} strokeWidth={1.75} />
+          <Text style={[ios.title3, { color: c.text, marginTop: 8 }]}>Sin pedigrí</Text>
+          <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center' }]}>
+            Cargá el padre y la madre para armar el árbol y verificarlo con los registros oficiales.
+          </Text>
+          {canEdit ? (
+            <Button
+              small
+              title="Agregar pedigrí"
+              icon={<Plus size={16} color={c.onBrand} strokeWidth={2.4} />}
+              onPress={() => setShowForm(true)}
+              style={{ marginTop: 8 }}
+            />
+          ) : null}
         </View>
-        <Text style={s.emptyTitle}>Sin pedigrí registrado</Text>
-        <Text style={s.emptyMsg}>
-          Registrá el padre y la madre para construir el árbol genealógico y verificarlo automáticamente contra registros oficiales.
-        </Text>
-        {canEdit && (
-          <PressableScale
-            style={[s.btn, s.btnPrimary, s.btnAncho]}
-            onPress={() => { haptic.light(); setShowForm(true); }}
-            accessibilityRole="button"
-            accessibilityLabel="Agregar pedigrí"
-          >
-            <Plus size={18} color={colors.white} strokeWidth={2} />
-            <Text style={s.btnPrimaryText}>Agregar pedigrí</Text>
-          </PressableScale>
-        )}
-        {showForm && <PedigreeFormModal horseId={horseId} onClose={() => setShowForm(false)} />}
-      </View>
-    );
-  }
+      );
+    }
 
-  const hasSire = !!(pedigree.sire?.name ?? pedigree.sire_name);
-  const hasDam  = !!(pedigree.dam?.name  ?? pedigree.dam_name);
-  const hasData = hasSire || hasDam;
+    const hasSire = !!(pedigree.sire?.name ?? pedigree.sire_name);
+    const hasDam = !!(pedigree.dam?.name ?? pedigree.dam_name);
+    const hasData = hasSire || hasDam;
+    const estado = resumenValidacion(validations, c);
+    const EstadoIcon = estado?.Icon;
+
+    return (
+      <>
+        <Section header="Árbol genealógico" style={{ marginHorizontal: 0 }} inset={false}>
+          {hasData ? (
+            // El árbol entra entero: es UNA figura, no una lista.
+            <Animated.View entering={FadeIn.duration(duration.enter).easing(easing.outQuart.factory())} style={{ backgroundColor: c.bg, paddingBottom: 4 }}>
+              <PedigreeTree horseName={horseName ?? 'Caballo'} pedigree={pedigree as any} />
+            </Animated.View>
+          ) : (
+            <View style={{ backgroundColor: c.bg, paddingHorizontal: 20 }}>
+              <Text style={[ios.subhead, { color: c.textMuted }]}>Todavía no se cargó el padre ni la madre.</Text>
+            </View>
+          )}
+        </Section>
+
+        <Section
+          header="Verificación"
+          footer={estado ? estado.msg : hasData ? 'Datos guardados. Verificalos con los registros oficiales.' : undefined}
+        >
+          <Row
+            title="Estado"
+            subtitle={estado?.fuentes || undefined}
+            value={estado ? estado.title : 'Sin verificar'}
+            valueStyle={estado ? { color: estado.color, fontWeight: '600' } : undefined}
+            right={EstadoIcon && estado ? <EstadoIcon size={18} color={estado.color} strokeWidth={2.2} style={{ marginLeft: 6 }} /> : undefined}
+          />
+          {canEdit ? (
+            <Row
+              title={hasData ? 'Editar pedigrí' : 'Agregar padre y madre'}
+              tinted
+              left={<IconTile color={c.sys.gray}><Pencil size={16} color="#fff" strokeWidth={2.4} /></IconTile>}
+              onPress={() => setShowForm(true)}
+            />
+          ) : null}
+          {canEdit && hasData ? (
+            <Row
+              title={validate.isPending ? 'Verificando…' : 'Verificar con registros oficiales'}
+              tinted
+              disabled={validate.isPending}
+              left={<IconTile color={c.sys.green}><ShieldCheck size={16} color="#fff" strokeWidth={2.4} /></IconTile>}
+              right={validate.isPending ? <ActivityIndicator color={c.brand} /> : undefined}
+              onPress={() => validate.mutate()}
+            />
+          ) : null}
+        </Section>
+
+        {(pedigree.documents?.length ?? 0) > 0 ? (
+          <Section header="Documentos adjuntos" separatorIndent={58}>
+            {pedigree.documents!.map((doc) => (
+              <Row
+                key={doc.id}
+                title={doc.file_name}
+                left={<IconTile color={c.sys.gray}><File size={16} color="#fff" strokeWidth={2.4} /></IconTile>}
+              />
+            ))}
+          </Section>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <>
-    <ScrollView style={s.root} showsVerticalScrollIndicator={false}>
-      {/* Header acciones */}
-      <View style={s.header}>
-        <Text style={s.headerTitle}>Árbol genealógico</Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {canEdit && (
-            <PressableScale
-              style={s.actionBtn}
-              onPress={() => { haptic.light(); setShowForm(true); }}
-              accessibilityRole="button"
-              accessibilityLabel="Editar pedigrí"
-            >
-              <Pencil size={15} color={c.text} strokeWidth={2} />
-              <Text style={s.actionBtnText}>Editar</Text>
-            </PressableScale>
-          )}
-          {canEdit && hasData && (
-            <PressableScale
-              style={[s.actionBtn, s.actionBtnPrimary, validate.isPending && s.actionBtnApagado]}
-              onPress={() => { haptic.light(); validate.mutate(); }}
-              disabled={validate.isPending}
-              accessibilityRole="button"
-              accessibilityLabel="Verificar pedigrí contra registros oficiales"
-              accessibilityState={{ disabled: validate.isPending, busy: validate.isPending }}
-            >
-              {validate.isPending
-                ? <ActivityIndicator size="small" color={colors.white} />
-                : <>
-                    <ShieldCheck size={15} color={colors.white} strokeWidth={2} />
-                    <Text style={[s.actionBtnText, { color: colors.white }]}>Verificar</Text>
-                  </>
-              }
-            </PressableScale>
-          )}
-        </View>
-      </View>
-
-      {/* Banner de resultado de validación */}
-      <View style={{ paddingHorizontal: space[4] }}>
-        <ValidationBanner validations={validations} />
-      </View>
-
-      {/* Sin validar aún */}
-      {validations.length === 0 && hasData && (
-        <View style={s.noValidation}>
-          <Info size={16} color={c.textFaint} strokeWidth={2} />
-          <Text style={s.noValidationText}>
-            Datos guardados. Tocá <Text style={{ fontWeight: '700' }}>Verificar</Text> para contrastar con los registros oficiales.
-          </Text>
-        </View>
-      )}
-
-      {/* Árbol visual — siempre visible si hay datos */}
-      {hasData ? (
-        // El árbol entra entero y no fila por fila: es UNA figura, y escalonarla
-        // por partes la haría ver como una lista que se arma sola.
-        <Animated.View entering={FadeIn.duration(duration.enter).easing(easing.outQuart.factory())}>
-          <PedigreeTree
-            horseName={horseName ?? 'Caballo'}
-            pedigree={pedigree as any}
-          />
-          <View style={s.pie}>
-            <ShieldCheck size={15} color={c.textFaint} strokeWidth={1.9} />
-            <Text style={s.pieTexto}>Padre, madre y abuelos cargados en la ficha</Text>
-          </View>
-        </Animated.View>
-      ) : (
-        <View style={s.noData}>
-          <Text style={s.noDataText}>No se han cargado datos del padre ni de la madre.</Text>
-          {canEdit && (
-            <PressableScale
-              style={[s.actionBtn, s.actionBtnSuelto]}
-              onPress={() => { haptic.light(); setShowForm(true); }}
-              accessibilityRole="button"
-              accessibilityLabel="Agregar pedigrí"
-            >
-              <Plus size={15} color={c.text} strokeWidth={2} />
-              <Text style={s.actionBtnText}>Agregar</Text>
-            </PressableScale>
-          )}
-        </View>
-      )}
-
-      {/* Documentos */}
-      {(pedigree.documents?.length ?? 0) > 0 && (
-        <View style={s.docsCard}>
-          <Text style={s.docsTitle}>Documentos adjuntos</Text>
-          {pedigree.documents!.map((doc) => (
-            <View key={doc.id} style={s.docRow}>
-              <File size={14} color={c.textMuted} strokeWidth={2} />
-              <Text style={s.docName} numberOfLines={1}>{doc.file_name}</Text>
-            </View>
-          ))}
-        </View>
-      )}
-
-      <View style={{ height: space[8] }} />
-    </ScrollView>
-    {showForm && <PedigreeFormModal horseId={horseId} onClose={() => setShowForm(false)} />}
+      <ScrollView
+        style={{ flex: 1, backgroundColor: c.bg }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: pie }}
+        showsVerticalScrollIndicator={false}
+      >
+        {header}
+        {contenido()}
+      </ScrollView>
+      {showForm ? <PedigreeFormModal horseId={horseId} onClose={() => setShowForm(false)} /> : null}
     </>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-
-  empty: { flex: 1, padding: space[8], alignItems: 'center', gap: space[3], justifyContent: 'center' },
-  emptyIcon: {
-    width: 76, height: 76, borderRadius: radius.card, backgroundColor: c.surfaceAlt,
-    justifyContent: 'center', alignItems: 'center', marginBottom: space[1],
-  },
-  emptyTitle: { fontSize: text.md, fontWeight: weight.bold, color: c.text, textAlign: 'center' },
-  emptyMsg: { fontSize: text.base, color: c.textMuted, textAlign: 'center', lineHeight: 22 },
-
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: space[4], paddingVertical: space[3],
-  },
-  headerTitle: { fontSize: text.md, fontWeight: weight.bold, color: c.text, letterSpacing: -0.3 },
-
-  // Acción secundaria neutra: el verde queda para "Verificar", que es LA acción.
-  actionBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[1] + 2,
-    paddingHorizontal: space[4], minHeight: touch.min,
-    borderRadius: radius.full,
-    backgroundColor: c.surfaceAlt,
-  },
-  actionBtnPrimary: { backgroundColor: c.brand },
-  actionBtnApagado: { opacity: 0.55 },
-  actionBtnSuelto: { marginTop: space[2] },
-  actionBtnText: { fontSize: text.sm, fontWeight: weight.semibold, color: c.text },
-
-  banner: {
-    borderRadius: radius.field, borderWidth: 1, padding: space[4], gap: space[2] - 2, marginBottom: space[2],
-  },
-  bannerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] - 1 },
-  bannerTitle: { fontSize: text.base, fontWeight: weight.bold },
-  bannerMsg: { fontSize: text.sm, color: c.textMuted, lineHeight: 20 },
-  sourceRow: { flexDirection: 'row', gap: space[2] - 2, flexWrap: 'wrap', marginTop: space[1] },
-  sourceChip: { paddingHorizontal: space[2], paddingVertical: 3, borderRadius: radius.full, borderWidth: 1 },
-  sourceChipText: { fontSize: text.xs - 1, fontWeight: weight.bold },
-
-  noValidation: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: space[2],
-    backgroundColor: c.surfaceAlt, borderRadius: radius.field, marginHorizontal: space[4],
-    padding: space[3], marginBottom: space[1],
-  },
-  noValidationText: { fontSize: text.sm, color: c.textMuted, flex: 1, lineHeight: 20 },
-
-  pie: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2], marginTop: space[5] },
-  pieTexto: { fontSize: text.sm, color: c.textFaint },
-
-  noData: {
-    margin: space[4], padding: space[4], backgroundColor: c.surfaceAlt,
-    borderRadius: radius.card, alignItems: 'center', gap: space[2] - 2,
-  },
-  noDataText: { fontSize: text.base, color: c.textMuted, textAlign: 'center' },
-
-  docsCard: {
-    margin: space[4], backgroundColor: c.surface, borderRadius: radius.card, padding: space[4], gap: space[2],
-    ...(c.isDark ? {} : shadow.md),
-  },
-  docsTitle: { fontSize: text.base, fontWeight: weight.semibold, color: c.text },
-  docRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  docName: { fontSize: text.sm, color: c.textMuted, flex: 1 },
-
-  // Formulario a pantalla completa (reemplaza el Modal a mano)
-  formScreen: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: c.bg,
-  },
-  modalHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    padding: space[4], gap: space[2],
-  },
-  backBtn: { width: 32, height: 32, justifyContent: 'center', alignItems: 'center' },
-  modalTitle: { flex: 1, fontSize: text.xl, fontWeight: weight.extrabold, color: c.text, letterSpacing: -0.5, textAlign: 'center' },
-  modalBody: { padding: space[5], gap: 4, paddingBottom: space[10] },
-  modalFooter: {
-    flexDirection: 'row', gap: space[2], padding: space[4],
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border,
-  },
-
-  fieldset: { backgroundColor: c.surfaceAlt, borderRadius: radius.md, padding: space[4] - 2, gap: 4, marginBottom: space[3] },
-  fieldsetHeader: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: space[2] },
-  fieldsetTitle: { fontSize: text.xs, fontWeight: weight.extrabold, color: c.textMuted, letterSpacing: 0.8, textTransform: 'uppercase' },
-  fieldLabel: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textMuted, marginBottom: 4, marginTop: space[2] },
-  input: {
-    borderRadius: radius.md,
-    paddingHorizontal: space[3], paddingVertical: space[2] + 2, minHeight: touch.min,
-    fontSize: text.base, color: c.text, backgroundColor: c.surfaceAlt,
-  },
-  grandRow: { flexDirection: 'row', gap: space[2] + 2, marginBottom: space[2] + 2 },
-  grandLabel: { fontSize: text.sm, fontWeight: weight.semibold, color: c.textMuted, marginBottom: 4 },
-  inputSm: {
-    borderRadius: radius.sm,
-    paddingHorizontal: space[2] + 2, paddingVertical: space[2], minHeight: touch.min,
-    fontSize: text.sm, color: c.text, backgroundColor: c.surfaceAlt,
-  },
-  dropdown: {
-    backgroundColor: c.surface, borderRadius: radius.md,
-    overflow: 'hidden', marginTop: 4,
-    ...(c.isDark ? {} : shadow.md),
-  },
-  dropdownItem: { flexDirection: 'row', justifyContent: 'space-between', padding: space[3], minHeight: touch.min, alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border },
-  dropdownName: { fontSize: text.base, color: c.text, fontWeight: weight.medium },
-  dropdownReg: { fontSize: text.sm, color: c.textFaint },
-  errorText: { fontSize: text.sm, color: c.danger, marginTop: space[2] },
-  hintRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space[2] - 2, marginTop: space[3] },
-  hint: { flex: 1, fontSize: text.sm, color: c.textFaint, lineHeight: 18 },
-
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: radius.button, minHeight: touch.button, gap: space[2] - 2 },
-  btnAncho: { alignSelf: 'stretch', marginTop: space[2] },
-  btnPrimary: { backgroundColor: c.brand },
-  btnPrimaryText: { fontSize: text.base, fontWeight: weight.bold, color: colors.white },
-  btnSecondary: { backgroundColor: c.surfaceAlt },
-  btnSecondaryText: { fontSize: text.base, fontWeight: weight.semibold, color: c.textMuted },
-  btnOutline: { backgroundColor: c.brandSoft },
-  btnOutlineText: { fontSize: text.base, fontWeight: weight.semibold, color: c.brand },
+const f = StyleSheet.create({
+  fila: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingHorizontal: 16, gap: 12 },
+  input: { flex: 1, textAlign: 'right', paddingVertical: 14 },
 });

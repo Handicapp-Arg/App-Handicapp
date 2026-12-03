@@ -59,7 +59,7 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
     <FormSheet
       visible={visible}
       onClose={onClose}
-      title="Eliminar cuenta"
+      title="Borrar cuenta"
       footer={(
         <PressableScale
           style={[button.danger, { flex: 1 }, (!password || enviando) && s.apagado]}

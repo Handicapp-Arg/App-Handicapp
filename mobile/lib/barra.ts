@@ -10,9 +10,9 @@ import { space } from '../styles/tokens';
  * iPhone: en el listado de caballos la última tarjeta quedaba tapada y en
  * otras ocho pantallas sobraban 12 píxeles de aire.
  */
-export const BARRA_ALTO = 64;
+export const BARRA_ALTO = 62;
 /** Aire entre la barra y el borde inferior (o el inset de gestos). */
-export const BARRA_MARGEN = 10;
+export const BARRA_MARGEN = 0;
 
 /**
  * Cuánto tiene que dejar libre abajo una pantalla con la barra visible para
