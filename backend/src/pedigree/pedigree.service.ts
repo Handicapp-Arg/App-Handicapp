@@ -7,6 +7,7 @@ import { User } from '../auth/user.entity';
 import { Pedigree, PedigreeValidation, PedigreeDocument, ValidationSource, ValidationStatus } from './entities/pedigree.entity';
 import { CreatePedigreeDto, AdminResolveDto, UploadDocumentDto } from './dto/create-pedigree.dto';
 import { PedigreeScrapingService } from './pedigree-scraping.service';
+import { assertAccesoCaballo } from '../common/acceso-caballo';
 
 @Injectable()
 export class PedigreeService {
@@ -246,18 +247,8 @@ export class PedigreeService {
   private async assertHorseAccess(horseId: string, user: User): Promise<Horse> {
     const horse = await this.horseRepo.findOne({ where: { id: horseId, deleted_at: IsNull() } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
-    if (user.role === 'admin') return horse;
-    if (horse.owner_id === user.id) return horse;
-    if (user.role === 'establecimiento' && horse.establishment_id === user.id) return horse;
-    const entry = await this.horseUserRepo.findOne({ where: { horse_id: horseId, user_id: user.id } });
-    if (entry) return horse;
-    if (horse.organization_id) {
-      const rows: { role_in_org: string }[] = await this.horseRepo.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
-        [horse.organization_id, user.id],
-      );
-      if (rows.length) return horse;
-    }
-    throw new ForbiddenException('No tenés acceso a este caballo');
+    // La regla única de acceso a un caballo (common/acceso-caballo.ts), sin copia.
+    await assertAccesoCaballo(this.horseRepo.manager, horse, user);
+    return horse;
   }
 }

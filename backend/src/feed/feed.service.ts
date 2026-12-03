@@ -10,6 +10,8 @@ import { User } from '../auth/user.entity';
 import { CreatePostDto } from './dto/create-post.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
+import { Horse } from '../horses/horse.entity';
+import { assertAccesoCaballo } from '../common/acceso-caballo';
 
 @Injectable()
 export class FeedService {
@@ -24,6 +26,14 @@ export class FeedService {
   async create(dto: CreatePostDto, user: User, files: Express.Multer.File[] = []) {
     if (dto.type === 'announcement' && !['admin', 'establecimiento'].includes(user.role)) {
       throw new ForbiddenException('Solo admins y establecimientos pueden publicar anuncios');
+    }
+
+    // Postear "sobre" un caballo muestra su nombre y su foto a toda la red: solo
+    // sobre caballos a los que el autor tiene acceso.
+    if (dto.horse_id) {
+      const horse = await this.dataSource.getRepository(Horse).findOne({ where: { id: dto.horse_id } });
+      if (!horse) throw new NotFoundException('Caballo no encontrado');
+      await assertAccesoCaballo(this.dataSource.manager, horse, user);
     }
 
     const post = this.posts.create({
@@ -64,7 +74,10 @@ export class FeedService {
 
     const qb = this.posts.createQueryBuilder('p')
       .leftJoinAndSelect('p.author', 'author')
-      .leftJoinAndSelect('p.horse', 'horse')
+      // Del caballo, lo que pinta la tarjeta. La entidad entera trae
+      // `public_token` (la llave de la ficha pública) y datos del dueño.
+      .leftJoin('p.horse', 'horse')
+      .addSelect(['horse.id', 'horse.name', 'horse.image_url'])
       .orderBy('p.is_pinned', 'DESC')
       .addOrderBy('p.created_at', 'DESC')
       .skip((page - 1) * limit)
@@ -102,6 +115,10 @@ export class FeedService {
       where: { id },
       relations: ['author', 'horse'],
     });
+    if (post?.horse) {
+      const { id: hid, name, image_url } = post.horse;
+      post.horse = { id: hid, name, image_url } as Horse;
+    }
     if (!post) throw new NotFoundException('Post no encontrado');
     if (post.is_hidden && user.role !== 'admin' && post.author_id !== user.id) {
       throw new NotFoundException('Post no encontrado');

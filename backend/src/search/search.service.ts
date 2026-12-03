@@ -6,6 +6,7 @@ import { HorseUser } from '../horses/horse-user.entity';
 import { Event } from '../events/event.entity';
 import { MedicalRecord } from '../medical/medical-record.entity';
 import { User } from '../auth/user.entity';
+import { condicionAccesoCaballo, puedeVerFinanzas } from '../common/acceso-caballo';
 
 @Injectable()
 export class SearchService {
@@ -21,14 +22,17 @@ export class SearchService {
   ) {}
 
   async search(q: string, user: User) {
+    const texto = typeof q === 'string' ? q.trim().slice(0, 100) : '';
+    if (!texto) return { horses: [], events: [], medical: [] };
     const accessibleHorseIds = await this.getAccessibleHorseIds(user);
-    const pattern = `%${q}%`;
+    if (!accessibleHorseIds.length) return { horses: [], events: [], medical: [] };
+    const pattern = `%${texto}%`;
 
     const [horses, events, medical] = await Promise.all([
       this.horseRepo.createQueryBuilder('h')
         .leftJoinAndSelect('h.breed', 'breed')
         .leftJoinAndSelect('h.activity', 'activity')
-        .where('h.id IN (:...ids)', { ids: accessibleHorseIds.length ? accessibleHorseIds : ['none'] })
+        .where('h.id IN (:...ids)', { ids: accessibleHorseIds })
         .andWhere('(h.name ILIKE :p OR h.microchip ILIKE :p)', { p: pattern })
         .andWhere('h.deleted_at IS NULL')
         .take(10)
@@ -39,6 +43,8 @@ export class SearchService {
           .where('e.horse_id IN (:...ids)', { ids: accessibleHorseIds })
           .andWhere('e.description ILIKE :p', { p: pattern })
           .andWhere('e.deleted_at IS NULL')
+          // Jinete y peón no ven gastos, tampoco buscándolos.
+          .andWhere(puedeVerFinanzas(user) ? '1 = 1' : "e.type <> 'gasto'")
           .orderBy('e.date', 'DESC')
           .take(10)
           .getMany()
@@ -67,23 +73,14 @@ export class SearchService {
     };
   }
 
+  /** Caballos que el usuario puede abrir: la regla única de common/acceso-caballo.ts. */
   private async getAccessibleHorseIds(user: User): Promise<string[]> {
-    if (user.role === 'admin') {
-      const horses = await this.horseRepo.find({ select: ['id'] });
-      return horses.map((h) => h.id);
-    }
-    if (user.role === 'propietario') {
-      const horses = await this.horseRepo.find({ select: ['id'], where: { owner_id: user.id } });
-      const shared = await this.horseUserRepo.find({ where: { user_id: user.id }, select: ['horse_id'] });
-      const ids = new Set([...horses.map((h) => h.id), ...shared.map((hu) => hu.horse_id)]);
-      return Array.from(ids);
-    }
-    if (user.role === 'establecimiento') {
-      const horses = await this.horseRepo.find({ select: ['id'], where: { establishment_id: user.id } });
-      return horses.map((h) => h.id);
-    }
-    // vet
-    const assigned = await this.horseUserRepo.find({ where: { user_id: user.id }, select: ['horse_id'] });
-    return assigned.map((hu) => hu.horse_id);
+    const acceso = condicionAccesoCaballo('h', user);
+    const horses = await this.horseRepo
+      .createQueryBuilder('h')
+      .select('h.id', 'id')
+      .where(acceso.sql, acceso.params)
+      .getRawMany<{ id: string }>();
+    return horses.map((h) => h.id);
   }
 }

@@ -101,6 +101,11 @@ export class BoardingRequestsService {
 
     // Vincular el caballo al establecimiento
     await this.horseRepo.update(request.horse_id, { establishment_id: request.establishment_id });
+    // La caballeriza anterior deja de tener acceso al caballo.
+    await this.horseRepo.query(
+      `DELETE FROM horse_users WHERE horse_id = $1 AND role = 'access' AND user_id <> $2`,
+      [request.horse_id, request.establishment_id],
+    );
     await this.repo.update(id, { status: 'accepted' });
 
     // Notificar al propietario

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ActivityPhoto, ActivityPhotoType } from './activity-photo.entity';
@@ -9,6 +9,7 @@ import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
+import { assertAccesoCaballo } from '../common/acceso-caballo';
 
 const ACTIVITY_LABELS: Record<string, string> = {
   alimentacion: 'Alimentación',
@@ -135,14 +136,8 @@ export class ActivityPhotosService {
     return [...recipients];
   }
 
-  private async assertAccess(horse: Horse, user: User): Promise<void> {
-    if (user.role === 'admin') return;
-    if (user.role === 'propietario' && horse.owner_id === user.id) return;
-    if (user.role === 'establecimiento' && horse.establishment_id === user.id) return;
-    const entry = await this.horseUserRepository.findOne({
-      where: { horse_id: horse.id, user_id: user.id },
-    });
-    if (entry) return;
-    throw new ForbiddenException('No tenés acceso a este caballo');
+  /** La regla única de acceso a un caballo (common/acceso-caballo.ts), sin copia. */
+  private assertAccess(horse: Horse, user: User): Promise<void> {
+    return assertAccesoCaballo(this.horseRepository.manager, horse, user);
   }
 }

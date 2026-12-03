@@ -22,6 +22,7 @@ import { EventsQueryDto } from './dto/events-query.dto';
 import { User } from '../auth/user.entity';
 import { EventCreatedEvent } from '../notifications/events/event-created.event';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
+import { assertAccesoCaballo, condicionAccesoCaballo, puedeVerFinanzas } from '../common/acceso-caballo';
 
 @Injectable()
 export class EventsService {
@@ -229,34 +230,11 @@ export class EventsService {
       .orderBy('event.date', 'DESC')
       .addOrderBy('event.created_at', 'DESC');
 
-    if (user.role === 'propietario') {
-      qb.leftJoin('horse.horseUsers', 'hu')
-        .where('horse.owner_id = :uid OR (hu.user_id = :uid AND hu.role = :ownerRole)', {
-          uid: user.id,
-          ownerRole: 'owner',
-        });
-    } else if (user.role === 'establecimiento') {
-      qb.where('horse.establishment_id = :uid', { uid: user.id });
-    } else if (user.role === 'veterinario' || user.role === 'jinete' || user.role === 'peon') {
-      // Roles de asignación: solo eventos de caballos asignados vía horse_users.
-      qb.innerJoin('horse.horseUsers', 'hu2')
-        .where('hu2.user_id = :uid', { uid: user.id });
-    } else if (user.role === 'encargado') {
-      // Encargado: eventos de los caballos de su(s) organización(es).
-      const orgRows: { organization_id: string }[] = await this.eventRepository.query(
-        'SELECT organization_id FROM organization_members WHERE user_id = $1',
-        [user.id],
-      );
-      const orgIds = orgRows.map((r) => r.organization_id).filter((id) => id != null);
-      if (orgIds.length) {
-        qb.where('horse.organization_id IN (:...orgIds)', { orgIds });
-      } else {
-        qb.where('1 = 0'); // sin org → no ve nada
-      }
-    } else if (user.role !== 'admin') {
-      // Cualquier otro rol no contemplado: no ver nada (evita fugas por fallthrough).
-      qb.where('1 = 0');
-    }
+    // Mismo criterio que GET /horses/:id (common/acceso-caballo.ts). La copia
+    // anterior dejaba a cada rol con su propia regla y no filtraba los
+    // caballos de las caballerizas que el usuario gestiona.
+    const acceso = condicionAccesoCaballo('horse', user);
+    qb.where(acceso.sql, acceso.params);
 
     if (!puedeVerFinanzas(user)) qb.andWhere("event.type != 'gasto'");
 
@@ -268,7 +246,7 @@ export class EventsService {
     const total = await qb.getCount();
     const data = await qb.skip((page - 1) * limit).take(limit).getMany();
 
-    return { data, total, page, limit };
+    return { data: this.sinMontos(data, user), total, page, limit };
   }
 
   async findByHorse(horseId: string, user: User): Promise<Event[]> {
@@ -298,7 +276,7 @@ export class EventsService {
       qb.andWhere("event.type != 'gasto'");
     }
 
-    return qb.getMany();
+    return this.sinMontos(await qb.getMany(), user);
   }
 
   async findOne(id: string, user: User): Promise<Event> {
@@ -316,17 +294,47 @@ export class EventsService {
       throw new NotFoundException('Evento no encontrado');
     }
 
+    // El caballo embebido va recortado: la entidad entera trae `public_token`,
+    // la llave de la ficha pública sin login.
+    if (event.horse) {
+      const { id: hid, name, image_url, owner_id, establishment_id, organization_id } = event.horse;
+      event.horse = { id: hid, name, image_url, owner_id, establishment_id, organization_id } as Horse;
+    }
+    return this.sinMontos([event], user)[0];
+  }
+
+  /**
+   * Jinete y peón no ven plata: además de no recibir los gastos, cualquier
+   * monto cargado en otro tipo de evento (un entrenamiento con costo, por
+   * ejemplo) les llega vacío.
+   */
+  private sinMontos(events: Event[], user: User): Event[] {
+    if (puedeVerFinanzas(user)) return events;
+    return events.map((e) => Object.assign(e, { amount: null, currency: null }));
+  }
+
+  /**
+   * Carga un evento validando el acceso al caballo y, si es un gasto, que el
+   * usuario pueda ver plata (jinete y peón reciben 404, como en findOne).
+   */
+  private async eventoAccesible(eventId: string, user: User): Promise<Event> {
+    const event = await this.eventRepository.findOne({ where: { id: eventId }, relations: ['horse', 'photos'] });
+    if (!event) throw new NotFoundException('Evento no encontrado');
+    await this.assertAccess(event.horse, user);
+    if (event.type === 'gasto' && !puedeVerFinanzas(user)) {
+      throw new NotFoundException('Evento no encontrado');
+    }
     return event;
   }
 
   // ─── Compartir evento al feed ────────────────────────────────────────────
   async shareToFeed(eventId: string, user: User): Promise<FeedPost> {
-    const event = await this.eventRepository.findOne({
-      where: { id: eventId },
-      relations: ['horse', 'photos'],
-    });
-    if (!event) throw new NotFoundException('Evento no encontrado');
-    await this.assertAccess(event.horse, user);
+    const event = await this.eventoAccesible(eventId, user);
+    // Publicar en el muro hace público el registro de un caballo ajeno: solo lo
+    // decide quien gestiona el caballo, no el equipo operativo.
+    if (!puedeVerFinanzas(user)) {
+      throw new ForbiddenException('No podés publicar registros de este caballo');
+    }
 
     if (event.feed_post_id) {
       const existing = await this.feedPostRepository.findOne({ where: { id: event.feed_post_id } });
@@ -508,9 +516,7 @@ export class EventsService {
   }
 
   async getComments(eventId: string, user: User): Promise<EventComment[]> {
-    const event = await this.eventRepository.findOne({ where: { id: eventId }, relations: ['horse'] });
-    if (!event) throw new NotFoundException('Evento no encontrado');
-    await this.assertAccess(event.horse, user);
+    await this.eventoAccesible(eventId, user);
     return this.commentRepository.find({
       where: { event_id: eventId },
       order: { created_at: 'ASC' },
@@ -518,9 +524,11 @@ export class EventsService {
   }
 
   async addComment(eventId: string, text: string, user: User): Promise<EventComment> {
-    const event = await this.eventRepository.findOne({ where: { id: eventId }, relations: ['horse'] });
-    if (!event) throw new NotFoundException('Evento no encontrado');
-    await this.assertAccess(event.horse, user);
+    await this.eventoAccesible(eventId, user);
+    const limpio = typeof text === 'string' ? text.trim() : '';
+    if (!limpio) throw new BadRequestException('El comentario no puede estar vacío');
+    if (limpio.length > 2000) throw new BadRequestException('El comentario es demasiado largo');
+    text = limpio;
     const comment = this.commentRepository.create({ event_id: eventId, user_id: user.id, text });
     return this.commentRepository.save(comment);
   }
@@ -540,47 +548,12 @@ export class EventsService {
     await this.commentRepository.delete(commentId);
   }
 
-  private async assertAccess(horse: Horse, user: User): Promise<void> {
-    if (user.role === 'admin') return;
-    if (horse.owner_id === user.id) return;
-    if (user.role === 'establecimiento' && horse.establishment_id === user.id) {
-      if (horse.organization_id) await this.assertOrgNotSuspended(horse.organization_id);
-      return;
-    }
-
-    const entry = await this.horseUserRepository.findOne({
-      where: { horse_id: horse.id, user_id: user.id },
-    });
-    if (entry) return;
-
-    if (horse.organization_id) {
-      const rows: { role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
-        [horse.organization_id, user.id],
-      );
-      if (rows.length > 0) {
-        if (['admin', 'staff'].includes(rows[0].role_in_org)) {
-          await this.assertOrgNotSuspended(horse.organization_id);
-        }
-        return;
-      }
-    }
-
-    throw new ForbiddenException('No tenés acceso a este caballo');
+  /** La regla única de acceso a un caballo (common/acceso-caballo.ts), sin copia. */
+  private assertAccess(horse: Horse, user: User): Promise<void> {
+    return assertAccesoCaballo(this.horseRepository.manager, horse, user);
   }
 
-  private async assertOrgNotSuspended(orgId: string): Promise<void> {
-    const rows: { status: string }[] = await this.horseRepository.query(
-      `SELECT status FROM organizations WHERE id = $1 LIMIT 1`,
-      [orgId],
-    );
-    if (rows[0]?.status === 'suspended') {
-      throw new ForbiddenException('Esta organización está suspendida.');
-    }
-  }
 }
 
-/** Jinete y peón trabajan con los caballos pero no ven la plata (decisión de roles, jul-2026). */
-export function puedeVerFinanzas(user: Pick<User, 'role'>): boolean {
-  return user.role !== 'jinete' && user.role !== 'peon';
-}
+/** La regla vive en common/acceso-caballo.ts; se reexporta por compatibilidad. */
+export { puedeVerFinanzas };

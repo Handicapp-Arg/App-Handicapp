@@ -33,7 +33,9 @@ export class AuctionsService {
 
     const isOwner = horse.owner_id === sellerId;
     if (!isOwner) {
-      const coOwner = await this.horseUserRepo.findOne({ where: { horse_id: dto.horse_id, user_id: sellerId } });
+      // Solo un copropietario. Antes valía cualquier fila de horse_users: el
+      // jinete, el veterinario o el dueño anterior podían rematar el caballo.
+      const coOwner = await this.horseUserRepo.findOne({ where: { horse_id: dto.horse_id, user_id: sellerId, role: 'owner' } });
       if (!coOwner) throw new ForbiddenException('Solo el propietario puede crear una subasta');
     }
 

@@ -27,6 +27,7 @@ import { resolverLibreta, resumenLibreta, TIPOS_LIBRETA } from '../medical/healt
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PlansService } from '../plans/plans.service';
 import { HorseRecordsService } from '../horse-records/horse-records.service';
+import { assertAccesoCaballo, ROLES_ORG_GESTION, puedeVerFinanzas } from '../common/acceso-caballo';
 
 @Injectable()
 export class HorsesService implements OnModuleInit {
@@ -304,11 +305,14 @@ export class HorsesService implements OnModuleInit {
     }
 
     // Resolver IDs de organizaciones donde el usuario es miembro
+    // Solo las caballerizas que el usuario GESTIONA (admin/staff/encargado): ser
+    // propietario invitado, veterinario, jinete o peón de una organización no
+    // abre los caballos ajenos de esa organización (misma regla que assertAccess).
     const memberRows: { organization_id: string }[] = await this.horseRepository.query(
-      `SELECT organization_id FROM organization_members WHERE user_id = $1`,
-      [user.id],
+      `SELECT organization_id FROM organization_members WHERE user_id = $1 AND role_in_org = ANY($2::text[])`,
+      [user.id, [...ROLES_ORG_GESTION]],
     );
-    const orgIds = memberRows.map((r) => r.organization_id);
+    const orgIds = user.role === 'veterinario' ? [] : memberRows.map((r) => r.organization_id);
 
     if (user.role === 'propietario') {
       const ownedQb = applySearch(buildQb('h'), 'h').andWhere('h.owner_id = :uid', { uid: user.id });
@@ -343,9 +347,10 @@ export class HorsesService implements OnModuleInit {
     }
 
     // veterinario: caballos asignados vía horse_users + caballos de organizaciones donde sea miembro
-    const assignments = await this.horseUserRepository.find({
+    // El dueño anterior (prev_owner) queda en el historial pero ya no ve el caballo.
+    const assignments = (await this.horseUserRepository.find({
       where: { user_id: user.id },
-    });
+    })).filter((a) => a.role !== 'prev_owner');
     const assignedIds = assignments.map((a) => a.horse_id);
 
     // Roles operativos (jinete/peon): SOLO ven los caballos que les asignaron
@@ -535,6 +540,14 @@ export class HorsesService implements OnModuleInit {
 
     await this.assertAccess(horse, user);
 
+    // La ficha trae el historial embebido: jinete y peón no ven la plata, ni
+    // los gastos ni el monto que alguien haya cargado en otro tipo de evento.
+    if (!puedeVerFinanzas(user) && horse.events) {
+      horse.events = horse.events
+        .filter((e) => e.type !== 'gasto')
+        .map((e) => Object.assign(e, { amount: null, currency: null }));
+    }
+
     return this.attachCoOwners(horse);
   }
 
@@ -624,6 +637,12 @@ export class HorsesService implements OnModuleInit {
     }
 
     await this.assertAccess(horse, user);
+    // Borrar es definitivo y arrastra todo el historial: solo el dueño (o el
+    // admin). Antes alcanzaba con tener acceso, y la caballeriza donde está
+    // alojado podía borrar el caballo de un cliente.
+    if (user.role !== 'admin' && horse.owner_id !== user.id) {
+      throw new ForbiddenException('Solo el propietario puede eliminar el caballo');
+    }
 
     if (horse.image_public_id) {
       await this.cloudinaryService.delete(horse.image_public_id);
@@ -799,7 +818,31 @@ export class HorsesService implements OnModuleInit {
       take: 20,
     });
 
-    return { horse, events, weights, expires_at: shareToken.expires_at };
+    // El link compartido no lleva login: se devuelve solo lo que muestra la
+    // página del historial. Antes iba la entidad entera (email y teléfono del
+    // dueño y del establecimiento, `public_token`) y los gastos con su monto.
+    return {
+      horse: {
+        id: horse.id,
+        name: horse.name,
+        birth_date: horse.birth_date,
+        image_url: horse.image_url,
+        microchip: horse.microchip,
+        sex: horse.sex,
+        color: horse.color,
+        breed: horse.breed ? { id: horse.breed.id, name: horse.breed.name } : null,
+        activity: horse.activity ? { id: horse.activity.id, name: horse.activity.name } : null,
+        owner: horse.owner ? { name: horse.owner.name } : null,
+        establishment: horse.establishment ? { name: horse.establishment.name } : null,
+      },
+      events: (events as any[])
+        .filter((e) => e.type !== 'gasto')
+        .map((e) => ({ id: e.id, type: e.type, description: e.description, date: e.date, amount: null })),
+      weights: weights.map((w) => ({
+        id: w.id, weight_kg: w.weight_kg, body_condition: w.body_condition, date: w.date,
+      })),
+      expires_at: shareToken.expires_at,
+    };
   }
 
   async getPublicProfile(publicToken: string) {
@@ -847,9 +890,11 @@ export class HorsesService implements OnModuleInit {
       activity: horse.activity ? { name: horse.activity.name } : null,
       owner: { name: horse.owner.name },
       establishment: horse.establishment ? { name: horse.establishment.name } : null,
-      events: events.map((e: any) => ({
+      // Ficha pública, sin login: la plata del dueño no se muestra. Ni los
+      // gastos ni ningún monto.
+      events: events.filter((e: any) => e.type !== 'gasto').map((e: any) => ({
         id: e.id, type: e.type, description: e.description, date: e.date,
-        amount: e.type === 'gasto' ? e.amount : null,
+        amount: null,
         is_public: e.is_public,
         photos: (e.photos ?? [])
           .filter((p: any) => p.file_type === 'image' || p.file_type === 'video')
@@ -1085,7 +1130,27 @@ export class HorsesService implements OnModuleInit {
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertCanManageAssignees(horse, user);
 
-    const role = (dto.role as HorseUser['role']) || 'assignee';
+    // Siempre 'assignee': antes el rol venía del body sin validar y un encargado
+    // podía dar de alta a cualquiera como 'owner' (copropietario) del caballo.
+    if (dto.role && dto.role !== 'assignee') {
+      throw new BadRequestException('Solo se puede asignar equipo operativo');
+    }
+    const role: HorseUser['role'] = 'assignee';
+
+    // Quien gestiona por ser de la caballeriza solo asigna gente de esa
+    // caballeriza (los que lista GET :id/org-members). El dueño y el admin sí
+    // pueden sumar a cualquiera a su caballo.
+    if (user.role !== 'admin' && horse.owner_id !== user.id) {
+      const miembro: unknown[] = horse.organization_id
+        ? await this.horseRepository.query(
+            `SELECT 1 FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
+            [horse.organization_id, dto.user_id],
+          )
+        : [];
+      if (!miembro.length) {
+        throw new BadRequestException('Esa persona no es parte de la caballeriza del caballo');
+      }
+    }
 
     const existing = await this.horseUserRepository.findOne({
       where: { horse_id: horseId, user_id: dto.user_id },
@@ -1177,6 +1242,14 @@ export class HorsesService implements OnModuleInit {
         );
       }
     }
+
+    // El establecimiento que ya no aloja al caballo pierde el acceso. Sin esto,
+    // mudar el caballo de caballeriza dejaba a la anterior viendo y editando
+    // todo para siempre (su fila 'access' en horse_users nunca se borraba).
+    const vencidos = existing.filter(
+      (hu) => hu.role === 'access' && hu.user_id !== horse.establishment_id,
+    );
+    if (vencidos.length) await this.horseUserRepository.remove(vencidos);
   }
 
   /**
@@ -1186,62 +1259,7 @@ export class HorsesService implements OnModuleInit {
    * peón de la organización podía leer y editar turnos de caballos ajenos).
    */
   async assertAccess(horse: Horse, user: User): Promise<void> {
-    if (user.role === 'admin') return;
-
-    // Propietario directo
-    if (horse.owner_id === user.id) return;
-
-    // Establecimiento directo (legacy: campo establishment_id)
-    if (user.role === 'establecimiento' && horse.establishment_id === user.id) {
-      // Si tiene organización, validar que no esté suspendida
-      if (horse.organization_id) await this.assertOrgNotSuspended(horse.organization_id);
-      return;
-    }
-
-    // Co-owner o veterinario asignado vía horse_users
-    const entry = await this.horseUserRepository.findOne({
-      where: { horse_id: horse.id, user_id: user.id },
-    });
-    if (entry) return;
-
-    // Acceso vía organización: si el caballo pertenece a una org y el usuario
-    // es miembro de esa org, tiene acceso (todos los roles_in_org pueden ver).
-    // Si la org está suspendida, solo bloqueamos a admin/staff (los que escriben).
-    if (horse.organization_id) {
-      const orgMember: { user_id: string; role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT user_id, role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
-        [horse.organization_id, user.id],
-      );
-      if (orgMember.length > 0) {
-        const role = orgMember[0].role_in_org;
-        // Roles operativos (jinete/peon): NO acceden por ser miembros de la org.
-        // Solo tienen acceso si el caballo está en sus horse_users (chequeado arriba,
-        // vía `entry`). Si llegaron acá, no están asignados → denegar.
-        if (user.role === 'jinete' || user.role === 'peon') {
-          throw new ForbiddenException('No tenés acceso a este caballo');
-        }
-        // Bloquear admin/staff si la org está suspendida (no pueden escribir).
-        // Propietarios y vets siguen viendo aunque esté suspendida.
-        if (role === 'admin' || role === 'staff') {
-          await this.assertOrgNotSuspended(horse.organization_id);
-        }
-        return;
-      }
-    }
-
-    throw new ForbiddenException('No tenés acceso a este caballo');
-  }
-
-  private async assertOrgNotSuspended(orgId: string): Promise<void> {
-    const rows: { status: string }[] = await this.horseRepository.query(
-      `SELECT status FROM organizations WHERE id = $1 LIMIT 1`,
-      [orgId],
-    );
-    if (rows[0]?.status === 'suspended') {
-      throw new ForbiddenException(
-        'Esta organización está suspendida. Contactá al administrador de HandicApp para reactivarla.',
-      );
-    }
+    return assertAccesoCaballo(this.horseRepository.manager, horse, user);
   }
 
   private attachCoOwners(horse: Horse): Horse {

@@ -24,6 +24,7 @@ import {
   healthStatusFromNextDue, resolverLibreta, sumarDias,
   SANITARY_DISEASES, TIPOS_LIBRETA, type FilaLibreta, type HealthStatus,
 } from './health-status';
+import { assertAccesoCaballo } from '../common/acceso-caballo';
 export { healthStatusFromNextDue, SANITARY_DISEASES, TIPOS_LIBRETA, type HealthStatus };
 
 /** Los mismos tipos, como enum de TypeORM para las consultas `In(...)`. */
@@ -111,6 +112,11 @@ export class MedicalService {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
+    // La libreta sanitaria es un documento: el equipo operativo (jinete, peón)
+    // puede cargar, pero no borrar lo que cargó el veterinario o el dueño.
+    if (user.role === 'jinete' || user.role === 'peon') {
+      throw new ForbiddenException('No podés borrar registros de la libreta sanitaria');
+    }
 
     const record = await this.recordRepository.findOne({ where: { id: recordId, horse_id: horseId } });
     if (!record) throw new NotFoundException('Registro no encontrado');
@@ -346,42 +352,9 @@ export class MedicalService {
     return { pdf: pdfBytes, filename: `certificado-sanitario-${safeName}.pdf` };
   }
 
-  private async assertAccess(horse: Horse, user: User): Promise<void> {
-    if (user.role === 'admin') return;
-    if (horse.owner_id === user.id) return;
-    if (user.role === 'establecimiento' && horse.establishment_id === user.id) {
-      if (horse.organization_id) await this.assertOrgNotSuspended(horse.organization_id);
-      return;
-    }
-
-    const entry = await this.horseUserRepository.findOne({
-      where: { horse_id: horse.id, user_id: user.id },
-    });
-    if (entry) return;
-
-    if (horse.organization_id) {
-      const rows: { role_in_org: string }[] = await this.horseRepository.query(
-        `SELECT role_in_org FROM organization_members WHERE organization_id = $1 AND user_id = $2 LIMIT 1`,
-        [horse.organization_id, user.id],
-      );
-      if (rows.length > 0) {
-        if (['admin', 'staff'].includes(rows[0].role_in_org)) {
-          await this.assertOrgNotSuspended(horse.organization_id);
-        }
-        return;
-      }
-    }
-
-    throw new ForbiddenException('No tenés acceso a este caballo');
+  /** La regla única de acceso a un caballo (common/acceso-caballo.ts), sin copia. */
+  private assertAccess(horse: Horse, user: User): Promise<void> {
+    return assertAccesoCaballo(this.horseRepository.manager, horse, user);
   }
 
-  private async assertOrgNotSuspended(orgId: string): Promise<void> {
-    const rows: { status: string }[] = await this.horseRepository.query(
-      `SELECT status FROM organizations WHERE id = $1 LIMIT 1`,
-      [orgId],
-    );
-    if (rows[0]?.status === 'suspended') {
-      throw new ForbiddenException('Esta organización está suspendida.');
-    }
-  }
 }

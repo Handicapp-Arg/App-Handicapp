@@ -14,6 +14,7 @@ import { EmailService } from '../email/email.service';
 import { NotificationType } from '../notifications/notification.entity';
 import { ZONA_AR, cuandoEs } from '../common/fechas';
 import { HorsesService } from '../horses/horses.service';
+import { condicionAccesoCaballo } from '../common/acceso-caballo';
 
 const TYPE_LABELS: Record<string, string> = {
   veterinario: 'Veterinario',
@@ -52,16 +53,11 @@ export class AgendaService {
         .andWhere('a.completed = false');
     }
 
-    if (user.role === 'propietario') {
-      qb.leftJoin('horse.horseUsers', 'hu')
-        .andWhere('horse.owner_id = :uid OR (hu.user_id = :uid AND hu.role = :ownerRole)', {
-          uid: user.id, ownerRole: 'owner',
-        });
-    } else if (user.role === 'establecimiento') {
-      qb.andWhere('horse.establishment_id = :uid', { uid: user.id });
-    } else if (user.role === 'veterinario') {
-      qb.innerJoin('horse.horseUsers', 'hu2').andWhere('hu2.user_id = :uid', { uid: user.id });
-    }
+    // Mismo criterio que GET /horses/:id, como condición SQL. Antes solo
+    // filtraban propietario, establecimiento y veterinario: jinete, peón y
+    // encargado caían sin filtro y recibían los turnos de TODA la plataforma.
+    const acceso = condicionAccesoCaballo('horse', user);
+    qb.andWhere(acceso.sql, acceso.params);
 
     return qb.getMany();
   }
