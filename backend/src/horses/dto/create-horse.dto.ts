@@ -1,7 +1,10 @@
+import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsOptional, IsDateString, IsUUID, IsString, IsEnum, IsInt, Min, Max, Matches } from 'class-validator';
 
 export class CreateHorseDto {
-  @IsNotEmpty()
+  @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsNotEmpty({ message: 'Poné el nombre del caballo' })
   name: string;
 
   @IsOptional()

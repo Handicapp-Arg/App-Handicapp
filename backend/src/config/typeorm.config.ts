@@ -1,3 +1,4 @@
+import { types as pgTypes } from 'pg';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { User } from '../auth/user.entity';
 import { RefreshToken } from '../auth/refresh-token.entity';
@@ -39,6 +40,14 @@ import { FeedComment } from '../feed/feed-comment.entity';
 import { Plan } from '../plans/plan.entity';
 import { Subscription } from '../payments/subscription.entity';
 import { CierreRutinaYAvisos1764770000000 } from '../migrations/1764770000000-CierreRutinaYAvisos';
+
+// Fechas sin hora (columnas `date`, OID 1082) como texto YYYY-MM-DD, tal cual
+// están en la base. Por defecto `pg` las convierte en un Date a la medianoche
+// del servidor (UTC) y el JSON viajaba como "2026-09-01T00:00:00.000Z": en
+// Argentina eso es el 31 de agosto a las 21, y las consultas crudas (gastos,
+// listados de establecimiento) mostraban un día menos. Las entidades ya las
+// devolvían como texto; con esto, las consultas crudas también.
+pgTypes.setTypeParser(1082, (v: string) => v);
 
 export const typeOrmConfig = (): TypeOrmModuleOptions => ({
   type: 'postgres',

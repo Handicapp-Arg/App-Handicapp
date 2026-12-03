@@ -190,7 +190,7 @@ export class HorsesService implements OnModuleInit {
     await this.syncHorseUsers(saved);
     await this.logMovement(saved.id, 'created', 'Caballo registrado en HandicApp', user.id);
 
-    const birthYear = dto.birth_date ? new Date(dto.birth_date).getFullYear() : undefined;
+    const birthYear = dto.birth_date ? Number(String(dto.birth_date).slice(0, 4)) || undefined : undefined;
     const { items: record_matches } = await this.horseRecordsService.search({
       name: dto.name,
       birth_year: birthYear,
@@ -489,7 +489,7 @@ export class HorsesService implements OnModuleInit {
 
     const recentExpenses: { id: string; date: string; description: string; amount: string; currency: string | null; expense_category: string | null }[] =
       await this.horseRepository.query(
-        `SELECT id, date, description, amount::text, currency, expense_category
+        `SELECT id, date::text AS date, description, amount::text, currency, expense_category
          FROM events
          WHERE horse_id = $1 AND type = 'gasto' AND amount IS NOT NULL AND deleted_at IS NULL
          ORDER BY date DESC

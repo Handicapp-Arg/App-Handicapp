@@ -106,6 +106,17 @@ export class ContractsService {
       throw new ForbiddenException('No sos parte de este contrato');
     }
 
+    // Firma válida = nombre completo + imagen del trazo. Antes un nombre vacío
+    // o una imagen en formato no admitido (el filtro la descartaba en
+    // silencio) dejaban el contrato firmado igual.
+    signedName = (signedName ?? '').trim();
+    if (signedName.length < 3) {
+      throw new BadRequestException('Escribí tu nombre completo para firmar');
+    }
+    if (!file) {
+      throw new BadRequestException('Falta la imagen de la firma (PNG, JPG o WebP de hasta 2 MB)');
+    }
+
     let signatureUrl: string | null = null;
     if (file) {
       const result = await this.cloudinary.upload(file, 'handicapp/signatures');
@@ -139,7 +150,7 @@ export class ContractsService {
     if (contract.owner_id !== user.id) throw new ForbiddenException('Solo el propietario puede rechazar');
     if (contract.status !== 'pending') throw new ForbiddenException('El contrato ya fue procesado');
     contract.status = 'rejected';
-    contract.rejection_reason = reason;
+    contract.rejection_reason = reason?.trim() || null;
     return this.repo.save(contract);
   }
 

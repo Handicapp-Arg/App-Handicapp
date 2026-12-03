@@ -48,7 +48,7 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
       haptic.error();
       const res = (err as { response?: { status?: number; data?: { message?: string | string[] } } }).response;
       const msg = Array.isArray(res?.data?.message) ? res?.data?.message[0] : res?.data?.message;
-      if (res?.status === 401) setError('La contraseña es incorrecta');
+      if (res?.status === 401 || res?.status === 403) setError('La contraseña es incorrecta');
       else if (res?.status === 400 && msg) setError(msg);
       else setError('No pudimos eliminar la cuenta. Probá de nuevo.');
       setEnviando(false);
