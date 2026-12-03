@@ -3,19 +3,22 @@
  * Gemelo de `frontend/src/lib/avatar-color.ts`: misma paleta, mismos ids y mismo
  * hash → el mismo usuario tiene el MISMO color en web y en la app.
  *
+ * Sistema Nativo (2026-12): tonos SOBRIOS (iniciales sobre degradé apagado),
+ * mismos ids. La web conserva los tonos viejos hasta que se alinee.
+ *
  * Prioridad: color ELEGIDO (`avatar_color`) → si no eligió, hash del nombre.
  * Los ids son estables y coinciden con el back (AVATAR_COLOR_IDS).
  */
 
 export const AVATAR_PALETTE = [
-  { id: 'cuero',     from: '#bd8a4d', to: '#7f5628' },
-  { id: 'terracota', from: '#c2683f', to: '#9a4a2a' },
-  { id: 'ocre',      from: '#c4922a', to: '#9a7320' },
-  { id: 'oliva',     from: '#7d8242', to: '#566030' },
-  { id: 'herrumbre', from: '#a8503a', to: '#7d3a2a' },
-  { id: 'piedra',    from: '#8a7d6b', to: '#5a5044' },
-  { id: 'vino',      from: '#8a4250', to: '#65303a' },
-  { id: 'musgo',     from: '#5f7355', to: '#45543e' },
+  { id: 'cuero',     from: '#6B5A4C', to: '#4A3D33' },
+  { id: 'terracota', from: '#7A5C55', to: '#57403B' },
+  { id: 'ocre',      from: '#7D6A47', to: '#5A4C33' },
+  { id: 'oliva',     from: '#5E6B4E', to: '#434D38' },
+  { id: 'herrumbre', from: '#2F6B54', to: '#1F4C3B' },
+  { id: 'piedra',    from: '#5F6670', to: '#434950' },
+  { id: 'vino',      from: '#6A4A57', to: '#4B343E' },
+  { id: 'musgo',     from: '#4F6457', to: '#38473E' },
 ] as const;
 
 export type AvatarColorId = (typeof AVATAR_PALETTE)[number]['id'];

@@ -6,8 +6,8 @@ import type { Router } from 'expo-router';
  * el árbol de navegación.
  */
 export const Routes = {
-  /** `(tabs)/index` redirige al Inicio: usar cualquiera de las dos es lo mismo. */
-  tabsHome:            '/(tabs)',
+  /** Entrada: `lib/auth` redirige a la pestaña inicial del rol. */
+  tabsHome:            '/',
   tabsInicio:          '/(tabs)/inicio',
   tabsCaballos:        '/(tabs)/caballos',
   /** El listado con el filtro "Atención" ya puesto: adonde llevan las filas contadas de Hoy. */

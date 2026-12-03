@@ -80,7 +80,7 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
   const s = useMemo(() => makeStyles(), []);
   const Icon = ICONS[item.variant];
   // Sobre el fondo casi negro del aviso, el verde profundo no se lee.
-  const acento = item.variant === 'error' ? '#F09A85' : '#78D6A6';
+  const acento = item.variant === 'error' ? '#FF6961' : '#30D158';
 
   return (
     <View style={[s.wrap, { bottom: insets.bottom + ALTO_BARRA }]} pointerEvents="box-none">
@@ -141,13 +141,13 @@ const makeStyles = () => StyleSheet.create({
     gap: space[3] - 1,
     maxWidth: 460,
     width: '100%',
-    backgroundColor: '#15140f',
+    backgroundColor: 'rgba(28,28,30,0.96)',
     borderRadius: radius.button,
     paddingVertical: space[3] + 2,
     paddingHorizontal: space[4],
-    shadowColor: '#15140f',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.18,
     shadowRadius: 28,
     elevation: 10,
   },
@@ -155,7 +155,7 @@ const makeStyles = () => StyleSheet.create({
     flex: 1,
     fontSize: text.base - 1,
     fontWeight: weight.medium,
-    color: '#fbfaf7',
+    color: '#FFFFFF',
     lineHeight: 21,
   },
   accion: {

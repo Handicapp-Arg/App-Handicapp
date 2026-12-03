@@ -189,16 +189,16 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: c.overlay },
   overlayBoost: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000' },
   sheet: {
-    backgroundColor: c.surface,
-    borderTopLeftRadius: 26, borderTopRightRadius: 26,
+    backgroundColor: c.isDark ? c.elevated : c.bg,
+    borderTopLeftRadius: 34, borderTopRightRadius: 34,
     paddingHorizontal: 16, paddingTop: 10,
     gap: 8,
     overflow: 'hidden',
   },
   dragArea: { marginBottom: 8 },
   grabber: {
-    width: 40, height: 4, borderRadius: 2,
-    backgroundColor: c.borderStrong, alignSelf: 'center', marginBottom: 8,
+    width: 36, height: 5, borderRadius: 3,
+    backgroundColor: c.chevron, alignSelf: 'center', marginBottom: 8,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   title: {

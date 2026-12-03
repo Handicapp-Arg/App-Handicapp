@@ -127,14 +127,14 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: c.overlay },
   overlayBoost: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000' },
   sheet: {
-    backgroundColor: c.surface,
-    borderTopLeftRadius: 26, borderTopRightRadius: 26,
+    backgroundColor: c.isDark ? c.elevated : c.bg,
+    borderTopLeftRadius: 34, borderTopRightRadius: 34,
     paddingTop: 10,
     overflow: 'hidden',
   },
   grabber: {
-    width: 40, height: 4, borderRadius: 2,
-    backgroundColor: c.borderStrong, alignSelf: 'center', marginBottom: 6,
+    width: 36, height: 5, borderRadius: 3,
+    backgroundColor: c.chevron, alignSelf: 'center', marginBottom: 6,
   },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

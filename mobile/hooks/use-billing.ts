@@ -22,10 +22,10 @@ export interface Bill {
 }
 
 export const STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
-  borrador:  { label: 'Borrador',  color: '#374151', bg: '#f3f4f6' },
-  enviada:   { label: 'Enviada',   color: '#1d4ed8', bg: '#eff6ff' },
-  aprobada:  { label: 'Aprobada',  color: '#15803d', bg: '#f0fdf4' },
-  disputada: { label: 'Disputada', color: '#b91c1c', bg: '#fef2f2' },
+  borrador:  { label: 'Borrador',  color: '#6C6C70', bg: 'rgba(118,118,128,0.12)' },
+  enviada:   { label: 'Enviada',   color: '#007AFF', bg: 'rgba(0,122,255,0.12)' },
+  aprobada:  { label: 'Aprobada',  color: '#248A3D', bg: 'rgba(52,199,89,0.14)' },
+  disputada: { label: 'Disputada', color: '#D70015', bg: 'rgba(255,59,48,0.12)' },
 };
 
 const MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
