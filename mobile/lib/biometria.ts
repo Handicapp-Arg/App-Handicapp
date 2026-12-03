@@ -1,4 +1,5 @@
 import * as LocalAuthentication from 'expo-local-authentication';
+import { WHEN_UNLOCKED_THIS_DEVICE_ONLY } from 'expo-secure-store';
 import * as SecureStore from './secure-storage';
 
 /**
@@ -11,6 +12,13 @@ import * as SecureStore from './secure-storage';
 
 const KEY_EMAIL = 'bio_email';
 const KEY_PASS = 'bio_password';
+
+/**
+ * La contraseña guardada no viaja en los backups de iCloud ni pasa a otro
+ * teléfono al restaurar: queda atada a este dispositivo y solo se lee con el
+ * teléfono desbloqueado.
+ */
+const SOLO_ESTE_DISPOSITIVO = { keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 
 export async function biometriaDisponible(): Promise<boolean> {
   try {
@@ -27,10 +35,27 @@ export async function biometriaDisponible(): Promise<boolean> {
 /** Se llama tras un login manual exitoso: deja las credenciales listas. */
 export async function guardarCredencialesBiometricas(email: string, password: string): Promise<void> {
   try {
-    await SecureStore.setItemAsync(KEY_EMAIL, email);
-    await SecureStore.setItemAsync(KEY_PASS, password);
+    // Se borra antes: el llavero no siempre deja cambiar la accesibilidad de
+    // un ítem que ya existe (los guardados por versiones anteriores).
+    await SecureStore.deleteItemAsync(KEY_EMAIL);
+    await SecureStore.deleteItemAsync(KEY_PASS);
+    await SecureStore.setItemAsync(KEY_EMAIL, email, SOLO_ESTE_DISPOSITIVO);
+    await SecureStore.setItemAsync(KEY_PASS, password, SOLO_ESTE_DISPOSITIVO);
   } catch {
     // sin biometría no se rompe nada: el login manual sigue funcionando
+  }
+}
+
+/**
+ * Tras cambiar la contraseña: si había Face ID configurado, se actualiza la
+ * guardada (si no, el próximo ingreso biométrico fallaría con la vieja).
+ */
+export async function actualizarPasswordBiometrica(password: string): Promise<void> {
+  try {
+    const email = await SecureStore.getItemAsync(KEY_EMAIL);
+    if (email) await guardarCredencialesBiometricas(email, password);
+  } catch {
+    // silencioso: el login manual sigue funcionando
   }
 }
 

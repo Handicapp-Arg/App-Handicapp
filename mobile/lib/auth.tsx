@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter, useSegments } from 'expo-router';
 import * as SecureStore from './secure-storage';
-import { borrarCredencialesBiometricas } from './biometria';
+import { actualizarPasswordBiometrica, borrarCredencialesBiometricas } from './biometria';
 import api, { saveToken, clearToken, getToken, setAuthFailureCallback } from './api';
 import { registerForPushNotifications, savePushToken } from './push-notifications';
 import type { User } from '../../packages/shared/src';
@@ -113,7 +113,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
-    await api.post('/auth/change-password', { currentPassword, newPassword });
+    // El cambio cierra todas las sesiones: el backend devuelve un par nuevo
+    // para que este teléfono siga adentro.
+    const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+    if (data?.accessToken && data?.refreshToken) await saveToken(data.accessToken, data.refreshToken);
+    // Si había Face ID configurado, la contraseña guardada quedó vieja.
+    await actualizarPasswordBiometrica(newPassword);
   };
 
   const refreshUser = async () => {

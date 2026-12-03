@@ -12,12 +12,16 @@ export async function getItemAsync(key: string): Promise<string | null> {
   return SecureStore.getItemAsync(key);
 }
 
-export async function setItemAsync(key: string, value: string): Promise<void> {
+export async function setItemAsync(
+  key: string,
+  value: string,
+  options?: SecureStore.SecureStoreOptions,
+): Promise<void> {
   if (Platform.OS === 'web') {
     if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
     return;
   }
-  await SecureStore.setItemAsync(key, value);
+  await SecureStore.setItemAsync(key, value, options);
 }
 
 export async function deleteItemAsync(key: string): Promise<void> {

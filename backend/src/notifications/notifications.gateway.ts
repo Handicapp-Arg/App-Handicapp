@@ -11,6 +11,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Notification } from './notification.entity';
 import { User } from '../auth/user.entity';
 import { PushService } from '../push/push.service';
+import { tokenVigente } from '../auth/token-vigente';
 
 @WebSocketGateway({
   cors: {
@@ -45,9 +46,21 @@ export class NotificationsGateway
         return;
       }
 
-      const payload = this.jwtService.verify(token, {
-        secret: process.env.JWT_SECRET || 'handicapp-secret-dev',
+      // Sin secreto de repuesto: si JWT_SECRET faltara, un default conocido
+      // permitiría firmar tokens a cualquiera. Lo valida el JwtModule.
+      const payload = this.jwtService.verify<{ sub: string; iat?: number }>(token, {
+        algorithms: ['HS256'],
       });
+
+      // Misma revocación que la API REST (cambio de contraseña, cuenta borrada).
+      const user = await this.userRepo.findOne({
+        where: { id: payload.sub },
+        select: ['id', 'tokens_valid_after'],
+      });
+      if (!user || !tokenVigente(payload.iat, user.tokens_valid_after)) {
+        client.disconnect();
+        return;
+      }
 
       const userId = payload.sub;
       client.data.userId = userId;

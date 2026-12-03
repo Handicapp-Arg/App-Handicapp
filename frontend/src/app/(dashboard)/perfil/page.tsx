@@ -1053,7 +1053,13 @@ function PerfilPage() {
     if (newPassword !== confirmPassword) { setPasswordError('Las contraseñas nuevas no coinciden'); return; }
     setSavingPassword(true);
     try {
-      await api.post('/auth/change-password', { currentPassword, newPassword });
+      // El cambio cierra todas las sesiones: el backend devuelve un par nuevo
+      // para que este navegador siga adentro.
+      const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+      if (data?.accessToken && data?.refreshToken) {
+        localStorage.setItem('token', data.accessToken);
+        localStorage.setItem('refreshToken', data.refreshToken);
+      }
       setPasswordMsg('Contraseña actualizada correctamente');
       setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
     } catch (err: unknown) {

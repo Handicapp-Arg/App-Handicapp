@@ -81,7 +81,13 @@ export class DevSeedService implements OnModuleInit {
     });
     const existingEmails = new Set(existing.map((u) => u.email));
 
-    const toCreate = DEV_USERS.filter((u) => !existingEmails.has(u.email));
+    // En producción (SEED_DEMO=true en un server de demo) NUNCA se crea el
+    // admin: su contraseña es pública (está en este archivo y en el login de
+    // pruebas) y sería una puerta trasera con permisos totales.
+    const enProduccion = process.env.NODE_ENV === 'production';
+    const toCreate = DEV_USERS.filter(
+      (u) => !existingEmails.has(u.email) && !(enProduccion && u.role === 'admin'),
+    );
     if (!toCreate.length) {
       this.logger.log('Usuarios de desarrollo ya existen');
       return;

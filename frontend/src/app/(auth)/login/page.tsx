@@ -38,7 +38,11 @@ const testUsers = !showDevLogin ? [] : [
 function LoginForm() {
   const { login } = useAuth();
   const searchParams = useSearchParams();
-  const returnTo = searchParams.get('returnTo') || '/caballos';
+  // Solo rutas internas: un `returnTo=https://otro-sitio` mandaba al usuario,
+  // recién logueado, a una página ajena (redirección abierta para phishing).
+  const pedido = searchParams.get('returnTo') ?? '';
+  const esRutaInterna = pedido.startsWith('/') && !pedido.startsWith('//') && !pedido.startsWith('/\\');
+  const returnTo = esRutaInterna ? pedido : '/caballos';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);

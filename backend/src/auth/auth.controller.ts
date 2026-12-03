@@ -29,6 +29,8 @@ import { EstablishmentQueryDto } from './dto/establishment-query.dto';
 import { AdminQueryDto } from './dto/admin-query.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { DeleteAccountDto } from './dto/delete-account.dto';
+import { VetLicenseDto } from './dto/vet-license.dto';
+import { imagenesYPdf, soloImagenes } from '../common/archivos';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from './user.entity';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -47,6 +49,7 @@ export class AuthController {
   }
 
   @Post('register')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   register(@Body(ValidationPipe) dto: RegisterDto) {
     return this.authService.register(dto);
   }
@@ -58,6 +61,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   @HttpCode(HttpStatus.OK)
   refresh(@Body(ValidationPipe) dto: RefreshTokenDto) {
     return this.authService.refreshTokens(dto.refreshToken);
@@ -76,6 +80,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   resetPassword(@Body(ValidationPipe) dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto.token, dto.password);
   }
@@ -120,10 +125,10 @@ export class AuthController {
 
   @Post('vet-license')
   @UseGuards(AuthGuard('jwt'))
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 }, fileFilter: imagenesYPdf }))
   async submitVetLicense(
     @UploadedFile() file: Express.Multer.File,
-    @Body() body: { number?: string; province?: string },
+    @Body(ValidationPipe) body: VetLicenseDto,
     @GetUser() user: User,
   ) {
     if (user.role !== 'veterinario') {
@@ -141,14 +146,14 @@ export class AuthController {
 
   @Post('avatar')
   @UseGuards(AuthGuard('jwt'))
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 }, fileFilter: soloImagenes }))
   uploadAvatar(@UploadedFile() file: Express.Multer.File, @GetUser() user: User) {
     return this.authService.uploadProfileImage(user, file, 'avatar');
   }
 
   @Post('cover')
   @UseGuards(AuthGuard('jwt'))
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 8 * 1024 * 1024 }, fileFilter: soloImagenes }))
   uploadCover(@UploadedFile() file: Express.Multer.File, @GetUser() user: User) {
     return this.authService.uploadProfileImage(user, file, 'cover');
   }
@@ -216,6 +221,9 @@ export class AuthController {
   savePushToken(@Body('token') token: string | null, @GetUser() user: User) {
     // token null = el usuario apagó las notificaciones desde Configuración:
     // sin token guardado, el gateway no le envía más push.
+    if (token != null && (typeof token !== 'string' || token.length > 255)) {
+      throw new BadRequestException('Token de notificaciones inválido');
+    }
     return this.authService.savePushToken(user.id, token ?? null);
   }
 
@@ -229,8 +237,10 @@ export class AuthController {
     return this.buildUserResponse(updated);
   }
 
+  /** Devuelve un par de tokens nuevo: el cambio corta todas las sesiones anteriores. */
   @Post('change-password')
   @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   changePassword(
     @Body(ValidationPipe) dto: ChangePasswordDto,
     @GetUser() user: User,

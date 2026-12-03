@@ -10,6 +10,7 @@ import { ActivityPhotosService } from './activity-photos.service';
 import { ActivityPhotoType } from './activity-photo.entity';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from '../auth/user.entity';
+import { soloImagenes } from '../common/archivos';
 
 @ApiTags('activity-photos')
 @ApiBearerAuth()
@@ -24,7 +25,7 @@ export class ActivityPhotosController {
   }
 
   @Post()
-  @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: 15 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: 15 * 1024 * 1024 }, fileFilter: soloImagenes }))
   upload(
     @Param('horseId') horseId: string,
     @UploadedFile() file: Express.Multer.File,

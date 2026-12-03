@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { JwtModule } from '@nestjs/jwt';
 import { Notification } from './notification.entity';
 import { NotificationSetting } from './notification-setting.entity';
 import { User } from '../auth/user.entity';
@@ -18,10 +17,8 @@ import { PushModule } from '../push/push.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature([Notification, NotificationSetting, User, HorseUser]),
-    JwtModule.register({
-      secret: process.env.JWT_SECRET || 'handicapp-secret-dev',
-      signOptions: { expiresIn: '7d' },
-    }),
+    // El JwtService sale de AuthModule (exporta JwtModule con JWT_SECRET): antes
+    // había un segundo registro con un secreto de repuesto conocido.
     AuthModule,
     EmailModule,
     PushModule,

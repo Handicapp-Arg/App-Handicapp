@@ -15,6 +15,7 @@ import { SearchRecordsDto } from './dto/search-records.dto';
 import { SubmitClaimDto } from './dto/submit-claim.dto';
 import { HorseRecordsBootstrapService } from './horse-records-bootstrap.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
+import { imagenesYPdf } from '../common/archivos';
 
 @Controller('horse-records')
 export class HorseRecordsController {
@@ -158,7 +159,7 @@ export class HorseRecordsController {
   // ─── Upload documento para claim ──────────────────────────────────────────
   @Post('claims/upload-document')
   @UseGuards(AuthGuard('jwt'))
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 }, fileFilter: imagenesYPdf }))
   async uploadClaimDocument(@UploadedFile() file: Express.Multer.File) {
     const result = await this.cloudinary.upload(file, 'horse-claim-docs');
     return { url: result.secure_url, public_id: result.public_id };

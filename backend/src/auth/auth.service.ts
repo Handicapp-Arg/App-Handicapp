@@ -5,7 +5,7 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -37,6 +37,11 @@ const ORG_ROLE_TO_USER_ROLE: Record<OrgMemberRole, string> = {
   staff: 'establecimiento',
   admin: 'establecimiento',
 };
+
+/** El token de reseteo se guarda hasheado: el que viaja por email es el único en claro. */
+export function hashResetToken(token: string): string {
+  return createHash('sha256').update(String(token)).digest('hex');
+}
 
 @Injectable()
 export class AuthService {
@@ -432,15 +437,21 @@ export class AuthService {
     const token = randomBytes(32).toString('hex');
     const expires = new Date(Date.now() + 60 * 60 * 1000); // 1 hora
 
+    // En la base va el HASH del token: quien lea la tabla (un backup, un
+    // volcado) no puede usarlo para cambiar contraseñas ajenas.
     await this.userRepository.update(user.id, {
-      reset_token: token,
+      reset_token: hashResetToken(token),
       reset_token_expires: expires,
     });
 
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim();
     const resetLink = `${frontendUrl}/reset-password?token=${token}`;
 
-    await this.emailService.sendPasswordReset({ to: user.email, name: user.name, resetLink });
+    // Sin await: si el email existe, esperar al SMTP hacía la respuesta
+    // notoriamente más lenta y delataba qué cuentas están registradas.
+    void this.emailService
+      .sendPasswordReset({ to: user.email, name: user.name, resetLink })
+      .catch(() => undefined);
   }
 
   async resetPassword(token: string, newPassword: string): Promise<void> {
@@ -448,7 +459,7 @@ export class AuthService {
       .createQueryBuilder('user')
       .addSelect('user.reset_token')
       .addSelect('user.reset_token_expires')
-      .where('user.reset_token = :token', { token })
+      .where('user.reset_token = :token', { token: hashResetToken(token) })
       .getOne();
 
     if (!user || !user.reset_token_expires || user.reset_token_expires < new Date()) {
@@ -458,14 +469,21 @@ export class AuthService {
     const salt = await bcrypt.genSalt();
     const hashedPassword = await bcrypt.hash(newPassword, salt);
 
+    // Un solo uso (se borra el token) y se cortan TODAS las sesiones abiertas:
+    // si alguien reseteó porque le robaron la cuenta, el ladrón queda afuera.
     await this.userRepository.update(user.id, {
       password: hashedPassword,
       reset_token: null,
       reset_token_expires: null,
+      tokens_valid_after: new Date(),
     });
+    await this.refreshTokenRepository.delete({ user_id: user.id });
   }
 
-  async changePassword(user: User, dto: ChangePasswordDto): Promise<void> {
+  async changePassword(
+    user: User,
+    dto: ChangePasswordDto,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const fullUser = await this.userRepository
       .createQueryBuilder('user')
       .addSelect('user.password')
@@ -478,7 +496,13 @@ export class AuthService {
 
     const salt = await bcrypt.genSalt();
     fullUser.password = await bcrypt.hash(dto.newPassword, salt);
+    // Cambiar la contraseña cierra todas las sesiones (incluidas las de un
+    // posible ladrón) y le devuelve a ESTE dispositivo un par nuevo para que
+    // siga adentro.
+    fullUser.tokens_valid_after = new Date();
     await this.userRepository.save(fullUser);
+    await this.refreshTokenRepository.delete({ user_id: fullUser.id });
+    return this.generateTokens(fullUser);
   }
 
   /**
@@ -520,6 +544,7 @@ export class AuthService {
         `UPDATE users SET
            email = $2, name = 'Cuenta eliminada', password = $3, plan = 'free', plan_expires_at = NULL,
            reset_token = NULL, reset_token_expires = NULL, push_token = NULL,
+           tokens_valid_after = now(),
            phone = NULL, whatsapp_opt_in = false,
            avatar_url = NULL, avatar_public_id = NULL, avatar_color = NULL,
            cover_url = NULL, cover_public_id = NULL,

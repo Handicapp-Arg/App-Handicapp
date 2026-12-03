@@ -38,6 +38,8 @@ export class EventsController {
   @Post()
   @RequirePermission('events', 'create')
   @UseInterceptors(FilesInterceptor('photos', 10, {
+    // Sin límite de tamaño, multer aceptaba archivos de cualquier peso en memoria.
+    limits: { fileSize: 20 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
       const allowed = /^(image\/(jpeg|png|webp|gif)|application\/pdf)$/;
       cb(null, allowed.test(file.mimetype));

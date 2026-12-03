@@ -4,10 +4,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { User } from './user.entity';
+import { tokenVigente } from './token-vigente';
 
 interface JwtPayload {
   sub: string;
   role: string;
+  iat?: number;
 }
 
 @Injectable()
@@ -23,6 +25,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       secretOrKey: secret,
+      algorithms: ['HS256'],
     });
   }
 
@@ -31,7 +34,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       where: { id: payload.sub },
     });
 
-    if (!user) {
+    // Sesiones cortadas por cambio/reseteo de contraseña o borrado de cuenta.
+    if (!user || !tokenVigente(payload.iat, user.tokens_valid_after)) {
       throw new UnauthorizedException();
     }
 

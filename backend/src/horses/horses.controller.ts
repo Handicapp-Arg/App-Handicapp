@@ -34,6 +34,7 @@ import { CreateWeightRecordDto } from './dto/create-weight-record.dto';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from '../auth/user.entity';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { imagenesYPdf, soloImagenes } from '../common/archivos';
 
 @ApiTags('horses')
 @ApiBearerAuth()
@@ -130,7 +131,7 @@ export class HorsesController {
 
   @Post(':id/documents')
   @RequirePermission('horses', 'update')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 20 * 1024 * 1024 }, fileFilter: imagenesYPdf }))
   uploadDocument(
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
@@ -231,7 +232,7 @@ export class HorsesController {
 
   @Post(':id/image')
   @RequirePermission('horses', 'update')
-  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 15 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 15 * 1024 * 1024 }, fileFilter: soloImagenes }))
   uploadImage(
     @Param('id') id: string,
     @UploadedFile(

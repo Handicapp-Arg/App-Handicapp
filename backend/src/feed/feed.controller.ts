@@ -12,6 +12,7 @@ import { FeedQueryDto } from './dto/feed-query.dto';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from '../auth/user.entity';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { esImagen } from '../common/archivos';
 
 @ApiTags('feed')
 @ApiBearerAuth()
@@ -25,7 +26,8 @@ export class FeedController {
   @UseInterceptors(FilesInterceptor('media', 4, {
     limits: { fileSize: 100 * 1024 * 1024 },
     fileFilter: (_req, file, cb) =>
-      cb(null, file.mimetype.startsWith('image/') || file.mimetype.startsWith('video/')),
+      // image/* a secas dejaba pasar SVG (con scripts); solo fotos y video.
+      cb(null, esImagen(file.mimetype) || /^video\/(mp4|quicktime|webm|3gpp)$/i.test(file.mimetype)),
   }))
   create(
     @Body(new ValidationPipe({ transform: true })) dto: CreatePostDto,

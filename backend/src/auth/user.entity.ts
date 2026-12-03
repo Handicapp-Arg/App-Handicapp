@@ -40,6 +40,15 @@ export class User {
   @Column({ type: 'timestamptz', nullable: true })
   reset_token_expires: Date | null;
 
+  /**
+   * Los access tokens emitidos ANTES de este instante dejan de valer (cambio o
+   * reseteo de contraseña, borrado de cuenta). El JWT dura 15 minutos y no se
+   * puede revocar de otra forma: sin esto, un token robado seguía sirviendo
+   * después de que el dueño cambiara la contraseña.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  tokens_valid_after: Date | null;
+
   @Column({ type: 'varchar', nullable: true })
   push_token: string | null;
 
@@ -100,6 +109,7 @@ export class User {
       password,
       reset_token,
       reset_token_expires,
+      tokens_valid_after,
       push_token,
       avatar_public_id,
       cover_public_id,
