@@ -51,6 +51,7 @@ export class MedicalRemindersService {
          JOIN horses h ON h.id = mr.horse_id
          JOIN users u ON u.id = h.owner_id
         WHERE mr.next_due IS NOT NULL
+          AND mr.voided_at IS NULL
           AND mr.next_due >= $1
           AND mr.next_due <= $2
           AND h.deleted_at IS NULL

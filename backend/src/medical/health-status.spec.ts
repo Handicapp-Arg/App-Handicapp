@@ -55,3 +55,16 @@ describe('health-status (espejo de packages/shared/src/sanidad.ts)', () => {
     expect(resumenLibreta(resolverLibreta([], hoy))).toEqual({ status: 'sin_datos', name: null, next_due: null, faltan: 5 });
   });
 });
+
+describe('libreta: registros anulados', () => {
+  it('un registro anulado no cumple la enfermedad ni cuenta para vencimientos', () => {
+    const hoy = '2026-09-23';
+    const filas = resolverLibreta([
+      { type: 'vacuna', name: 'Influenza', date: '2026-09-01', next_due: '2026-12-01', voided_at: '2026-09-02T10:00:00Z' },
+      { type: 'vacuna', name: 'Influenza', date: '2026-01-01', next_due: '2026-04-01' },
+    ], hoy);
+    const influenza = filas.find((f) => f.key === 'influenza')!;
+    expect(influenza.status).toBe('rojo');
+    expect(influenza.next_due).toBe('2026-04-01');
+  });
+});

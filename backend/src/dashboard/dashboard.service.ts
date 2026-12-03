@@ -446,6 +446,7 @@ export class DashboardService {
       this.medicalRepository
         .createQueryBuilder('m')
         .where('m.horse_id IN (:...ids)', { ids: horseIds })
+        .andWhere('m.voided_at IS NULL')
         .andWhere('m.next_due IS NOT NULL')
         .andWhere('m.next_due >= :today', { today })
         .andWhere('m.next_due <= :in30Days', { in30Days: in30DaysISO })

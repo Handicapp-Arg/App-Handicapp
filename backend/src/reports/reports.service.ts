@@ -98,6 +98,7 @@ export class ReportsService {
         `SELECT horse_id, type, name, date::text AS date, next_due::text AS next_due
            FROM medical_records
           WHERE horse_id = ANY($1::uuid[]) AND type = ANY($2::text[])
+            AND voided_at IS NULL
           ORDER BY date DESC`,
         [horseIds, [...TIPOS_LIBRETA]],
       );
@@ -193,6 +194,7 @@ export class ReportsService {
          FROM medical_records m
          JOIN horses h ON h.id = m.horse_id
         WHERE m.horse_id = ANY($1::uuid[])
+          AND m.voided_at IS NULL
           AND m.next_due IS NOT NULL
           AND m.next_due >= CURRENT_DATE
           AND m.next_due <= CURRENT_DATE + INTERVAL '30 days'

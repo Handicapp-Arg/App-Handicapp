@@ -53,6 +53,7 @@ export class SearchService {
       accessibleHorseIds.length
         ? this.medicalRepo.createQueryBuilder('m')
           .where('m.horse_id IN (:...ids)', { ids: accessibleHorseIds })
+          .andWhere('m.voided_at IS NULL')
           .andWhere('(m.name ILIKE :p OR m.notes ILIKE :p OR m.brand ILIKE :p)', { p: pattern })
           .orderBy('m.date', 'DESC')
           .take(10)

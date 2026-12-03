@@ -1,13 +1,17 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { In, IsNull, Repository } from 'typeorm';
 import { MedicalRecord, MedicalRecordType } from './medical-record.entity';
+import {
+  MedicalRecordAudit, type AccionAuditoriaMedica, type CambiosAuditoria,
+} from './medical-record-audit.entity';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
+import { UpdateMedicalRecordDto } from './dto/update-medical-record.dto';
 import { User } from '../auth/user.entity';
 import { Horse } from '../horses/horse.entity';
 import { HorseUser } from '../horses/horse-user.entity';
 import { PlansService } from '../plans/plans.service';
+import { PdfLibreta, fechaPdf, quienCargo } from './libreta-pdf';
 
 const TYPE_LABELS: Record<string, string> = {
   vacuna: 'Vacunas',
@@ -30,11 +34,56 @@ export { healthStatusFromNextDue, SANITARY_DISEASES, TIPOS_LIBRETA, type HealthS
 /** Los mismos tipos, como enum de TypeORM para las consultas `In(...)`. */
 const TIPOS_LIBRETA_ENUM = TIPOS_LIBRETA.map((t) => t as MedicalRecordType);
 
+/** Campos del registro que se auditan en cada alta y edición. */
+const CAMPOS_AUDITADOS = ['type', 'name', 'date', 'next_due', 'brand', 'batch', 'notes'] as const;
+
+/** Motivo de las anulaciones que llegan por el `DELETE` de las apps viejas. */
+export const MOTIVO_SIN_DETALLE = 'Anulado sin detalle (versión anterior de la app)';
+
+/**
+ * Quién puede editar o anular un registro de la libreta: quien lo cargó, el
+ * dueño del caballo o un admin de la plataforma. Jinete y peón NUNCA, aunque
+ * lo hayan cargado ellos: la libreta es un documento sanitario y el equipo
+ * operativo puede sumar registros, no corregirlos ni sacarlos.
+ */
+export function puedeModificarRegistro(
+  user: Pick<User, 'id' | 'role'>,
+  horse: Pick<Horse, 'owner_id'>,
+  record: Pick<MedicalRecord, 'recorded_by'>,
+): boolean {
+  if (user.role === 'jinete' || user.role === 'peon') return false;
+  return user.role === 'admin' || horse.owner_id === user.id || record.recorded_by === user.id;
+}
+
+/**
+ * Libreta sanitaria: si no vino next_due, se auto-calcula según la vigencia
+ * oficial de la enfermedad (AIE 60d, Encefalomielitis 365d, Influenza 90d,
+ * Tétanos 365d, Desparasitación 180d). Incluye `desparasitacion`, que tiene
+ * tipo propio: sin esto se guardaba sin vencimiento y la libreta la seguía
+ * mostrando en rojo aunque estuviera hecha.
+ *
+ * Una vacuna combinada ("Triple: tétanos, influenza y encefalomielitis")
+ * coincide con varias enfermedades de vigencias distintas. Se toma la MÁS
+ * CORTA, no la primera de la lista: con la primera, la libreta mostraba ese
+ * mismo registro en la fila de Influenza —que se revacuna a los 90 días— con
+ * el vencimiento a 365 de la encefalomielitis, o sea verde durante un año a
+ * una vacuna vencida. Ante la duda, se avisa antes.
+ */
+function vencimientoAutomatico(type: MedicalRecordType, name: string, date: string): string | null {
+  if (!TIPOS_LIBRETA_ENUM.includes(type)) return null;
+  const vigencias = SANITARY_DISEASES
+    .filter((d) => d.match.test(name ?? ''))
+    .map((d) => d.validityDays);
+  return vigencias.length ? sumarDias(date, Math.min(...vigencias)) : null;
+}
+
 @Injectable()
 export class MedicalService {
   constructor(
     @InjectRepository(MedicalRecord)
     private readonly recordRepository: Repository<MedicalRecord>,
+    @InjectRepository(MedicalRecordAudit)
+    private readonly auditRepository: Repository<MedicalRecordAudit>,
     @InjectRepository(Horse)
     private readonly horseRepository: Repository<Horse>,
     @InjectRepository(HorseUser)
@@ -46,6 +95,8 @@ export class MedicalService {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
+    // Los anulados vienen también: el historial los muestra tachados. La
+    // libreta y los vencimientos los ignoran (`resolverLibreta`).
     return this.recordRepository.find({
       where: { horse_id: horseId },
       order: { date: 'DESC' },
@@ -63,7 +114,7 @@ export class MedicalService {
   /** La libreta con el ÚNICO criterio válido (el compartido con el listado y los clientes). */
   private async libretaDe(horseId: string): Promise<FilaLibreta<MedicalRecord>[]> {
     const records = await this.recordRepository.find({
-      where: { horse_id: horseId, type: In(TIPOS_LIBRETA_ENUM) },
+      where: { horse_id: horseId, type: In(TIPOS_LIBRETA_ENUM), voided_at: IsNull() },
       order: { date: 'DESC' },
     });
     return resolverLibreta(records);
@@ -74,160 +125,203 @@ export class MedicalService {
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
 
-    // Libreta sanitaria: si no vino next_due, se auto-calcula según la vigencia
-    // oficial de la enfermedad (AIE 60d, Encefalomielitis 365d, Influenza 90d,
-    // Tétanos 365d, Desparasitación 180d). Incluye `desparasitacion`, que tiene
-    // tipo propio: sin esto se guardaba sin vencimiento y la libreta la seguía
-    // mostrando en rojo aunque estuviera hecha.
-    let nextDue = dto.next_due ?? null;
-    if (TIPOS_LIBRETA_ENUM.includes(dto.type) && !nextDue) {
-      // Una vacuna combinada ("Triple: tétanos, influenza y encefalomielitis")
-      // coincide con varias enfermedades de vigencias distintas. Se toma la MÁS
-      // CORTA, no la primera de la lista: con la primera, la libreta mostraba
-      // ese mismo registro en la fila de Influenza —que se revacuna a los 90
-      // días— con el vencimiento a 365 de la encefalomielitis, o sea verde
-      // durante un año a una vacuna vencida. Ante la duda, se avisa antes.
-      const vigencias = SANITARY_DISEASES
-        .filter((d) => d.match.test(dto.name ?? ''))
-        .map((d) => d.validityDays);
-      if (vigencias.length) nextDue = sumarDias(dto.date, Math.min(...vigencias));
-    }
+    const record = this.recordRepository.create({
+      horse_id: horseId,
+      type: dto.type,
+      name: dto.name,
+      date: dto.date,
+      next_due: dto.next_due ?? vencimientoAutomatico(dto.type, dto.name, dto.date),
+      brand: dto.brand ?? null,
+      batch: dto.batch ?? null,
+      notes: dto.notes ?? null,
+      recorded_by: user.id,
+    });
 
-    return this.recordRepository.save(
-      this.recordRepository.create({
-        horse_id: horseId,
-        type: dto.type,
-        name: dto.name,
-        date: dto.date,
-        next_due: nextDue,
-        brand: dto.brand ?? null,
-        batch: dto.batch ?? null,
-        notes: dto.notes ?? null,
-        recorded_by: user.id,
-      }),
-    );
+    return this.recordRepository.manager.transaction(async (m) => {
+      const saved = await m.save(MedicalRecord, record);
+      const cambios: CambiosAuditoria = {};
+      for (const campo of CAMPOS_AUDITADOS) {
+        if (saved[campo] != null) cambios[campo] = { antes: null, despues: saved[campo] };
+      }
+      await m.save(MedicalRecordAudit, this.auditoria(saved, 'alta', user, cambios));
+      return saved;
+    });
   }
 
-  async remove(horseId: string, recordId: string, user: User): Promise<void> {
+  /**
+   * Corrección de un registro. Mismo permiso que anular: quien lo cargó, el
+   * dueño del caballo o un admin. Un anulado no se edita.
+   */
+  async update(horseId: string, recordId: string, dto: UpdateMedicalRecordDto, user: User): Promise<MedicalRecord> {
+    const { record } = await this.registroModificable(horseId, recordId, user, 'editar');
+
+    const cambios: CambiosAuditoria = {};
+    for (const campo of CAMPOS_AUDITADOS) {
+      const nuevo = dto[campo];
+      if (nuevo === undefined) continue;
+      const antes = record[campo] ?? null;
+      if (nuevo === antes) continue;
+      cambios[campo] = { antes, despues: nuevo };
+      (record as unknown as Record<string, unknown>)[campo] = nuevo;
+    }
+    if (Object.keys(cambios).length === 0) return record;
+
+    return this.recordRepository.manager.transaction(async (m) => {
+      const saved = await m.save(MedicalRecord, record);
+      await m.save(MedicalRecordAudit, this.auditoria(saved, 'edicion', user, cambios));
+      return saved;
+    });
+  }
+
+  /**
+   * Anula un registro: no se borra. Queda en el historial, tachado, con el
+   * motivo, quién y cuándo, y deja de contar para la libreta y los avisos.
+   */
+  async anular(horseId: string, recordId: string, motivo: string, user: User): Promise<MedicalRecord> {
+    const { record } = await this.registroModificable(horseId, recordId, user, 'anular');
+
+    record.voided_at = new Date();
+    record.voided_by = user.id;
+    record.void_reason = motivo;
+
+    return this.recordRepository.manager.transaction(async (m) => {
+      const saved = await m.save(MedicalRecord, record);
+      await m.save(
+        MedicalRecordAudit,
+        this.auditoria(saved, 'anulacion', user, {
+          voided_at: { antes: null, despues: saved.voided_at },
+          void_reason: { antes: null, despues: motivo },
+        }),
+      );
+      return saved;
+    });
+  }
+
+  /**
+   * `DELETE` se conserva para las versiones de la app que ya están
+   * instaladas, pero ya no borra: anula con el motivo que venga o uno genérico.
+   */
+  async remove(horseId: string, recordId: string, user: User, motivo?: string): Promise<void> {
+    await this.anular(horseId, recordId, motivo?.trim() || MOTIVO_SIN_DETALLE, user);
+  }
+
+  /** Historial de cambios de un registro (alta, ediciones, anulación). */
+  async getAuditoria(horseId: string, recordId: string, user: User): Promise<MedicalRecordAudit[]> {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
-    // La libreta sanitaria es un documento: el equipo operativo (jinete, peón)
-    // puede cargar, pero no borrar lo que cargó el veterinario o el dueño.
-    if (user.role === 'jinete' || user.role === 'peon') {
-      throw new ForbiddenException('No podés borrar registros de la libreta sanitaria');
-    }
+    const record = await this.recordRepository.findOne({ where: { id: recordId, horse_id: horseId } });
+    if (!record) throw new NotFoundException('Registro no encontrado');
+    return this.auditRepository.find({
+      where: { record_id: recordId },
+      order: { created_at: 'ASC' },
+    });
+  }
+
+  /** Carga el registro y verifica que este usuario pueda editarlo o anularlo. */
+  private async registroModificable(
+    horseId: string,
+    recordId: string,
+    user: User,
+    accion: 'editar' | 'anular',
+  ): Promise<{ horse: Horse; record: MedicalRecord }> {
+    const horse = await this.horseRepository.findOne({ where: { id: horseId } });
+    if (!horse) throw new NotFoundException('Caballo no encontrado');
+    await this.assertAccess(horse, user);
 
     const record = await this.recordRepository.findOne({ where: { id: recordId, horse_id: horseId } });
     if (!record) throw new NotFoundException('Registro no encontrado');
-    await this.recordRepository.remove(record);
+
+    if (!puedeModificarRegistro(user, horse, record)) {
+      throw new ForbiddenException(
+        user.role === 'jinete' || user.role === 'peon'
+          ? `No podés ${accion} registros de la libreta sanitaria`
+          : `Solo quien cargó el registro, el dueño del caballo o un administrador lo pueden ${accion}`,
+      );
+    }
+    if (record.voided_at) {
+      throw new BadRequestException('Este registro ya está anulado');
+    }
+    return { horse, record };
   }
 
+  private auditoria(
+    record: MedicalRecord,
+    action: AccionAuditoriaMedica,
+    user: User,
+    changes: CambiosAuditoria,
+  ): MedicalRecordAudit {
+    return this.auditRepository.create({
+      record_id: record.id,
+      horse_id: record.horse_id,
+      action,
+      user_id: user.id,
+      user_name: user.name ?? null,
+      changes,
+    });
+  }
+
+  /**
+   * Libreta sanitaria en PDF: identificación del caballo (microchip, RENSPA,
+   * reseña), dueño, estado de cada enfermedad oficial y los registros vigentes
+   * con quién los cargó y su matrícula si es veterinario. Los anulados no van.
+   */
   async generateMedicalPdf(horseId: string, user: User): Promise<{ pdf: Uint8Array; filename: string }> {
     const horse = await this.horseRepository.findOne({
       where: { id: horseId },
-      relations: ['owner', 'establishment'],
+      relations: ['owner', 'establishment', 'breed'],
     });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
 
     const records = await this.recordRepository.find({
-      where: { horse_id: horseId },
+      where: { horse_id: horseId, voided_at: IsNull() },
       order: { date: 'DESC' },
     });
+    const libreta = resolverLibreta(records);
+    const renspa = await this.renspaDe(horse);
 
-    const pdfDoc = await PDFDocument.create();
-    const page = pdfDoc.addPage([595, 842]);
-    const { width, height } = page.getSize();
-    const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const doc = await PdfLibreta.crear('Libreta sanitaria');
+    doc.cabecera(horse.name);
+    doc.identificacion(horse, renspa);
 
-    const dark = rgb(0.06, 0.12, 0.24);
-    const gray = rgb(0.42, 0.45, 0.50);
-    const white = rgb(1, 1, 1);
-    const green = rgb(0.05, 0.5, 0.24);
-
-    // Header
-    page.drawRectangle({ x: 0, y: height - 90, width, height: 90, color: dark });
-    page.drawText('HandicApp', { x: 40, y: height - 38, size: 22, font: boldFont, color: white });
-    page.drawText('Historial médico', { x: 40, y: height - 62, size: 11, font: regularFont, color: rgb(0.7, 0.75, 0.85) });
-
-    const horseName = horse.name;
-    const nameW = boldFont.widthOfTextAtSize(horseName, 16);
-    page.drawText(horseName, { x: width - 40 - nameW, y: height - 42, size: 16, font: boldFont, color: white });
-    const dateStr = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-    const dateW = regularFont.widthOfTextAtSize(dateStr, 9);
-    page.drawText(dateStr, { x: width - 40 - dateW, y: height - 62, size: 9, font: regularFont, color: rgb(0.6, 0.7, 0.9) });
-
-    let y = height - 110;
-
-    // Datos del caballo
-    if (horse.owner?.name) {
-      page.drawText('Propietario:', { x: 40, y, size: 9, font: regularFont, color: gray });
-      page.drawText(horse.owner.name, { x: 120, y, size: 9, font: boldFont, color: dark });
-      y -= 14;
-    }
-    if (horse.establishment?.name) {
-      page.drawText('Establecimiento:', { x: 40, y, size: 9, font: regularFont, color: gray });
-      page.drawText(horse.establishment.name, { x: 120, y, size: 9, font: boldFont, color: dark });
-      y -= 14;
+    doc.titulo('Estado sanitario');
+    for (const fila of libreta) {
+      doc.filaEstado(fila.name, fila.status, fila.next_due);
+      if (fila.last) doc.detalle(`${fila.last.name} · aplicada el ${fechaPdf(fila.last.date)} · ${quienCargo(fila.last.recorder)}`);
     }
 
-    y -= 10;
-    page.drawLine({ start: { x: 40, y }, end: { x: width - 40, y }, thickness: 0.5, color: rgb(0.88, 0.88, 0.88) });
-    y -= 18;
-
-    if (records.length === 0) {
-      page.drawText('Sin registros médicos.', { x: 40, y, size: 11, font: regularFont, color: gray });
-    }
-
-    // Agrupar por tipo
-    const groups = Object.values(MedicalRecordType).map((type) => ({
-      type,
-      label: TYPE_LABELS[type] ?? type,
-      items: records.filter((r) => r.type === type),
-    })).filter((g) => g.items.length > 0);
-
-    for (const group of groups) {
-      if (y < 120) break;
-
-      // Encabezado de sección
-      page.drawRectangle({ x: 40, y: y - 4, width: width - 80, height: 20, color: rgb(0.95, 0.97, 1) });
-      page.drawText(group.label.toUpperCase(), { x: 44, y: y + 3, size: 9, font: boldFont, color: dark });
-      y -= 24;
-
-      for (const rec of group.items) {
-        if (y < 80) break;
-        const dateFormatted = new Date(rec.date + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-        page.drawText(rec.name, { x: 44, y, size: 10, font: boldFont, color: dark, maxWidth: 260 });
-        page.drawText(dateFormatted, { x: 320, y, size: 9, font: regularFont, color: gray });
-        if (rec.next_due) {
-          const nextFormatted = new Date(rec.next_due + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-          page.drawText(`Próxima: ${nextFormatted}`, { x: 400, y, size: 9, font: regularFont, color: green });
-        }
-        y -= 14;
-        if (rec.brand || rec.batch) {
-          const detail = [rec.brand && `Marca: ${rec.brand}`, rec.batch && `Lote: ${rec.batch}`].filter(Boolean).join(' · ');
-          page.drawText(detail, { x: 44, y, size: 8, font: regularFont, color: gray });
-          y -= 12;
-        }
-        if (rec.notes) {
-          page.drawText(rec.notes, { x: 44, y, size: 8, font: regularFont, color: gray, maxWidth: 500 });
-          y -= 12;
-        }
-        y -= 4;
-        page.drawLine({ start: { x: 44, y }, end: { x: width - 44, y }, thickness: 0.3, color: rgb(0.93, 0.93, 0.93) });
-        y -= 10;
+    doc.titulo('Registros vigentes');
+    if (records.length === 0) doc.detalle('Sin registros sanitarios cargados.');
+    const grupos = Object.values(MedicalRecordType)
+      .map((type) => ({ label: TYPE_LABELS[type] ?? type, items: records.filter((r) => r.type === type) }))
+      .filter((g) => g.items.length > 0);
+    for (const g of grupos) {
+      doc.subtitulo(g.label);
+      for (const rec of g.items) {
+        doc.registro(rec.name, fechaPdf(rec.date), rec.next_due ? `Próxima: ${fechaPdf(rec.next_due)}` : null);
+        const extra = [rec.brand && `Marca: ${rec.brand}`, rec.batch && `Lote: ${rec.batch}`].filter(Boolean).join(' · ');
+        if (extra) doc.detalle(extra);
+        doc.detalle(quienCargo(rec.recorder));
+        if (rec.notes) doc.detalle(rec.notes);
+        doc.separador();
       }
-
-      y -= 8;
     }
 
-    page.drawText('Generado con HandicApp', { x: 40, y: 24, size: 8, font: regularFont, color: rgb(0.75, 0.75, 0.75) });
-
-    const pdfBytes = await pdfDoc.save();
+    doc.pie('Libreta sanitaria emitida con HandicApp. Registro de apoyo: no reemplaza la Libreta Sanitaria Equina de SENASA.');
     const safeName = horse.name.replace(/[^a-zA-Z0-9]/g, '_');
-    return { pdf: pdfBytes, filename: `historial-medico-${safeName}.pdf` };
+    return { pdf: await doc.guardar(), filename: `libreta-sanitaria-${safeName}.pdf` };
+  }
+
+  /** RENSPA propio del caballo, o el de su caballeriza. */
+  private async renspaDe(horse: Horse): Promise<string | null> {
+    if (horse.renspa) return horse.renspa;
+    if (!horse.organization_id) return null;
+    const rows: { renspa: string | null }[] = await this.horseRepository.query(
+      `SELECT renspa FROM organizations WHERE id = $1`,
+      [horse.organization_id],
+    );
+    return rows[0]?.renspa ?? null;
   }
 
   /**
@@ -238,7 +332,7 @@ export class MedicalService {
   async generateHealthCertificatePdf(horseId: string, user: User): Promise<{ pdf: Uint8Array; filename: string }> {
     const horse = await this.horseRepository.findOne({
       where: { id: horseId },
-      relations: ['owner', 'establishment'],
+      relations: ['owner', 'establishment', 'breed'],
     });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
@@ -254,102 +348,28 @@ export class MedicalService {
 
     // La misma libreta que ven la app y el listado: un certificado no puede decir otra cosa.
     const diseases = await this.libretaDe(horseId);
+    const renspa = await this.renspaDe(horse);
 
-    const STATUS_LABEL: Record<HealthStatus, string> = {
-      verde: 'Vigente',
-      amarillo: 'Por vencer',
-      rojo: 'Vencido',
-      sin_datos: 'Sin registro',
-    };
+    const doc = await PdfLibreta.crear('Certificado de libreta sanitaria');
+    doc.cabecera(horse.name);
+    doc.identificacion(horse, renspa);
 
-    const pdfDoc = await PDFDocument.create();
-    const page = pdfDoc.addPage([595, 842]);
-    const { width, height } = page.getSize();
-    const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    const regularFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    doc.titulo('Estado sanitario');
+    for (const d of diseases) doc.filaEstado(d.name, d.status, d.next_due);
 
-    const dark = rgb(0.06, 0.12, 0.24);
-    const gray = rgb(0.42, 0.45, 0.50);
-    const white = rgb(1, 1, 1);
-    const green = rgb(0.05, 0.5, 0.24);
-    const amber = rgb(0.72, 0.45, 0.05);
-    const red = rgb(0.72, 0.11, 0.11);
-    const statusColor = (s: HealthStatus) => (s === 'verde' ? green : s === 'amarillo' ? amber : s === 'sin_datos' ? gray : red);
-
-    // Header (clon del historial médico)
-    page.drawRectangle({ x: 0, y: height - 90, width, height: 90, color: dark });
-    page.drawText('HandicApp', { x: 40, y: height - 38, size: 22, font: boldFont, color: white });
-    page.drawText('Certificado oficial de libreta sanitaria', { x: 40, y: height - 62, size: 11, font: regularFont, color: rgb(0.7, 0.75, 0.85) });
-
-    const horseName = horse.name;
-    const nameW = boldFont.widthOfTextAtSize(horseName, 16);
-    page.drawText(horseName, { x: width - 40 - nameW, y: height - 42, size: 16, font: boldFont, color: white });
-    const dateStr = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-    const dateW = regularFont.widthOfTextAtSize(dateStr, 9);
-    page.drawText(dateStr, { x: width - 40 - dateW, y: height - 62, size: 9, font: regularFont, color: rgb(0.6, 0.7, 0.9) });
-
-    let y = height - 110;
-
-    // Datos del caballo
-    if (horse.owner?.name) {
-      page.drawText('Propietario:', { x: 40, y, size: 9, font: regularFont, color: gray });
-      page.drawText(horse.owner.name, { x: 130, y, size: 9, font: boldFont, color: dark });
-      y -= 14;
-    }
-    if (horse.establishment?.name) {
-      page.drawText('Establecimiento:', { x: 40, y, size: 9, font: regularFont, color: gray });
-      page.drawText(horse.establishment.name, { x: 130, y, size: 9, font: boldFont, color: dark });
-      y -= 14;
-    }
-
-    y -= 10;
-    page.drawLine({ start: { x: 40, y }, end: { x: width - 40, y }, thickness: 0.5, color: rgb(0.88, 0.88, 0.88) });
-    y -= 24;
-
-    // Estado sanitario por enfermedad
-    page.drawText('ESTADO SANITARIO', { x: 40, y, size: 10, font: boldFont, color: dark });
-    y -= 20;
-    for (const d of diseases) {
-      const label = STATUS_LABEL[d.status];
-      const color = statusColor(d.status);
-      page.drawText(d.name, { x: 44, y, size: 11, font: boldFont, color: dark });
-      page.drawText(label, { x: 260, y, size: 10, font: boldFont, color });
-      if (d.next_due) {
-        const nextFormatted = new Date(d.next_due + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-        page.drawText(`Vence: ${nextFormatted}`, { x: 400, y, size: 9, font: regularFont, color: gray });
-      }
-      y -= 16;
-      page.drawLine({ start: { x: 44, y: y + 4 }, end: { x: width - 44, y: y + 4 }, thickness: 0.3, color: rgb(0.93, 0.93, 0.93) });
-      y -= 8;
-    }
-
-    // Bloque del veterinario emisor (matrícula)
-    y -= 20;
-    page.drawRectangle({ x: 40, y: y - 66, width: width - 80, height: 82, color: rgb(0.95, 0.97, 1) });
-    page.drawText('EMITIDO POR', { x: 52, y: y - 2, size: 9, font: boldFont, color: dark });
-    let vy = y - 20;
-    page.drawText(`Veterinario: ${user.name}`, { x: 52, y: vy, size: 10, font: boldFont, color: dark });
-    vy -= 15;
-    page.drawText(`Matrícula: ${user.vet_license_number ?? '—'}`, { x: 52, y: vy, size: 9, font: regularFont, color: gray });
-    if (user.vet_province) {
-      page.drawText(`Provincia: ${user.vet_province}`, { x: 300, y: vy, size: 9, font: regularFont, color: gray });
-    }
-    vy -= 15;
-    const emitStr = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' });
-    page.drawText(`Fecha de emisión: ${emitStr}`, { x: 52, y: vy, size: 9, font: regularFont, color: gray });
+    doc.firma({
+      nombre: user.name,
+      matricula: user.vet_license_number ?? null,
+      provincia: user.vet_province ?? null,
+    });
 
     // Aclaración legal: este PDF es un registro de apoyo. Para tránsito y eventos
     // SENASA exige la Libreta Sanitaria Equina / Pasaporte, el certificado AIE
     // oficial (Res. 633/2024) y el DT-e.
-    page.drawText(
-      'Registro de apoyo. No reemplaza la Libreta Sanitaria Equina, el certificado oficial de AIE ni el DT-e de SENASA.',
-      { x: 40, y: 38, size: 7.5, font: regularFont, color: gray },
-    );
-    page.drawText('Certificado generado con HandicApp', { x: 40, y: 24, size: 8, font: regularFont, color: rgb(0.75, 0.75, 0.75) });
+    doc.pie('Registro de apoyo. No reemplaza la Libreta Sanitaria Equina, el certificado oficial de AIE ni el DT-e de SENASA.');
 
-    const pdfBytes = await pdfDoc.save();
     const safeName = horse.name.replace(/[^a-zA-Z0-9]/g, '_');
-    return { pdf: pdfBytes, filename: `certificado-sanitario-${safeName}.pdf` };
+    return { pdf: await doc.guardar(), filename: `certificado-sanitario-${safeName}.pdf` };
   }
 
   /** La regla única de acceso a un caballo (common/acceso-caballo.ts), sin copia. */

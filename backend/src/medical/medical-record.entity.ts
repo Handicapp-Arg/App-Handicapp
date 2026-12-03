@@ -61,4 +61,22 @@ export class MedicalRecord {
 
   @CreateDateColumn()
   created_at: Date;
+
+  // ─── Anulación ───
+  // La libreta es un documento sanitario: un registro no se borra, se ANULA.
+  // Queda tachado en el historial con el motivo, quién y cuándo, y deja de
+  // contar para la libreta y los vencimientos (ver `resolverLibreta`).
+
+  @Column({ type: 'timestamptz', nullable: true })
+  voided_at: Date | null;
+
+  @Column('uuid', { nullable: true })
+  voided_by: string | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true, eager: true })
+  @JoinColumn({ name: 'voided_by' })
+  voider: User | null;
+
+  @Column({ type: 'text', nullable: true })
+  void_reason: string | null;
 }

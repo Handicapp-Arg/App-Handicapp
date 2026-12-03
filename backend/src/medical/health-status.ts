@@ -137,6 +137,11 @@ export interface RegistroLibreta {
   name: string;
   date: string | Date;
   next_due?: string | Date | null;
+  /**
+   * Registro ANULADO (no se borra: queda tachado en el historial). Un
+   * anulado no cumple ninguna enfermedad ni cuenta para vencimientos.
+   */
+  voided_at?: string | Date | null;
 }
 
 /**
@@ -174,7 +179,7 @@ export function resolverLibreta<R extends RegistroLibreta>(
 ): FilaLibreta<R>[] {
   const tipos: readonly string[] = TIPOS_LIBRETA;
   const candidatos = (registros ?? [])
-    .filter((r) => tipos.includes(r.type))
+    .filter((r) => tipos.includes(r.type) && !r.voided_at)
     // Copia ordenada por fecha DESC: no se confía en el orden con que llegan.
     .sort((a, b) => (soloDia(b.date) ?? '').localeCompare(soloDia(a.date) ?? ''));
 
