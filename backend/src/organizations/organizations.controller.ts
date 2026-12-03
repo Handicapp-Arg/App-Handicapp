@@ -11,6 +11,7 @@ import { RequireOrgMembership } from '../common/decorators/require-org-membershi
 import { OrgMembershipGuard } from '../common/guards/org-membership.guard';
 import { User } from '../auth/user.entity';
 import type { OrgMemberRole } from './organization-member.entity';
+import { IsRenspa, NormalizarRenspa } from '../common/validadores';
 
 class CreateInvitationDto {
   @IsEmail()
@@ -23,6 +24,14 @@ class CreateInvitationDto {
 class ChangeRoleDto {
   @IsIn(['admin', 'staff', 'owner_role', 'vet', 'encargado', 'jinete', 'peon'])
   role_in_org: OrgMemberRole;
+}
+
+class UpdateOrganizationDto {
+  /** RENSPA del establecimiento. `null` o `''` lo borra. */
+  @IsOptional()
+  @NormalizarRenspa()
+  @IsRenspa()
+  renspa?: string | null;
 }
 
 class CreateJoinRequestDto {
@@ -55,6 +64,16 @@ export class OrganizationsController {
   @RequireOrgMembership()
   getById(@Param('id') id: string, @GetUser() user: User) {
     return this.service.getOrgById(id, user);
+  }
+
+  /** Datos del establecimiento que edita su admin (hoy, el RENSPA). */
+  @Patch(':id')
+  @RequireOrgMembership({ admin: true })
+  update(
+    @Param('id') id: string,
+    @Body(ValidationPipe) dto: UpdateOrganizationDto,
+  ) {
+    return this.service.updateOrganization(id, dto);
   }
 
   // ─── Miembros ───

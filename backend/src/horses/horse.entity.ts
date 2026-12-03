@@ -53,8 +53,15 @@ export class Horse {
   @Column('uuid', { nullable: true })
   organization_id: string | null;
 
+  // Microchip ISO 11784/11785 (15 dígitos), único: un chip identifica a UN
+  // caballo. Validación en `common/identificacion.ts`.
   @Column({ type: 'varchar', length: 15, nullable: true, unique: true })
   microchip: string | null;
+
+  // RENSPA del lugar donde está el caballo (radicación), con el formato de
+  // SENASA `NN.NNN.N.NNNNN/NN`. Si es null, vale el de su caballeriza.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  renspa: string | null;
 
   @Column({ type: 'uuid', unique: true, nullable: true })
   public_token: string | null;
@@ -148,4 +155,13 @@ export class Horse {
     /** Cuántas enfermedades de la libreta no tienen NINGÚN registro. */
     faltan: number;
   } | null;
+
+  /** RENSPA de la caballeriza del caballo (solo en la ficha). No es columna. */
+  organizacion_renspa?: string | null;
+
+  /**
+   * Para el jinete: la tarea Entrenamiento de hoy todavía no está tildada.
+   * Lo adjunta el listado solo para ese rol. No es columna.
+   */
+  entrenamiento_pendiente?: boolean;
 }

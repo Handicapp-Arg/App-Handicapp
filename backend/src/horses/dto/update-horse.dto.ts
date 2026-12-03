@@ -1,4 +1,5 @@
-import { IsOptional, IsNotEmpty, IsDateString, IsUUID, IsString, IsEnum, IsInt, Min, Max, Matches, ValidateIf } from 'class-validator';
+import { IsMicrochip, IsRenspa, NormalizarMicrochip, NormalizarRenspa } from '../../common/validadores';
+import { IsOptional, IsNotEmpty, IsDateString, IsUUID, IsString, IsEnum, IsInt, Min, Max } from 'class-validator';
 
 export class UpdateHorseDto {
   @IsOptional()
@@ -14,10 +15,14 @@ export class UpdateHorseDto {
   establishment_id?: string | null;
 
   @IsOptional()
-  @ValidateIf((o) => o.microchip !== null)
-  @IsString()
-  @Matches(/^\d{15}$/, { message: 'El microchip debe tener exactamente 15 dígitos numéricos' })
+  @NormalizarMicrochip()
+  @IsMicrochip()
   microchip?: string | null;
+
+  @IsOptional()
+  @NormalizarRenspa()
+  @IsRenspa()
+  renspa?: string | null;
 
   @IsOptional()
   @IsUUID()

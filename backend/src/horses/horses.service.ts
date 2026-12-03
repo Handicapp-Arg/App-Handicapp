@@ -5,9 +5,10 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, QueryFailedError } from 'typeorm';
+import { Repository, In, IsNull, QueryFailedError } from 'typeorm';
 import { Horse } from './horse.entity';
 import { HorseUser } from './horse-user.entity';
 import { HorseMovement, MovementType } from './horse-movement.entity';
@@ -28,6 +29,11 @@ import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PlansService } from '../plans/plans.service';
 import { HorseRecordsService } from '../horse-records/horse-records.service';
 import { assertAccesoCaballo, ROLES_ORG_GESTION, puedeVerFinanzas } from '../common/acceso-caballo';
+import { diaEnZona } from '../common/fechas';
+
+/** La base frenó un microchip repetido que se coló entre el chequeo y el guardado. */
+const MICROCHIP_DUPLICADO =
+  'Ese microchip ya está registrado en otro caballo. Revisá el número: cada chip identifica a un solo caballo.';
 
 @Injectable()
 export class HorsesService implements OnModuleInit {
@@ -48,6 +54,25 @@ export class HorsesService implements OnModuleInit {
     private readonly plansService: PlansService,
     private readonly horseRecordsService: HorseRecordsService,
   ) {}
+
+  /**
+   * Un microchip identifica a UN caballo. Se busca también entre los dados de
+   * baja: la columna es única para todos y, si no, el alta fallaba con un
+   * error genérico de la base.
+   */
+  private async assertMicrochipLibre(microchip: string, exceptId?: string): Promise<void> {
+    const otro = await this.horseRepository.findOne({
+      where: { microchip },
+      select: ['id', 'deleted_at'],
+      withDeleted: true,
+    });
+    if (!otro || otro.id === exceptId) return;
+    throw new ConflictException(
+      otro.deleted_at
+        ? `El microchip ${microchip} está asociado a un caballo dado de baja. Si es el mismo animal, pedile al administrador que lo recupere.`
+        : `El microchip ${microchip} ya está registrado en otro caballo. Revisá el número: cada chip identifica a un solo caballo.`,
+    );
+  }
 
   private async logMovement(horseId: string, type: MovementType, description: string, actorId?: string): Promise<void> {
     const movement = this.movementRepository.create({
@@ -150,17 +175,7 @@ export class HorsesService implements OnModuleInit {
       );
     }
 
-    if (dto.microchip) {
-      const exists = await this.horseRepository.findOne({
-        where: { microchip: dto.microchip },
-        select: ['id'],
-      });
-      if (exists) {
-        throw new BadRequestException(
-          'Ya existe un caballo con ese microchip',
-        );
-      }
-    }
+    if (dto.microchip) await this.assertMicrochipLibre(dto.microchip);
 
     const horse = this.horseRepository.create({
       name: dto.name,
@@ -169,6 +184,7 @@ export class HorsesService implements OnModuleInit {
       establishment_id,
       organization_id,
       microchip: dto.microchip ?? null,
+      renspa: dto.renspa ?? null,
       breed_id: dto.breed_id ?? null,
       activity_id: dto.activity_id ?? null,
       sex: dto.sex ?? null,
@@ -182,9 +198,7 @@ export class HorsesService implements OnModuleInit {
     } catch (err) {
       // Race condition: unique violation slipped past the pre-check
       if (err instanceof QueryFailedError && (err as any).code === '23505') {
-        throw new BadRequestException(
-          'Ya existe un caballo con ese microchip',
-        );
+        throw new ConflictException(MICROCHIP_DUPLICADO);
       }
       throw err;
     }
@@ -213,7 +227,24 @@ export class HorsesService implements OnModuleInit {
    */
   async findAll(user: User, query: HorsesQueryDto = {}): Promise<Horse[]> {
     const horses = await this.findAllScoped(user, query);
-    return this.attachHealth(horses);
+    await this.attachHealth(horses);
+    if (user.role === 'jinete') await this.attachEntrenamientoPendiente(horses);
+    return horses;
+  }
+
+  /**
+   * Jinete: marca los caballos cuya tarea Entrenamiento de HOY (día argentino)
+   * no está tildada. Una consulta para toda la lista.
+   */
+  private async attachEntrenamientoPendiente(horses: Horse[]): Promise<void> {
+    if (!horses.length) return;
+    const hechos: { horse_id: string }[] = await this.horseRepository.query(
+      `SELECT horse_id FROM daily_routines
+        WHERE horse_id = ANY($1::uuid[]) AND date = $2 AND trained = true`,
+      [horses.map((h) => h.id), diaEnZona(new Date())],
+    );
+    const entrenados = new Set(hechos.map((r) => r.horse_id));
+    for (const h of horses) h.entrenamiento_pendiente = !entrenados.has(h.id);
   }
 
   /**
@@ -260,6 +291,7 @@ export class HorsesService implements OnModuleInit {
            FROM medical_records
           WHERE horse_id = ANY($1::uuid[])
             AND type = ANY($2::text[])
+            AND voided_at IS NULL
           ORDER BY horse_id, date DESC`,
         [horses.map((h) => h.id), [...TIPOS_LIBRETA]],
       );
@@ -551,6 +583,15 @@ export class HorsesService implements OnModuleInit {
         .map((e) => Object.assign(e, { amount: null, currency: null }));
     }
 
+    // La ficha muestra el RENSPA de la caballeriza cuando el caballo no tiene uno propio.
+    if (horse.organization_id) {
+      const org: { renspa: string | null }[] = await this.horseRepository.query(
+        `SELECT renspa FROM organizations WHERE id = $1`,
+        [horse.organization_id],
+      );
+      horse.organizacion_renspa = org[0]?.renspa ?? null;
+    }
+
     return this.attachCoOwners(horse);
   }
 
@@ -575,15 +616,7 @@ export class HorsesService implements OnModuleInit {
     }
 
     if (dto.microchip && dto.microchip !== horse.microchip) {
-      const exists = await this.horseRepository.findOne({
-        where: { microchip: dto.microchip },
-        select: ['id'],
-      });
-      if (exists && exists.id !== horse.id) {
-        throw new BadRequestException(
-          'Ya existe un caballo con ese microchip',
-        );
-      }
+      await this.assertMicrochipLibre(dto.microchip, horse.id);
     }
 
     Object.assign(horse, dto);
@@ -592,9 +625,7 @@ export class HorsesService implements OnModuleInit {
       saved = await this.horseRepository.save(horse);
     } catch (err) {
       if (err instanceof QueryFailedError && (err as any).code === '23505') {
-        throw new BadRequestException(
-          'Ya existe un caballo con ese microchip',
-        );
+        throw new ConflictException(MICROCHIP_DUPLICADO);
       }
       throw err;
     }
@@ -889,7 +920,8 @@ export class HorsesService implements OnModuleInit {
     const medicalRecords = await this.horseRepository.manager
       .getRepository('medical_records')
       .find({
-        where: { horse_id: horse.id },
+        // Lo anulado no se publica: el perfil compartido muestra lo vigente.
+        where: { horse_id: horse.id, voided_at: IsNull() },
         order: { date: 'DESC' },
         take: 20,
       } as any);

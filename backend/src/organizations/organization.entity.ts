@@ -44,6 +44,11 @@ export class Organization {
   @Column({ type: 'timestamptz', nullable: true })
   plan_expires_at: Date | null;
 
+  // RENSPA del establecimiento (SENASA), formato `NN.NNN.N.NNNNN/NN`. Es el
+  // que vale para los caballos que no tienen uno propio.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  renspa: string | null;
+
   // Notas internas del superadmin
   @Column({ type: 'text', nullable: true })
   notes: string | null;

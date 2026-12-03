@@ -14,3 +14,4 @@ export * from './plan';
 export * from './sanidad';
 export * from './hoy';
 export * from './rutina';
+export * from './identificacion';

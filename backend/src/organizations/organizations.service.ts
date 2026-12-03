@@ -70,6 +70,14 @@ export class OrganizationsService {
     return { ...org, members, horse_count };
   }
 
+  /** El guard ya verificó que quien llama es admin de la organización. */
+  async updateOrganization(id: string, dto: { renspa?: string | null }): Promise<Organization> {
+    const org = await this.orgRepo.findOne({ where: { id } });
+    if (!org) throw new NotFoundException('Organización no encontrada');
+    if (dto.renspa !== undefined) org.renspa = dto.renspa || null;
+    return this.orgRepo.save(org);
+  }
+
   // ─── Miembros ───
   async assertMembership(orgId: string, userId: string): Promise<OrganizationMember> {
     const member = await this.memberRepo.findOne({
