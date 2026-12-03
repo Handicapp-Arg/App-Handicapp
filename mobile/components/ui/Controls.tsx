@@ -152,7 +152,8 @@ export function Segmented<T extends string>({
   options, value, onChange, style, height = 36,
 }: {
   options: readonly { value: T; label: string }[] | readonly T[];
-  value: T;
+  /** null = ninguno elegido (sin resaltar). */
+  value: T | null;
   onChange: (v: T) => void;
   style?: StyleProp<ViewStyle>;
   height?: number;
@@ -160,7 +161,8 @@ export function Segmented<T extends string>({
   const { c } = useTheme();
   const opts = (options as readonly any[]).map((o) => (typeof o === 'string' ? { value: o, label: o } : o)) as { value: T; label: string }[];
   const [w, setW] = useState(0);
-  const idx = Math.max(0, opts.findIndex((o) => o.value === value));
+  const found = opts.findIndex((o) => o.value === value);
+  const idx = Math.max(0, found);
   const segW = w > 0 ? (w - 4) / opts.length : 0;
   const x = useSharedValue(idx * segW);
   useEffect(() => {
@@ -173,7 +175,7 @@ export function Segmented<T extends string>({
       style={[st.segTrack, { height, backgroundColor: c.surfaceAlt }, style]}
       accessibilityRole="tablist"
     >
-      {segW > 0 ? (
+      {segW > 0 && found >= 0 ? (
         <Animated.View style={[st.segThumb, { width: segW, height: height - 4, backgroundColor: c.isDark ? '#636366' : '#FFFFFF' }, thumb]} />
       ) : null}
       {opts.map((o) => {

@@ -22,6 +22,8 @@ export const Routes = {
   tabsFacturacion:     '/facturacion',
   facturacionNueva:    '/facturacion/nueva',
   factura:             (id: string) => `/facturacion/${id}`,
+  tabsPerfil:          '/(tabs)/perfil',
+  legal:               (doc: 'terminos' | 'privacidad') => `/legal?doc=${doc}`,
   authLogin:           '/(auth)/login',
   authRegistro:        '/(auth)/registro',
   organizacion:        '/organizacion',
