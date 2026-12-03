@@ -138,7 +138,7 @@ export function accionPrincipal(role: string | undefined): { href: string; label
     case 'veterinario':
       return { href: '/eventos?nuevo=1', label: 'Certificar o cargar evento sanitario' };
     case 'jinete':
-      return { href: '/eventos?nuevo=1', label: 'Cargar entrenamiento' };
+      return { href: '/eventos?nuevo=1&tipo=entrenamiento', label: 'Cargar entrenamiento' };
     default:
       return null;
   }
