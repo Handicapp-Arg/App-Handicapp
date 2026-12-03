@@ -11,6 +11,7 @@ import {
   UploadedFile,
   ValidationPipe,
   ForbiddenException,
+  BadRequestException,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -179,15 +180,33 @@ export class AuthController {
     return this.authService.getAdminStats();
   }
 
+  /**
+   * Directorio para elegir a quién asignar (establecimiento, dueño, veterinario).
+   * Solo esos roles: antes servía para listar a todos los admins, jinetes y
+   * peones de la plataforma.
+   */
   @Get('users')
   @UseGuards(AuthGuard('jwt'))
   findUsersByRole(@Query('role') role: string) {
+    if (!['establecimiento', 'propietario', 'veterinario'].includes(role)) {
+      throw new BadRequestException('Rol no válido');
+    }
     return this.authService.findByRole(role);
   }
 
+  /**
+   * Busca una cuenta por email (el establecimiento lo usa para mandar un
+   * contrato). Restringido a quien emite contratos: abierto, servía para
+   * averiguar si un email está registrado y con qué rol.
+   */
   @Get('users/lookup')
   @UseGuards(AuthGuard('jwt'))
-  lookupByEmail(@Query('email') email: string) {
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  lookupByEmail(@Query('email') email: string, @GetUser() user: User) {
+    if (user.role !== 'establecimiento' && user.role !== 'admin') {
+      throw new ForbiddenException();
+    }
+    if (typeof email !== 'string' || !email.trim()) return null;
     return this.authService.lookupByEmail(email);
   }
 

@@ -1,4 +1,5 @@
 import { Injectable, ForbiddenException } from '@nestjs/common';
+import { puedeVerFinanzas } from '../common/acceso-caballo';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Horse } from '../horses/horse.entity';
@@ -44,6 +45,8 @@ export class ReportsService {
   ) {}
 
   async getSummary(user: User): Promise<ReportSummary> {
+    // El reporte suma gastos: jinete y peón no ven plata.
+    if (!puedeVerFinanzas(user)) throw new ForbiddenException('No tenés acceso a los reportes');
     // 1. Resolver la organización del usuario (mismo patrón que horses.service).
     const orgRow: { id: string }[] = await this.horseRepo.query(
       `SELECT id FROM organizations WHERE owner_id = $1 LIMIT 1`,

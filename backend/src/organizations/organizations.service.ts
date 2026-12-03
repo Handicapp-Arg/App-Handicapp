@@ -106,6 +106,16 @@ export class OrganizationsService {
     await this.assertAdmin(orgId, user.id);
     const target = await this.memberRepo.findOne({ where: { id: memberId } });
     if (!target) throw new NotFoundException('Miembro no encontrado');
+    // El miembro tiene que ser de ESTA organización: antes el admin de una
+    // caballeriza podía cambiarle el rol a cualquier membresía de otra (por
+    // ejemplo, hacerse admin de una caballeriza ajena donde era jinete).
+    if (target.organization_id !== orgId) {
+      throw new NotFoundException('Miembro no encontrado');
+    }
+    const org = await this.orgRepo.findOne({ where: { id: orgId } });
+    if (org && target.user_id === org.owner_id && newRole !== 'admin') {
+      throw new ForbiddenException('No se puede cambiar el rol del dueño de la organización');
+    }
     target.role_in_org = newRole;
     return this.memberRepo.save(target);
   }
@@ -263,11 +273,17 @@ export class OrganizationsService {
   }
 
   async listInvitations(orgId: string, user: User): Promise<OrganizationInvitation[]> {
-    await this.assertMembership(orgId, user.id);
-    return this.inviteRepo.find({
+    const member = await this.assertMembership(orgId, user.id);
+    const invitations = await this.inviteRepo.find({
       where: { organization_id: orgId, status: 'pending' },
       order: { created_at: 'DESC' },
     });
+    // El token es la llave para registrarse con esa invitación: solo lo ven los
+    // admins (que la pueden reenviar). El resto ve quién está invitado.
+    if (member.role_in_org !== 'admin') {
+      for (const inv of invitations) (inv as Partial<OrganizationInvitation>).token = undefined;
+    }
+    return invitations;
   }
 
   // ─── Solicitudes de ingreso (join requests) ───
