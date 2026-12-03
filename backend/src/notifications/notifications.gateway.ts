@@ -15,7 +15,12 @@ import { tokenVigente } from '../auth/token-vigente';
 
 @WebSocketGateway({
   cors: {
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    // FRONTEND_URL puede traer varios orígenes separados por coma (igual que
+    // el CORS de la API): como string único no coincidía con ninguno.
+    origin: (process.env.FRONTEND_URL || 'http://localhost:3000')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
   },
   namespace: '/notifications',
 })

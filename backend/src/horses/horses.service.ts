@@ -560,6 +560,17 @@ export class HorsesService implements OnModuleInit {
 
     await this.assertAccess(horse, user);
 
+    // Mudar el caballo de establecimiento le da acceso total al nuevo: lo decide
+    // el dueño (o el admin), no la caballeriza ni su encargado.
+    if (
+      dto.establishment_id !== undefined &&
+      dto.establishment_id !== horse.establishment_id &&
+      user.role !== 'admin' &&
+      horse.owner_id !== user.id
+    ) {
+      throw new ForbiddenException('Solo el propietario puede cambiar el establecimiento del caballo');
+    }
+
     if (dto.microchip && dto.microchip !== horse.microchip) {
       const exists = await this.horseRepository.findOne({
         where: { microchip: dto.microchip },
