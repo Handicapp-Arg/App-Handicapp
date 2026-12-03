@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Image } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withRepeat, withSequence,
   Easing, runOnJS,
 } from 'react-native-reanimated';
-import { AUTH_DARK as D } from './auth-dark';
-import { HorseshoeH } from './icons/equine';
+import { AppIcon } from './auth-dark';
+import { ios } from './ui/type';
+import { useTheme } from '../lib/theme';
 
 /**
  * Cortina de ingreso: el logo girando vive POR ENCIMA de la navegación, así el
@@ -19,10 +20,10 @@ export function mostrarCortina() { listener?.(true); }
 export function ocultarCortina() { listener?.(false); }
 
 export function IngresoCurtain() {
+  const { c } = useTheme();
   const [montada, setMontada] = useState(false);
   const opacity = useSharedValue(0);
   const scale = useSharedValue(1);
-  const spin = useSharedValue(0);
 
   useEffect(() => {
     listener = (visible) => {
@@ -31,15 +32,11 @@ export function IngresoCurtain() {
         opacity.value = withTiming(1, { duration: 180 });
         scale.value = withRepeat(
           withSequence(
-            withTiming(1.1, { duration: 620, easing: Easing.inOut(Easing.quad) }),
+            withTiming(1.06, { duration: 620, easing: Easing.inOut(Easing.quad) }),
             withTiming(1, { duration: 620, easing: Easing.inOut(Easing.quad) }),
           ),
           -1,
         );
-        spin.value = 0;
-        // Giro "hacia adentro": el isotipo rota sobre su eje vertical como una
-        // moneda, con perspectiva 3D — distinto del trompo tipico.
-        spin.value = withRepeat(withTiming(360, { duration: 1900, easing: Easing.inOut(Easing.quad) }), -1);
       } else {
         // Desvanecer suave revelando lo que ya está debajo (el Home).
         opacity.value = withTiming(0, { duration: 520, easing: Easing.out(Easing.quad) }, (fin) => {
@@ -53,9 +50,7 @@ export function IngresoCurtain() {
   const rootStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
   const logoStyle = useAnimatedStyle(() => ({
     transform: [
-      { perspective: 900 },
       { scale: scale.value },
-      { rotateY: `${spin.value}deg` },
     ],
   }));
 
@@ -66,18 +61,14 @@ export function IngresoCurtain() {
       style={[
         StyleSheet.absoluteFill,
         rootStyle,
-        { backgroundColor: D.bg, alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
+        { backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
       ]}
       pointerEvents="auto"
     >
       <Animated.View style={logoStyle}>
-        <HorseshoeH size={104} color="#ffffff" />
+        <AppIcon size={96} />
       </Animated.View>
-      <Image
-        source={require('../assets/wordmark-blanco.png')}
-        style={{ width: 196, height: 28, marginTop: 20, resizeMode: 'contain' }}
-        accessibilityElementsHidden
-      />
+      <Text style={[ios.title2, { color: c.text, marginTop: 20 }]} accessibilityElementsHidden>HandicApp</Text>
     </Animated.View>
   );
 }

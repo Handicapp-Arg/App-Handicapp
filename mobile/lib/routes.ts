@@ -15,7 +15,8 @@ export const Routes = {
   /** El listado filtrado por "Sin cargar": adonde lleva la línea gris de vacunas por cargar de Hoy. */
   caballosSinCargar:   '/(tabs)/caballos?sin_cargar=1',
   tabsEventos:         '/eventos',
-  eventoNuevo:         '/eventos/nuevo',
+  eventoNuevo:         '/nuevo-evento',
+  evento:              (id: string) => `/eventos/${id}`,
   tabsAgenda:          '/(tabs)/agenda',
   agendaNuevo:         '/(tabs)/agenda/nuevo',
   agendaEditar:        (id: string) => `/(tabs)/agenda/${id}/editar`,

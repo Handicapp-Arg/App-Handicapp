@@ -6,7 +6,7 @@ import { ShieldCheck } from 'lucide-react-native';
 
 import { useHorseRecordDetail, useHorseRecordTree, type HorseRecordNode } from '../../../hooks/use-horse-records';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
-import { space, text, weight, radius, shadow } from '../../../styles/tokens';
+import { space, text, weight, radius } from '../../../styles/tokens';
 import { duration, easing } from '../../../styles/motion';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { Skeleton } from '../../../components/Skeleton';
@@ -121,8 +121,8 @@ export default function PadronPedigreeScreen() {
     : '';
 
   return (
-    <ScrollView style={s.root} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-      <ScreenHeader scrollable showBack title={detail?.name ?? 'Pedigrí'} subtitle={vitals || 'Pedigrí'} />
+    <ScrollView style={s.root} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
+      <ScreenHeader title={detail?.name ?? 'Pedigrí'} subtitle={vitals || 'Pedigrí'} />
       <PadronTabs id={id} active="pedigree" />
 
       {isLoading ? (
@@ -192,7 +192,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     borderRadius: radius.field,
     padding: space[3],
     borderLeftWidth: 3,
-    ...(c.isDark ? {} : shadow.sm),
+
   },
   rol: { fontSize: text.xs - 1, color: c.textFaint },
   padreNombre: { fontSize: text.sm + 1, fontWeight: weight.semibold, color: c.text, marginTop: 2 },
@@ -202,7 +202,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
     backgroundColor: c.surface,
     borderRadius: radius.thumb,
     padding: space[2] + 2,
-    ...(c.isDark ? {} : shadow.sm),
+
   },
   abueloVacio: { backgroundColor: c.surfaceAlt, shadowOpacity: 0, elevation: 0 },
   abueloNombre: { fontSize: text.xs + 1, fontWeight: weight.semibold, color: c.text },

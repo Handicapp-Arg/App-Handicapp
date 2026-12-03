@@ -1,64 +1,74 @@
-import { useMemo, type ReactNode } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView, ActivityIndicator,
-} from 'react-native';
+import { type ReactNode } from 'react';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AlertTriangle } from 'lucide-react-native';
+import { Home, TriangleAlert } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
 import { useInvitationByToken, useAcceptInvitation, ROLE_LABELS } from '../../hooks/use-organizations';
 import { haptic } from '../../lib/haptics';
-import { colors } from '../../lib/colors';
-import { useTheme, type ThemeColors } from '../../lib/theme';
-import { space, text, radius, weight, touch, brandShadow } from '../../styles/tokens';
+import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { PressableScale } from '../../components/PressableScale';
 import { useToast } from '../../components/Toast';
+import { Button, IconTile, Section, Row, ios, ui } from '../../components/ui';
 
 /**
- * Cascarón común de la pantalla: header scrolleable + cuerpo + footer con el
- * CTA fijo abajo. Los cuatro estados (sin sesión, email distinto, inválida y
- * aceptar) comparten el armado y solo cambian el contenido; así la pantalla no
- * salta de forma cuando cambia de estado.
+ * Cascarón común: scroll con header nativo + cuerpo + pie con el CTA fijo
+ * abajo. Los cuatro estados (sin sesión, email distinto, inválida y aceptar)
+ * comparten el armado y solo cambian el contenido.
  */
-function Cascaron({ subtitle, footer, s, insets, children }: {
-  subtitle?: string;
-  footer?: ReactNode;
-  s: Styles;
-  insets: { top: number; bottom: number };
-  children: ReactNode;
-}) {
+function Cascaron({ footer, children }: { footer?: ReactNode; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const { c } = useTheme();
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <ScreenHeader scrollable title="Invitación" subtitle={subtitle} showBack backTo={Routes.tabsHome} />
-        <View style={s.cuerpo}>{children}</View>
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+        <ScreenHeader title="Invitación" backTo={Routes.tabsHome} />
+        {children}
       </ScrollView>
-      {footer && (
-        // Fuera de (tabs) no hay barra: el inset inferior va a mano para no
-        // quedar debajo del indicador de gestos del iPhone.
-        <View style={[s.footer, { paddingBottom: insets.bottom + space[4] }]}>{footer}</View>
-      )}
+      {footer ? (
+        <View style={[s.footer, { paddingBottom: insets.bottom + 12, backgroundColor: c.bg }]}>{footer}</View>
+      ) : null}
     </View>
   );
 }
 
 /** Aviso de que algo no cierra (link vencido, cuenta equivocada). */
-function Aviso({ titulo, mensaje, s, c }: { titulo: string; mensaje: string; s: Styles; c: ThemeColors }) {
+function Aviso({ titulo, mensaje }: { titulo: string; mensaje: string }) {
+  const { c } = useTheme();
   return (
     <View style={s.aviso}>
-      <View style={s.avisoIcono}>
-        <AlertTriangle size={32} color={c.warning} strokeWidth={2} />
-      </View>
-      <Text style={s.avisoTitulo}>{titulo}</Text>
-      <Text style={s.avisoTexto}>{mensaje}</Text>
+      <TriangleAlert size={48} color={c.textFaint} strokeWidth={1.8} />
+      <Text style={[ios.title3, { color: c.text, marginTop: 14, textAlign: 'center' }]}>{titulo}</Text>
+      <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center', marginTop: 6 }]}>{mensaje}</Text>
     </View>
   );
 }
 
+/** Tarjeta de la invitación: caballeriza, quién invita y con qué rol. */
+function Tarjeta({ org, inviter, rol }: { org: string; inviter: string; rol: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={[s.tarjeta, { backgroundColor: c.surface }]}>
+      <IconTile color={c.brand} size={64} radius={16}><Home size={30} color={c.onBrand} strokeWidth={2.2} /></IconTile>
+      <Text style={[ios.title2, { color: c.text, marginTop: 12, textAlign: 'center' }]} numberOfLines={2}>{org}</Text>
+      <Text style={[ios.subhead, { color: c.textMuted, marginTop: 4, textAlign: 'center' }]}>
+        {inviter} te invita como <Text style={{ color: c.brand, fontWeight: '600' }}>{rol}</Text>
+      </Text>
+    </View>
+  );
+}
+
+function SecundarioTexto({ title, onPress }: { title: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable style={s.linkBtn} onPress={() => { haptic.selection(); onPress(); }} accessibilityRole="button">
+      <Text style={[ios.body, { color: c.brand }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
 export default function InvitationScreen() {
-  const insets = useSafeAreaInsets();
   const { token } = useLocalSearchParams<{ token: string }>();
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -67,79 +77,44 @@ export default function InvitationScreen() {
   const accept = useAcceptInvitation();
   const { c } = useTheme();
   const toast = useToast();
-  const s = useMemo(() => makeStyles(c), [c]);
 
   if (authLoading || isLoading) {
     return (
-      <Cascaron s={s} insets={insets}>
-        <View style={s.centro}>
-          <ActivityIndicator color={c.brand} />
-        </View>
+      <Cascaron>
+        <View style={s.centro}><ActivityIndicator color={c.brand} /></View>
       </Cascaron>
     );
   }
 
   if (error || !invitation) {
     return (
-      <Cascaron
-        s={s}
-        insets={insets}
-        footer={
-          <PressableScale
-            style={s.cta}
-            onPress={() => { haptic.light(); nav.replace(router, Routes.tabsHome); }}
-            accessibilityRole="button"
-            accessibilityLabel="Ir al inicio"
-          >
-            <Text style={s.ctaText}>Ir al inicio</Text>
-          </PressableScale>
-        }
-      >
-        <Aviso titulo="Invitación inválida" mensaje="El link que abriste no es válido, ya fue usado o expiró." s={s} c={c} />
+      <Cascaron footer={<Button title="Ir al inicio" kind="gray" onPress={() => nav.replace(router, Routes.tabsHome)} />}>
+        <Aviso titulo="Invitación inválida" mensaje="El link no es válido, ya se usó o venció." />
       </Cascaron>
     );
   }
 
-  const copy = (
-    <Text style={s.copy}>
-      <Text style={{ fontWeight: weight.bold }}>{invitation.inviter.name}</Text> te invita a unirte a{' '}
-      <Text style={{ fontWeight: weight.bold }}>{invitation.organization.name}</Text> como{' '}
-      <Text style={{ fontWeight: weight.bold, color: c.brand }}>{ROLE_LABELS[invitation.role_in_org]}</Text>.
-    </Text>
-  );
+  const rol = ROLE_LABELS[invitation.role_in_org];
+  const tarjeta = <Tarjeta org={invitation.organization.name} inviter={invitation.inviter.name} rol={rol} />;
 
   // ─── Sin sesión: ofrecer crear cuenta (o iniciar sesión) para unirse ───
   if (!user) {
     return (
       <Cascaron
-        s={s}
-        insets={insets}
-        subtitle={invitation.organization.name}
         footer={
           <>
-            <PressableScale
-              style={s.cta}
-              onPress={() => { haptic.light(); nav.push(router, `${Routes.authRegistro}?invitation=${encodeURIComponent(token)}`); }}
-              accessibilityRole="button"
-              accessibilityLabel="Crear cuenta y unirme"
-            >
-              <Text style={s.ctaText}>Crear cuenta y unirme</Text>
-            </PressableScale>
-            <PressableScale
-              style={s.linkBtn}
-              onPress={() => { haptic.light(); nav.replace(router, Routes.authLogin); }}
-              accessibilityRole="button"
-              accessibilityLabel="Ya tengo cuenta"
-            >
-              <Text style={s.linkBtnText}>Ya tengo cuenta</Text>
-            </PressableScale>
+            <Button
+              title="Crear cuenta y unirme"
+              onPress={() => nav.push(router, `${Routes.authRegistro}?invitation=${encodeURIComponent(token)}`)}
+            />
+            <SecundarioTexto title="Ya tengo cuenta" onPress={() => nav.replace(router, Routes.authLogin)} />
           </>
         }
       >
-        {copy}
-        <Text style={s.nota}>
-          Creá tu cuenta con el email {invitation.email} y vas a sumarte automáticamente a la caballeriza con tu rol asignado.
-        </Text>
+        {tarjeta}
+        <Section footer="Creá tu cuenta con este email y te sumás solo a la caballeriza con tu rol.">
+          <Row title="Email" value={invitation.email} />
+        </Section>
       </Cascaron>
     );
   }
@@ -148,94 +123,49 @@ export default function InvitationScreen() {
 
   if (!emailMatch) {
     return (
-      <Cascaron s={s} insets={insets} subtitle={invitation.organization.name}>
+      <Cascaron>
+        {tarjeta}
         <Aviso
-          titulo="Email no coincide"
-          mensaje={`La invitación es para ${invitation.email}, pero estás logueado como ${user.email}. Cerrá sesión y entrá con la cuenta correcta.`}
-          s={s}
-          c={c}
+          titulo="El email no coincide"
+          mensaje={`La invitación es para ${invitation.email} y entraste como ${user.email}. Cerrá sesión y entrá con la cuenta correcta.`}
         />
       </Cascaron>
     );
   }
 
   const handleAccept = async () => {
-    haptic.medium();
     try {
       await accept.mutateAsync(token);
       haptic.success();
       nav.replace(router, Routes.organizacion);
     } catch {
       haptic.error();
-      toast.error('No se pudo aceptar la invitación. Intentá de nuevo.');
+      toast.error('No se pudo aceptar la invitación. Probá de nuevo.');
     }
   };
 
   return (
     <Cascaron
-      s={s}
-      insets={insets}
-      subtitle={invitation.organization.name}
       footer={
         <>
-          <PressableScale
-            style={[s.cta, accept.isPending && s.disabled]}
-            onPress={handleAccept}
-            disabled={accept.isPending}
-            accessibilityRole="button"
-            accessibilityLabel="Aceptar invitación"
-          >
-            {accept.isPending
-              ? <ActivityIndicator color={colors.white} size="small" />
-              : <Text style={s.ctaText}>Aceptar invitación</Text>}
-          </PressableScale>
-          <PressableScale
-            style={s.linkBtn}
-            onPress={() => { haptic.light(); nav.replace(router, Routes.tabsHome); }}
-            accessibilityRole="button"
-            accessibilityLabel="No gracias"
-          >
-            <Text style={s.linkBtnText}>No gracias</Text>
-          </PressableScale>
+          <Button title="Aceptar invitación" onPress={handleAccept} loading={accept.isPending} />
+          <SecundarioTexto title="Ahora no" onPress={() => nav.replace(router, Routes.tabsHome)} />
         </>
       }
     >
-      {copy}
-      <Text style={s.nota}>
-        Al aceptar vas a poder colaborar con la caballeriza dentro de HandicApp según tu rol asignado.
-        Podés salir en cualquier momento.
+      {tarjeta}
+      <Text style={[ios.footnote, s.nota, { color: c.textMuted }]}>
+        Al aceptar colaborás con la caballeriza según tu rol. Podés salir cuando quieras.
       </Text>
     </Cascaron>
   );
 }
 
-type Styles = ReturnType<typeof makeStyles>;
-
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: c.bg },
-  content: { paddingBottom: space[10] },
-  cuerpo: { paddingHorizontal: space[4], paddingTop: space[2], gap: space[4] },
-  centro: { paddingVertical: space[16], alignItems: 'center' },
-
-  copy: { fontSize: text.md, color: c.text, lineHeight: 26 },
-  nota: { fontSize: text.sm, color: c.textFaint, lineHeight: 20 },
-
-  aviso: { alignItems: 'center', paddingTop: space[8] },
-  avisoIcono: {
-    width: space[16], height: space[16], borderRadius: radius.full, backgroundColor: c.warningSoft,
-    justifyContent: 'center', alignItems: 'center', marginBottom: space[4],
-  },
-  avisoTitulo: { fontSize: text.lg, fontWeight: weight.bold, color: c.text, letterSpacing: -0.5 },
-  avisoTexto: { fontSize: text.base, color: c.textMuted, textAlign: 'center', marginTop: space[2], lineHeight: 22 },
-
-  footer: { paddingHorizontal: space[4], paddingTop: space[3], backgroundColor: c.bg, gap: space[1] },
-  cta: {
-    height: touch.button, borderRadius: radius.button, backgroundColor: c.brand,
-    alignItems: 'center', justifyContent: 'center', ...(c.isDark ? {} : brandShadow(c.brand)),
-  },
-  ctaText: { fontSize: text.base, fontWeight: weight.semibold, color: colors.white },
-  disabled: { opacity: 0.5 },
-  // CTA secundario como link de texto: el primario tiene que quedar solo, sin competencia visual.
-  linkBtn: { alignItems: 'center', justifyContent: 'center', minHeight: touch.min },
-  linkBtnText: { fontSize: text.base, fontWeight: weight.semibold, color: c.textMuted },
+const s = StyleSheet.create({
+  centro: { paddingVertical: 64, alignItems: 'center' },
+  tarjeta: { marginHorizontal: ui.inset, marginTop: 8, borderRadius: ui.groupRadius, alignItems: 'center', paddingVertical: 24, paddingHorizontal: 20 },
+  nota: { paddingHorizontal: 36, marginTop: 12 },
+  aviso: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 32 },
+  footer: { paddingHorizontal: ui.inset, paddingTop: 8, gap: 4 },
+  linkBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
 });

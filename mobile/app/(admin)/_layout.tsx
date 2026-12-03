@@ -24,11 +24,11 @@ export default function AdminTabsLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="planes">
         <Label>Planes</Label>
-        <Icon sf={{ default: 'creditcard', selected: 'creditcard.fill' }} drawable="ic_menu_manage" />
+        <Icon sf={{ default: 'crown', selected: 'crown.fill' }} drawable="ic_menu_manage" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="permisos">
         <Label>Permisos</Label>
-        <Icon sf={{ default: 'lock.shield', selected: 'lock.shield.fill' }} drawable="ic_lock_lock" />
+        <Icon sf={{ default: 'checkmark.shield', selected: 'checkmark.shield.fill' }} drawable="ic_lock_lock" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );
