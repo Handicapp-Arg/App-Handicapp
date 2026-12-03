@@ -15,7 +15,7 @@ function servicio() {
     findOne: jest.fn(() => Promise.resolve({ ...caballo })),
     remove: jest.fn(() => Promise.resolve()),
     save: jest.fn((h: unknown) => Promise.resolve(h)),
-    query: jest.fn(() => Promise.resolve([])),
+    query: jest.fn<Promise<unknown[]>, [string]>(() => Promise.resolve([])),
     manager: { query: jest.fn(() => Promise.resolve([{ status: 'active' }])) },
   };
   const horseUserRepository = {

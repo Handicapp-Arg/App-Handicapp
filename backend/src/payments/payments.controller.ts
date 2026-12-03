@@ -38,7 +38,8 @@ export class PaymentsController {
     // que cualquiera haga golpear la API de MP desde nuestro servidor.
     const secret = process.env.MP_WEBHOOK_SECRET;
     if (secret) {
-      const dataId = queryDataId ?? body?.data?.id ?? body?.id;
+      const aviso = body as { data?: { id?: string | number }; id?: string | number } | undefined;
+      const dataId = queryDataId ?? aviso?.data?.id ?? aviso?.id;
       const ok = firmaMercadoPagoValida({
         xSignature, xRequestId, dataId: dataId != null ? String(dataId) : undefined, secret,
       });
