@@ -7,7 +7,7 @@ import { OrganizationIllustration } from '@/components/illustrations';
 import {
   useMyOrganizations, useOrganization, useOrgInvitations,
   useCreateInvitation, useCancelInvitation, useRemoveMember, useChangeMemberRole,
-  useJoinRequests, useApproveJoinRequest, useRejectJoinRequest, useRequestJoin,
+  useJoinRequests, useApproveJoinRequest, useRejectJoinRequest, useRequestJoin, useUpdateOrganization,
   ROLE_LABELS, PLAN_LABELS, type OrgRole, type OrgJoinRequest, type OrgMember,
 } from '@/hooks/use-organizations';
 import { useAuth } from '@/lib/auth-context';
@@ -21,6 +21,83 @@ import { Progress } from '@/components/nativo/controls';
 import { IconCaballo, IconTilde } from '@/components/nativo/icons';
 import { fechaCorta, fechaLarga } from '@/components/nativo/caballo';
 import { cn } from '@/lib/cn';
+import {
+  BotonConsultarSenasa, errorRenspa, limpiarRenspa, renspaParaGuardar,
+} from '@/components/identificacion';
+
+/** RENSPA de la caballeriza: lo ven todos los miembros, lo edita el admin. */
+function RenspaGroup({ orgId, renspa, editable }: { orgId: string; renspa: string | null; editable: boolean }) {
+  const update = useUpdateOrganization(orgId);
+  const toast = useToast();
+  const [abierto, setAbierto] = useState(false);
+  const [valor, setValor] = useState('');
+  const error = errorRenspa(valor);
+
+  return (
+    <>
+      <GroupedList
+        header="Establecimiento"
+        headerAction={editable ? (
+          <button type="button" onClick={() => { setValor(renspa ?? ''); setAbierto(true); }} className="text-[15px] text-tint">
+            {renspa ? 'Editar' : 'Cargar'}
+          </button>
+        ) : undefined}
+        footer="Vale para los caballos que no tienen un RENSPA propio. El buscador de SENASA tiene captcha: se abre aparte y el número queda copiado."
+      >
+        <ListRow
+          title="RENSPA"
+          subtitle={renspa ? <span className="font-mono">{renspa}</span> : 'Sin cargar'}
+          trailing={<BotonConsultarSenasa renspa={renspa} />}
+          chevron={false}
+        />
+      </GroupedList>
+      <Sheet
+        open={abierto}
+        onClose={() => setAbierto(false)}
+        title="RENSPA del establecimiento"
+        size="md"
+        formId="form-renspa"
+        confirmLoading={update.isPending}
+        bodyClassName="px-4 pb-6 pt-2"
+      >
+        <form
+          id="form-renspa"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (error) return;
+            try {
+              await update.mutateAsync({ renspa: renspaParaGuardar(valor) });
+              toast.success('RENSPA guardado');
+              setAbierto(false);
+            } catch (err) {
+              toast.error(getErrorMessage(err, 'No se pudo guardar el RENSPA'));
+            }
+          }}
+          className="space-y-4"
+        >
+          <FormGroup footer={error ? <span role="alert" className="text-sys-red-text">{error}</span> : 'Formato de SENASA: NN.NNN.N.NNNNN/NN. Podés pegarlo con o sin puntos.'}>
+            <FormRow label="RENSPA" htmlFor="org-renspa">
+              <input
+                id="org-renspa"
+                type="text"
+                inputMode="numeric"
+                value={valor}
+                onChange={(e) => setValor(limpiarRenspa(e.target.value))}
+                placeholder="NN.NNN.N.NNNNN/NN"
+                aria-invalid={!!error}
+                className="field-input font-mono"
+                autoFocus
+              />
+            </FormRow>
+          </FormGroup>
+          <button type="submit" disabled={update.isPending || !!error} className="btn-primary h-[52px] w-full text-[17px] sm:hidden">
+            {update.isPending ? 'Guardando…' : 'Guardar'}
+          </button>
+        </form>
+      </Sheet>
+    </>
+  );
+}
 
 const ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
   { value: 'staff',      label: 'Staff',          desc: 'Gestiona caballos y eventos' },
@@ -544,6 +621,10 @@ export default function OrganizacionPage() {
         <div className="contents lg:flex lg:flex-col lg:gap-7">
           <div className="order-1 lg:order-none">
             <PlanGroup plan={org.plan} horseCount={org.horse_count} horseLimit={org.horse_limit} expiresAt={org.plan_expires_at} />
+          </div>
+
+          <div className="order-2 lg:order-none">
+            <RenspaGroup orgId={org.id} renspa={org.renspa ?? null} editable={isAdmin || isOwner} />
           </div>
 
           {invitations && invitations.length > 0 && (

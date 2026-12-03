@@ -51,6 +51,7 @@ export function useCreateHorse() {
       owner_id?: string;
       establishment_id?: string;
       microchip?: string;
+      renspa?: string;
       breed_id?: string;
       activity_id?: string;
       sex?: string;
@@ -81,6 +82,7 @@ export function useUpdateHorse() {
       birth_date?: string | null;
       establishment_id?: string | null;
       microchip?: string | null;
+      renspa?: string | null;
       breed_id?: string | null;
       activity_id?: string | null;
     }) => {

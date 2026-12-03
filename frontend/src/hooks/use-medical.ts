@@ -15,7 +15,27 @@ export interface MedicalRecord {
   batch: string | null;
   notes: string | null;
   recorded_by: string | null;
-  recorder?: { id: string; name: string; role: string } | null;
+  recorder?: { id: string; name: string; role: string; vet_license_number?: string | null } | null;
+  /** Anulado: queda en el historial, tachado, y no cuenta para la libreta. */
+  voided_at?: string | null;
+  voided_by?: string | null;
+  voider?: { id: string; name: string } | null;
+  void_reason?: string | null;
+}
+
+/**
+ * Quién puede anular (o corregir) un registro: quien lo cargó, el dueño del
+ * caballo o un admin. Jinete y peón nunca. Misma regla que el backend
+ * (`puedeModificarRegistro`).
+ */
+export function puedeAnularRegistro(
+  user: { id: string; role: string } | null | undefined,
+  horseOwnerId: string,
+  rec: Pick<MedicalRecord, 'recorded_by' | 'voided_at'>,
+): boolean {
+  if (!user || rec.voided_at) return false;
+  if (user.role === 'jinete' || user.role === 'peon') return false;
+  return user.role === 'admin' || horseOwnerId === user.id || rec.recorded_by === user.id;
 }
 
 export interface CreateMedicalRecordDto {
@@ -55,16 +75,19 @@ export function useAddMedicalRecord(horseId: string) {
   });
 }
 
-export function useDeleteMedicalRecord(horseId: string) {
+/** Anula un registro con motivo (no lo borra). */
+export function useAnularMedicalRecord(horseId: string) {
   const queryClient = useQueryClient();
   const toast = useToast();
   return useMutation({
-    mutationFn: async (id: string) => {
-      await api.delete(`/horses/${horseId}/medical/${id}`);
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
+      const { data } = await api.post(`/horses/${horseId}/medical/${id}/anular`, { motivo });
+      return data as MedicalRecord;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
-      toast.success('Registro eliminado');
+      queryClient.invalidateQueries({ queryKey: ['horses'] });
+      toast.success('Registro anulado');
     },
     onError: (err) => toast.error(getErrorMessage(err)),
   });
@@ -82,7 +105,7 @@ export function useDownloadMedicalPdf(horseId: string, horseName: string) {
       const a = document.createElement('a');
       const safeName = horseName.replace(/[^a-zA-Z0-9]/g, '_');
       a.href = url;
-      a.download = `historial-medico-${safeName}.pdf`;
+      a.download = `libreta-sanitaria-${safeName}.pdf`;
       a.click();
       // Revocar enseguida corta la descarga en Safari y Firefox.
       setTimeout(() => URL.revokeObjectURL(url), 30_000);

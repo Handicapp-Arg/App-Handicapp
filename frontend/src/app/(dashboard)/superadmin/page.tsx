@@ -8,6 +8,7 @@ import {
   useSuperAdminMetrics, useSuperAdminOrgs, useCreateOrgManually,
   useSetOrgPlan, useSetOrgStatus, useDeleteOrg, useVetLicenses, useSetLicenseStatus,
   useSenasaCheck,
+  useSenasaConstancia,
   type SuperAdminOrg, type VetLicense,
 } from '@/hooks/use-superadmin';
 import { PLAN_LABELS, type OrgPlan } from '@/hooks/use-organizations';
@@ -227,6 +228,46 @@ function OrgActionsSheet({
 const SENASA_URL =
   'https://aps2.senasa.gov.ar/registros/faces/publico/personas/tc_veterinariospublico.jsp';
 
+const SENASA_CONSTANCIA_URL =
+  'https://aps2.senasa.gov.ar/registros/faces/publico/personas/tc_constanciaacreditacion.jsp';
+
+/** Constancia de acreditación por DNI: el admin tipea el DNI y se consulta a pedido. */
+function ConstanciaPorDni({ vetId }: { vetId: string }) {
+  const [dni, setDni] = useState('');
+  const consulta = useSenasaConstancia(vetId);
+  const r = consulta.data;
+  return (
+    <div className="space-y-3">
+      <FormGroup header="Constancia de acreditación" footer="Consulta puntual por DNI en el registro público de SENASA. Orientativa.">
+        <FormRow label="DNI" htmlFor="senasa-dni">
+          <input id="senasa-dni" inputMode="numeric" value={dni} onChange={(e) => setDni(e.target.value.replace(/\D/g, '').slice(0, 9))}
+            placeholder="Sin puntos" className="field-input" />
+          <button type="button" disabled={dni.length < 6 || consulta.isPending} onClick={() => consulta.mutate(dni)}
+            className="shrink-0 text-[15px] font-semibold text-tint disabled:opacity-40">
+            {consulta.isPending ? 'Consultando…' : 'Consultar'}
+          </button>
+        </FormRow>
+      </FormGroup>
+      {consulta.isError || (r && r.available === false) ? (
+        <GroupedList>
+          <ListRow title="No se pudo consultar" subtitle={`${r && r.available === false ? r.hint : 'SENASA no respondió.'} Verificá a mano.`}
+            trailing={<ExternalLink className="h-4 w-4 shrink-0 text-tint" aria-hidden />}
+            onClick={() => window.open(SENASA_CONSTANCIA_URL, '_blank', 'noopener,noreferrer')} chevron={false} />
+        </GroupedList>
+      ) : r && r.available === true ? (
+        <GroupedList header={r.found ? `Acreditado · ${r.matches.length}` : undefined}>
+          {r.found ? r.matches.map((m, i) => (
+            <ListRow key={`${m.cuit ?? m.name}-${i}`} title={m.name}
+              subtitle={[m.cuit && `CUIT ${m.cuit}`, m.province, m.locality].filter(Boolean).join(' · ') || '—'} chevron={false} />
+          )) : (
+            <ListRow title="Sin constancia para ese DNI" subtitle="Puede no estar acreditado o el DNI estar mal tipeado." chevron={false} />
+          )}
+        </GroupedList>
+      ) : null}
+    </div>
+  );
+}
+
 function SenasaCheckSheet({ vet, onClose }: { vet: VetLicense | null; onClose: () => void }) {
   const { data, isFetching, isError, refetch } = useSenasaCheck(vet?.id ?? null);
 
@@ -290,6 +331,7 @@ function SenasaCheckSheet({ vet, onClose }: { vet: VetLicense | null; onClose: (
         <p className="px-4 text-[13px] leading-[18px] text-label-2">
           Resultado orientativo. La decisión de aprobar o rechazar es tuya.
         </p>
+        <ConstanciaPorDni vetId={vet.id} />
         <GroupedList>
           <ListRow title="Abrir buscador de SENASA" tint chevron={false}
             trailing={<ExternalLink className="h-4 w-4 shrink-0 text-tint" aria-hidden />}

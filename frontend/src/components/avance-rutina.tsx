@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { useRoutineSupervision, type SupervisionRutina, type CategoriaRutina } from '@/hooks/use-routines';
 import { ZONA_HORARIA } from '../../../packages/shared/src/sanidad';
+import { etiquetaRol } from '../../../packages/shared/src/rutina';
 import { GroupedList, ListRow } from '@/components/nativo/list';
 import { FotoCaballo, hoyLargo } from '@/components/nativo/caballo';
 import { Avatar } from '@/components/ui/avatar';
@@ -117,7 +118,7 @@ export function BloquesRutina({ data }: { data: SupervisionRutina }) {
             key={p.user_id}
             leading={<Avatar name={p.name ?? '?'} size="md" />}
             title={<span className="font-semibold">{p.name ?? 'Sin nombre'}</span>}
-            subtitle={`${p.caballos} ${p.caballos === 1 ? 'caballo' : 'caballos'}`}
+            subtitle={[etiquetaRol(p.role), `${p.caballos} ${p.caballos === 1 ? 'caballo' : 'caballos'}`].filter(Boolean).join(' · ')}
             chevron={false}
             trailing={
               <span className="shrink-0 text-right">

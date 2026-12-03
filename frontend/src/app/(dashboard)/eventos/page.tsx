@@ -46,6 +46,11 @@ function defaultTypeForRole(role?: string) {
 type ViewMode = 'calendar' | 'list';
 type HorseLite = Pick<Horse, 'id' | 'name' | 'image_url'>;
 
+/** Minúsculas y sin acentos, para buscar "potrero" y encontrar "Potrero". */
+function sinAcentos(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 /* ─── Piezas del formulario ─── */
@@ -441,10 +446,18 @@ export default function EventosPage() {
   };
   const hasFilters = !!(filterType || filterDateFrom || filterDateTo || filterHorseId);
   const nFiltrosHoja = [filterHorseId, filterDateFrom, filterDateTo].filter(Boolean).length;
-  const limpiarFiltros = () => { setFilterHorseId(''); setFilterType(''); setFilterDateFrom(''); setFilterDateTo(''); };
+  const limpiarFiltros = () => { setFilterHorseId(''); setFilterType(''); setFilterDateFrom(''); setFilterDateTo(''); setTexto(''); };
 
   const { data: allEvents, isLoading, isError: errorAll, refetch: refetchAll } = useAllEvents(activeFilters);
-  const displayEvents = allEvents;
+  // Buscador de texto: filtra en el cliente lo que ya está cargado (descripción,
+  // caballo y tipo), sin acentos ni mayúsculas.
+  const [texto, setTexto] = useState('');
+  const displayEvents = useMemo(() => {
+    const q = sinAcentos(texto.trim());
+    if (!q || !allEvents) return allEvents;
+    return allEvents.filter((ev) =>
+      sinAcentos(`${ev.description ?? ''} ${ev.horse?.name ?? ''} ${ev.type}`).includes(q));
+  }, [allEvents, texto]);
 
   // Agrupado por mes (más nuevo primero, como llega del backend).
   const meses = useMemo(() => {
@@ -512,6 +525,18 @@ export default function EventosPage() {
         </button>
       </div>
 
+      <div className="relative">
+        <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-label-3" aria-hidden />
+        <input
+          type="search"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          placeholder="Buscar en eventos"
+          aria-label="Buscar en eventos"
+          className="h-10 w-full rounded-[12px] bg-fill pl-10 pr-3 text-[17px] text-label outline-none placeholder:text-label-3 sm:max-w-[420px]"
+        />
+      </div>
+
       {filterTypeOptions.length > 1 && (
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0" role="group" aria-label="Filtrar por tipo">
           <ChipFiltro activo={!filterType} onClick={() => setFilterType('')}>Todos</ChipFiltro>
@@ -547,14 +572,14 @@ export default function EventosPage() {
           <ErrorState onRetry={() => refetchAll()} />
         ) : !displayEvents?.length ? (
           <EmptyState
-            icon={hasFilters ? FilterIcon : EventsIllustration}
-            illustration={!hasFilters}
-            title={hasFilters ? 'Sin eventos con esos filtros' : 'Todavía no hay eventos'}
-            message={hasFilters ? 'Probá limpiar los filtros.' : 'Salud, entrenamiento, gastos y notas van a aparecer acá.'}
+            icon={hasFilters || texto ? FilterIcon : EventsIllustration}
+            illustration={!hasFilters && !texto}
+            title={texto && allEvents?.length ? `Nada coincide con “${texto}”` : hasFilters ? 'Sin eventos con esos filtros' : 'Todavía no hay eventos'}
+            message={hasFilters || texto ? 'Probá con otra búsqueda o limpiá los filtros.' : 'Salud, entrenamiento, gastos y notas van a aparecer acá.'}
             action={
-              !hasFilters && puedeCrear
+              !hasFilters && !texto && puedeCrear
                 ? { label: 'Cargar evento', onClick: () => abrirCarga() }
-                : hasFilters
+                : hasFilters || texto
                   ? { label: 'Limpiar filtros', onClick: limpiarFiltros }
                   : undefined
             }

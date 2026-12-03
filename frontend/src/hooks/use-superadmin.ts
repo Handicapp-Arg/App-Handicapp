@@ -111,11 +111,31 @@ export function useVetLicenses() {
 
 // ─── Cruce asistido contra SENASA ───
 
+/** El backend ya no lee el mail que devuelve SENASA: nombre, CUIT y provincia alcanzan. */
 export interface SenasaMatch {
   name: string;
   cuit?: string;
   province?: string;
-  email?: string;
+}
+
+export interface SenasaConstancia {
+  name: string;
+  cuit?: string;
+  dni?: string;
+  province?: string;
+  locality?: string;
+}
+
+export type SenasaConstanciaResult =
+  | { available: true; found: boolean; matches: SenasaConstancia[]; query: string; source_url: string }
+  | { available: false; manual_url: string; hint: string; query: string };
+
+/** Constancia de acreditación por DNI (best-effort, a pedido). */
+export function useSenasaConstancia(userId: string | null) {
+  return useMutation({
+    mutationFn: async (dni: string) =>
+      (await api.get(`/superadmin/licenses/${userId}/senasa-constancia`, { params: { dni } })).data as SenasaConstanciaResult,
+  });
 }
 
 export type SenasaCheckResult =

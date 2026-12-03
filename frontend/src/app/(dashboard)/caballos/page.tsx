@@ -1,6 +1,10 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback, useContext, createContext } from 'react';
+import {
+  BotonConsultarSenasa, errorMicrochip, errorRenspa, limpiarMicrochip, limpiarRenspa,
+  microchipParaGuardar, renspaParaGuardar,
+} from '@/components/identificacion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -36,7 +40,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { Sheet } from '@/components/nativo/sheet';
 import { GroupedList, ListRow, IconTile, FormGroup, FormRow } from '@/components/nativo/list';
-import { Progress } from '@/components/nativo/controls';
+import { Progress, EstadoChip } from '@/components/nativo/controls';
 import { Chevron } from '@/components/nativo/icons';
 import { TarjetaCaballo, FotoCaballo, hoyLargo } from '@/components/nativo/caballo';
 import { useResumenRutina } from '@/components/rutina';
@@ -280,6 +284,7 @@ function EditModal({
     birth_date: string | null;
     establishment_id: string | null;
     microchip: string | null;
+    renspa: string | null;
     breed_id: string | null;
     activity_id: string | null;
   }) => Promise<void>;
@@ -292,6 +297,8 @@ function EditModal({
   const [birthDate, setBirthDate] = useState(horse.birth_date ?? '');
   const [establishmentId, setEstablishmentId] = useState(horse.establishment_id ?? '');
   const [microchip, setMicrochip] = useState(horse.microchip ?? '');
+  const [renspa, setRenspa] = useState(horse.renspa ?? '');
+  const [errorIdent, setErrorIdent] = useState<string | null>(null);
   const [breedId, setBreedId] = useState(horse.breed_id ?? '');
   const [activityId, setActivityId] = useState(horse.activity_id ?? '');
   const [imageFiles, setImageFiles] = useState<File[]>([]);
@@ -300,11 +307,15 @@ function EditModal({
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    const err = errorMicrochip(microchip) ?? errorRenspa(renspa);
+    setErrorIdent(err);
+    if (err) return;
     await onSave({
       name,
       birth_date: birthDate || null,
       establishment_id: establishmentId || null,
-      microchip: microchip || null,
+      microchip: microchipParaGuardar(microchip),
+      renspa: renspaParaGuardar(renspa),
       breed_id: breedId || null,
       activity_id: activityId || null,
     });
@@ -373,21 +384,41 @@ function EditModal({
               </select>
             </FormRow>
           )}
+        </FormGroup>
+
+        <FormGroup
+          header="Identificación oficial"
+          footer={errorIdent
+            ? <span role="alert" className="text-sys-red-text">{errorIdent}</span>
+            : <>Microchip ISO de 15 dígitos. RENSPA del lugar donde está: si lo dejás vacío vale el de la caballeriza. <BotonConsultarSenasa renspa={renspa || horse.organizacion_renspa} /></>}
+        >
           <FormRow label="Microchip" htmlFor="ed-chip">
             <input
               id="ed-chip"
               type="text"
               value={microchip}
-              onChange={(e) => setMicrochip(e.target.value.replace(/\D/g, '').slice(0, 15))}
+              onChange={(e) => { setMicrochip(limpiarMicrochip(e.target.value)); setErrorIdent(null); }}
               inputMode="numeric"
-              maxLength={15}
               placeholder="15 dígitos"
-              className="field-input"
+              aria-invalid={!!errorMicrochip(microchip)}
+              className="field-input font-mono"
+            />
+          </FormRow>
+          <FormRow label="RENSPA" htmlFor="ed-renspa">
+            <input
+              id="ed-renspa"
+              type="text"
+              value={renspa}
+              onChange={(e) => { setRenspa(limpiarRenspa(e.target.value)); setErrorIdent(null); }}
+              inputMode="numeric"
+              placeholder="NN.NNN.N.NNNNN/NN"
+              aria-invalid={!!errorRenspa(renspa)}
+              className="field-input font-mono"
             />
           </FormRow>
         </FormGroup>
 
-        {isError && <p role="alert" className="px-5 text-[15px] text-sys-red-text">Error al actualizar el caballo</p>}
+        {isError && <p role="alert" className="px-5 text-[15px] text-sys-red-text">No se pudo guardar el caballo. Revisá los datos.</p>}
 
         <button type="submit" disabled={isPending}
           className="h-[52px] w-full rounded-full bg-tint text-[17px] font-semibold text-white transition active:scale-[0.99] disabled:opacity-50 sm:hidden">
@@ -429,6 +460,7 @@ export default function CaballosPage() {
   const [establishmentId, setEstablishmentId] = useState('');
   const [ownerId, setOwnerId] = useState('');
   const [microchip, setMicrochip] = useState('');
+  const [renspa, setRenspa] = useState('');
   const [breedId, setBreedId] = useState('');
   const [activityId, setActivityId] = useState('');
   const [sex, setSex] = useState('');
@@ -479,9 +511,10 @@ export default function CaballosPage() {
     e.preventDefault();
     setCreateError(null);
 
-    // Validación cliente: microchip debe ser exactamente 15 dígitos
-    if (microchip && !/^\d{15}$/.test(microchip)) {
-      setCreateError('El microchip debe tener exactamente 15 dígitos numéricos');
+    // Misma validación que el backend (packages/shared/src/identificacion.ts).
+    const errIdent = errorMicrochip(microchip) ?? errorRenspa(renspa);
+    if (errIdent) {
+      setCreateError(errIdent);
       return;
     }
 
@@ -491,7 +524,8 @@ export default function CaballosPage() {
         birth_date: birthDate || undefined,
         owner_id: ownerId || undefined,
         establishment_id: establishmentId || undefined,
-        microchip: microchip || undefined,
+        microchip: microchipParaGuardar(microchip) ?? undefined,
+        renspa: renspaParaGuardar(renspa) ?? undefined,
         breed_id: breedId || undefined,
         activity_id: activityId || undefined,
         sex: sex || undefined,
@@ -506,7 +540,7 @@ export default function CaballosPage() {
         }
       }
       setName(''); setBirthDate(''); setImageFiles([]); setEstablishmentId(''); setOwnerId('');
-      setMicrochip(''); setBreedId(''); setActivityId(''); setSex(''); setColor('');
+      setMicrochip(''); setRenspa(''); setBreedId(''); setActivityId(''); setSex(''); setColor('');
       setShowForm(false);
       if (result.record_matches.length > 0) {
         setRecordMatches({ matches: result.record_matches, microchip, birthDate });
@@ -526,6 +560,7 @@ export default function CaballosPage() {
     birth_date: string | null;
     establishment_id: string | null;
     microchip: string | null;
+    renspa: string | null;
     breed_id: string | null;
     activity_id: string | null;
   }) => {
@@ -711,7 +746,10 @@ export default function CaballosPage() {
 
           <FormGroup header="Más datos">
             <FormRow label="Microchip" htmlFor="alta-chip">
-              <input id="alta-chip" type="text" value={microchip} onChange={(e) => setMicrochip(e.target.value.replace(/\D/g, '').slice(0, 15))} inputMode="numeric" maxLength={15} placeholder="15 dígitos" className="field-input" />
+              <input id="alta-chip" type="text" value={microchip} onChange={(e) => setMicrochip(limpiarMicrochip(e.target.value))} inputMode="numeric" placeholder="15 dígitos" aria-invalid={!!errorMicrochip(microchip)} className="field-input font-mono" />
+            </FormRow>
+            <FormRow label="RENSPA" htmlFor="alta-renspa">
+              <input id="alta-renspa" type="text" value={renspa} onChange={(e) => setRenspa(limpiarRenspa(e.target.value))} inputMode="numeric" placeholder="NN.NNN.N.NNNNN/NN" aria-invalid={!!errorRenspa(renspa)} className="field-input font-mono" />
             </FormRow>
             {breeds && breeds.length > 0 && (
               <FormRow label="Raza" htmlFor="alta-raza">
@@ -864,6 +902,8 @@ export default function CaballosPage() {
                 >
                   {/* Datos de gestión discretos arriba a la derecha */}
                   <span className="absolute right-3 top-3 flex gap-1.5">
+                    {/* Jinete: el Entrenamiento de hoy todavía no está tildado. */}
+                    {horse.entrenamiento_pendiente && <EstadoChip tono="aviso" vidrio>Entrenamiento pendiente</EstadoChip>}
                     {horse.horse_record_id && <HorseVerifiedBadge variant="solid" size="sm" label="Verificado" />}
                     {user?.role === 'propietario' && myPct != null && myPct < 100 && (
                       <span className="rounded-full bg-white/85 px-2 py-0.5 text-[12px] font-semibold text-black backdrop-blur-md dark:bg-black/50 dark:text-white">{myPct} %</span>

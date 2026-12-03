@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useState, useRef } from 'react';
+import { FilasIdentificacion } from '@/components/identificacion';
 import { isFeatureEnabled } from '@/lib/features';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -11,7 +12,7 @@ import { ROLES_RUTINA } from '@/hooks/use-routines';
 import { RutinaDeHoy } from '@/components/rutina';
 import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTIVITY_TYPES } from '@/hooks/use-activity-photos';
 import { hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
-import { useMedicalRecords, useAddMedicalRecord, useDeleteMedicalRecord, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
+import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, puedeAnularRegistro, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/hooks/use-event-comments';
 import { useCreateBoardingRequest, useBoardingRequests } from '@/hooks/use-boarding-requests';
@@ -600,14 +601,19 @@ interface MedicalSectionProps {
   onCloseForm: () => void;
   onFormChange: (partial: Partial<CreateMedicalRecordDto>) => void;
   onSubmit: () => Promise<void>;
-  onDelete: (id: string) => void;
+  onAnular: (id: string, motivo: string) => Promise<unknown>;
+  anulando: boolean;
+  horseOwnerId: string;
   onCertify: (diseaseName: string) => void;
   isPending: boolean;
   horseId: string;
   horseName: string;
 }
 
-function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseForm, onFormChange, onSubmit, onDelete, onCertify, isPending, horseId, horseName }: MedicalSectionProps) {
+function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseForm, onFormChange, onSubmit, onAnular, anulando, horseOwnerId, onCertify, isPending, horseId, horseName }: MedicalSectionProps) {
+  const [aAnular, setAAnular] = useState<MedicalRecord | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const vigentes = records.filter((r) => !r.voided_at).length;
   const { download: downloadPdf, loading: pdfLoading } = useDownloadMedicalPdf(horseId, horseName);
   const { download: downloadCert, loading: certLoading } = useDownloadHealthCertificate(horseId, horseName);
   const { user } = useAuth();
@@ -621,30 +627,28 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
     <div className="space-y-6">
       <HealthBook records={records} canEdit={canEdit} onCertify={onCertify} />
 
-      {(isApprovedVet || records.length > 0) && (
-        <GroupedList footer={isApprovedVet && !canCertify ? 'El certificado oficial necesita un plan con libreta digital y la matrícula aprobada.' : undefined}>
-          {isApprovedVet && (
-            <ListRow
-              leading={<IconTile color="var(--sys-green)" size={30}>{canCertify ? <ShieldCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</IconTile>}
-              title={certLoading ? 'Emitiendo…' : 'Emitir certificado sanitario'}
-              onClick={canCertify && !certLoading ? downloadCert : undefined}
-              disabled={!canCertify || certLoading}
-              chevron={false}
-              tint={canCertify}
-            />
-          )}
-          {records.length > 0 && (
-            <ListRow
-              leading={<IconTile color="var(--sys-blue)" size={30}><ClipboardList className="h-4 w-4" /></IconTile>}
-              title={pdfLoading ? 'Generando…' : 'Descargar historial en PDF'}
-              onClick={!pdfLoading ? downloadPdf : undefined}
-              disabled={pdfLoading}
-              chevron={false}
-              tint
-            />
-          )}
-        </GroupedList>
-      )}
+      <GroupedList footer={isApprovedVet && !canCertify ? 'El certificado oficial necesita un plan con libreta digital y la matrícula aprobada.' : undefined}>
+        {isApprovedVet && (
+          <ListRow
+            leading={<IconTile color="var(--sys-green)" size={30}>{canCertify ? <ShieldCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</IconTile>}
+            title={certLoading ? 'Emitiendo…' : 'Emitir certificado sanitario'}
+            onClick={canCertify && !certLoading ? downloadCert : undefined}
+            disabled={!canCertify || certLoading}
+            chevron={false}
+            tint={canCertify}
+          />
+        )}
+        {/* Siempre: la libreta en PDF lleva la identificación aunque no haya registros. */}
+        <ListRow
+          leading={<IconTile color="var(--sys-blue)" size={30}><ClipboardList className="h-4 w-4" /></IconTile>}
+          title={pdfLoading ? 'Generando…' : 'Libreta sanitaria en PDF'}
+          subtitle="Microchip, RENSPA, dueño y registros vigentes"
+          onClick={!pdfLoading ? downloadPdf : undefined}
+          disabled={pdfLoading}
+          chevron={false}
+          tint
+        />
+      </GroupedList>
 
       <Sheet
         open={showForm}
@@ -690,35 +694,46 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
       </Sheet>
 
       <GroupedList
-        header={`Registros${records.length ? ` · ${records.length}` : ''}`}
+        header={`Registros${vigentes ? ` · ${vigentes}` : ''}`}
         headerAction={canEdit ? <button type="button" onClick={onOpenForm} className="text-[15px] text-tint">Agregar</button> : undefined}
       >
         {records.length === 0 ? (
           <ListRow title={<span className="text-label-2">Sin registros todavía</span>} chevron={false} />
         ) : records.map((rec) => {
+          const anulado = !!rec.voided_at;
           const extra = [
-            rec.next_due ? `Próxima ${fechaCorta(rec.next_due)}` : null,
+            rec.next_due && !anulado ? `Próxima ${fechaCorta(rec.next_due)}` : null,
             rec.brand ? `${rec.brand}${rec.batch ? ` · ${rec.batch}` : ''}` : null,
             rec.recorder?.name ?? null,
           ].filter(Boolean).join(' · ');
+          const puedeAnular = puedeAnularRegistro(user, horseOwnerId, rec);
           return (
             <ListRow
               key={rec.id}
-              leading={<IconTile color={medicalTypeColor[rec.type] ?? 'var(--sys-gray)'} size={30}><Syringe className="h-4 w-4" /></IconTile>}
-              title={rec.name}
+              className={anulado ? 'opacity-70' : undefined}
+              leading={<IconTile color={anulado ? 'var(--sys-gray)' : (medicalTypeColor[rec.type] ?? 'var(--sys-gray)')} size={30}><Syringe className="h-4 w-4" /></IconTile>}
+              title={<span className={anulado ? 'text-label-2 line-through' : undefined}>{rec.name}</span>}
               subtitle={
                 <>
-                  {[medicalTypeLabel[rec.type] ?? rec.type, extra].filter(Boolean).join(' · ')}
-                  {rec.notes && <span className="block italic">{rec.notes}</span>}
+                  <span className={anulado ? 'line-through' : undefined}>
+                    {[medicalTypeLabel[rec.type] ?? rec.type, extra].filter(Boolean).join(' · ')}
+                  </span>
+                  {anulado ? (
+                    <span className="block whitespace-normal text-sys-red-text">
+                      Anulado{rec.voider?.name ? ` por ${rec.voider.name}` : ''} el {fechaCorta(rec.voided_at!)}{rec.void_reason ? `: ${rec.void_reason}` : ''}
+                    </span>
+                  ) : rec.notes && <span className="block italic">{rec.notes}</span>}
                 </>
               }
               chevron={false}
               trailing={
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="text-[15px] text-label-2">{fechaCorta(rec.date)}</span>
-                  {canEdit && (
-                    <button type="button" onClick={() => onDelete(rec.id)} aria-label="Borrar registro" className="flex h-7 w-7 items-center justify-center rounded-full text-label-3 hover:bg-fill hover:text-sys-red-text">
-                      <X className="h-4 w-4" />
+                <span className="flex shrink-0 items-center gap-2">
+                  {anulado
+                    ? <EstadoChip tono="neutro">Anulado</EstadoChip>
+                    : <span className="text-[15px] text-label-2">{fechaCorta(rec.date)}</span>}
+                  {puedeAnular && (
+                    <button type="button" onClick={() => { setMotivo(''); setAAnular(rec); }} className="text-[15px] font-semibold text-sys-red-text">
+                      Anular
                     </button>
                   )}
                 </span>
@@ -727,6 +742,48 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
           );
         })}
       </GroupedList>
+
+      <Sheet
+        open={!!aAnular}
+        onClose={() => setAAnular(null)}
+        title="Anular registro"
+        description={aAnular ? `${aAnular.name} · ${fechaCorta(aAnular.date)}` : undefined}
+        size="md"
+        formId="form-anular-registro"
+        confirmLabel="Anular"
+        confirmLoading={anulando}
+        bodyClassName="px-4 pb-6 pt-2"
+      >
+        <form
+          id="form-anular-registro"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!aAnular || motivo.trim().length < 3) return;
+            try { await onAnular(aAnular.id, motivo.trim()); setAAnular(null); } catch { /* el toast ya avisó */ }
+          }}
+          className="space-y-4"
+        >
+          <FormGroup footer="No se borra: queda tachado en el historial con el motivo, quién y cuándo, y deja de contar para la libreta y los vencimientos.">
+            <FormRow label="Motivo" htmlFor="anular-motivo" stacked>
+              <textarea
+                id="anular-motivo"
+                rows={3}
+                required
+                minLength={3}
+                maxLength={500}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                className="field-input !min-h-0 resize-none"
+                placeholder="Ej.: cargado en el caballo equivocado"
+                autoFocus
+              />
+            </FormRow>
+          </FormGroup>
+          <button type="submit" disabled={anulando || motivo.trim().length < 3} className="btn-primary h-[52px] w-full text-[17px] sm:hidden">
+            {anulando ? 'Anulando…' : 'Anular'}
+          </button>
+        </form>
+      </Sheet>
     </div>
   );
 }
@@ -987,7 +1044,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const deleteActivityPhoto = useDeleteActivityPhoto(id);
   const { data: medicalRecords } = useMedicalRecords(id);
   const addMedical = useAddMedicalRecord(id);
-  const deleteMedical = useDeleteMedicalRecord(id);
+  const anularMedical = useAnularMedicalRecord(id);
   const deleteHorse = useDeleteHorse();
   const deleteEvent = useDeleteEvent();
   const updateEvent = useUpdateEvent();
@@ -1435,10 +1492,13 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                 {horse.activity && <ListRow title="Actividad" value={horse.activity.name} chevron={false} />}
                 {horse.birth_date && <ListRow title="Nacimiento" value={fechaLarga(horse.birth_date)} chevron={false} />}
                 {horse.color && <ListRow title="Pelaje" value={horse.color} chevron={false} />}
-                {horse.microchip && <ListRow title="Microchip" value={horse.microchip} chevron={false} />}
                 {horse.owner && <ListRow title="Propietario" value={horse.owner.name} chevron={false} />}
                 {horse.establishment && <ListRow title="Establecimiento" value={horse.establishment.name} chevron={false} />}
                 <ListRow title="Cargado" value={fechaLarga(horse.created_at)} chevron={false} />
+              </GroupedList>
+
+              <GroupedList header="Identificación oficial" footer="El buscador de SENASA tiene captcha: se abre aparte y el RENSPA queda copiado para pegarlo.">
+                <FilasIdentificacion microchip={horse.microchip} renspa={horse.renspa} renspaCaballeriza={horse.organizacion_renspa} />
               </GroupedList>
 
               {ownership && ownership.length > 0 && (
@@ -1621,7 +1681,9 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             onCloseForm={() => { setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
             onFormChange={(f) => setMedicalForm((prev) => ({ ...prev, ...f }))}
             onSubmit={async () => { await addMedical.mutateAsync(medicalForm); setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
-            onDelete={(rid) => deleteMedical.mutate(rid)}
+            onAnular={(rid, motivo) => anularMedical.mutateAsync({ id: rid, motivo })}
+            anulando={anularMedical.isPending}
+            horseOwnerId={horse.owner_id}
             onCertify={(name) => { setMedicalForm({ type: 'sanidad', name, date: hoyISO() }); setShowAddMedical(true); }}
             isPending={addMedical.isPending}
             horseId={id}
