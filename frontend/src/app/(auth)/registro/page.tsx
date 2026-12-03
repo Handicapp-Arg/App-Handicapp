@@ -82,7 +82,7 @@ function RegistroForm() {
       {invitation && (
         <div className="rounded-[18px] bg-tint-soft px-4 py-3 text-[15px] text-label">
           Te unís a <span className="font-semibold text-gray-900">{invitation.organization.name}</span> como{' '}
-          <span className="font-semibold text-[#c4922a]">{ROLE_LABELS[invitation.role_in_org]}</span>.
+          <span className="font-semibold text-label">{ROLE_LABELS[invitation.role_in_org]}</span>.
         </div>
       )}
 
