@@ -49,10 +49,11 @@ export interface EncargadoDashboard {
   feed: EncargadoFeedItem[];
 }
 
-export function useEncargadoDashboard() {
+export function useEncargadoDashboard(enabled = true) {
   return useQuery<EncargadoDashboard>({
     queryKey: ['dashboard', 'encargado'],
     queryFn: async () => (await api.get('/dashboard')).data,
+    enabled,
   });
 }
 
@@ -63,10 +64,11 @@ export function useEncargadoDashboard() {
  * pero mostrar lo de hace un minuto al volver a la pestaña es preferible a un
  * parpadeo de esqueleto cada vez.
  */
-export function useHoy() {
+export function useHoy(enabled = true) {
   return useQuery<Hoy>({
     queryKey: ['dashboard', 'hoy'],
     queryFn: async () => (await api.get('/dashboard/hoy')).data,
+    enabled,
     staleTime: 30_000,
   });
 }

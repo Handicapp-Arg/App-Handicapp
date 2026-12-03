@@ -53,7 +53,7 @@ const JOIN_ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
 ];
 
 function getInviteUrl(token: string): string {
-  const base = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://app.handicapp.com').replace(/\/$/, '');
+  const base = (process.env.EXPO_PUBLIC_WEB_URL ?? process.env.EXPO_PUBLIC_APP_URL ?? 'https://app.handicapp.com.ar').replace(/\/$/, '');
   return `${base}/invitacion/${token}`;
 }
 

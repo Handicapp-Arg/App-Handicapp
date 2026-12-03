@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { montoParaApi } from '../../../../lib/currency';
 import {
   View, Text, StyleSheet, ScrollView,
   TextInput, ActivityIndicator, Alert, useWindowDimensions,
@@ -96,6 +97,7 @@ export default function EventoNuevoScreen() {
 
   const handleSubmit = async () => {
     if (!description.trim()) { setError('Escribí qué pasó'); haptic.error(); return; }
+    if (esGasto && amount.trim() && !montoParaApi(amount)) { setError('Revisá el monto'); haptic.error(); return; }
     setError('');
     try {
       await createEvent.mutateAsync({
@@ -103,7 +105,7 @@ export default function EventoNuevoScreen() {
         description: description.trim(),
         date,
         horse_id: id,
-        amount: esGasto && amount ? String(parseFloat(amount) || 0) : undefined,
+        amount: esGasto && amount ? montoParaApi(amount) : undefined,
         expense_category: esGasto && expenseCategory ? expenseCategory : undefined,
         currency: esGasto ? currency : undefined,
       });

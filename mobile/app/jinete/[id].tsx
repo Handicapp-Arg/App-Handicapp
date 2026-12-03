@@ -11,7 +11,7 @@ import { ChevronLeft, Star, X, Camera } from 'lucide-react-native';
 import { useHorse } from '../../hooks/use-horses';
 import { useCreateEvent } from '../../hooks/use-events';
 import { useUpsertTrainingMetrics, useTrainingHistory, type TrainingHistoryItem } from '../../hooks/use-training-metrics';
-import { todayISO } from '../../hooks/use-routines';
+import { todayISO, useSetRoutineTask } from '../../hooks/use-routines';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { colors } from '../../lib/colors';
@@ -107,6 +107,7 @@ export default function JineteHorse() {
   const { data: horse } = useHorse(horseId);
   const createEvent = useCreateEvent();
   const upsert = useUpsertTrainingMetrics(); // el id del evento (recién creado) se pasa en mutate
+  const setTask = useSetRoutineTask(horseId);
   const { data: history, isLoading: histLoading, isError: histError, refetch: refetchHistory } = useTrainingHistory(horseId);
 
   const [discipline, setDiscipline] = useState<string | null>(null);
@@ -180,6 +181,9 @@ export default function JineteHorse() {
         horse_id: horseId,
         photoUris: photoUris.length > 0 ? photoUris : undefined,
       });
+      // La monta también tilda "Entrenamiento" en la rutina del día (con su
+      // autor y hora), para que la supervisión la cuente. Si falla, no frena.
+      setTask.mutate({ date: todayISO(), task: 'trained', done: true });
       await upsert.mutateAsync({
         eventId: event.id,
         distance_km: distance ? parseFloat(distance) : undefined,

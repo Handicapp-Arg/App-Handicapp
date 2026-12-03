@@ -7,7 +7,9 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { FilaSupervision, FILA_SUPERVISION_SANGRIA } from '../components/FilaSupervision';
-import { useEncargadoDashboard } from '../hooks/use-dashboard';
+import { useEncargadoDashboard, useHoy, type EncargadoDashboard } from '../hooks/use-dashboard';
+import { AvanceRutina } from '../components/AvanceRutina';
+import { useAuth } from '../lib/auth';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { Routes, nav } from '../lib/routes';
@@ -27,7 +29,18 @@ export default function SupervisionScreen() {
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
   const router = useRouter();
-  const { data, isLoading, isError, refetch } = useEncargadoDashboard();
+  // El establecimiento no tiene panel de encargado en `/dashboard` (devuelve
+  // su propio resumen, sin feed): su supervisión es el bloque de Hoy, igual
+  // que en la web. Antes la pantalla le quedaba siempre vacía.
+  const { user } = useAuth();
+  const esEst = user?.role === 'establecimiento';
+  const dash = useEncargadoDashboard(!esEst);
+  const hoy = useHoy(esEst);
+  const bloque = hoy.data?.bloque;
+  const data: EncargadoDashboard | undefined = esEst
+    ? (bloque?.tipo === 'supervision' ? bloque : undefined)
+    : dash.data;
+  const { isLoading, isError, refetch } = esEst ? hoy : dash;
 
   const alerts = useMemo(() => (data?.feed ?? []).filter((f) => f.is_alert), [data]);
   const rest = useMemo(() => (data?.feed ?? []).filter((f) => !f.is_alert), [data]);
@@ -36,6 +49,7 @@ export default function SupervisionScreen() {
 
   const header = (
     <View>
+      <AvanceRutina />
       <View style={s.stats}>
         <StatCard value={data?.horses_total ?? 0} label="Caballos" s={s} />
         <StatCard value={data?.activity_today ?? 0} label="Hoy" s={s} />

@@ -204,7 +204,7 @@ const NotifRow = memo(function NotifRow({
   ], [item.read, item.id, c.info, c.danger, onMarkRead, onRemove]);
 
   const acciones = accionesDe(item);
-  const momento = hora(item.created_at);
+  const momento = hora(item.updated_at ?? item.created_at);
   // En la leída el momento lleva a quién lo hizo cuando la foto es del caballo
   // (si no, la persona no aparece en ningún lado).
   const momentoLeida = item.read && item.actor && item.horse?.image_url
@@ -370,10 +370,10 @@ export default function NotificacionesScreen() {
   // como si hubiera desaparecido. En cualquier app la fila se queda donde
   // está y solo cambia de cara (de tintada a plana).
   const rows = useMemo<ListRow[]>(() => {
-    const ordenados = [...notifications].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const ordenados = [...notifications].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
     const porDia = new Map<string, NotificationItem[]>();
     for (const n of ordenados) {
-      const d = new Date(n.created_at);
+      const d = new Date(n.updated_at ?? n.created_at);
       const clave = isNaN(d.getTime()) ? '' : diaISO(d);
       const grupo = porDia.get(clave);
       if (grupo) grupo.push(n); else porDia.set(clave, [n]);

@@ -30,3 +30,29 @@ export const CURRENCY_OPTIONS: { value: Currency; label: string }[] = [
   { value: 'ARS', label: '$ ARS' },
   { value: 'USD', label: 'US$ USD' },
 ];
+
+/**
+ * Lee un número escrito a la argentina. El teclado decimal en español pone
+ * coma: con `parseFloat`, "1500,50" daba 1500 y "1.500" daba 1,5.
+ *  - "1.500,50" → 1500.5   - "1500,5" → 1500.5
+ *  - "1.500"    → 1500     - "1500.50" → 1500.5
+ * Devuelve NaN si no se puede leer.
+ */
+export function numeroAR(texto: string | null | undefined): number {
+  let t = String(texto ?? '').trim().replace(/\s|\$/g, '');
+  if (!t) return NaN;
+  if (t.includes(',')) {
+    t = t.replace(/\./g, '').replace(',', '.');
+  } else if ((t.match(/\./g) ?? []).length > 1 || /^\d{1,3}\.\d{3}$/.test(t)) {
+    // Puntos como separador de miles.
+    t = t.replace(/\./g, '');
+  }
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+
+/** Monto para la API: positivo, con hasta dos decimales, como texto. undefined si no sirve. */
+export function montoParaApi(texto: string | null | undefined): string | undefined {
+  const n = numeroAR(texto);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return String(Math.round(n * 100) / 100);
+}

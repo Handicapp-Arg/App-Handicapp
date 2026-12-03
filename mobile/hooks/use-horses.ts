@@ -131,7 +131,7 @@ export interface FinancialSummary {
   average_monthly: number;
   by_category: { category: string; total: number }[];
   monthly: { month: string; total: number }[];
-  recent_expenses: { id: string; date: string; description: string; amount: number; expense_category: string | null }[];
+  recent_expenses: { id: string; date: string; description: string; amount: number; currency?: 'ARS' | 'USD'; expense_category: string | null }[];
 }
 
 export function useFinancialSummary(horseId: string, enabled = true) {

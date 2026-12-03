@@ -7,7 +7,9 @@ import Animated from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useHorse } from '../../../../hooks/use-horses';
-import { useRoutines, useUpsertRoutine, ROUTINE_ITEMS, todayISO } from '../../../../hooks/use-routines';
+import { useRoutines, useSetRoutineTask, ROUTINE_ITEMS, ROLES_RUTINA, todayISO } from '../../../../hooks/use-routines';
+import { useAuth } from '../../../../lib/auth';
+import { useToast } from '../../../../components/Toast';
 import { haptic } from '../../../../lib/haptics';
 import { hora, diaLargo, diaInicial } from '../../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
@@ -62,9 +64,30 @@ export default function RutinaScreen() {
 
   const { data: horse, isLoading, isError, refetch } = useHorse(id);
   const { data: routines } = useRoutines(id);
-  const upsertRoutine = useUpsertRoutine(id);
+  const setTask = useSetRoutineTask(id);
+  const { user } = useAuth();
+  const toast = useToast();
+  // Tildan peón, jinete, encargado, establecimiento y propietario; el veterinario solo mira.
+  const puedeTildar = ROLES_RUTINA.includes(user?.role ?? '');
   const today = todayISO();
   const todayRoutine = routines?.find((r) => r.date === today);
+  // La última tilde del día: quién y a qué hora (cada tarea guarda la suya).
+  const ultimaTilde = Object.values(todayRoutine?.task_log ?? {})
+    .filter((t): t is NonNullable<typeof t> => !!t)
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+
+  // Cada tilde se guarda sola. Sin señal queda en la cola del teléfono.
+  const tildar = (key: (typeof ROUTINE_ITEMS)[number]['key'], checked: boolean) => {
+    if (!puedeTildar) return;
+    haptic.selection();
+    setTask.mutate(
+      { date: today, task: key, done: !checked },
+      {
+        onSuccess: (res) => { if (res.resultado === 'en_cola') toast.info('Sin señal: se guarda cuando vuelva'); },
+        onError: () => { haptic.error(); toast.error('No se pudo guardar. Probá de nuevo.'); },
+      },
+    );
+  };
 
   const hechas = ROUTINE_ITEMS.filter(({ key }) => todayRoutine?.[key]).length;
   const total = ROUTINE_ITEMS.length;
@@ -125,12 +148,14 @@ export default function RutinaScreen() {
               </Text>
             )}
             {/* Prueba de trabajo: quién cargó la rutina de hoy. */}
-            {todayRoutine?.filler?.name && (
+            {(ultimaTilde?.by_name || todayRoutine?.filler?.name) && (
               <View style={s.autorRow}>
                 <User size={14} color={c.textFaint} strokeWidth={1.9} />
                 <Text style={s.autorText}>
-                  Cargó {todayRoutine.filler.name}
-                  {todayRoutine.created_at ? ` · ${hora(todayRoutine.created_at)}` : ''}
+                  {ultimaTilde
+                    ? `Último: ${ultimaTilde.by_name ?? 'alguien'} · ${hora(ultimaTilde.at)}`
+                    : `Cargó ${todayRoutine?.filler?.name}${todayRoutine?.created_at ? ` · ${hora(todayRoutine.created_at)}` : ''}`}
+                  {todayRoutine?.pendiente ? ' · sin enviar' : ''}
                 </Text>
               </View>
             )}
@@ -147,7 +172,8 @@ export default function RutinaScreen() {
                 <PressableScale
                   scaleTo={0.98}
                   style={[s.fila, i < ROUTINE_ITEMS.length - 1 && s.filaBorde]}
-                  onPress={() => { haptic.selection(); upsertRoutine.mutate({ date: today, [key]: !checked }); }}
+                  onPress={() => tildar(key, checked)}
+                  disabled={!puedeTildar}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked }}
                   accessibilityLabel={checked ? `${label}, hecho` : `${label}, sin hacer`}
@@ -157,8 +183,14 @@ export default function RutinaScreen() {
                   </View>
                   <Text style={[s.filaLabel, !checked && s.filaLabelPendiente]}>{label}</Text>
                   {checked
-                    ? <Text style={s.filaHecho}>Hecho</Text>
-                    : <Text style={s.filaMarcar}>Marcar</Text>}
+                    ? (
+                      <Text style={s.filaHecho}>
+                        {todayRoutine?.task_log?.[key]
+                          ? `${todayRoutine.task_log[key]!.by_name?.split(' ')[0] ?? 'Hecho'} · ${hora(todayRoutine.task_log[key]!.at)}`
+                          : 'Hecho'}
+                      </Text>
+                    )
+                    : <Text style={s.filaMarcar}>{puedeTildar ? 'Marcar' : 'Pendiente'}</Text>}
                 </PressableScale>
               </Animated.View>
             );

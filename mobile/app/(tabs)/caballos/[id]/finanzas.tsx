@@ -238,7 +238,7 @@ export default function FinanzasScreen() {
                         <Text style={s.filaNombre} numberOfLines={1}>{exp.description}</Text>
                         <Text style={s.filaSub}>{fechaHumana(exp.date) || meta.label}</Text>
                       </View>
-                      <Text style={s.filaMonto}>{formatMoney(exp.amount)}</Text>
+                      <Text style={s.filaMonto}>{formatMoney(exp.amount, exp.currency === 'USD' ? 'USD' : 'ARS')}</Text>
                     </Animated.View>
                   );
                 })}
