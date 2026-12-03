@@ -95,7 +95,7 @@ export function hoyISO(): string {
 }
 
 const horaAR = (iso: string) =>
-  new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: ZONA_HORARIA });
+  new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA_HORARIA });
 
 /** Roles que pueden tildar la rutina (el backend valida que esté asignado al caballo). */
 export const ROLES_RUTINA = ['establecimiento', 'veterinario', 'propietario', 'admin', 'encargado', 'jinete', 'peon'];

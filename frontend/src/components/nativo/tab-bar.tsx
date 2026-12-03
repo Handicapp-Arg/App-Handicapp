@@ -22,6 +22,9 @@ export function TabBar() {
   const tabs = tabsParaRol(user?.role);
   const activeHref = itemActivo(tabs, pathname)?.href;
   const accion = accionPrincipal(user?.role);
+  // Dentro de la ficha de un caballo, el "+" ya sabe de qué caballo se trata.
+  const caballoActual = pathname.match(/^\/caballos\/([^/]+)$/)?.[1];
+  const hrefAccion = accion && caballoActual ? `${accion.href}&caballo=${caballoActual}` : accion?.href;
   // El badge de avisos va en Perfil (la campana no tiene pestaña propia).
   const badges: Record<string, number> = { perfil: unreadCount };
 
@@ -72,7 +75,7 @@ export function TabBar() {
 
         {accion && (
           <Link
-            href={accion.href}
+            href={hrefAccion ?? accion.href}
             aria-label={accion.label}
             title={accion.label}
             className="pointer-events-auto flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full bg-tint text-white shadow-[0_8px_24px_rgb(0_0_0/0.18)] transition-transform active:scale-95"

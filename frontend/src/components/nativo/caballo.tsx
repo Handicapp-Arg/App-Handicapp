@@ -12,14 +12,14 @@ export function fechaCorta(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '');
+  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '').replace('sept', 'sep');
 }
 
 export function fechaLarga(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).replace('.', '');
+  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }).replace('.', '').replace('sept', 'sep');
 }
 
 /** "Jueves 3 de diciembre" */

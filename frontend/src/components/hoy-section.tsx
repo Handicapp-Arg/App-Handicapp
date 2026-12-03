@@ -18,7 +18,7 @@ import { IconTilde } from '@/components/nativo/icons';
 
 /** La hora del turno siempre en horario argentino, sin importar dónde esté el navegador. */
 const horaTurno = (iso: string) =>
-  new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: ZONA_HORARIA });
+  new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA_HORARIA });
 
 /* ─── piezas ─── */
 
