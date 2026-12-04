@@ -44,7 +44,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={cn(
               'inline-flex min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-full px-3 text-[14px] font-semibold transition-all',
-              scroll ? 'shrink-0' : 'flex-1',
+              scroll ? 'shrink-0 grow' : 'flex-1',
               active
                 ? 'bg-white text-black shadow-[0_2px_6px_rgba(0,0,0,0.12)] dark:bg-[#636366] dark:text-white'
                 : 'text-label hover:text-label-2',
