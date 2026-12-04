@@ -212,29 +212,56 @@ export default function NotificacionesPage() {
   const { data: notifications, isLoading } = useNotifications();
   const markAsRead = useMarkAsRead();
   const removeNotification = useRemoveNotification();
-  const handleRemove = (n: NotificationItem) => { removeNotification.mutate(n.id, { onSuccess: () => toast.info('Aviso borrado') }); };
   const acceptInvitation = useAcceptInvitation();
 
   const busy = acceptInvitation.isPending;
 
+  // Un aviso por caballo y por tema (como en el móvil): los recordatorios que se
+  // repiten se muestran una sola vez, el más reciente, y lo que se haga con él
+  // (leer, borrar) alcanza a sus repeticiones escondidas.
+  const { avisos, repeticiones } = useMemo(() => {
+    const sorted = [...(notifications ?? [])].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
+    const porClave = new Map<string, NotificationItem>();
+    const reps = new Map<string, NotificationItem[]>();
+    const lista: NotificationItem[] = [];
+    for (const n of sorted) {
+      const clave = n.horse_id ? `${n.horse_id}|${n.type}|${n.ref_id ?? ''}|${n.event_id ?? ''}` : `id|${n.id}`;
+      const visible = porClave.get(clave);
+      if (visible) { reps.get(visible.id)!.push(n); continue; }
+      porClave.set(clave, n);
+      reps.set(n.id, [n]);
+      lista.push(n);
+    }
+    // Si alguna repetición está sin leer, el aviso visible cuenta como sin leer.
+    const avisosVisibles = lista.map((n) => {
+      const sinLeer = reps.get(n.id)!.some((x) => !x.read);
+      return sinLeer === !n.read ? n : { ...n, read: !sinLeer };
+    });
+    return { avisos: avisosVisibles, repeticiones: reps };
+  }, [notifications]);
+  const grupo = (n: NotificationItem) => repeticiones.get(n.id) ?? [n];
+
+  const handleRemove = (n: NotificationItem) => {
+    const ids = grupo(n).map((x) => x.id);
+    ids.forEach((id, i) => removeNotification.mutate(id, i === ids.length - 1 ? { onSuccess: () => toast.info('Aviso borrado') } : undefined));
+  };
   // Secciones por día, más nuevo primero. Se recalcula solo si cambia la lista.
   const sections = useMemo(() => {
     const todayStart = startOfDay(new Date());
-    const sorted = [...(notifications ?? [])].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
     const out: { label: string; items: NotificationItem[] }[] = [];
-    for (const n of sorted) {
+    for (const n of avisos) {
       const label = dayLabel(n.updated_at ?? n.created_at, todayStart);
       const last = out[out.length - 1];
       if (last?.label === label) last.items.push(n);
       else out.push({ label, items: [n] });
     }
     return out;
-  }, [notifications]);
+  }, [avisos]);
 
-  const unreadCount = notifications?.filter((n) => !n.read).length ?? 0;
+  const unreadCount = avisos.filter((n) => !n.read).length;
 
   // Marcar leído es lo ÚNICO que baja el contador: abrir la página no lo toca.
-  const markRead = (n: NotificationItem) => { if (!n.read) markAsRead.mutate(n.id); };
+  const markRead = (n: NotificationItem) => { for (const x of grupo(n)) if (!x.read) markAsRead.mutate(x.id); };
 
   // Tocar la fila: marca leída y lleva a lo que el aviso señala.
   const handleOpen = (n: NotificationItem) => {
