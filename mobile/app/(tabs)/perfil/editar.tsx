@@ -7,6 +7,7 @@ import { ScreenHeader, HeaderButton } from '../../../components/ScreenHeader';
 import { Avatar } from '../../../components/Avatar';
 import { Section, ios, ui } from '../../../components/ui';
 import { haptic } from '../../../lib/haptics';
+import { mensajeDelServidor } from '../../../lib/errores';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 
 /** Editar nombre y correo — pantalla empujada, como Ajustes de iOS. */
@@ -19,14 +20,18 @@ export default function EditarPerfilScreen() {
 
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
+  const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
   // Al guardar con éxito salimos con back: el guardia de descarte no debe interceptar.
   const guardado = useRef(false);
 
-  const isDirty = !!user && (name !== user.name || email !== user.email);
-  const canSubmit = isDirty && !saving;
+  // Cambiar el correo es cambiar con qué se entra: el backend pide la contraseña actual.
+  const cambiaEmail = !!user && email.trim().toLowerCase() !== user.email.toLowerCase();
+  const isDirty = !!user && (name !== user.name || cambiaEmail);
+  const canSubmit = isDirty && !saving && (!cambiaEmail || password.length > 0);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
@@ -47,13 +52,15 @@ export default function EditarPerfilScreen() {
     setError('');
     setSaving(true);
     try {
-      await updateProfile({ name: name.trim(), email: email.trim().toLowerCase() });
+      await updateProfile(cambiaEmail
+        ? { name: name.trim(), email: email.trim().toLowerCase(), currentPassword: password }
+        : { name: name.trim() });
       haptic.success();
       guardado.current = true;
       router.back();
-    } catch {
+    } catch (err) {
       haptic.error();
-      setError('No se pudo actualizar el perfil. Intentá de nuevo.');
+      setError(mensajeDelServidor(err, 'No se pudo actualizar el perfil. Intentá de nuevo.'));
     } finally {
       setSaving(false);
     }
@@ -65,7 +72,7 @@ export default function EditarPerfilScreen() {
       : <HeaderButton label="Guardar" onPress={handleSave} disabled={!canSubmit} />),
     // handleSave lee el estado actual: se rearma cuando cambian los campos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [saving, canSubmit, name, email, c.brand],
+    [saving, canSubmit, name, email, password, c.brand],
   );
 
   if (!user) return null;
@@ -116,12 +123,36 @@ export default function EditarPerfilScreen() {
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="emailAddress"
-            returnKeyType="done"
-            onSubmitEditing={handleSave}
+            returnKeyType={cambiaEmail ? 'next' : 'done'}
+            onSubmitEditing={() => (cambiaEmail ? passwordRef.current?.focus() : handleSave())}
+            submitBehavior={cambiaEmail ? 'submit' : 'blurAndSubmit'}
             accessibilityLabel="Correo"
           />
         </View>
       </Section>
+
+      {cambiaEmail && (
+        <Section footer="Para cambiar el correo, confirmá con tu contraseña actual.">
+          <View style={s.campoFila}>
+            <Text style={[ios.body, s.etiqueta, { color: c.text }]}>Contraseña</Text>
+            <TextInput
+              ref={passwordRef}
+              style={[ios.body, s.input, { color: c.text }]}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              placeholder="Contraseña actual"
+              placeholderTextColor={c.textFaint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="password"
+              returnKeyType="done"
+              onSubmitEditing={handleSave}
+              accessibilityLabel="Contraseña actual"
+            />
+          </View>
+        </Section>
+      )}
     </ScrollView>
   );
 }

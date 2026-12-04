@@ -59,6 +59,19 @@ export async function actualizarPasswordBiometrica(password: string): Promise<vo
   }
 }
 
+/**
+ * Tras cambiar el email: si había Face ID configurado, se guarda el nuevo
+ * (si no, el próximo ingreso biométrico mandaría el email viejo).
+ */
+export async function actualizarEmailBiometrico(email: string, password: string): Promise<void> {
+  try {
+    const anterior = await SecureStore.getItemAsync(KEY_EMAIL);
+    if (anterior) await guardarCredencialesBiometricas(email, password);
+  } catch {
+    // silencioso: el login manual sigue funcionando
+  }
+}
+
 export async function borrarCredencialesBiometricas(): Promise<void> {
   try {
     await SecureStore.deleteItemAsync(KEY_EMAIL);

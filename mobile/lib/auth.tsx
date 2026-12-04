@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter, useSegments } from 'expo-router';
 import * as SecureStore from './secure-storage';
-import { actualizarPasswordBiometrica, borrarCredencialesBiometricas } from './biometria';
+import { actualizarEmailBiometrico, actualizarPasswordBiometrica, borrarCredencialesBiometricas } from './biometria';
 import api, { saveToken, clearToken, getToken, setAuthFailureCallback } from './api';
 import { registerForPushNotifications, savePushToken } from './push-notifications';
 import { esRolDeCampo, pestanaInicial } from './pestanas';
@@ -14,7 +14,8 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, name: string, role: string, invitationToken?: string) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (data: { name?: string; email?: string; avatar_color?: string | null; phone?: string | null }) => Promise<void>;
+  /** Cambiar el email pide `currentPassword` (el backend responde 403 sin ella). */
+  updateProfile: (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -99,9 +100,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return user.permissions.includes(`${resource}:${action}`);
   }, [user]);
 
-  const updateProfile = async (data: { name?: string; email?: string; avatar_color?: string | null; phone?: string | null }) => {
+  const updateProfile = async (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null }) => {
     const { data: updated } = await api.patch('/auth/profile', data);
     setUser(updated);
+    // Si cambió el email y había Face ID, se guarda el nuevo con la contraseña recién verificada.
+    if (data.email && data.currentPassword && data.email !== user?.email) {
+      await actualizarEmailBiometrico(data.email, data.currentPassword);
+    }
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
