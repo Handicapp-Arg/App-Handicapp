@@ -80,7 +80,7 @@ const terminos: DocLegal = {
     {
       titulo: '8. Baja de cuenta',
       bloques: [
-        { p: 'Podés eliminar tu cuenta cuando quieras desde **Perfil > Borrar cuenta**. Se borran tus caballos y tus datos personales y no se puede deshacer, salvo la información que debamos conservar por ley.' },
+        { p: 'Podés eliminar tu cuenta cuando quieras desde **Perfil > Borrar cuenta**. Se borran tus datos personales y los caballos a tu nombre y no se puede deshacer, salvo la información que debamos conservar por ley.' },
         { p: 'Podemos suspender o dar de baja cuentas que incumplan estos términos o se usen para fraude o abuso.' },
       ],
     },
@@ -212,7 +212,7 @@ const privacidad: DocLegal = {
         { p: 'Como titular de los datos, tenés derecho a acceder, rectificar, actualizar y suprimir tus datos personales.' },
         {
           ul: [
-            '**Baja de la cuenta:** desde **Perfil > Borrar cuenta**, en la web o en la app. Se borran tus caballos y tus datos personales y no se puede deshacer.',
+            '**Baja de la cuenta:** desde **Perfil > Borrar cuenta**, en la web o en la app. Se borran tus datos personales y los caballos a tu nombre y no se puede deshacer.',
             '**Por correo:** escribinos a hola@intellix.com.ar desde el email de tu cuenta para ejercer cualquiera de estos derechos.',
           ],
         },

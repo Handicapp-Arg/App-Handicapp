@@ -460,7 +460,7 @@ function EliminarCuenta() {
 
   return (
     <>
-      <GroupedList footer="Se borran tus caballos y tus datos. No se puede deshacer.">
+      <GroupedList footer="Se borran tus datos y los caballos a tu nombre. No se puede deshacer.">
         <ListRow
           destructive
           onClick={() => setOpen(true)}
@@ -475,7 +475,7 @@ function EliminarCuenta() {
         title="Borrar cuenta"
         size="sm"
         dismissible={!deleting}
-        description="Se borran tus caballos y tus datos personales. No se puede deshacer."
+        description="Se borran tus datos personales y los caballos a tu nombre. No se puede deshacer."
         footer={
           <>
             <Button variant="outline" size="lg" onClick={close} disabled={deleting} className="hidden sm:inline-flex">Cancelar</Button>

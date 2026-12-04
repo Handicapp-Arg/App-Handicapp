@@ -109,7 +109,7 @@ export default function PrivacidadPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>
             <strong>Baja de la cuenta:</strong> desde <strong>Perfil &gt; Cuenta &gt; Borrar
-            cuenta</strong>, en la web o en la app. Se borran tus caballos y tus datos personales y
+            cuenta</strong>, en la web o en la app. Se borran tus datos personales y los caballos a tu nombre y
             no se puede deshacer.
           </li>
           <li>

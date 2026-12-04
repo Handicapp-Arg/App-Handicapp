@@ -75,7 +75,7 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
       )}
     >
       <Text style={s.explica}>
-        Se borran tus caballos y tus datos personales. No se puede deshacer.
+        Se borran tus datos personales y los caballos a tu nombre. No se puede deshacer.
       </Text>
       <View>
         <TextInput
