@@ -1,29 +1,17 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { Clock, AlertTriangle, Check, X } from 'lucide-react';
-import type { PedigreeNode, PedigreeStatus } from '@/types';
+import type { PedigreeNode } from '@/types';
 
 interface Props {
   node: PedigreeNode;
   depth?: 2 | 3;
   onDepthChange?: (d: 2 | 3) => void;
-  showValidation?: boolean;
   compact?: boolean;
 }
 
-const STATUS_CONFIG: Record<PedigreeStatus, { icon: ReactNode; cls: string; label: string }> = {
-  unverified: { icon: null, cls: '', label: 'Sin verificar' },
-  pending:    { icon: <Clock size={13} />, cls: 'text-amber-500', label: 'Pendiente' },
-  partial:    { icon: <AlertTriangle size={13} />, cls: 'text-orange-500', label: 'Parcial' },
-  verified:   { icon: <Check size={13} />, cls: 'text-green-600', label: 'Verificado' },
-  disputed:   { icon: <X size={13} />, cls: 'text-red-500', label: 'Disputado' },
-};
-
-function NodeCard({ node, showValidation }: { node: PedigreeNode; showValidation?: boolean }) {
-  const status = node.pedigree_status ?? 'unverified';
-  const cfg = STATUS_CONFIG[status];
+function NodeCard({ node }: { node: PedigreeNode }) {
   const baseCard = 'rounded-lg border px-3 py-2 min-w-[120px] max-w-[160px] text-sm';
 
   if (!node.in_system) {
@@ -39,12 +27,7 @@ function NodeCard({ node, showValidation }: { node: PedigreeNode; showValidation
 
   const card = (
     <div className={`${baseCard} border-gray-200 bg-[var(--surface-card)] shadow-sm`}>
-      <div className="flex items-center justify-between gap-1">
-        <p className="font-semibold text-gray-900 truncate">{node.name}</p>
-        {showValidation && cfg.icon && (
-          <span className={`text-xs flex-shrink-0 ${cfg.cls}`} title={cfg.label}>{cfg.icon}</span>
-        )}
-      </div>
+      <p className="font-semibold text-gray-900 truncate">{node.name}</p>
       {node.registration_number && (
         <p className="text-[11px] text-gray-400 truncate">#{node.registration_number}</p>
       )}
@@ -58,14 +41,14 @@ function NodeCard({ node, showValidation }: { node: PedigreeNode; showValidation
 }
 
 // Desktop: árbol horizontal (izquierda → derecha)
-function HorizontalTree({ node, depth, showValidation, currentDepth = 0 }: {
-  node: PedigreeNode; depth: number; showValidation?: boolean; currentDepth?: number;
+function HorizontalTree({ node, depth, currentDepth = 0 }: {
+  node: PedigreeNode; depth: number; currentDepth?: number;
 }) {
   const hasChildren = (node.sire || node.dam) && currentDepth < depth - 1;
 
   return (
     <div className="flex items-center gap-0">
-      <NodeCard node={node} showValidation={showValidation} />
+      <NodeCard node={node} />
       {hasChildren && (
         <div className="flex items-center">
           <div className="w-6 h-px bg-gray-300" />
@@ -78,7 +61,7 @@ function HorizontalTree({ node, depth, showValidation, currentDepth = 0 }: {
                   <HorizontalTree
                     node={ancestor}
                     depth={depth}
-                    showValidation={showValidation}
+                   
                     currentDepth={currentDepth + 1}
                   />
                 </div>
@@ -99,22 +82,22 @@ function HorizontalTree({ node, depth, showValidation, currentDepth = 0 }: {
 }
 
 // Mobile: lista vertical con indentación
-function VerticalTree({ node, level = 0, showValidation }: {
-  node: PedigreeNode; level?: number; showValidation?: boolean;
+function VerticalTree({ node, level = 0 }: {
+  node: PedigreeNode; level?: number;
 }) {
   return (
     <div className="space-y-1">
       <div style={{ paddingLeft: `${level * 16}px` }} className="flex items-center gap-2">
         {level > 0 && <span className="text-gray-300 text-xs">└─</span>}
-        <NodeCard node={node} showValidation={showValidation} />
+        <NodeCard node={node} />
       </div>
-      {node.sire && <VerticalTree node={node.sire} level={level + 1} showValidation={showValidation} />}
-      {node.dam && <VerticalTree node={node.dam} level={level + 1} showValidation={showValidation} />}
+      {node.sire && <VerticalTree node={node.sire} level={level + 1} />}
+      {node.dam && <VerticalTree node={node.dam} level={level + 1} />}
     </div>
   );
 }
 
-export default function PedigreeTree({ node, depth = 2, onDepthChange, showValidation = true, compact = false }: Props) {
+export default function PedigreeTree({ node, depth = 2, onDepthChange, compact = false }: Props) {
   const [selectedDepth, setSelectedDepth] = useState<2 | 3>(depth);
 
   const handleDepthChange = (d: 2 | 3) => {
@@ -164,12 +147,12 @@ export default function PedigreeTree({ node, depth = 2, onDepthChange, showValid
 
       {/* Desktop: árbol horizontal */}
       <div className="hidden md:block overflow-x-auto pb-2">
-        <HorizontalTree node={node} depth={selectedDepth} showValidation={showValidation} />
+        <HorizontalTree node={node} depth={selectedDepth} />
       </div>
 
       {/* Mobile: lista vertical */}
       <div className="md:hidden">
-        <VerticalTree node={node} showValidation={showValidation} />
+        <VerticalTree node={node} />
       </div>
     </div>
   );

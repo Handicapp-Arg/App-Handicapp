@@ -6,32 +6,9 @@ import {
   Check, X, ChevronDown, ChevronRight, FileText,
 } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
-import { usePedigree, usePedigreeTree, usePedigreeValidations, useUpsertPedigree, useSearchHorsesForPedigree } from '@/hooks/use-pedigree';
+import { usePedigree, usePedigreeTree, useUpsertPedigree, useSearchHorsesForPedigree } from '@/hooks/use-pedigree';
 import PedigreeTree from './PedigreeTree';
-import type { Horse as HorseType, PedigreeStatus } from '@/types';
-
-const STATUS_CONFIG: Record<PedigreeStatus, { label: string; cls: string; dot: string }> = {
-  unverified: { label: 'Sin verificar', cls: 'bg-gray-100 text-gray-600',  dot: 'bg-gray-400' },
-  pending:    { label: 'Pendiente',     cls: 'bg-amber-50 text-amber-700', dot: 'bg-amber-500' },
-  partial:    { label: 'Parcial',       cls: 'bg-orange-50 text-orange-700', dot: 'bg-orange-500' },
-  verified:   { label: 'Verificado',    cls: 'bg-green-50 text-green-700',  dot: 'bg-green-500' },
-  disputed:   { label: 'Disputado',     cls: 'bg-red-50 text-red-700',      dot: 'bg-red-500' },
-};
-
-// Las validaciones contra bases externas se sacaron; las filas viejas quedan
-// en el historial como "Consulta externa".
-const SOURCE_LABELS: Record<string, string> = {
-  manual_admin: 'Revisión manual',
-};
-const sourceLabel = (source: string) => SOURCE_LABELS[source] ?? 'Consulta externa';
-
-const STATUS_LABELS: Record<string, string> = {
-  failed: 'sin coincidencia',
-  validated: 'validado',
-  partial: 'parcial',
-  disputed: 'disputado',
-  pending: 'pendiente',
-};
+import type { Horse as HorseType } from '@/types';
 
 const inputCls = 'w-full rounded-lg border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:bg-[var(--surface-card)] focus:outline-none';
 
@@ -212,15 +189,9 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
 
 export default function PedigreeSection({ horse, canEdit }: { horse: HorseType; canEdit: boolean }) {
   const [showForm, setShowForm] = useState(false);
-  const [showValidations, setShowValidations] = useState(false);
   const [treeDepth, setTreeDepth] = useState<2 | 3>(2);
   const { data: pedigree, isLoading } = usePedigree(horse.id);
   const { data: tree } = usePedigreeTree(horse.id, treeDepth);
-  const { data: validations = [] } = usePedigreeValidations(horse.id);
-
-  const status = horse.pedigree_status ?? 'unverified';
-  const cfg = STATUS_CONFIG[status];
-  const lastValidation = validations[0];
 
   if (isLoading) {
     return (
@@ -251,28 +222,16 @@ export default function PedigreeSection({ horse, canEdit }: { horse: HorseType; 
         </div>
       ) : (
         <div className="rounded-xl border border-gray-200 bg-[var(--surface-card)] p-5 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-2">
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${cfg.cls}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-                {cfg.label}
-              </span>
-              {lastValidation && (
-                <span className="text-xs text-gray-400">
-                  Validado {new Date(lastValidation.created_at).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' })}
-                  {' · '}{sourceLabel(lastValidation.source)}
-                </span>
-              )}
-            </div>
-            {canEdit && (
+          {canEdit && (
+            <div className="flex justify-end">
               <button onClick={() => setShowForm(true)}
                 className="text-xs text-[var(--color-primary)] hover:underline cursor-pointer font-medium">
                 Editar pedigrí
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
-          {tree && <PedigreeTree node={tree} depth={treeDepth} onDepthChange={setTreeDepth} showValidation />}
+          {tree && <PedigreeTree node={tree} depth={treeDepth} onDepthChange={setTreeDepth} />}
 
           {/* Documentos */}
           {(pedigree.documents?.length ?? 0) > 0 && (
@@ -286,31 +245,6 @@ export default function PedigreeSection({ horse, canEdit }: { horse: HorseType; 
                   </a>
                 ))}
               </div>
-            </div>
-          )}
-
-          {/* Historial de validaciones colapsado */}
-          {validations.length > 0 && (
-            <div>
-              <button onClick={() => setShowValidations((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-700 transition cursor-pointer">
-                {showValidations ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                Ver historial de validaciones ({validations.length})
-              </button>
-              {showValidations && (
-                <div className="mt-2 space-y-1">
-                  {validations.map((v) => (
-                    <div key={v.id} className="flex items-center gap-2 text-xs text-gray-500">
-                      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${STATUS_CONFIG[v.status as PedigreeStatus]?.dot ?? 'bg-gray-400'}`} />
-                      <span>{sourceLabel(v.source)}</span>
-                      <span className="text-gray-400">·</span>
-                      <span>{STATUS_LABELS[v.status] ?? v.status}</span>
-                      <span className="text-gray-400">·</span>
-                      <span>{new Date(v.created_at).toLocaleDateString('es-AR')}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           )}
         </div>
