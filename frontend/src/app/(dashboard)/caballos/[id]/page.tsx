@@ -939,7 +939,7 @@ function FinancialDashboard({
                     <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill">
                       <span className="block h-full rounded-full" style={{ width: `${(c.total / maxCategory) * 100}%`, backgroundColor: colorDe(c.category) }} />
                     </span>
-                    <span className="w-9 text-right tabular-nums">{pct.toFixed(0)} %</span>
+                    <span className="w-11 shrink-0 text-right tabular-nums">{pct.toFixed(0)} %</span>
                   </span>
                 }
                 value={formatMoney(c.total)}
