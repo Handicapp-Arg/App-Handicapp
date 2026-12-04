@@ -30,7 +30,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </div>
 
       {/* Formulario */}
-      <div className="relative -mt-14 flex flex-col px-4 pb-8 md:mt-0 md:min-h-screen md:justify-center md:px-10">
+      {/* En Ingresar el formulario sube sobre la foto; donde hay título, no lo pisa. */}
+      <div className={cn('relative flex flex-col px-4 pb-8 md:mt-0 md:min-h-screen md:justify-center md:px-10', esIngreso ? '-mt-14' : '-mt-2')}>
         <div className="mx-auto w-full max-w-[400px]">
           <AuthTransition>{children}</AuthTransition>
           <p className="mt-10 text-center text-[13px] text-label-2">

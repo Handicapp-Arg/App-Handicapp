@@ -3,16 +3,17 @@
 import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ChevronDown, Check } from 'lucide-react';
+import { Check, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useInvitationByToken, ROLE_LABELS } from '@/hooks/use-organizations';
-import { authInputClass, authTitleClass } from '@/lib/auth-ui';
+import { authTitleClass } from '@/lib/auth-ui';
 import api from '@/lib/api';
 
-const roleInfo: Record<string, { label: string; desc: string }> = {
-  propietario:     { label: 'Propietario',     desc: 'Seguí el historial, eventos y documentos de tus caballos.' },
-  establecimiento: { label: 'Establecimiento', desc: 'Gestioná caballos, eventos, contratos y tu equipo.' },
-  veterinario:     { label: 'Veterinario',     desc: 'Atendé a tus pacientes con su historial clínico.' },
+// Mismos textos que el registro del móvil.
+const roleInfo: Record<string, { titulo: string; desc: string }> = {
+  propietario:     { titulo: 'Tengo caballos',        desc: 'Propietario' },
+  establecimiento: { titulo: 'Tengo una caballeriza', desc: 'Haras, club o pensión' },
+  veterinario:     { titulo: 'Trabajo con caballos',  desc: 'Veterinario, herrero, jinete' },
 };
 
 interface RoleOption {
@@ -34,7 +35,6 @@ function RegistroForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('');
   const [roles, setRoles] = useState<RoleOption[]>([]);
-  const [roleOpen, setRoleOpen] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -42,7 +42,8 @@ function RegistroForm() {
     // Con invitación no hace falta elegir rol (lo define la invitación).
     if (invitationToken) return;
     api.get('/roles').then(({ data }) => {
-      const filtered = (data as RoleOption[]).filter((r) => r.name !== 'admin');
+      // Solo los roles que se eligen al registrarse (jinete, peón y encargado entran por invitación).
+      const filtered = (data as RoleOption[]).filter((r) => roleInfo[r.name]);
       setRoles(filtered);
       if (filtered.length > 0) setRole(filtered[0].name);
     });
@@ -68,159 +69,107 @@ function RegistroForm() {
     }
   };
 
-  const inputClass = authInputClass;
+  const fila = 'flex min-h-[52px] items-center gap-3 pl-4';
+  const etiqueta = 'w-[104px] shrink-0 text-[17px] text-label';
+  const campo = 'h-[52px] w-full bg-transparent text-[17px] text-label placeholder:text-label-3 outline-none';
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className={authTitleClass}>Creá tu cuenta</h1>
-        <p className="mt-1 text-sm text-gray-400">
-          {invitation ? 'Registrate para unirte a la organización' : 'Empezá a gestionar tus caballos'}
-        </p>
-      </div>
+    <div className="space-y-6">
+      <h1 className={authTitleClass}>Crear cuenta</h1>
 
       {invitation && (
-        <div className="rounded-[18px] bg-tint-soft px-4 py-3 text-[15px] text-label">
-          Te unís a <span className="font-semibold text-gray-900">{invitation.organization.name}</span> como{' '}
-          <span className="font-semibold text-label">{ROLE_LABELS[invitation.role_in_org]}</span>.
-        </div>
+        <p className="rounded-[18px] bg-surface px-4 py-3 text-[15px] text-label">
+          Te unís a <span className="font-semibold">{invitation.organization.name}</span> como{' '}
+          <span className="font-semibold">{ROLE_LABELS[invitation.role_in_org]}</span>.
+        </p>
       )}
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <div role="alert" className="flex items-center gap-2.5 rounded-[14px] bg-red-50 px-4 py-3 text-[15px] font-medium text-sys-red-text">
+          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
             <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
           {error}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Nombre</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Tu nombre"
-            className={inputClass}
-          />
-        </div>
-
-        <div>
-          <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Correo electrónico</label>
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="tu@email.com"
-            readOnly={!!invitation}
-            className={inputClass + (invitation ? ' opacity-70 cursor-not-allowed' : '')}
-          />
-        </div>
-
-        <div>
-          <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Contraseña</label>
-          <div className="relative">
-            <input
-              type={showPassword ? 'text' : 'password'}
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Mínimo 6 caracteres"
-              className={inputClass + ' pr-11'}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(v => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
-            >
-              {showPassword ? (
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 0 0 1.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.451 10.451 0 0 1 12 4.5c4.756 0 8.773 3.162 10.065 7.498a10.522 10.522 0 0 1-4.293 5.774M6.228 6.228 3 3m3.228 3.228 3.65 3.65m7.894 7.894L21 21m-3.228-3.228-3.65-3.65m0 0a3 3 0 1 0-4.243-4.243m4.242 4.242L9.88 9.88" />
-                </svg>
-              ) : (
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-                </svg>
-              )}
-            </button>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Campos dentro de una lista agrupada (como Ajustes), igual que Ingresar */}
+        <div className="overflow-hidden rounded-[26px] bg-surface">
+          <div className={fila}>
+            <label htmlFor="reg-nombre" className={etiqueta}>Nombre</label>
+            <div className="flex flex-1 items-center self-stretch border-b border-separator pr-4">
+              <input id="reg-nombre" type="text" required autoComplete="name" value={name}
+                onChange={(e) => setName(e.target.value)} placeholder="Tu nombre" className={campo} />
+            </div>
+          </div>
+          <div className={fila}>
+            <label htmlFor="reg-email" className={etiqueta}>Email</label>
+            <div className="flex flex-1 items-center self-stretch border-b border-separator pr-4">
+              <input id="reg-email" type="email" required autoComplete="email" inputMode="email" value={email}
+                onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" readOnly={!!invitation}
+                className={campo + (invitation ? ' text-label-2' : '')} />
+            </div>
+          </div>
+          <div className={fila}>
+            <label htmlFor="reg-pass" className={etiqueta}>Contraseña</label>
+            <div className="flex flex-1 items-center pr-3">
+              <input id="reg-pass" type={showPassword ? 'text' : 'password'} required minLength={6} autoComplete="new-password"
+                value={password} onChange={(e) => setPassword(e.target.value)} placeholder="6 caracteres o más" className={campo} />
+              <button type="button" onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-label-3 transition hover:text-label-2">
+                {showPassword ? <EyeOff className="h-5 w-5" aria-hidden /> : <Eye className="h-5 w-5" aria-hidden />}
+              </button>
+            </div>
           </div>
         </div>
 
-        {!invitationToken && (
-          <div className="relative">
-            <label className="block pl-4 text-[13px] font-semibold text-label-2 mb-1.5">Tipo de cuenta</label>
-            <button
-              type="button"
-              onClick={() => setRoleOpen((o) => !o)}
-              className="flex w-full items-center justify-between rounded-xl bg-surface px-4 py-3.5 text-[17px] text-label transition cursor-pointer"
-            >
-              <span>{roleInfo[role]?.label ?? 'Elegí una opción'}</span>
-              <ChevronDown className={`h-4 w-4 text-[var(--color-bark-400)] transition-transform ${roleOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {roleOpen && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setRoleOpen(false)} />
-                <div className="absolute z-20 mt-1.5 w-full overflow-hidden rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] shadow-[var(--shadow-lg)]">
-                  {roles.map((r) => {
-                    const info = roleInfo[r.name];
-                    const active = role === r.name;
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => { setRole(r.name); setRoleOpen(false); }}
-                        className="flex w-full items-start gap-2 px-4 py-3 text-left transition hover:bg-[var(--sidebar-hover-bg)] cursor-pointer"
-                      >
-                        <div className="flex-1">
-                          <div className="text-sm font-semibold text-[var(--foreground)]">{info?.label ?? r.name}</div>
-                          {info?.desc && <div className="mt-0.5 text-xs leading-snug text-[var(--color-bark-400)]">{info.desc}</div>}
-                        </div>
-                        {active && <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-primary)]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
+        {!invitationToken && roles.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 pl-5 text-[15px] font-semibold text-label">¿Qué hacés con caballos?</legend>
+            <div className="overflow-hidden rounded-[26px] bg-surface">
+              {roles.map((r) => {
+                const info = roleInfo[r.name];
+                const active = role === r.name;
+                return (
+                  <label key={r.id} className="group/row flex min-h-[52px] cursor-pointer items-center gap-3 pl-4 transition hover:bg-[rgba(118,118,128,0.06)]">
+                    <input type="radio" name="rol" value={r.name} checked={active} onChange={() => setRole(r.name)} className="sr-only" />
+                    <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b border-separator py-[11px] pr-4 group-last/row:border-b-0">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[17px] leading-[22px] text-label">{info?.titulo ?? r.name}</span>
+                        {info?.desc && <span className="block text-[15px] leading-5 text-label-2">{info.desc}</span>}
+                      </span>
+                      {active && <Check className="h-5 w-5 shrink-0 text-tint" aria-hidden />}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
         )}
 
         <button
           type="submit"
           disabled={loading || (!invitationToken && !role)}
-          className="w-full h-[52px] rounded-full text-[17px] font-semibold text-white bg-tint hover:bg-tint-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-tint text-[17px] font-semibold text-white transition active:scale-[0.985] disabled:opacity-50"
         >
           {loading ? (
-            <span className="flex items-center justify-center gap-2">
-              <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-              </svg>
-              Creando cuenta...
-            </span>
+            <>
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+              Creando cuenta…
+            </>
           ) : invitation ? 'Crear cuenta y unirme' : 'Crear cuenta'}
         </button>
-        <p className="text-center text-xs text-gray-400">
-          Al crear tu cuenta aceptás los{' '}
-          <Link href="/terminos" className="underline hover:text-gray-600">Términos</Link> y la{' '}
-          <Link href="/privacidad" className="underline hover:text-gray-600">Política de privacidad</Link>.
-        </p>
       </form>
 
-      <p className="text-center text-sm text-gray-400">
+      <p className="text-center text-[15px] text-label-2">
         ¿Ya tenés cuenta?{' '}
         <Link
           href={invitationToken ? `/login?returnTo=${encodeURIComponent(`/invitacion/${invitationToken}`)}` : '/login'}
-          className="font-semibold text-tint hover:underline transition"
+          className="font-semibold text-tint hover:underline"
         >
-          Iniciá sesión
+          Ingresar
         </Link>
       </p>
     </div>
