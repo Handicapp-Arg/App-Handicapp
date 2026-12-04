@@ -96,7 +96,7 @@ export default function RolNotificacionesScreen() {
           <Section
             header="Tipos de evento que notifican"
             separatorIndent={58}
-            footer="Le avisa a quien tenga este rol cuando se carga un evento del tipo prendido."
+            footer="Este rol recibe un aviso cuando se carga un evento de los tipos prendidos."
           >
             {eventTypes.map((et) => {
               const Icon = EVENT_ICONS[et.value] ?? AlertCircle;

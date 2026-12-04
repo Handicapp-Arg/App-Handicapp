@@ -286,7 +286,7 @@ export default function EditarCaballoScreen() {
         <Section
           header="Identificación oficial"
           footer={errorMicrochip(microchip) ?? errorRenspa(renspa)
-            ?? 'Microchip ISO de 15 dígitos. RENSPA del lugar donde está: si lo dejás vacío vale el de la caballeriza.'}
+            ?? 'Microchip de 15 dígitos. Sin RENSPA, vale el de la caballeriza.'}
         >
           <CampoFila
             label="Microchip"

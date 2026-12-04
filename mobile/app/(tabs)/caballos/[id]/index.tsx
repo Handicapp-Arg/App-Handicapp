@@ -129,7 +129,7 @@ export default function HorseDetailScreen() {
         {/* ─── Identificación oficial: microchip y RENSPA ─── */}
         <Section
           header="Identificación oficial"
-          footer="El buscador de SENASA tiene captcha: se abre aparte y el RENSPA queda copiado para pegarlo."
+          footer="Abre la consulta de SENASA con el RENSPA ya copiado."
         >
           <Row
             title="Microchip"

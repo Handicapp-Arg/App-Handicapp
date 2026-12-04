@@ -657,7 +657,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
         bodyClassName="px-4 pb-6 pt-2"
       >
         <form id="form-registro-sanitario" onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">
-          <FormGroup footer={editando ? 'La corrección queda en el historial del registro: quién, cuándo y qué cambió.' : undefined}>
+          <FormGroup footer={editando ? 'La corrección queda en el historial.' : undefined}>
             <FormRow label="Tipo" htmlFor="med-tipo">
               <select id="med-tipo" value={form.type} onChange={(e) => onFormChange({ type: e.target.value as MedicalRecord['type'] })} className="field-input text-right">
                 <option value="vacuna">Vacuna</option>
@@ -764,7 +764,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
           }}
           className="space-y-4"
         >
-          <FormGroup footer="No se borra: queda tachado en el historial con el motivo, quién y cuándo, y deja de contar para la libreta y los vencimientos.">
+          <FormGroup footer="Queda tachado en el historial y deja de contar para la libreta.">
             <FormRow label="Motivo" htmlFor="anular-motivo" stacked>
               <textarea
                 id="anular-motivo"
@@ -1474,7 +1474,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                 <ListRow title="Cargado" value={fechaLarga(horse.created_at)} chevron={false} />
               </GroupedList>
 
-              <GroupedList header="Identificación oficial" footer="El buscador de SENASA tiene captcha: se abre aparte y el RENSPA queda copiado para pegarlo.">
+              <GroupedList header="Identificación oficial" footer="Abre la consulta de SENASA con el RENSPA ya copiado.">
                 <FilasIdentificacion microchip={horse.microchip} renspa={horse.renspa} renspaCaballeriza={horse.organizacion_renspa} />
               </GroupedList>
 

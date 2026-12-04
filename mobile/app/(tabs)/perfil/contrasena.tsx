@@ -91,7 +91,7 @@ export default function CambiarContrasenaScreen() {
       router.back();
     } catch {
       haptic.error();
-      setError('Contraseña actual incorrecta o error del servidor.');
+      setError('No se pudo cambiar. Revisá la contraseña actual.');
     } finally {
       setSaving(false);
     }

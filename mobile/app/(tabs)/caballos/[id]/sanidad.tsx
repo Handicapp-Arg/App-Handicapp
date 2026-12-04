@@ -338,7 +338,7 @@ export default function SanidadScreen() {
         <Section
           style={{ marginTop: 0 }}
           separatorIndent={58}
-          footer={algunoAnulable ? 'Tocá un registro para ver su historial o corregirlo; deslizalo para anularlo. No se borra: queda tachado con el motivo.' : undefined}
+          footer={algunoAnulable ? 'Tocá un registro para corregirlo. Deslizalo para anularlo.' : undefined}
         >
           {(medicalRecords ?? []).length === 0 ? (
             <Row title="Sin registros médicos" subtitle="Vacunas, desparasitaciones y tratamientos." />
@@ -409,7 +409,7 @@ export default function SanidadScreen() {
         )}
       >
         <Text style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 4, marginBottom: 8 }]}>
-          {aAnular?.name}. No se borra: queda tachado en el historial con el motivo, quién y cuándo, y deja de contar para la libreta.
+          {aAnular?.name}. Queda tachado en el historial y deja de contar para la libreta.
         </Text>
         <Section style={{ marginHorizontal: 0, marginTop: 0 }}>
           <TextInput

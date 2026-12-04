@@ -121,7 +121,7 @@ export default function RutinaScreen() {
             </View>
           ) : rutina?.pendiente ? (
             <View style={[st.pill, { backgroundColor: c.surface }]} accessibilityLabel="Sin señal, se manda después">
-              <Text style={[ios.subhead, { color: c.warning, fontWeight: '600' }]}>Sin señal · en cola</Text>
+              <Text style={[ios.subhead, { color: c.warning, fontWeight: '600' }]}>Sin señal · se manda después</Text>
             </View>
           ) : tildar.isSuccess ? (
             <View style={[st.pill, { backgroundColor: c.surface }]} accessibilityLabel="Guardado">

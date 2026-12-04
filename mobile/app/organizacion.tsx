@@ -59,7 +59,7 @@ function RenspaSection({ orgId, renspa, editable }: { orgId: string; renspa: str
     <>
       <Section
         header="Establecimiento"
-        footer="Vale para los caballos que no tienen un RENSPA propio. El buscador de SENASA tiene captcha: se abre aparte y el número queda copiado."
+        footer="Vale para los caballos sin RENSPA propio."
       >
         <Row
           title="RENSPA"

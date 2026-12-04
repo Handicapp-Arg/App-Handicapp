@@ -657,7 +657,7 @@ function CaballosScreen() {
           <Section
             style={{ marginTop: 28 }}
             separatorIndent={58}
-            footer="El QR abre la ficha de cualquier caballo. Para asignártelo, el propietario te elige desde la ficha."
+            footer="El QR abre la ficha del caballo. Para tenerlo en tu lista, pedile al propietario que te asigne."
           >
             <Row
               title="Escanear QR de un caballo"

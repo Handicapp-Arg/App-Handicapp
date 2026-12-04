@@ -60,7 +60,7 @@ export function BotonConsultarSenasa({ renspa }: { renspa?: string | null }) {
       type="button"
       onClick={() => abrirConsultaSenasa(renspa)}
       className="inline-flex shrink-0 items-center gap-1 text-[15px] font-semibold text-tint"
-      title="Abre el buscador oficial de SENASA (con captcha). El número queda copiado."
+      title="Abre la consulta de SENASA con el número copiado."
     >
       Consultar en SENASA <ExternalLink className="h-3.5 w-3.5" aria-hidden />
     </button>

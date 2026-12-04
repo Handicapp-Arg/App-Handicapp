@@ -167,7 +167,7 @@ export default function SanidadNuevoScreen() {
         header="Notas"
         footer={error
           ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text>
-          : original ? 'La corrección queda en el historial del registro: quién, cuándo y qué cambió.' : undefined}
+          : original ? 'La corrección queda en el historial.' : undefined}
       >
         {campo(form.notes ?? '', (v) => setForm((p) => ({ ...p, notes: v || undefined })), 'Observaciones', true)}
       </Section>

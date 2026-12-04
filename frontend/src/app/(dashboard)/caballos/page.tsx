@@ -387,7 +387,7 @@ function EditModal({
           header="Identificación oficial"
           footer={errorIdent
             ? <span role="alert" className="text-sys-red-text">{errorIdent}</span>
-            : <>Microchip ISO de 15 dígitos. RENSPA del lugar donde está: si lo dejás vacío vale el de la caballeriza. <BotonConsultarSenasa renspa={renspa || horse.organizacion_renspa} /></>}
+            : <>Microchip de 15 dígitos. Sin RENSPA, vale el de la caballeriza. <BotonConsultarSenasa renspa={renspa || horse.organizacion_renspa} /></>}
         >
           <FormRow label="Microchip" htmlFor="ed-chip">
             <input

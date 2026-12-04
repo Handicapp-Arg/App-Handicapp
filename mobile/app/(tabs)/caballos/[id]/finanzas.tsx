@@ -104,7 +104,7 @@ export default function FinanzasScreen() {
           <EmptyState
             icon="receipt-outline"
             title="Sin gastos"
-            message="Cargá el primer gasto y vas a ver el total, en qué se va y el detalle mes a mes."
+            message="Cargá el primer gasto para ver el total y el detalle por mes."
             actionLabel={puedeRegistrar ? 'Cargar gasto' : undefined}
             onAction={puedeRegistrar ? irARegistrarGasto : undefined}
           />

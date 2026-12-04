@@ -30,7 +30,7 @@ export function ErrorState({
   const encabezado = titulo ?? (sinConexion ? 'Sin conexión' : 'No pudimos cargar esto');
   const cuerpo = detalle ?? (sinConexion
     ? 'Revisá tu señal. Vamos a reintentar solos cuando vuelva.'
-    : 'Puede ser algo temporal del servidor.');
+    : 'Probá de nuevo en un rato.');
 
   return (
     <View style={s.wrap}>
