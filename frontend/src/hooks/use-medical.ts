@@ -3,6 +3,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { useToast } from '@/lib/toast-context';
 import { getErrorMessage } from '@/lib/errors';
+import { parcheDeCorreccion, type AuditoriaMedica } from '../../../packages/shared/src/auditoria-medica';
+
+export { lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, type AuditoriaMedica } from '../../../packages/shared/src/auditoria-medica';
 
 export interface MedicalRecord {
   id: string;
@@ -48,6 +51,19 @@ export interface CreateMedicalRecordDto {
   notes?: string;
 }
 
+/** El formulario de carga, completado con un registro existente (para corregirlo). */
+export function formDesdeRegistro(rec: MedicalRecord): CreateMedicalRecordDto {
+  return {
+    type: rec.type,
+    name: rec.name,
+    date: rec.date.slice(0, 10),
+    next_due: rec.next_due?.slice(0, 10) ?? undefined,
+    brand: rec.brand ?? undefined,
+    batch: rec.batch ?? undefined,
+    notes: rec.notes ?? undefined,
+  };
+}
+
 export function useMedicalRecords(horseId: string) {
   return useQuery<MedicalRecord[]>({
     queryKey: ['medical', horseId],
@@ -84,12 +100,49 @@ export function useAnularMedicalRecord(horseId: string) {
       const { data } = await api.post(`/horses/${horseId}/medical/${id}/anular`, { motivo });
       return data as MedicalRecord;
     },
-    onSuccess: () => {
+    onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, id] });
       queryClient.invalidateQueries({ queryKey: ['horses'] });
       toast.success('Registro anulado');
     },
     onError: (err) => toast.error(getErrorMessage(err)),
+  });
+}
+
+/**
+ * Corrige un registro (PATCH). Manda solo lo que cambió; el backend deja la
+ * corrección en la auditoría con quién, cuándo y valor anterior → nuevo.
+ */
+export function useCorregirMedicalRecord(horseId: string) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: async ({ original, form }: { original: MedicalRecord; form: CreateMedicalRecordDto }) => {
+      const parche = parcheDeCorreccion(original, { ...form });
+      if (Object.keys(parche).length === 0) return original;
+      const { data } = await api.patch(`/horses/${horseId}/medical/${original.id}`, parche);
+      return data as MedicalRecord;
+    },
+    onSuccess: (_data, { original }) => {
+      queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, original.id] });
+      queryClient.invalidateQueries({ queryKey: ['horses'] });
+      toast.success('Registro corregido');
+    },
+    onError: (err) => toast.error(getErrorMessage(err)),
+  });
+}
+
+/** Historial de cambios de un registro: alta, correcciones y anulación. */
+export function useAuditoriaMedica(horseId: string, recordId: string | null | undefined) {
+  return useQuery<AuditoriaMedica[]>({
+    queryKey: ['medical-auditoria', horseId, recordId],
+    queryFn: async () => {
+      const { data } = await api.get(`/horses/${horseId}/medical/${recordId}/auditoria`);
+      return data;
+    },
+    enabled: !!horseId && !!recordId,
   });
 }
 

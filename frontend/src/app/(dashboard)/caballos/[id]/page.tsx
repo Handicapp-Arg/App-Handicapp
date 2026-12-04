@@ -12,7 +12,7 @@ import { ROLES_RUTINA } from '@/hooks/use-routines';
 import { RutinaDeHoy } from '@/components/rutina';
 import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTIVITY_TYPES } from '@/hooks/use-activity-photos';
 import { hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
-import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, puedeAnularRegistro, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
+import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/hooks/use-event-comments';
 import { useCreateBoardingRequest, useBoardingRequests } from '@/hooks/use-boarding-requests';
@@ -603,6 +603,9 @@ interface MedicalSectionProps {
   onSubmit: () => Promise<void>;
   onAnular: (id: string, motivo: string) => Promise<unknown>;
   anulando: boolean;
+  /** Registro que se está corrigiendo con la hoja de carga (null = alta). */
+  editando: MedicalRecord | null;
+  onCorregir: (rec: MedicalRecord) => void;
   horseOwnerId: string;
   onCertify: (diseaseName: string) => void;
   isPending: boolean;
@@ -610,8 +613,11 @@ interface MedicalSectionProps {
   horseName: string;
 }
 
-function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseForm, onFormChange, onSubmit, onAnular, anulando, horseOwnerId, onCertify, isPending, horseId, horseName }: MedicalSectionProps) {
+function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseForm, onFormChange, onSubmit, onAnular, anulando, editando, onCorregir, horseOwnerId, onCertify, isPending, horseId, horseName }: MedicalSectionProps) {
   const [aAnular, setAAnular] = useState<MedicalRecord | null>(null);
+  const [detalleId, setDetalleId] = useState<string | null>(null);
+  // Se busca por id: así el detalle se refresca solo después de corregir o anular.
+  const detalle = detalleId ? records.find((r) => r.id === detalleId) ?? null : null;
   const [motivo, setMotivo] = useState('');
   const vigentes = records.filter((r) => !r.voided_at).length;
   const { download: downloadPdf, loading: pdfLoading } = useDownloadMedicalPdf(horseId, horseName);
@@ -653,7 +659,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
       <Sheet
         open={showForm}
         onClose={onCloseForm}
-        title="Registro sanitario"
+        title={editando ? 'Corregir registro' : 'Registro sanitario'}
         description={horseName}
         size="md"
         formId="form-registro-sanitario"
@@ -661,7 +667,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
         bodyClassName="px-4 pb-6 pt-2"
       >
         <form id="form-registro-sanitario" onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">
-          <FormGroup>
+          <FormGroup footer={editando ? 'La corrección queda en el historial del registro: quién, cuándo y qué cambió.' : undefined}>
             <FormRow label="Tipo" htmlFor="med-tipo">
               <select id="med-tipo" value={form.type} onChange={(e) => onFormChange({ type: e.target.value as MedicalRecord['type'] })} className="field-input text-right">
                 <option value="vacuna">Vacuna</option>
@@ -706,10 +712,10 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
             rec.brand ? `${rec.brand}${rec.batch ? ` · ${rec.batch}` : ''}` : null,
             rec.recorder?.name ?? null,
           ].filter(Boolean).join(' · ');
-          const puedeAnular = puedeAnularRegistro(user, horseOwnerId, rec);
           return (
             <ListRow
               key={rec.id}
+              onClick={() => setDetalleId(rec.id)}
               className={anulado ? 'opacity-70' : undefined}
               leading={<IconTile color={anulado ? 'var(--sys-gray)' : (medicalTypeColor[rec.type] ?? 'var(--sys-gray)')} size={30}><Syringe className="h-4 w-4" /></IconTile>}
               title={<span className={anulado ? 'text-label-2 line-through' : undefined}>{rec.name}</span>}
@@ -725,23 +731,27 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
                   ) : rec.notes && <span className="block italic">{rec.notes}</span>}
                 </>
               }
-              chevron={false}
+              chevron
               trailing={
                 <span className="flex shrink-0 items-center gap-2">
                   {anulado
                     ? <EstadoChip tono="neutro">Anulado</EstadoChip>
                     : <span className="text-[15px] text-label-2">{fechaCorta(rec.date)}</span>}
-                  {puedeAnular && (
-                    <button type="button" onClick={() => { setMotivo(''); setAAnular(rec); }} className="text-[15px] font-semibold text-sys-red-text">
-                      Anular
-                    </button>
-                  )}
                 </span>
               }
             />
           );
         })}
       </GroupedList>
+
+      <DetalleRegistroMedico
+        rec={detalle}
+        horseId={horseId}
+        puedeModificar={!!detalle && puedeAnularRegistro(user, horseOwnerId, detalle)}
+        onClose={() => setDetalleId(null)}
+        onCorregir={(rec) => { setDetalleId(null); onCorregir(rec); }}
+        onAnular={(rec) => { setDetalleId(null); setMotivo(''); setAAnular(rec); }}
+      />
 
       <Sheet
         open={!!aAnular}
@@ -785,6 +795,93 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
         </form>
       </Sheet>
     </div>
+  );
+}
+
+/**
+ * Detalle de un registro sanitario: sus datos, el historial de cambios
+ * (alta, correcciones, anulación) y, para quien puede, Corregir y Anular.
+ */
+function DetalleRegistroMedico({ rec, horseId, puedeModificar, onClose, onCorregir, onAnular }: {
+  rec: MedicalRecord | null;
+  horseId: string;
+  puedeModificar: boolean;
+  onClose: () => void;
+  onCorregir: (rec: MedicalRecord) => void;
+  onAnular: (rec: MedicalRecord) => void;
+}) {
+  const { data: historial, isLoading } = useAuditoriaMedica(horseId, rec?.id);
+  if (!rec) return null;
+  const anulado = !!rec.voided_at;
+  const datos: [string, string | null | undefined][] = [
+    ['Tipo', medicalTypeLabel[rec.type] ?? rec.type],
+    ['Fecha', fechaLarga(rec.date)],
+    ['Próxima dosis', rec.next_due && !anulado ? fechaLarga(rec.next_due) : null],
+    ['Marca', rec.brand],
+    ['Lote', rec.batch],
+    ['Cargó', rec.recorder?.name],
+  ];
+  return (
+    <Sheet open onClose={onClose} title={rec.name} description={anulado ? 'Anulado' : undefined} size="md" bodyClassName="space-y-6 px-4 pb-6 pt-2">
+      {anulado && (
+        <GroupedList>
+          <ListRow
+            title={<span className="text-sys-red-text">Anulado{rec.voider?.name ? ` por ${rec.voider.name}` : ''} el {fechaCorta(rec.voided_at!)}</span>}
+            subtitle={rec.void_reason ? <span className="whitespace-normal">{rec.void_reason}</span> : undefined}
+            chevron={false}
+          />
+        </GroupedList>
+      )}
+
+      <GroupedList>
+        {datos.filter(([, v]) => v).map(([label, v]) => (
+          <ListRow key={label} title={label} value={<span className={anulado ? 'line-through' : undefined}>{v}</span>} chevron={false} />
+        ))}
+        {rec.notes && (
+          <ListRow title="Notas" subtitle={<span className="whitespace-normal">{rec.notes}</span>} chevron={false} />
+        )}
+      </GroupedList>
+
+      {puedeModificar && (
+        <GroupedList footer="No se borra nada: las correcciones y la anulación quedan en el historial.">
+          <ListRow title="Corregir" tint chevron={false} onClick={() => onCorregir(rec)} />
+          <ListRow title="Anular registro" destructive chevron={false} onClick={() => onAnular(rec)} />
+        </GroupedList>
+      )}
+
+      <GroupedList header="Historial de cambios">
+        {isLoading ? (
+          <ListRow title={<span className="text-label-2">Cargando…</span>} chevron={false} />
+        ) : !historial?.length ? (
+          <ListRow title={<span className="text-label-2">Sin cambios registrados</span>} chevron={false} />
+        ) : historial.map((h) => {
+          const lineas = lineasDeAuditoria(h, fechaCorta);
+          return (
+            <li key={h.id} className="border-b border-separator px-4 py-[11px] last:border-b-0">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className={`text-[17px] leading-[22px] ${h.action === 'anulacion' ? 'text-sys-red-text' : 'text-label'}`}>
+                  {TITULO_ACCION_MEDICA[h.action]}
+                </span>
+                <span className="shrink-0 text-[15px] leading-5 text-label-2">{fechaCorta(h.created_at)} · {horaCorta(h.created_at)}</span>
+              </div>
+              <p className="mt-0.5 text-[15px] leading-5 text-label-2">{h.user_name ?? 'Usuario eliminado'}</p>
+              {lineas.length > 0 && (
+                <ul className="mt-1.5 space-y-0.5">
+                  {lineas.map((l) => (
+                    <li key={l.campo} className="text-[15px] leading-5 text-label">
+                      <span className="text-label-2">{l.campo}: </span>
+                      {h.action === 'anulacion'
+                        ? l.despues
+                        : <><span className="text-label-2 line-through">{l.antes ?? 'vacío'}</span> → {l.despues ?? 'vacío'}</>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </GroupedList>
+    </Sheet>
   );
 }
 
@@ -1045,6 +1142,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const { data: medicalRecords } = useMedicalRecords(id);
   const addMedical = useAddMedicalRecord(id);
   const anularMedical = useAnularMedicalRecord(id);
+  const corregirMedical = useCorregirMedicalRecord(id);
   const deleteHorse = useDeleteHorse();
   const deleteEvent = useDeleteEvent();
   const updateEvent = useUpdateEvent();
@@ -1080,6 +1178,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   });
   const shareEvent = useShareEvent();
   const [showAddMedical, setShowAddMedical] = useState(false);
+  const [medicalEditando, setMedicalEditando] = useState<MedicalRecord | null>(null);
   const [medicalForm, setMedicalForm] = useState<CreateMedicalRecordDto>({
     type: 'vacuna', name: '', date: hoyISO(),
   });
@@ -1678,14 +1777,24 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             showForm={showAddMedical}
             form={medicalForm}
             onOpenForm={() => setShowAddMedical(true)}
-            onCloseForm={() => { setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
+            onCloseForm={() => { setShowAddMedical(false); setMedicalEditando(null); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
             onFormChange={(f) => setMedicalForm((prev) => ({ ...prev, ...f }))}
-            onSubmit={async () => { await addMedical.mutateAsync(medicalForm); setShowAddMedical(false); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
+            onSubmit={async () => {
+              try {
+                if (medicalEditando) await corregirMedical.mutateAsync({ original: medicalEditando, form: medicalForm });
+                else await addMedical.mutateAsync(medicalForm);
+              } catch { return; /* el toast ya avisó; la hoja queda abierta */ }
+              setShowAddMedical(false);
+              setMedicalEditando(null);
+              setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() });
+            }}
             onAnular={(rid, motivo) => anularMedical.mutateAsync({ id: rid, motivo })}
             anulando={anularMedical.isPending}
+            editando={medicalEditando}
+            onCorregir={(rec) => { setMedicalEditando(rec); setMedicalForm(formDesdeRegistro(rec)); setShowAddMedical(true); }}
             horseOwnerId={horse.owner_id}
-            onCertify={(name) => { setMedicalForm({ type: 'sanidad', name, date: hoyISO() }); setShowAddMedical(true); }}
-            isPending={addMedical.isPending}
+            onCertify={(name) => { setMedicalEditando(null); setMedicalForm({ type: 'sanidad', name, date: hoyISO() }); setShowAddMedical(true); }}
+            isPending={addMedical.isPending || corregirMedical.isPending}
             horseId={id}
             horseName={horse.name}
           />
