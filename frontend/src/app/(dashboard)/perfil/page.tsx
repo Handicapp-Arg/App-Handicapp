@@ -820,7 +820,7 @@ function PerfilPage() {
                   )}
                 </FormGroup>
                 <PieForm ok={profileMsg} error={profileError}>
-                  <Button type="submit" loading={savingProfile} className="w-full sm:w-auto">{savingProfile ? 'Guardando…' : 'Guardar cambios'}</Button>
+                  <Button type="submit" variant="secondary" loading={savingProfile} className="w-full sm:w-auto">{savingProfile ? 'Guardando…' : 'Guardar cambios'}</Button>
                 </PieForm>
               </form>
 
@@ -848,7 +848,7 @@ function PerfilPage() {
                 />
               </GroupedList>
 
-              <FormGroup header="Color de avatar" footer="Se usa cuando no tenés foto. Automático elige uno según tu nombre.">
+              <FormGroup header="Color de avatar" footer="Se usa cuando no tenés foto.">
                 <div className="flex flex-wrap items-center gap-3 px-4 py-4">
                   <button
                     type="button"

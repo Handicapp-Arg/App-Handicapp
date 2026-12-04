@@ -45,7 +45,7 @@ function AvatarColorSection({ user, c, s }: {
   };
 
   return (
-    <Section header="Cómo te ven" footer="Es el color con el que aparecés en la app para los demás.">
+    <Section header="Cómo te ven" footer="Se usa cuando no tenés foto.">
       <View style={s.colorCelda}>
         <Avatar name={user.name} avatarColor={current} size={64} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.colorScroll}>
