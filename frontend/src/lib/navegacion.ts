@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import {
-  Newspaper, BookOpen, GitBranch, CalendarClock, Gavel, FileText,
+  Newspaper, CalendarClock, Gavel, FileText,
   Receipt, MapPin, Building2, Inbox, Library, CreditCard, BarChart3,
   ClipboardList, Bell,
 } from 'lucide-react';
@@ -70,8 +70,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: 'avisos', href: '/notificaciones', label: 'Avisos', icon: Bell, roles: GESTION, seccion: 'principal', atajo: 'g n', keywords: ['notificaciones'] },
   // Apagadas en v1 (Próximamente):
   { key: 'muro', href: '/muro', label: 'Muro', icon: Newspaper, roles: GESTION, seccion: 'principal', feature: 'muro' },
-  { key: 'padron', href: '/padron', label: 'Padrón', icon: BookOpen, roles: ['propietario', 'establecimiento'], seccion: 'principal', feature: 'padron' },
-  { key: 'arbol', href: '/arbol', label: 'Árbol', icon: GitBranch, roles: ['propietario', 'establecimiento'], seccion: 'principal', feature: 'arbol' },
   { key: 'remates', href: '/remates', label: 'Remates', icon: Gavel, roles: ['propietario', 'establecimiento', 'admin'], seccion: 'principal', feature: 'remates' },
 
   /* ─── Gestión ─── */

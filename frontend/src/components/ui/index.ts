@@ -13,6 +13,6 @@ export { PageHeader } from './page-header';
 export { SkeletonCard, SkeletonRow, SkeletonText, SkeletonStat, Spinner, PageLoader } from './skeleton';
 export { OrganizacionSkeleton, SuperadminSkeleton, ListSkeleton } from './page-skeletons';
 export { ShortcutsCheatsheet } from './shortcuts-cheatsheet';
-export { VetVerifiedBadge, HorseVerifiedBadge, isVetVerified } from './verified-badge';
+export { VetVerifiedBadge, isVetVerified } from './verified-badge';
 export { Avatar, type AvatarSize, type AvatarShape } from './avatar';
 export { RoleBadge } from './role-badge';

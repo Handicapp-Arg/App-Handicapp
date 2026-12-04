@@ -64,8 +64,6 @@ export interface Horse {
   sex: 'macho' | 'hembra' | 'castrado' | null;
   color: string | null;
   height_cm: number | null;
-  horse_record_id: string | null;
-  horse_record?: HorseRecord | null;
   owner?: User;
   establishment?: User;
   breed?: CatalogItem;
@@ -76,74 +74,6 @@ export interface Horse {
   /** Semáforo sanitario que calcula el backend en el listado. Ausente en otras respuestas. */
   health?: ResumenSanitario;
   created_at: string;
-}
-
-// ─── Global Horse Records ──────────────────────────────────────────────────
-
-export type ScrapeStatus = 'pending' | 'scraping' | 'done' | 'failed' | 'skipped';
-export type OwnershipStatus = 'unverified' | 'pending_claim' | 'verified' | 'disputed';
-export type ClaimStatus = 'pending' | 'auto_approved' | 'approved' | 'rejected';
-
-export interface HorseRecord {
-  id: string;
-  name: string;
-  birth_year: number | null;
-  birth_date: string | null;
-  sex: 'macho' | 'hembra' | 'castrado' | null;
-  color: string | null;
-  breed: string | null;
-  country_code: string | null;
-  registration_number: string | null;
-  registration_source: string | null;
-  source_url: string | null;
-  sire_id: string | null;
-  sire?: HorseRecord | null;
-  sire_name: string | null;
-  dam_id: string | null;
-  dam?: HorseRecord | null;
-  dam_name: string | null;
-  verified_owner_id: string | null;
-  verified_owner?: Pick<User, 'id' | 'name' | 'email'> | null;
-  verified_at: string | null;
-  ownership_status: OwnershipStatus;
-  scrape_status: ScrapeStatus;
-  data_confidence: 'high' | 'medium' | 'low' | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface HorseRecordNode {
-  id: string | null;
-  name: string;
-  birth_year: number | null;
-  sex: 'macho' | 'hembra' | 'castrado' | null;
-  color: string | null;
-  country_code: string | null;
-  ownership_status: OwnershipStatus;
-  verified_owner: Pick<User, 'id' | 'name'> | null;
-  sire: HorseRecordNode | null;
-  dam: HorseRecordNode | null;
-}
-
-export interface HorseOwnershipClaim {
-  id: string;
-  horse_record_id: string;
-  horse_record?: HorseRecord;
-  claimant_id: string;
-  claimant?: Pick<User, 'id' | 'name' | 'email'>;
-  registration_number: string | null;
-  microchip: string | null;
-  claimed_birth_date: string | null;
-  document_url: string | null;
-  match_score: number | null;
-  matched_fields: string[] | null;
-  status: ClaimStatus;
-  reviewed_by_id: string | null;
-  reviewed_at: string | null;
-  rejection_reason: string | null;
-  notes: string | null;
-  created_at: string;
-  updated_at: string;
 }
 
 export type ValidationSource = 'studbook_ar' | 'sra' | 'pedigreequery' | 'manual_admin';

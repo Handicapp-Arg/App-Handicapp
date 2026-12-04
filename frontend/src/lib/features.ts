@@ -9,7 +9,7 @@
  * (Next inlinea NEXT_PUBLIC_* en el build: cambiar la variable requiere rebuild.)
  */
 
-export const FEATURES = ['muro', 'remates', 'directorio', 'solicitudes', 'padron', 'arbol'] as const;
+export const FEATURES = ['muro', 'remates', 'directorio', 'solicitudes'] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** Nombre visible de cada sección (para la página "Próximamente"). */
@@ -18,8 +18,6 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   remates: 'Remates',
   directorio: 'Directorio',
   solicitudes: 'Solicitudes de pensión',
-  padron: 'Padrón',
-  arbol: 'Árbol genealógico',
 };
 
 /** Ruta raíz de cada sección: todo lo que cuelga de acá queda bajo el flag. */
@@ -28,8 +26,6 @@ export const FEATURE_ROUTE: Record<Feature, string> = {
   remates: '/remates',
   directorio: '/directorio',
   solicitudes: '/solicitudes',
-  padron: '/padron',
-  arbol: '/arbol',
 };
 
 const encendidas: ReadonlySet<string> = new Set(

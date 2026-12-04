@@ -23,8 +23,6 @@ import {
 import { useBreeds, useActivities } from '@/hooks/use-catalog-items';
 import { useAuth } from '@/lib/auth-context';
 import { getErrorMessage } from '@/lib/errors';
-import { useSubmitClaim } from '@/hooks/use-horse-records';
-import type { HorseRecord } from '@/types';
 import { cldTransform } from '@/lib/cloudinary';
 import { calcAge } from '@/lib/utils';
 import ImagePicker from '@/components/image-picker';
@@ -32,7 +30,6 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import { Plus, Search as SearchIcon, X } from 'lucide-react';
 import { HorseIllustration } from '@/components/illustrations';
 import { avatarGradient } from '@/lib/avatar-color';
-import { HorseVerifiedBadge } from '@/components/ui/verified-badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -466,7 +463,6 @@ export default function CaballosPage() {
   const [sex, setSex] = useState('');
   const [color, setColor] = useState('');
 
-  const submitClaim = useSubmitClaim();
   const [editingHorse, setEditingHorse] = useState<Horse | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
   const [confirmRemoveImage, setConfirmRemoveImage] = useState(false);
@@ -492,7 +488,6 @@ export default function CaballosPage() {
     setFiltro(next);
     router.replace(next ? `/caballos?${next}=1` : '/caballos');
   };
-  const [recordMatches, setRecordMatches] = useState<{ matches: HorseRecord[]; microchip: string; birthDate: string } | null>(null);
 
   // Abrir el modal de edición al llegar con ?edit={id} (desde el detalle del caballo)
   useEffect(() => {
@@ -542,9 +537,6 @@ export default function CaballosPage() {
       setName(''); setBirthDate(''); setImageFiles([]); setEstablishmentId(''); setOwnerId('');
       setMicrochip(''); setRenspa(''); setBreedId(''); setActivityId(''); setSex(''); setColor('');
       setShowForm(false);
-      if (result.record_matches.length > 0) {
-        setRecordMatches({ matches: result.record_matches, microchip, birthDate });
-      }
     } catch (err) {
       setCreateError(getErrorMessage(err, 'No se pudo crear el caballo'));
     }
@@ -653,49 +645,6 @@ export default function CaballosPage() {
           onCancel={() => setConfirmRemoveImage(false)}
         />
       )}
-
-      {/* Coincidencias en el padrón */}
-      <Sheet
-        open={!!recordMatches}
-        onClose={() => setRecordMatches(null)}
-        title="Posibles coincidencias"
-        description="Encontramos este caballo en el padrón oficial."
-      >
-        {recordMatches && (
-          <div className="space-y-4">
-            <ul className="overflow-hidden rounded-[26px] bg-surface">
-              {recordMatches.matches.map((r) => (
-                <li key={r.id} className="flex items-center gap-3 border-b border-separator px-4 py-3 last:border-b-0">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[17px] font-semibold text-label">{r.name}</p>
-                    <p className="truncate text-[15px] text-label-2">
-                      {[r.birth_year, r.sex, r.breed, r.color].filter(Boolean).join(' · ')}
-                    </p>
-                    <p className="text-[13px] text-label-2">{r.registration_source ?? 'Padrón'}{r.ownership_status === 'pending_claim' ? ' · Reclamo pendiente' : ''}</p>
-                  </div>
-                  <button
-                    onClick={async () => {
-                      await submitClaim.mutateAsync({
-                        horse_record_id: r.id,
-                        microchip: recordMatches.microchip || undefined,
-                        claimed_birth_date: recordMatches.birthDate || undefined,
-                      });
-                      setRecordMatches(null);
-                    }}
-                    disabled={submitClaim.isPending}
-                    className="h-[34px] shrink-0 rounded-full bg-tint px-3.5 text-[15px] font-semibold text-white disabled:opacity-50"
-                  >
-                    {submitClaim.isPending ? '…' : 'Reclamar'}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {submitClaim.isError && <p className="px-5 text-[13px] text-sys-red-text">No se pudo enviar el reclamo.</p>}
-            {submitClaim.isSuccess && <p className="px-5 text-[13px] text-sys-green-text">Reclamo enviado. Te avisamos cuando esté aprobado.</p>}
-            <Button variant="outline" size="lg" fullWidth onClick={() => setRecordMatches(null)}>Omitir por ahora</Button>
-          </div>
-        )}
-      </Sheet>
 
       {/* Edición */}
       {editingHorse && (
@@ -904,7 +853,6 @@ export default function CaballosPage() {
                   <span className="absolute right-3 top-3 flex gap-1.5">
                     {/* Jinete: el Entrenamiento de hoy todavía no está tildado. */}
                     {horse.entrenamiento_pendiente && <EstadoChip tono="aviso" vidrio>Entrenamiento pendiente</EstadoChip>}
-                    {horse.horse_record_id && <HorseVerifiedBadge variant="solid" size="sm" label="Verificado" />}
                     {user?.role === 'propietario' && myPct != null && myPct < 100 && (
                       <span className="rounded-full bg-white/85 px-2 py-0.5 text-[12px] font-semibold text-black backdrop-blur-md dark:bg-black/50 dark:text-white">{myPct} %</span>
                     )}

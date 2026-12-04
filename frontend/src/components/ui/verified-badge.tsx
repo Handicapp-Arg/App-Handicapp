@@ -1,14 +1,12 @@
-import { BadgeCheck, ShieldCheck } from 'lucide-react';
+import { BadgeCheck } from 'lucide-react';
 import type { User } from '@/types';
 import { cn } from '@/lib/utils';
 
 /**
- * Badges de verificación (solo visual).
+ * Badge de verificación (solo visual).
  *
  * - `VetVerifiedBadge`: check azul estilo redes, va JUNTO AL NOMBRE de un
  *   veterinario con matrícula aprobada.
- * - `HorseVerifiedBadge`: badge verde para caballos registrados en padrón
- *   (disparado por `horse_record_id`).
  */
 
 /* ─── Helpers ─── */
@@ -53,57 +51,6 @@ export function VetVerifiedBadge({
           className,
         )}
       />
-    </span>
-  );
-}
-
-/* ─── Caballo verificado ─── */
-
-const HORSE_SIZE = {
-  sm: { icon: 'h-3 w-3', text: 'text-[10px]', pad: 'gap-1 px-2 py-1' },
-  md: { icon: 'h-3.5 w-3.5', text: 'text-[11px]', pad: 'gap-1 px-2.5 py-1' },
-} as const;
-
-interface HorseVerifiedBadgeProps {
-  /**
-   * - `soft`: pill claro (fondo emerald tenue) para superficies claras.
-   * - `solid`: emerald sólido con texto blanco, para overlays sobre imágenes.
-   */
-  variant?: 'soft' | 'solid';
-  size?: keyof typeof HORSE_SIZE;
-  /** Texto opcional. Si se omite, muestra solo el ícono. */
-  label?: string;
-  className?: string;
-}
-
-/**
- * Badge verde de "caballo verificado en padrón" (disparado por `horse_record_id`).
- * Unifica los spans inline que existían en las vistas de caballos.
- */
-export function HorseVerifiedBadge({
-  variant = 'soft',
-  size = 'md',
-  label = 'Verificado en padrón',
-  className,
-}: HorseVerifiedBadgeProps) {
-  const s = HORSE_SIZE[size];
-  const skin =
-    variant === 'solid'
-      ? 'bg-emerald-500/95 text-white shadow backdrop-blur-sm'
-      : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/25';
-  return (
-    <span
-      title={label}
-      className={cn(
-        'inline-flex items-center rounded-lg font-bold',
-        s.pad,
-        s.text,
-        skin,
-        className,
-      )}
-    >
-      <ShieldCheck className={s.icon} strokeWidth={2.4} />
-      {label && <span>{label}</span>}
     </span>
   );
 }

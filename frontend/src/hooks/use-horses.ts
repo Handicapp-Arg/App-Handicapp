@@ -1,12 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
-import type { Horse, HorseOwnership, HorseRecord } from '@/types';
+import type { Horse, HorseOwnership } from '@/types';
 import { useToast } from '@/lib/toast-context';
 import { getErrorMessage } from '@/lib/errors';
 
 export interface CreateHorseResult {
   horse: Horse;
-  record_matches: HorseRecord[];
 }
 
 export function useEstablishments() {

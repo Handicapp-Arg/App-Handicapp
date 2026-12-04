@@ -10,7 +10,7 @@ import PostComposer from '@/components/feed/PostComposer';
 import PostCard from '@/components/feed/PostCard';
 import {
   Loader2, Rss, EyeOff, Pin, TrendingUp,
-  ChevronRight, Gavel, BookOpen, GitBranch, MapPin, FileText, CalendarDays, Inbox,
+  ChevronRight, Gavel, MapPin, FileText, CalendarDays, Inbox,
 } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { cn } from '@/lib/utils';
@@ -58,8 +58,6 @@ function FeedSidebar({ user, stats, isAdmin }: {
       { href: '/caballos', label: `Pacientes${horses?.length ? ` (${horses.length})` : ''}`, icon: <HorseHead size={16} /> },
       { href: '/agenda', label: 'Agenda', icon: <CalendarDays className="h-4 w-4" /> },
     ] : []),
-    { href: '/padron', label: 'Padrón oficial', icon: <BookOpen className="h-4 w-4" /> },
-    { href: '/arbol', label: 'Árbol genealógico', icon: <GitBranch className="h-4 w-4" /> },
   ].filter((l) => {
     // Accesos a secciones apagadas por flag: fuera (src/lib/features.ts).
     const f = featureApagadaEnRuta(l.href);

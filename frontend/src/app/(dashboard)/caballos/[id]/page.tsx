@@ -1550,7 +1550,6 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap gap-1.5">
               {chip && <EstadoChip tono={chip.tono} vidrio>{chip.label}</EstadoChip>}
-              {horse.horse_record_id && <EstadoChip tono="ok" vidrio>Verificado</EstadoChip>}
             </div>
             <h1 className="truncate text-[34px] font-bold leading-[41px] tracking-[-0.02em]">{horse.name}</h1>
             {dato && <p className="truncate text-[15px] text-white/85">{dato}</p>}

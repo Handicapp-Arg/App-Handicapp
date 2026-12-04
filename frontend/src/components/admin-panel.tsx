@@ -7,19 +7,17 @@ import {
 } from '@/hooks/use-admin';
 import { useIsMobile } from '@/hooks/use-is-mobile';
 import { SearchInput, Pagination, UserTable } from '@/components/panel';
-import { useAuditQueue, useRevokeClaim, useApproveClaim } from '@/hooks/use-horse-records';
 import { useAdminAuctions, useAdminCancelAuction, useAdminPauseAuction } from '@/hooks/use-auctions';
 import { useSuperAdminMetrics } from '@/hooks/use-superadmin';
 import { PLAN_LABELS } from '@/hooks/use-organizations';
 import { useConfirm } from '@/lib/confirm-context';
 import { PageHeader } from '@/components/ui/page-header';
 import { Avatar } from '@/components/ui/avatar';
-import { Sheet } from '@/components/nativo/sheet';
-import { GroupedList, ListRow, IconTile, FormGroup } from '@/components/nativo/list';
+import { GroupedList, ListRow, IconTile } from '@/components/nativo/list';
 import { Segmented, EstadoChip } from '@/components/nativo/controls';
 import { IconOrganizaciones, IconPermisos, IconPlanes } from '@/components/nativo/icons';
 import { fechaCorta, hoyLargo } from '@/components/nativo/caballo';
-import { AlertTriangle, ArrowUpRight, CalendarPlus, Check, ChevronDown, List, Users } from 'lucide-react';
+import { CalendarPlus, List, Users } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/currency';
@@ -28,14 +26,13 @@ import type { Auction } from '@/types';
 
 /* ─── tipos ─── */
 
-type Tab = 'propietarios' | 'establecimientos' | 'planes' | 'remates' | 'fraudes';
+type Tab = 'propietarios' | 'establecimientos' | 'planes' | 'remates';
 
 const allTabs: { key: Tab; label: string }[] = [
   { key: 'propietarios',    label: 'Propietarios' },
   { key: 'establecimientos', label: 'Establecimientos' },
   { key: 'planes',          label: 'Planes' },
   { key: 'remates',         label: 'Remates' },
-  { key: 'fraudes',         label: 'Fraudes' },
 ];
 
 // La pestaña Remates sigue el flag de la sección (src/lib/features.ts).
@@ -46,7 +43,6 @@ const roleForTab: Record<Tab, string | undefined> = {
   establecimientos: 'establecimiento',
   planes:          undefined,
   remates:         undefined,
-  fraudes:         undefined,
 };
 
 const formatARS = (n: number) => formatMoney(n);
@@ -215,7 +211,6 @@ export function AdminPanel() {
 
   const isUserTab = tab === 'propietarios' || tab === 'establecimientos';
   const isPlanesTab = tab === 'planes';
-  const isFraudesTab = tab === 'fraudes';
   const isRematesTab = tab === 'remates';
 
   const { data: usersResult, isLoading: loadingUsers } = useAdminUsers({
@@ -238,7 +233,7 @@ export function AdminPanel() {
     setUserPage(1);
   };
 
-  const loading = isFraudesTab || isRematesTab
+  const loading = isRematesTab
     ? false
     : isPlanesTab
     ? loadingPlans
@@ -303,8 +298,6 @@ export function AdminPanel() {
           )}
 
           {isRematesTab && <RematesAdminTab />}
-
-          {isFraudesTab && <FraudesTab />}
         </div>
 
         {/* Accesos */}
@@ -398,175 +391,6 @@ function RematesAdminTab() {
         </li>
       ))}
     </GroupedList>
-  );
-}
-
-/* ─── Fraudes Tab ─── */
-
-const FRAUD_SIGNAL_LABELS: Record<string, string> = {
-  velocity:              'Alta velocidad de claims',
-  competing_claim:       'Claim en competencia',
-  doc_reuse:             'Documento reutilizado',
-  repeated_attempt:      'Intento previo rechazado',
-  registration_mismatch: 'Registro no coincide',
-  high_volume_claimer:   'Reclamador de alto volumen',
-};
-
-const RISK_CONFIG = {
-  none:   { label: 'Sin riesgo',   text: 'text-label-2',          tile: 'var(--sys-gray)' },
-  low:    { label: 'Riesgo bajo',  text: 'text-label-2',          tile: 'var(--sys-blue)' },
-  medium: { label: 'Riesgo medio', text: 'text-sys-orange-text',  tile: 'var(--sys-orange)' },
-  high:   { label: 'Riesgo alto',  text: 'text-sys-red-text',     tile: 'var(--sys-red)' },
-};
-
-const APPROVAL_REASON_LABELS: Record<string, string> = {
-  registration_number_match: 'Nº registro coincide',
-  doc_plus_birthdate:        'Doc + fecha de nac.',
-  doc_only:                  'Solo documento',
-  birthdate_only:            'Solo fecha de nac.',
-  microchip_only_pending:    'Solo microchip (pendiente)',
-  no_evidence_pending:       'Sin evidencia (pendiente)',
-};
-
-function FraudesTab() {
-  const { data, isLoading } = useAuditQueue(50, 0);
-  const revoke = useRevokeClaim();
-  const approve = useApproveClaim();
-  const [revokeTarget, setRevokeTarget] = useState<{ id: string; name: string } | null>(null);
-  const [revokeReason, setRevokeReason] = useState('');
-  const [expanded, setExpanded] = useState<string | null>(null);
-
-  const claims = data?.items ?? [];
-
-  if (isLoading) return <Cargando />;
-
-  if (claims.length === 0) {
-    return (
-      <Vacio
-        icon={<Check size={44} strokeWidth={1.8} />}
-        title="Nada para auditar"
-        message="Los claims tienen evidencia fuerte o ya se revisaron."
-      />
-    );
-  }
-
-  const total = data?.total ?? 0;
-
-  return (
-    <>
-      <GroupedList
-        header={`${total} claim${total !== 1 ? 's' : ''} para revisar`}
-        footer="Claims auto-aprobados con evidencia débil o señales de fraude."
-      >
-        {claims.map((claim) => {
-          const risk = RISK_CONFIG[claim.fraud_risk ?? 'none'];
-          const isOpen = expanded === claim.id;
-          const signals = claim.fraud_signals ?? [];
-          const approvalLabel = APPROVAL_REASON_LABELS[claim.matched_fields?.[0] ?? ''] ?? '—';
-          const principal = signals.slice().sort((x, y) => y.weight - x.weight)[0];
-
-          return (
-            <li key={claim.id} className="group/row flex gap-3 pl-4">
-              <span className="flex shrink-0 pt-3.5">
-                <IconTile color={risk.tile}><AlertTriangle className="h-4 w-4" strokeWidth={2.4} aria-hidden /></IconTile>
-              </span>
-              <div className="min-w-0 flex-1 border-b border-separator py-3 pr-4 group-last/row:border-b-0">
-                <button type="button" onClick={() => setExpanded(isOpen ? null : claim.id)}
-                  aria-expanded={isOpen} className="flex w-full items-start gap-2 text-left">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[17px] font-semibold leading-[22px] text-label">
-                      {claim.horse_record?.name ?? '—'}
-                    </span>
-                    <span className={cn('block truncate text-[15px] leading-5', risk.text)}>
-                      {risk.label}{principal ? ` · ${FRAUD_SIGNAL_LABELS[principal.key] ?? principal.key}` : ''}
-                    </span>
-                    <span className="block truncate text-[13px] leading-[18px] text-label-2">
-                      {claim.claimant?.name ?? 'Usuario'} · coincidencia {claim.match_score ?? 0}/100
-                    </span>
-                  </span>
-                  <ChevronDown className={cn('mt-1 h-4 w-4 shrink-0 text-chevron transition-transform', isOpen && 'rotate-180')} aria-hidden />
-                </button>
-
-                {isOpen && (
-                  <div className="mt-3 space-y-1.5 text-[15px] leading-5">
-                    <p className="text-label-2">
-                      {claim.claimant?.email ?? ''}
-                    </p>
-                    <p className="text-label-2">
-                      {fechaCorta(claim.created_at)} · {claim.status === 'auto_approved' ? 'Auto-aprobado' : claim.status === 'approved' ? 'Aprobado' : claim.status}
-                      {claim.needs_audit ? ' · auditoría pendiente' : ''}
-                    </p>
-                    <p className="text-label-2">Evidencia: <span className="text-label">{approvalLabel}</span></p>
-                    {signals.map((sg) => (
-                      <p key={sg.key}>
-                        <span className={cn('font-semibold', sg.weight >= 3 ? 'text-sys-red-text' : sg.weight === 2 ? 'text-sys-orange-text' : 'text-label')}>
-                          {FRAUD_SIGNAL_LABELS[sg.key] ?? sg.key}:
-                        </span>{' '}
-                        <span className="text-label-2">{sg.detail}</span>
-                      </p>
-                    ))}
-                    {claim.registration_number && (
-                      <p className="text-label-2">Registro declarado: <span className="text-label">{claim.registration_number}</span></p>
-                    )}
-                    {claim.claimed_birth_date && (
-                      <p className="text-label-2">Nacimiento declarado: <span className="text-label">{fechaCorta(claim.claimed_birth_date + 'T12:00:00')}</span></p>
-                    )}
-                    {claim.document_url && (
-                      <a href={claim.document_url} target="_blank" rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-tint">
-                        Ver documento <ArrowUpRight className="h-4 w-4" aria-hidden />
-                      </a>
-                    )}
-                  </div>
-                )}
-
-                {(claim.status === 'auto_approved' || claim.status === 'approved' || claim.status === 'pending') && (
-                  <div className="mt-2.5 flex gap-2">
-                    {(claim.status === 'auto_approved' || claim.status === 'approved') && (
-                      <Accion tono="peligro" onClick={() => { setRevokeTarget({ id: claim.id, name: claim.horse_record?.name ?? '' }); setRevokeReason(''); }}>
-                        Revocar
-                      </Accion>
-                    )}
-                    {claim.status === 'pending' && (
-                      <Accion tono="tinte" onClick={() => approve.mutate(claim.id)} disabled={approve.isPending}>Aprobar</Accion>
-                    )}
-                  </div>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </GroupedList>
-
-      <Sheet
-        open={!!revokeTarget}
-        onClose={() => setRevokeTarget(null)}
-        title="Revocar claim"
-        description={revokeTarget ? `${revokeTarget.name} sale de la cuenta del usuario y el registro queda libre.` : undefined}
-        size="sm"
-        onConfirm={async () => {
-          if (!revokeTarget || !revokeReason.trim()) return;
-          await revoke.mutateAsync({ claimId: revokeTarget.id, reason: revokeReason });
-          setRevokeTarget(null);
-        }}
-        confirmLabel="Revocar"
-        confirmDisabled={!revokeReason.trim()}
-        confirmLoading={revoke.isPending}
-      >
-        <FormGroup header="Motivo">
-          <div className="px-4">
-            <textarea
-              value={revokeReason}
-              onChange={(e) => setRevokeReason(e.target.value)}
-              placeholder="Obligatorio"
-              aria-label="Motivo de la revocación"
-              className="field-input"
-              rows={3}
-            />
-          </div>
-        </FormGroup>
-      </Sheet>
-    </>
   );
 }
 
