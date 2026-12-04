@@ -155,3 +155,34 @@ describe('AuthService: refresh tokens', () => {
     expect(guardado.token).not.toBe(refreshToken);
   });
 });
+
+describe('AuthService.updateProfile: cambio de email', () => {
+  const actual = () => ({ id: 'u1', email: 'yo@mail.com', name: 'Yo' }) as User;
+
+  it('sin la contraseña actual no deja cambiar el email', async () => {
+    const hash = await bcrypt.hash('Clave-1234', 4);
+    const { svc, userRepository } = armar({ id: 'u1', email: 'yo@mail.com', password: hash });
+    await expect(svc.updateProfile(actual(), { email: 'otro@mail.com' })).rejects.toThrow('contraseña actual');
+    await expect(
+      svc.updateProfile(actual(), { email: 'otro@mail.com', currentPassword: 'mal' }),
+    ).rejects.toThrow('contraseña actual');
+    expect(userRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('con la contraseña correcta lo cambia, en minúsculas', async () => {
+    const hash = await bcrypt.hash('Clave-1234', 4);
+    const { svc, userRepository } = armar({ id: 'u1', email: 'yo@mail.com', password: hash });
+    userRepository.findOne
+      .mockImplementationOnce(() => Promise.resolve(null)) // el email nuevo está libre
+      .mockImplementationOnce(() => Promise.resolve({ id: 'u1', email: 'otro@mail.com' } as User));
+    await svc.updateProfile(actual(), { email: ' Otro@Mail.com ', currentPassword: 'Clave-1234' });
+    expect(userRepository.save).toHaveBeenCalledWith(expect.objectContaining({ email: 'otro@mail.com' }));
+    expect(userRepository.save).not.toHaveBeenCalledWith(expect.objectContaining({ currentPassword: expect.anything() }));
+  });
+
+  it('cambiar solo el nombre no pide contraseña', async () => {
+    const { svc, userRepository } = armar({ id: 'u1', email: 'yo@mail.com' });
+    await svc.updateProfile(actual(), { name: 'Nuevo' });
+    expect(userRepository.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Nuevo' }));
+  });
+});

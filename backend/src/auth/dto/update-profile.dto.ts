@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { IsStrongPassword } from './password.decorator';
 
@@ -8,8 +9,14 @@ export const AVATAR_COLOR_IDS = [
 
 export class UpdateProfileDto {
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.toLowerCase().trim() : value))
   @IsEmail()
   email?: string;
+
+  /** Obligatoria solo para cambiar el email: sin ella, una sesión robada podría quedarse con la cuenta. */
+  @IsOptional()
+  @IsString()
+  currentPassword?: string;
 
   @IsOptional()
   @IsNotEmpty()

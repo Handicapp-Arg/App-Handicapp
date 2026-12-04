@@ -251,7 +251,8 @@ export class AuthService {
     const user = await this.userRepository
       .createQueryBuilder('user')
       .addSelect('user.password')
-      .where('user.email = :email', { email: dto.email })
+      // LOWER: cuentas viejas pueden haber quedado guardadas con mayúsculas.
+      .where('LOWER(user.email) = :email', { email: dto.email.toLowerCase() })
       .getOne();
 
     if (!user || !(await bcrypt.compare(dto.password, user.password))) {
@@ -285,16 +286,29 @@ export class AuthService {
   }
 
   async updateProfile(user: User, dto: UpdateProfileDto): Promise<User> {
-    if (dto.email && dto.email !== user.email) {
+    const { currentPassword, ...cambios } = dto;
+    if (cambios.email !== undefined) cambios.email = cambios.email.toLowerCase().trim();
+    if (cambios.email && cambios.email !== user.email) {
+      // Cambiar el email es cambiar con qué se entra y a dónde llega la
+      // recuperación de contraseña: se pide la contraseña actual.
+      const fullUser = await this.userRepository
+        .createQueryBuilder('user')
+        .addSelect('user.password')
+        .where('user.id = :id', { id: user.id })
+        .getOne();
+      if (!fullUser || !currentPassword || !(await bcrypt.compare(currentPassword, fullUser.password))) {
+        // 403 y no 401: el 401 los clientes lo toman como sesión vencida.
+        throw new ForbiddenException('Para cambiar el email, poné tu contraseña actual');
+      }
       const exists = await this.userRepository.findOne({
-        where: { email: dto.email },
+        where: { email: cambios.email },
       });
       if (exists) {
         throw new ConflictException('El email ya está registrado');
       }
     }
 
-    Object.assign(user, dto);
+    Object.assign(user, cambios);
     await this.userRepository.save(user);
     // Releer fresco: tras save() el entity en memoria puede quedar sin algunas
     // columnas (name/email), lo que rompía la respuesta de PATCH /profile.

@@ -1,9 +1,11 @@
+import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { IsStrongPassword } from './password.decorator';
 
 export const ROLES_DE_REGISTRO_PUBLICO = ['propietario', 'establecimiento', 'veterinario'];
 
 export class RegisterDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.toLowerCase().trim() : value))
   @IsEmail()
   email: string;
 

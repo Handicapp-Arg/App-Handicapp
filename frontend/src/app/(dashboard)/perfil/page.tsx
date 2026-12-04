@@ -62,8 +62,6 @@ const TILE_SECCION: Record<string, string> = {
   eventos: 'var(--sys-green)',
   avisos: 'var(--sys-red)',
   muro: 'var(--sys-blue)',
-  padron: 'var(--sys-orange)',
-  arbol: 'var(--sys-green)',
   remates: 'var(--sys-orange)',
   facturacion: 'var(--sys-blue)',
   contratos: 'var(--sys-orange)',
@@ -705,6 +703,8 @@ function PerfilPage() {
 
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [emailPassword, setEmailPassword] = useState('');
+  const cambiaEmail = email.trim().toLowerCase() !== (user?.email ?? '').toLowerCase();
   const [profileMsg, setProfileMsg] = useState('');
   const [profileError, setProfileError] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
@@ -762,8 +762,9 @@ function PerfilPage() {
     e.preventDefault();
     setProfileMsg(''); setProfileError(''); setSavingProfile(true);
     try {
-      await api.patch('/auth/profile', { name, email });
+      await api.patch('/auth/profile', cambiaEmail ? { name, email, currentPassword: emailPassword } : { name });
       await refreshUser();
+      setEmailPassword('');
       setProfileMsg('Datos actualizados.');
     } catch (err: unknown) {
       setProfileError(errMessage(err, 'Error al actualizar'));
@@ -857,13 +858,18 @@ function PerfilPage() {
             {/* Columna 1: datos, imagen, contacto */}
             <div className="space-y-7">
               <form onSubmit={handleProfileSubmit}>
-                <FormGroup header="Datos personales" footer="Cambiar el email requiere verificación.">
+                <FormGroup header="Datos personales" footer={cambiaEmail ? 'Para cambiar el email, confirmá con tu contraseña actual.' : undefined}>
                   <FormRow label="Nombre" htmlFor="perfil-nombre">
                     <input id="perfil-nombre" type="text" required value={name} onChange={(e) => setName(e.target.value)} className="field-input" autoComplete="name" />
                   </FormRow>
                   <FormRow label="Email" htmlFor="perfil-email">
                     <input id="perfil-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="field-input" autoComplete="email" />
                   </FormRow>
+                  {cambiaEmail && (
+                    <FormRow label="Contraseña actual" htmlFor="perfil-email-clave">
+                      <input id="perfil-email-clave" type="password" required value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} className="field-input" autoComplete="current-password" />
+                    </FormRow>
+                  )}
                 </FormGroup>
                 <PieForm ok={profileMsg} error={profileError}>
                   <Button type="submit" loading={savingProfile} className="w-full sm:w-auto">{savingProfile ? 'Guardando…' : 'Guardar cambios'}</Button>
