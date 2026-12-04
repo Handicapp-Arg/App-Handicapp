@@ -128,11 +128,11 @@ export function accionPrincipal(role: string | undefined): { href: string; label
     case 'propietario':
     case 'establecimiento':
     case 'encargado':
-      return { href: '/eventos?nuevo=1', label: 'Cargar evento' };
+      return { href: '/eventos?nuevo=1', label: 'Agregar evento' };
     case 'veterinario':
       return { href: '/eventos?nuevo=1', label: 'Certificar o cargar evento sanitario' };
     case 'jinete':
-      return { href: '/eventos?nuevo=1&tipo=entrenamiento', label: 'Cargar entrenamiento' };
+      return { href: '/eventos?nuevo=1&tipo=entrenamiento', label: 'Agregar entrenamiento' };
     default:
       return null;
   }

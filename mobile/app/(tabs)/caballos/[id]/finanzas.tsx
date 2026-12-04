@@ -105,7 +105,7 @@ export default function FinanzasScreen() {
             icon="receipt-outline"
             title="Sin gastos"
             message="Cargá el primer gasto para ver el total y el detalle por mes."
-            actionLabel={puedeRegistrar ? 'Cargar gasto' : undefined}
+            actionLabel={puedeRegistrar ? 'Agregar gasto' : undefined}
             onAction={puedeRegistrar ? irARegistrarGasto : undefined}
           />
         </View>
@@ -231,7 +231,7 @@ export default function FinanzasScreen() {
             <>
               <SectionTitle
                 title="Últimos gastos"
-                action={puedeRegistrar ? 'Cargar' : undefined}
+                action={puedeRegistrar ? 'Agregar' : undefined}
                 onAction={irARegistrarGasto}
               />
               <Section style={{ marginTop: 0 }} separatorIndent={58}>

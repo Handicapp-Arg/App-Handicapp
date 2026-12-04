@@ -40,7 +40,7 @@ function RenspaGroup({ orgId, renspa, editable }: { orgId: string; renspa: strin
         header="Establecimiento"
         headerAction={editable ? (
           <button type="button" onClick={() => { setValor(renspa ?? ''); setAbierto(true); }} className="text-[15px] text-tint">
-            {renspa ? 'Editar' : 'Cargar'}
+            {renspa ? 'Editar' : 'Agregar'}
           </button>
         ) : undefined}
         footer="Vale para los caballos sin RENSPA propio."

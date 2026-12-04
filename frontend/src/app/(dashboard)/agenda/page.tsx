@@ -349,7 +349,7 @@ export default function AgendaPage() {
               action={puedeAgendar ? { label: 'Agendar turno', onClick: () => setShowCreate(true) } : undefined}
             />
           ) : (
-            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+            <div className="space-y-5">
               {grouped.map((g) => (
                 <GroupedList key={g.key} header={g.label}>
                   {filas(g.items)}

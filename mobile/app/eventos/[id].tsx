@@ -120,7 +120,7 @@ function MetricasEntrenamiento({ eventId, canEdit }: { eventId: string; canEdit:
 
   const editar = canEdit ? (
     <Pressable onPress={() => { haptic.selection(); editando ? setEditando(false) : abrir(); }} hitSlop={8} accessibilityRole="button">
-      <Text style={[ios.subhead, { color: c.brand, fontWeight: '600' }]}>{editando ? 'Cancelar' : hay ? 'Editar' : 'Cargar'}</Text>
+      <Text style={[ios.subhead, { color: c.brand, fontWeight: '600' }]}>{editando ? 'Cancelar' : hay ? 'Editar' : 'Agregar'}</Text>
     </Pressable>
   ) : undefined;
 

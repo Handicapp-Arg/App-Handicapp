@@ -1,5 +1,7 @@
 'use client';
 
+import { cn } from '@/lib/cn';
+
 import { useState, useRef, useEffect, useCallback, useContext, createContext } from 'react';
 import {
   BotonConsultarSenasa, errorMicrochip, errorRenspa, limpiarMicrochip, limpiarRenspa,
@@ -877,7 +879,8 @@ export default function CaballosPage() {
       {puedeCrear && total > 0 && (
         <GroupedList
           header={plan?.horse_limit ? 'Tu plan' : undefined}
-          className="mt-8 md:max-w-md"
+          // En computadora "Agregar caballo" ya está arriba: el grupo solo queda si muestra el plan.
+          className={cn('mt-8 md:max-w-md', !plan?.horse_limit && 'md:hidden')}
           footer={plan?.is_limited ? `Llegaste al límite del Plan ${plan.label}. Mejorá el plan para sumar más caballos.` : undefined}
         >
           <ListRow

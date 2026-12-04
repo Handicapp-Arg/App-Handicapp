@@ -578,7 +578,7 @@ export default function EventosPage() {
             message={hasFilters || texto ? 'Probá con otra búsqueda o limpiá los filtros.' : 'Salud, entrenamiento, gastos y notas van a aparecer acá.'}
             action={
               !hasFilters && !texto && puedeCrear
-                ? { label: 'Cargar evento', onClick: () => abrirCarga() }
+                ? { label: 'Agregar evento', onClick: () => abrirCarga() }
                 : hasFilters || texto
                   ? { label: 'Limpiar filtros', onClick: limpiarFiltros }
                   : undefined

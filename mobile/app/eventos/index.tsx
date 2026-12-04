@@ -181,7 +181,7 @@ export default function EventosScreen() {
         </Pressable>
       ) : null}
       {canCreate ? (
-        <Pressable onPress={irANuevo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cargar evento">
+        <Pressable onPress={irANuevo} hitSlop={8} accessibilityRole="button" accessibilityLabel="Agregar evento">
           <Plus size={24} color={c.text} strokeWidth={2.2} />
         </Pressable>
       ) : null}
@@ -261,7 +261,7 @@ export default function EventosScreen() {
         message={texto.trim() && events.length > 0
           ? (hasMore ? 'Busca en lo cargado. Bajá para traer eventos más viejos.' : 'Probá con otra palabra.')
           : 'Los eventos de salud, entrenamiento y gastos aparecen acá.'}
-        actionLabel={canCreate ? 'Cargar el primero' : undefined}
+        actionLabel={canCreate ? 'Agregar el primero' : undefined}
         onAction={irANuevo}
       />
     );

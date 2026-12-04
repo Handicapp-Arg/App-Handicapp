@@ -282,7 +282,7 @@ export default function SanidadScreen() {
         {/* ─── Peso ─── */}
         <SectionTitle
           title="Peso"
-          action={puedeEditar ? 'Registrar' : undefined}
+          action={puedeEditar ? 'Agregar' : undefined}
           onAction={() => setShowAddWeight(true)}
         />
         <Section style={{ marginTop: 0 }}>
@@ -429,7 +429,7 @@ export default function SanidadScreen() {
       <FormSheet
         visible={showAddWeight}
         onClose={() => setShowAddWeight(false)}
-        title="Registrar peso"
+        title="Agregar peso"
         footer={(
           <Button
             title="Guardar"

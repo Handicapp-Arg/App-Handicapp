@@ -62,7 +62,7 @@ export default function TabsLayout() {
         {unread > 0 ? <Badge>{unread > 9 ? '9+' : String(unread)}</Badge> : <Badge hidden />}
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="nuevo" hidden={ver('nuevo')} role="search">
-        <Label>Cargar</Label>
+        <Label>Agregar</Label>
         <Icon sf="plus" drawable="ic_input_add" />
       </NativeTabs.Trigger>
     </NativeTabs>

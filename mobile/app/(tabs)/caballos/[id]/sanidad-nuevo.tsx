@@ -126,7 +126,7 @@ export default function SanidadNuevoScreen() {
       keyboardDismissMode="interactive"
     >
       <ScreenHeader
-        title={editarId ? 'Corregir registro' : 'Registrar sanidad'}
+        title={editarId ? 'Corregir registro' : 'Nuevo registro sanitario'}
         subtitle={horse?.name}
         right={<HeaderButton label={guardando ? 'Guardando…' : 'Guardar'} onPress={handleSubmit} disabled={!canSubmit} />}
       />

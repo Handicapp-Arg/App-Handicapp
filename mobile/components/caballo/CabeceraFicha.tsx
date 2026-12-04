@@ -164,7 +164,7 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
     ] : []),
     ...(puedeEditar ? [{ label: 'Cambiar foto', Icon: Camera, onPress: cambiarFoto }] : []),
     ...(conFinanzas ? [{
-      label: 'Cargar gasto',
+      label: 'Agregar gasto',
       Icon: DollarSign,
       onPress: () => nav.push(router, `/nuevo-evento?horse_id=${horse.id}&tipo=gasto`),
     }] : []),

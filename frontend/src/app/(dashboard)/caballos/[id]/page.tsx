@@ -570,7 +570,7 @@ function HealthBook({ records, canEdit, onCertify }: {
                 {/* En celular el subtítulo ya dice el estado: el chip solo suma ruido y corta la fecha. */}
                 <span className="hidden sm:contents"><EstadoChip tono={st.tono}>{st.label}</EstadoChip></span>
                 {canEdit && (
-                  <button type="button" onClick={() => onCertify(row.name)} className="text-[15px] font-semibold text-tint">Cargar</button>
+                  <button type="button" onClick={() => onCertify(row.name)} className="text-[15px] font-semibold text-tint">Agregar</button>
                 )}
               </span>
             }
@@ -1220,7 +1220,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
       <Sheet
         open={showAddWeight}
         onClose={() => setShowAddWeight(false)}
-        title="Registrar peso"
+        title="Agregar peso"
         size="sm"
         confirmDisabled={!newWeight || addWeight.isPending}
         confirmLoading={addWeight.isPending}
@@ -1495,7 +1495,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
 
               <GroupedList
                 header="Peso y condición"
-                headerAction={canEdit ? <button type="button" onClick={() => setShowAddWeight(true)} className="text-[15px] text-tint">Registrar</button> : undefined}
+                headerAction={canEdit ? <button type="button" onClick={() => setShowAddWeight(true)} className="text-[15px] text-tint">Agregar</button> : undefined}
               >
                 {!weightRecords?.length ? (
                   <ListRow title={<span className="text-label-2">Sin registros de peso</span>} chevron={false} />
@@ -1621,7 +1621,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             <div className="mb-2.5 flex items-baseline justify-between px-1">
               <h2 className="title-2">Historial</h2>
               {canCreateEvent && (
-                <button type="button" onClick={() => setShowCreateEvent(true)} className="text-[17px] text-tint">Cargar</button>
+                <button type="button" onClick={() => setShowCreateEvent(true)} className="text-[17px] text-tint">Agregar</button>
               )}
             </div>
             {sortedEvents.length === 0 ? (
