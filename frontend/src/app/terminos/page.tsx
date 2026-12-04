@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 // Página pública (sin login).
 export default function TerminosPage() {
   return (
-    <LegalPage title="Términos y condiciones de uso" updated="2 de diciembre de 2026">
+    <LegalPage title="Términos y condiciones de uso" updated="4 de diciembre de 2026">
       {/* BORRADOR — pendiente de revisión legal (ver comentario al inicio del archivo). */}
 
       <LegalSection title="1. Quiénes somos">
@@ -38,8 +38,7 @@ export default function TerminosPage() {
           el trabajo entre propietarios, caballerizas, veterinarios y su equipo.
         </p>
         <p>
-          Podemos agregar, cambiar o discontinuar funciones. Algunas secciones pueden estar
-          marcadas como &quot;próximamente&quot; y no forman parte del servicio hasta que se habiliten.
+          Podemos agregar, cambiar o discontinuar funciones.
         </p>
       </LegalSection>
 
@@ -101,10 +100,9 @@ export default function TerminosPage() {
 
       <LegalSection title="7. Planes y pagos">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Hay un plan gratuito con límites y planes pagos con más capacidad y funciones. Los precios vigentes se muestran en la app.</li>
-          <li>Los planes pagos se cobran por suscripción a través de Mercado Pago, que procesa los datos de pago. HandicApp no guarda datos de tarjetas.</li>
-          <li>Podés cancelar la suscripción cuando quieras; la cancelación rige para el período siguiente.</li>
-          <li>Podemos actualizar precios avisando con anticipación razonable. Si no estás de acuerdo, podés cancelar antes de que rijan.</li>
+          <li>Hoy HandicApp se usa sin costo. Si más adelante sumamos planes pagos, te vamos a avisar con anticipación razonable y los precios se van a mostrar en la app antes de cobrar nada.</li>
+          <li>Los planes pagos se cobrarían por suscripción a través de Mercado Pago, que procesa los datos de pago. HandicApp no guarda datos de tarjetas.</li>
+          <li>Podrías cancelar la suscripción cuando quieras; la cancelación regiría para el período siguiente.</li>
           <li>Las facturas que una caballeriza emite a sus clientes dentro de la app son responsabilidad de quien las emite.</li>
         </ul>
       </LegalSection>

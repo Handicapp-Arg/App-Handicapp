@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 // Página pública (sin login) — requerida por App Store / Google Play.
 export default function PrivacidadPage() {
   return (
-    <LegalPage title="Política de privacidad" updated="2 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="4 de diciembre de 2026">
       <LegalSection title="1. Quiénes somos">
         <p>
           HandicApp es una plataforma de gestión ecuestre (web y aplicación móvil) que permite
@@ -31,7 +31,7 @@ export default function PrivacidadPage() {
 
       <LegalSection title="2. Qué datos recopilamos">
         <ul className="list-disc space-y-1 pl-5">
-          <li><strong>Datos de cuenta:</strong> nombre, correo electrónico, contraseña (cifrada), rol y, opcionalmente, teléfono y preferencia de contacto por WhatsApp.</li>
+          <li><strong>Datos de cuenta:</strong> nombre, correo electrónico, contraseña (cifrada), rol y, opcionalmente, teléfono.</li>
           <li><strong>Perfil:</strong> foto de avatar, foto de portada y, en el caso de veterinarios, número de matrícula y provincia.</li>
           <li><strong>Datos de tus caballos:</strong> nombre, raza, sexo, fecha de nacimiento, pelaje, número de registro/microchip, pedigrí y documentación asociada.</li>
           <li><strong>Registros operativos:</strong> eventos de salud, gastos, entrenamientos, tareas, rutinas diarias, notas y fotos de actividad.</li>
@@ -45,8 +45,8 @@ export default function PrivacidadPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Brindar el servicio: gestionar tus caballos, eventos, agenda, contratos y la operación de la caballeriza.</li>
           <li>Autenticarte y mantener tu sesión de forma segura.</li>
-          <li>Enviarte avisos y recordatorios (por ejemplo, vencimientos sanitarios) por la app, por correo o por WhatsApp si lo activás.</li>
-          <li>Procesar suscripciones y pagos.</li>
+          <li>Enviarte avisos y recordatorios (por ejemplo, vencimientos sanitarios) por la app y por correo.</li>
+          <li>Procesar suscripciones y pagos, si en el futuro hay planes pagos.</li>
           <li>Mejorar la aplicación y prevenir fraudes o abusos.</li>
         </ul>
       </LegalSection>
@@ -65,8 +65,7 @@ export default function PrivacidadPage() {
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li><strong>Cloudinary</strong> — almacenamiento de imágenes, documentos y firmas.</li>
           <li><strong>Resend</strong> — envío de correos electrónicos (verificación, recuperación de contraseña, avisos).</li>
-          <li><strong>Meta (WhatsApp Cloud API)</strong> — recordatorios por WhatsApp, solo si los activás.</li>
-          <li><strong>Mercado Pago</strong> — pagos y suscripciones. Los datos de tu tarjeta los maneja Mercado Pago; HandicApp no los almacena.</li>
+          <li><strong>Mercado Pago</strong> — pagos y suscripciones, si en el futuro hay planes pagos. Los datos de tu tarjeta los maneja Mercado Pago; HandicApp no los almacena.</li>
           <li><strong>Expo</strong> — envío de notificaciones push a la aplicación móvil.</li>
           <li><strong>Sentry</strong> — diagnóstico de errores de la aplicación.</li>
           <li><strong>Hosting</strong> — los servidores y la base de datos de HandicApp están alojados en Argentina.</li>
