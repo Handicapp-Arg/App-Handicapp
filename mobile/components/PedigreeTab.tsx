@@ -6,8 +6,7 @@ import {
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import {
-  Plus, Pencil, File,
-  Network, CheckCircle2, AlertTriangle, XCircle, Circle,
+  Plus, Pencil, File, Network,
 } from 'lucide-react-native';
 import { FormSheet } from './FormSheet';
 import { Skeleton } from './Skeleton';
@@ -19,10 +18,9 @@ import { useTheme, type ThemeColors } from '../lib/theme';
 import { space, text, radius, weight, shadow } from '../styles/tokens';
 import { duration, easing } from '../styles/motion';
 import {
-  usePedigree, usePedigreeValidations, useUpsertPedigree,
+  usePedigree, useUpsertPedigree,
   useSearchHorsesForPedigree, type CreatePedigreeDto,
 } from '../hooks/use-pedigree';
-import type { PedigreeValidation } from '../../packages/shared/src';
 
 /** Alto del árbol. Fijo porque los conectores se dibujan en porcentaje: si la
  *  columna creciera con el contenido, las curvas dejarían de tocar las tarjetas. */
@@ -33,24 +31,7 @@ const CONECTOR = 22;
 interface NodeData {
   name: string;
   reg?: string | null;
-  status?: string | null;
 }
-
-const statusColor = (st: string, c: ThemeColors): string => (({
-  verified:   c.success,
-  partial:    c.warning,
-  disputed:   c.danger,
-  unverified: c.textFaint,
-  pending:    c.info,
-} as Record<string, string>)[st] ?? c.textFaint);
-
-const statusBg = (st: string, c: ThemeColors): string => (({
-  verified:   c.successSoft,
-  partial:    c.warningSoft,
-  disputed:   c.dangerSoft,
-  unverified: c.surfaceAlt,
-  pending:    c.infoSoft,
-} as Record<string, string>)[st] ?? c.surfaceAlt);
 
 /**
  * Una llave que se abre: sube a la tarjeta de arriba y baja a la de abajo.
@@ -79,17 +60,12 @@ function LlavesAbuelos({ c }: { c: ThemeColors }) {
   );
 }
 
-/** Tarjeta de un padre: el rol lo dice la etiqueta y lo confirma la barra lateral.
- *  El punto de estado solo aparece cuando hay algo que decir (validado, disputado...). */
+/** Tarjeta de un padre: el rol lo dice la etiqueta y lo confirma la barra lateral. */
 function Progenitor({ rol, nodo, acento, c, n }: {
   rol: string; nodo: NodeData | null; acento: string; c: ThemeColors; n: TreeStyles;
 }) {
-  const st = nodo?.status ?? 'unverified';
   return (
     <View style={[n.padre, { borderLeftColor: acento }]}>
-      {nodo?.status && nodo.status !== 'unverified' && (
-        <View style={[n.punto, { backgroundColor: statusColor(st, c) }]} />
-      )}
       <Text style={n.rol}>{rol}</Text>
       <Text style={n.padreNombre} numberOfLines={2}>{nodo?.name ?? 'Sin dato'}</Text>
       {nodo?.reg ? <Text style={n.meta} numberOfLines={1}>#{nodo.reg}</Text> : null}
@@ -125,9 +101,8 @@ function PedigreeTree({ horseName, pedigree }: {
     paternal_granddam_name?: string | null;
     maternal_grandsire_name?: string | null;
     maternal_granddam_name?: string | null;
-    sire?: { name: string; pedigree_status?: string } | null;
-    dam?: { name: string; pedigree_status?: string } | null;
-    pedigree_status?: string | null;
+    sire?: { name: string } | null;
+    dam?: { name: string } | null;
   };
 }) {
   const { c } = useTheme();
@@ -145,13 +120,11 @@ function PedigreeTree({ horseName, pedigree }: {
   const sire: NodeData | null = sireName ? {
     name: sireName,
     reg: pedigree.sire_registration_number,
-    status: pedigree.sire?.pedigree_status ?? 'unverified',
   } : null;
 
   const dam: NodeData | null = damName ? {
     name: damName,
     reg: pedigree.dam_registration_number,
-    status: pedigree.dam?.pedigree_status ?? 'unverified',
   } : null;
 
   return (
@@ -222,7 +195,6 @@ const makeN = (c: ThemeColors) => StyleSheet.create({
     borderLeftWidth: 3,
     ...(c.isDark ? {} : shadow.sm),
   },
-  punto: { position: 'absolute', top: space[2], right: space[2], width: 7, height: 7, borderRadius: 4 },
   rol: { fontSize: text.xs - 1, color: c.textFaint },
   padreNombre: { fontSize: text.sm + 1, fontWeight: weight.semibold, color: c.text, marginTop: 2 },
   meta: { fontSize: text.xs - 1, color: c.textFaint, marginTop: 2 },
@@ -464,34 +436,12 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
 }
 
 // ──────────────────────────────────────────────
-// Estado de la verificación
-// ──────────────────────────────────────────────
-
-// La verificación contra bases externas se sacó: hoy solo la hace un admin a
-// mano. Las filas viejas quedan en el historial como "Consulta externa".
-const FUENTES: Record<string, string> = { manual_admin: 'Revisión manual' };
-
-/** Resume las validaciones (la última por fuente) en un estado, un texto y las fuentes. */
-function resumenValidacion(validations: PedigreeValidation[], c: ThemeColors) {
-  if (!validations.length) return null;
-  const bySource: Record<string, PedigreeValidation> = {};
-  for (const v of validations) if (!bySource[v.source]) bySource[v.source] = v;
-  const latest = Object.values(bySource);
-  const fuentes = [...new Set(latest.map((v) => FUENTES[v.source] ?? 'Consulta externa'))].join(', ');
-  if (latest.some((v) => v.status === 'validated')) return { title: 'Verificado', msg: 'El pedigrí fue revisado y validado.', color: c.success, Icon: CheckCircle2, fuentes };
-  if (latest.some((v) => v.status === 'partial')) return { title: 'Parcial', msg: 'Algunos datos coinciden y otros no. Revisalos.', color: c.warning, Icon: AlertTriangle, fuentes };
-  if (latest.some((v) => v.status === 'disputed')) return { title: 'Inconsistente', msg: 'Hay datos en duda. Requiere revisión manual.', color: c.danger, Icon: XCircle, fuentes };
-  if (latest.every((v) => v.status === 'failed')) return { title: 'No encontrado', msg: 'No se pudo confirmar. Revisá nombres y números.', color: c.textMuted, Icon: Circle, fuentes };
-  return null;
-}
-
-// ──────────────────────────────────────────────
 // Pantalla principal
 // ──────────────────────────────────────────────
 
 /**
  * Genealogía del caballo: árbol (caballo → padres → abuelos) cargado a mano,
- * estado de la revisión, acciones y documentos adjuntos.
+ * la edición y los documentos adjuntos.
  * Es el contenido scrolleable de la pantalla: `header` va arriba de todo
  * (p. ej. los vitales del caballo).
  */
@@ -505,7 +455,6 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
   const pie = usePieConBarra();
   const [showForm, setShowForm] = useState(false);
   const { data: pedigree, isLoading } = usePedigree(horseId);
-  const { data: validations = [] } = usePedigreeValidations(horseId);
 
   const contenido = () => {
     if (isLoading) {
@@ -536,8 +485,6 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
     const hasSire = !!(pedigree.sire?.name ?? pedigree.sire_name);
     const hasDam = !!(pedigree.dam?.name ?? pedigree.dam_name);
     const hasData = hasSire || hasDam;
-    const estado = resumenValidacion(validations, c);
-    const EstadoIcon = estado?.Icon;
 
     return (
       <>
@@ -554,25 +501,16 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
           )}
         </Section>
 
-        <Section footer={estado ? estado.msg : undefined}>
-          {estado ? (
-            <Row
-              title="Estado"
-              subtitle={estado.fuentes || undefined}
-              value={estado.title}
-              valueStyle={{ color: estado.color, fontWeight: '600' }}
-              right={EstadoIcon ? <EstadoIcon size={18} color={estado.color} strokeWidth={2.2} style={{ marginLeft: 6 }} /> : undefined}
-            />
-          ) : null}
-          {canEdit ? (
+        {canEdit ? (
+          <Section>
             <Row
               title={hasData ? 'Editar pedigrí' : 'Agregar padre y madre'}
               tinted
               left={<IconTile color={c.sys.gray}><Pencil size={16} color="#fff" strokeWidth={2.4} /></IconTile>}
               onPress={() => setShowForm(true)}
             />
-          ) : null}
-        </Section>
+          </Section>
+        ) : null}
 
         {(pedigree.documents?.length ?? 0) > 0 ? (
           <Section header="Documentos adjuntos" separatorIndent={58}>

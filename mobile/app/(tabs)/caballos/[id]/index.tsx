@@ -22,14 +22,6 @@ import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo
 import { HojaAsignarVet, HojaAsignarGente, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
 import { fechaDia } from '../../../../components/caballo/fechas';
 
-const PEDIGRI: Record<string, string> = {
-  unverified: 'Sin verificar',
-  pending: 'En revisión',
-  partial: 'Parcial',
-  verified: 'Verificado',
-  disputed: 'En disputa',
-};
-
 const mayuscula = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /**
@@ -289,7 +281,6 @@ export default function HorseDetailScreen() {
           />
           <Row
             title="Genealogía"
-            value={PEDIGRI[horse.pedigree_status] ?? 'Sin verificar'}
             left={<IconTile color={c.sys.indigo}><Network size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
             chevron
             onPress={() => goto('pedigree')}

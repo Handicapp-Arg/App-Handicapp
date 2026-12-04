@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
-import type { Pedigree, PedigreeValidation } from '../../packages/shared/src';
+import type { Pedigree } from '../../packages/shared/src';
 
 export interface CreatePedigreeDto {
   sire_id?: string;
@@ -19,14 +19,6 @@ export function usePedigree(horseId: string) {
   return useQuery<Pedigree | null>({
     queryKey: ['pedigree', horseId],
     queryFn: async () => (await api.get(`/horses/${horseId}/pedigree`)).data,
-    enabled: !!horseId,
-  });
-}
-
-export function usePedigreeValidations(horseId: string) {
-  return useQuery<PedigreeValidation[]>({
-    queryKey: ['pedigree-validations', horseId],
-    queryFn: async () => (await api.get(`/horses/${horseId}/pedigree/validations`)).data,
     enabled: !!horseId,
   });
 }
