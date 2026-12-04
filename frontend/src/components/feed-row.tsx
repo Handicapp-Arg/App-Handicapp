@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Camera, Activity, AlertTriangle, ClipboardList } from 'lucide-react';
 import type { HoyFeedItem } from '@/hooks/use-dashboard';
+import { fechaCorta } from '@/components/nativo/caballo';
 
 /**
  * Una fila del feed de Supervisión (rutina, foto, monta, aviso).
@@ -28,9 +29,8 @@ export const formatFeedTime = (iso: string) => {
     d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate();
-  return sameDay
-    ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return sameDay ? hora : `${fechaCorta(iso)} · ${hora}`;
 };
 
 export function FeedRow({
