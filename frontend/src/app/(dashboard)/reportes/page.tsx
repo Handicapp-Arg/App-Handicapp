@@ -6,6 +6,7 @@ import { BarChart3, CalendarClock } from 'lucide-react';
 import { PageHeader, EmptyState } from '@/components/ui';
 import { ErrorState } from '@/components/ui/error-state';
 import { useReportSummary, type ReportSummary } from '@/hooks/use-reports';
+import { useCobrosActivos } from '@/hooks/use-plan';
 import { formatMoney } from '@/lib/currency';
 import { GroupedList, ListRow } from '@/components/nativo/list';
 import { TileCategoria, fechaCorta } from '@/components/nativo/caballo';
@@ -83,19 +84,22 @@ const IconCruz = (
 
 /** Estado 403: el plan no incluye la feature de reportes. */
 function NoPlanState() {
+  // Con cobros apagados el backend habilita todo: este estado no debería verse,
+  // y si se ve, no se manda a ningún plan.
+  const cobrosActivos = useCobrosActivos();
   return (
     <div className="mx-auto max-w-lg rounded-[26px] bg-surface">
       <EmptyState
         icon={BarChart3}
-        title="Tu plan no incluye reportes"
-        message="Con otro plan ves el resumen de salud, gastos y vencimientos."
-        className="pb-4"
+        title={cobrosActivos ? 'Tu plan no incluye reportes' : 'Reportes no disponibles'}
+        message={cobrosActivos ? 'Con otro plan ves el resumen de salud, gastos y vencimientos.' : 'Tu cuenta no tiene acceso a los reportes.'}
+        className={cobrosActivos ? 'pb-4' : undefined}
       />
-      <div className="flex justify-center pb-10">
-        <Link href="/perfil" className="inline-flex h-[34px] items-center rounded-full bg-tint px-3.5 text-[15px] font-semibold text-white">
+      {cobrosActivos && <div className="flex justify-center pb-10">
+        <Link href="/perfil?tab=plan" className="inline-flex h-[34px] items-center rounded-full bg-tint px-3.5 text-[15px] font-semibold text-white">
           Ver Mi plan
         </Link>
-      </div>
+      </div>}
     </div>
   );
 }

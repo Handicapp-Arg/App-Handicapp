@@ -13,6 +13,11 @@ export interface PlanStatus {
   label: string;
   features: string[];
   price_ars: number;
+  /**
+   * Interruptor COBROS_ACTIVOS del backend. Apagado (v1) no hay planes a la
+   * vista: ni Mi plan, ni precios, ni límites, ni checkout.
+   */
+  cobros_activos: boolean;
 }
 
 export interface Plan {
@@ -34,6 +39,15 @@ export function usePlanStatus() {
     queryFn: async () => (await api.get('/plans/status')).data,
     staleTime: 60_000,
   });
+}
+
+/**
+ * ¿Se muestra algo de planes y cobros? Solo si el backend lo prendió. Mientras
+ * carga (o si falla) devuelve false: ante la duda, no se ve nada de planes.
+ */
+export function useCobrosActivos(): boolean {
+  const { data } = usePlanStatus();
+  return data?.cobros_activos === true;
 }
 
 export function usePlanCatalog() {

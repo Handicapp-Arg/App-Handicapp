@@ -447,7 +447,9 @@ export default function CaballosPage() {
   const { data: breeds } = useBreeds();
   const { data: activities } = useActivities();
 
-  const { data: plan } = usePlanStatus();
+  const { data: planStatus } = usePlanStatus();
+  // Plan, límite y "Mejorar" solo con cobros activos (COBROS_ACTIVOS del backend).
+  const plan = planStatus?.cobros_activos ? planStatus : undefined;
   const { data: propietarios } = usePropietarios();
 
   const [showForm, setShowForm] = useState(false);

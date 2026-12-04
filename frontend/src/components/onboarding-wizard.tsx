@@ -43,7 +43,7 @@ const STEPS_BY_ROLE: Record<string, OnboardingStep[]> = {
       illustration: OrganizationIllustration,
       eyebrow: 'Paso 3',
       title: 'Invitá a tu equipo y a los propietarios',
-      body: 'Sumá miembros con su rol desde Organización, bajo tu mismo plan.',
+      body: 'Sumá miembros con su rol desde Caballeriza.',
     },
     {
       illustration: ContractIllustration,

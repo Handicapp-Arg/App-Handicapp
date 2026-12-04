@@ -21,6 +21,7 @@ import { Progress } from '@/components/nativo/controls';
 import { IconCaballo, IconTilde } from '@/components/nativo/icons';
 import { fechaCorta, fechaLarga } from '@/components/nativo/caballo';
 import { cn } from '@/lib/cn';
+import { useCobrosActivos } from '@/hooks/use-plan';
 import {
   BotonConsultarSenasa, errorRenspa, limpiarRenspa, renspaParaGuardar,
 } from '@/components/identificacion';
@@ -103,7 +104,7 @@ const ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
   { value: 'staff',      label: 'Staff',          desc: 'Gestiona caballos y eventos' },
   { value: 'owner_role', label: 'Propietario',    desc: 'Ve solo sus caballos' },
   { value: 'vet',        label: 'Veterinario',    desc: 'Ve los caballos que tiene asignados' },
-  { value: 'encargado',  label: 'Encargado',      desc: 'Caballos, eventos y agenda; sin facturación ni plan' },
+  { value: 'encargado',  label: 'Encargado',      desc: 'Caballos, eventos y agenda; sin facturación' },
   { value: 'jinete',     label: 'Jinete',         desc: 'Ve sus caballos y carga entrenamientos' },
   { value: 'peon',       label: 'Peón',           desc: 'Carga tareas de sus caballos' },
   { value: 'admin',      label: 'Administrador',  desc: 'Control total de la caballeriza' },
@@ -135,8 +136,6 @@ function PlanGroup({
 }: { plan: string; horseCount: number; horseLimit: number | null; expiresAt: string | null }) {
   const isPro = plan !== 'free';
   const cerca = !!horseLimit && horseCount / horseLimit >= 0.8;
-  // Número de soporte para el CTA "Mejorar plan". Sin número configurado, no se muestra el CTA.
-  const supportWhatsapp = process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP;
 
   return (
     <GroupedList header="Plan" footer={cerca ? 'Estás cerca del límite de caballos.' : undefined}>
@@ -159,13 +158,7 @@ function PlanGroup({
         </div>
       </li>
       {expiresAt && isPro && <ListRow title="Renueva" value={fechaLarga(expiresAt)} />}
-      {!isPro && supportWhatsapp && (
-        <ListRow
-          title="Mejorar plan"
-          tint
-          onClick={() => window.open(`https://wa.me/${supportWhatsapp}?text=Hola,%20quiero%20mejorar%20el%20plan%20de%20mi%20organizaci%C3%B3n%20en%20HandicApp`, '_blank')}
-        />
-      )}
+      {!isPro && <ListRow title="Mejorar plan" tint href="/perfil?tab=plan" />}
     </GroupedList>
   );
 }
@@ -552,6 +545,7 @@ export default function OrganizacionPage() {
   const toast = useToast();
   const [showInvite, setShowInvite] = useState(false);
   const [memberId, setMemberId] = useState<string | null>(null);
+  const cobrosActivos = useCobrosActivos();
 
   if (loadingOrgs || loadingOrg) return <OrganizacionSkeleton />;
 
@@ -619,9 +613,12 @@ export default function OrganizacionPage() {
       {/* Celular: una columna en el orden de la app. Compu: dos columnas. */}
       <div className="flex flex-col gap-7 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5">
         <div className="contents lg:flex lg:flex-col lg:gap-7">
-          <div className="order-1 lg:order-none">
-            <PlanGroup plan={org.plan} horseCount={org.horse_count} horseLimit={org.horse_limit} expiresAt={org.plan_expires_at} />
-          </div>
+          {/* El plan de la caballeriza solo con cobros activos (COBROS_ACTIVOS del backend). */}
+          {cobrosActivos && (
+            <div className="order-1 lg:order-none">
+              <PlanGroup plan={org.plan} horseCount={org.horse_count} horseLimit={org.horse_limit} expiresAt={org.plan_expires_at} />
+            </div>
+          )}
 
           <div className="order-2 lg:order-none">
             <RenspaGroup orgId={org.id} renspa={org.renspa ?? null} editable={isAdmin || isOwner} />
