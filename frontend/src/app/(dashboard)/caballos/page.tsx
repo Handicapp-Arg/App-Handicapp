@@ -576,7 +576,7 @@ export default function CaballosPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-[1100px]">
+      <div>
         <PageHeader title="Caballos" />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((i) => <div key={i} className="h-[236px] animate-pulse rounded-[28px] bg-surface" />)}
@@ -587,7 +587,7 @@ export default function CaballosPage() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-[1100px]">
+      <div>
         <PageHeader title="Caballos" />
         <ErrorState title="No pudimos cargar los caballos" message="Revisá la conexión e intentá de nuevo." onRetry={() => window.location.reload()} />
       </div>
@@ -616,7 +616,7 @@ export default function CaballosPage() {
     : [`${total} caballo${total === 1 ? '' : 's'}`, plan?.label ? `Plan ${plan.label}` : null].filter(Boolean).join(' · ');
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div>
 
       {/* Confirmación eliminar caballo */}
       {confirmDelete && (

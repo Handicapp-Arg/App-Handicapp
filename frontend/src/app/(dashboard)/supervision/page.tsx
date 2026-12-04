@@ -118,7 +118,7 @@ export default function SupervisionPage() {
     : (dash.data?.role === 'encargado' ? dash.data : undefined);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader title="Supervisión" subtitle={hoyLargo()} />
 
       {isLoading && (

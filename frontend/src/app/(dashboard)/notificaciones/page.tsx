@@ -307,7 +307,7 @@ export default function NotificacionesPage() {
         />
       )}
 
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-6">
         {sections.map((section) => (
           <GroupedList key={section.label} header={section.label}>
             {section.items.map((n) => (

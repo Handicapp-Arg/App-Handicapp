@@ -11,6 +11,7 @@ import { ConfirmProvider } from '@/lib/confirm-context';
 import { usePathname } from 'next/navigation';
 import { esRutaConFoto } from '@/components/layout/topbar';
 import { cn } from '@/lib/cn';
+import { Container, anchoDeRuta } from '@/components/ui/container';
 
 /**
  * Esqueleto de la app.
@@ -34,11 +35,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Topbar />
               <main
                 className={cn(
-                  'mx-auto w-full max-w-[1200px] flex-1 px-4 pb-[120px] sm:px-6 md:pb-12 lg:px-8',
+                  'w-full flex-1 px-4 pb-[120px] sm:px-6 md:pb-12 lg:px-8',
                   conFoto ? 'pt-0 md:pt-1' : 'pt-1',
                 )}
               >
-                {children}
+                <Container width={anchoDeRuta(pathname)}>{children}</Container>
               </main>
             </div>
             <TabBar />

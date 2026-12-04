@@ -172,7 +172,7 @@ export default function PanelPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-[960px] space-y-4">
+      <div className="space-y-4">
         <PageHeader title="Hoy" subtitle={subtitulo} />
         <div className="grid grid-cols-2 gap-3">{[1, 2, 3, 4].map((i) => <SkeletonStat key={i} />)}</div>
       </div>
@@ -181,7 +181,7 @@ export default function PanelPage() {
 
   if (isError || !hoy) {
     return (
-      <div className="mx-auto max-w-[960px] space-y-4">
+      <div className="space-y-4">
         <PageHeader title="Hoy" subtitle={subtitulo} />
         <ErrorState onRetry={() => refetch()} />
       </div>
@@ -198,7 +198,7 @@ export default function PanelPage() {
         : [];
 
   return (
-    <div className="mx-auto max-w-[960px]">
+    <div>
       <PageHeader title="Hoy" subtitle={subtitulo} />
 
       <div className="space-y-7">

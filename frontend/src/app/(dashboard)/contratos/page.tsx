@@ -297,7 +297,7 @@ export default function ContratosPage() {
   const pendientes = (contracts ?? []).filter((c) => c.status === 'pending').length;
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div>
       <PageHeader
         title="Contratos"
         subtitle={pendientes > 0 ? `${pendientes} sin cerrar` : 'De pensión, con firma electrónica'}

@@ -551,7 +551,7 @@ export default function OrganizacionPage() {
 
   if (orgsError || orgError) {
     return (
-      <div className="mx-auto max-w-3xl">
+      <div>
         <PageHeader title="Caballeriza" />
         <ErrorState onRetry={() => window.location.reload()} />
       </div>
@@ -560,7 +560,7 @@ export default function OrganizacionPage() {
 
   if (!org) {
     return (
-      <div className="mx-auto max-w-3xl space-y-7">
+      <div className="space-y-7">
         <PageHeader title="Caballeriza" />
         <JoinOrgGroup />
         <EmptyState
@@ -597,7 +597,7 @@ export default function OrganizacionPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div>
       <PageHeader
         title={org.name}
         subtitle={`Caballeriza · ${org.members.length} miembro${org.members.length === 1 ? '' : 's'}`}

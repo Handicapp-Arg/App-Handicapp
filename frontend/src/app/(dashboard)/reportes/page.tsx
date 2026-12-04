@@ -292,7 +292,7 @@ export default function ReportesPage() {
   const status = (error as AxiosError | null)?.response?.status;
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div>
       <PageHeader title="Reportes" subtitle="Tus caballos, salud, gastos y agenda" />
 
       {isLoading ? (

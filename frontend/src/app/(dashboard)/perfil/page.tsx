@@ -11,7 +11,6 @@ import { formatMoney } from '@/lib/currency';
 import { Spinner } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { getErrorMessage } from '@/lib/errors';
-import { Container } from '@/components/ui/container';
 import { VetVerifiedBadge, isVetVerified } from '@/components/ui/verified-badge';
 import { Avatar } from '@/components/ui/avatar';
 import { PaymentMethods } from '@/components/ui/payment-methods';
@@ -745,7 +744,7 @@ function PerfilPage() {
   const lineaRol = [rolLabel, cobrosActivos && planLabel && `Plan ${planLabel}`].filter(Boolean).join(' · ');
 
   return (
-    <Container className="mx-auto max-w-[1100px] space-y-7 pb-6">
+    <div className="space-y-7 pb-6">
       <input ref={avatarInput} type="file" accept="image/*" hidden onChange={(e) => handleImageUpload('avatar', e.target.files?.[0])} />
       <input ref={coverInput} type="file" accept="image/*" hidden onChange={(e) => handleImageUpload('cover', e.target.files?.[0])} />
 
@@ -932,6 +931,6 @@ function PerfilPage() {
           </div>
         )}
       </div>
-    </Container>
+    </div>
   );
 }

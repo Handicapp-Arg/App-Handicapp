@@ -387,7 +387,7 @@ function PermisosPage() {
   const toggleOpen = (key: string) => setAbierto((prev) => (prev === key ? null : key));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 pb-6">
+    <div className="space-y-5 pb-6">
       <PageHeader title="Permisos" subtitle="Valen para todas las organizaciones" />
 
       <Segmented<Tab> ariaLabel="Sección" value={tab} onChange={setTab} options={tabs} />

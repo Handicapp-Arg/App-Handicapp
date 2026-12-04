@@ -340,7 +340,7 @@ export default function FacturacionPage() {
   );
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader
         title="Facturación"
         action={isEst ? (

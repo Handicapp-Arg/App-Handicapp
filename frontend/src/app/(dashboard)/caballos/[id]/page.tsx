@@ -1156,7 +1156,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const fotosCount = (activityPhotos?.length ?? 0) + galleryEvents.length;
 
   return (
-    <div className="mx-auto max-w-[960px] pb-8">
+    <div className="pb-8">
 
       {/* Confirmación eliminar caballo */}
       {confirmDelete && (
