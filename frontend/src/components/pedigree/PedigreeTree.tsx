@@ -2,77 +2,61 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { Segmented } from '@/components/nativo/controls';
 import type { PedigreeNode } from '@/types';
 
 interface Props {
   node: PedigreeNode;
   depth?: 2 | 3;
   onDepthChange?: (d: 2 | 3) => void;
-  compact?: boolean;
 }
 
+const nodoCls = 'block min-w-[120px] max-w-[180px] rounded-[12px] bg-fill px-3 py-2';
+
 function NodeCard({ node }: { node: PedigreeNode }) {
-  const baseCard = 'rounded-lg border px-3 py-2 min-w-[120px] max-w-[160px] text-sm';
-
-  if (!node.in_system) {
-    return (
-      <div className={`${baseCard} border-dashed border-gray-300 bg-gray-50`}>
-        <p className="font-medium text-gray-600 truncate">{node.name}</p>
-        {node.registration_number && (
-          <p className="text-[11px] text-gray-400 truncate">#{node.registration_number}</p>
-        )}
-      </div>
-    );
-  }
-
   const card = (
-    <div className={`${baseCard} border-gray-200 bg-[var(--surface-card)] shadow-sm`}>
-      <p className="font-semibold text-gray-900 truncate">{node.name}</p>
+    <span className={nodoCls}>
+      <span className={`block truncate text-[15px] leading-5 text-label ${node.in_system ? 'font-semibold' : ''}`}>{node.name}</span>
       {node.registration_number && (
-        <p className="text-[11px] text-gray-400 truncate">#{node.registration_number}</p>
+        <span className="block truncate text-[12px] leading-4 text-label-2">#{node.registration_number}</span>
       )}
-    </div>
+    </span>
   );
 
-  if (node.id) {
-    return <Link href={`/caballos/${node.id}`} className="hover:opacity-80 transition-opacity">{card}</Link>;
+  if (node.in_system && node.id) {
+    return <Link href={`/caballos/${node.id}`} className="transition-opacity hover:opacity-80">{card}</Link>;
   }
   return card;
 }
 
-// Desktop: árbol horizontal (izquierda → derecha)
+function SinDato({ label }: { label: string }) {
+  return (
+    <span className="block min-w-[120px] rounded-[12px] border border-separator px-3 py-2 text-[15px] leading-5 text-label-3">
+      {label}
+    </span>
+  );
+}
+
+// Computadora: árbol horizontal (izquierda → derecha)
 function HorizontalTree({ node, depth, currentDepth = 0 }: {
   node: PedigreeNode; depth: number; currentDepth?: number;
 }) {
   const hasChildren = (node.sire || node.dam) && currentDepth < depth - 1;
 
   return (
-    <div className="flex items-center gap-0">
+    <div className="flex items-center">
       <NodeCard node={node} />
       {hasChildren && (
         <div className="flex items-center">
-          <div className="w-6 h-px bg-gray-300" />
-          <div className="flex flex-col gap-4">
+          <div className="h-px w-6 bg-separator" />
+          <div className="flex flex-col gap-3">
             {[node.sire, node.dam].map((ancestor, i) => (
-              ancestor ? (
-                <div key={i} className="flex items-center gap-0">
-                  <div className="w-px bg-gray-300" style={{ height: i === 0 ? '50%' : '50%', alignSelf: i === 0 ? 'flex-end' : 'flex-start' }} />
-                  <div className="w-4 h-px bg-gray-300" />
-                  <HorizontalTree
-                    node={ancestor}
-                    depth={depth}
-                   
-                    currentDepth={currentDepth + 1}
-                  />
-                </div>
-              ) : (
-                <div key={i} className="flex items-center gap-2">
-                  <div className="w-4 h-px bg-gray-200" />
-                  <div className="rounded-lg border border-dashed border-gray-200 px-3 py-2 min-w-[120px] text-sm text-gray-400 italic">
-                    {i === 0 ? 'Padre desconocido' : 'Madre desconocida'}
-                  </div>
-                </div>
-              )
+              <div key={i} className="flex items-center">
+                <div className="h-px w-4 bg-separator" />
+                {ancestor
+                  ? <HorizontalTree node={ancestor} depth={depth} currentDepth={currentDepth + 1} />
+                  : <SinDato label={i === 0 ? 'Padre sin cargar' : 'Madre sin cargar'} />}
+              </div>
             ))}
           </div>
         </div>
@@ -81,14 +65,11 @@ function HorizontalTree({ node, depth, currentDepth = 0 }: {
   );
 }
 
-// Mobile: lista vertical con indentación
-function VerticalTree({ node, level = 0 }: {
-  node: PedigreeNode; level?: number;
-}) {
+// Celular: lista con sangría
+function VerticalTree({ node, level = 0 }: { node: PedigreeNode; level?: number }) {
   return (
-    <div className="space-y-1">
-      <div style={{ paddingLeft: `${level * 16}px` }} className="flex items-center gap-2">
-        {level > 0 && <span className="text-gray-300 text-xs">└─</span>}
+    <div className="space-y-2">
+      <div style={{ paddingLeft: `${level * 20}px` }}>
         <NodeCard node={node} />
       </div>
       {node.sire && <VerticalTree node={node.sire} level={level + 1} />}
@@ -97,7 +78,7 @@ function VerticalTree({ node, level = 0 }: {
   );
 }
 
-export default function PedigreeTree({ node, depth = 2, onDepthChange, compact = false }: Props) {
+export default function PedigreeTree({ node, depth = 2, onDepthChange }: Props) {
   const [selectedDepth, setSelectedDepth] = useState<2 | 3>(depth);
 
   const handleDepthChange = (d: 2 | 3) => {
@@ -105,52 +86,20 @@ export default function PedigreeTree({ node, depth = 2, onDepthChange, compact =
     onDepthChange?.(d);
   };
 
-  if (compact) {
-    return (
-      <div className="space-y-1 text-sm">
-        {node.sire && (
-          <div className="flex items-center gap-2 text-gray-600">
-            <span className="text-gray-400 text-xs font-medium uppercase tracking-wide w-12">Padre</span>
-            <span className="font-medium text-gray-900">{node.sire.name}</span>
-          </div>
-        )}
-        {node.dam && (
-          <div className="flex items-center gap-2 text-gray-600">
-            <span className="text-gray-400 text-xs font-medium uppercase tracking-wide w-12">Madre</span>
-            <span className="font-medium text-gray-900">{node.dam.name}</span>
-          </div>
-        )}
-        {!node.sire && !node.dam && (
-          <p className="text-gray-400 text-sm italic">Sin datos de genealogía</p>
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      <div className="flex gap-1">
-        {([2, 3] as const).map((d) => (
-          <button
-            key={d}
-            onClick={() => handleDepthChange(d)}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer ${
-              selectedDepth === d
-                ? 'bg-clay-500 text-white'
-                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-            }`}
-          >
-            {d} gen
-          </button>
-        ))}
-      </div>
+    <div className="space-y-4">
+      <Segmented<'2' | '3'>
+        ariaLabel="Generaciones"
+        value={String(selectedDepth) as '2' | '3'}
+        onChange={(v) => handleDepthChange(v === '3' ? 3 : 2)}
+        className="hidden w-[200px] md:flex"
+        options={[{ value: '2', label: '2 gen.' }, { value: '3', label: '3 gen.' }]}
+      />
 
-      {/* Desktop: árbol horizontal */}
-      <div className="hidden md:block overflow-x-auto pb-2">
+      <div className="no-scrollbar hidden overflow-x-auto md:block">
         <HorizontalTree node={node} depth={selectedDepth} />
       </div>
 
-      {/* Mobile: lista vertical */}
       <div className="md:hidden">
         <VerticalTree node={node} />
       </div>

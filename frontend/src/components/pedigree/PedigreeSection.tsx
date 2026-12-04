@@ -1,21 +1,18 @@
 'use client';
 
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
-import {
-  Check, X, ChevronDown, ChevronRight, FileText,
-} from 'lucide-react';
-import { HorseHead } from '@/components/icons/equine';
+import { useState, type FormEvent } from 'react';
+import { FileText } from 'lucide-react';
 import { usePedigree, usePedigreeTree, useUpsertPedigree, useSearchHorsesForPedigree } from '@/hooks/use-pedigree';
+import { GroupedList, ListRow, FormGroup, FormRow } from '@/components/nativo/list';
+import { Sheet } from '@/components/nativo/sheet';
 import PedigreeTree from './PedigreeTree';
 import type { Horse as HorseType } from '@/types';
 
-const inputCls = 'w-full rounded-lg border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-3 py-2 text-sm focus:border-[var(--color-primary)] focus:bg-[var(--surface-card)] focus:outline-none';
-
+/** Nombre con búsqueda: si el caballo está en HandicApp, se vincula. */
 function HorseSearchInput({
-  label, value, onChange, onSelect,
+  id, value, onChange, onSelect,
 }: {
-  label: string;
+  id: string;
   value: string;
   onChange: (v: string) => void;
   onSelect: (id: string, name: string) => void;
@@ -24,39 +21,47 @@ function HorseSearchInput({
   const { data: results = [] } = useSearchHorsesForPedigree(value);
 
   return (
-    <div className="relative">
-      <label className="block text-xs font-medium text-gray-500 mb-1 uppercase tracking-wide">{label}</label>
+    <div className="w-full">
       <input
-        className={inputCls}
+        id={id}
+        className="field-input"
         value={value}
-        placeholder="Buscar o escribir nombre..."
+        placeholder="Nombre"
+        autoComplete="off"
         onChange={(e) => { onChange(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
       {open && value.length >= 2 && results.length > 0 && (
-        <div className="absolute z-10 mt-1 w-full rounded-lg border border-gray-200 bg-[var(--surface-card)] shadow-lg">
+        <ul className="mb-2 overflow-hidden rounded-[12px] bg-fill">
           {results.map((h) => (
-            <button
-              key={h.id}
-              type="button"
-              className="flex items-center justify-between w-full px-3 py-2 text-sm text-left hover:bg-gray-50 transition cursor-pointer"
-              onMouseDown={() => { onSelect(h.id, h.name); onChange(h.name); setOpen(false); }}
-            >
-              <span className="font-medium">{h.name}</span>
-              <span className="text-xs text-green-600 ml-2">en HandicApp</span>
-            </button>
+            <li key={h.id}>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[15px] text-label transition hover:bg-fill-2"
+                onMouseDown={() => { onSelect(h.id, h.name); onChange(h.name); setOpen(false); }}
+              >
+                <span className="truncate">{h.name}</span>
+                <span className="shrink-0 text-[13px] text-label-2">En HandicApp</span>
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
 }
 
-function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () => void }) {
+const ABUELOS = [
+  { key: 'paternal_grandsire_name', label: 'Abuelo paterno' },
+  { key: 'paternal_granddam_name', label: 'Abuela paterna' },
+  { key: 'maternal_grandsire_name', label: 'Abuelo materno' },
+  { key: 'maternal_granddam_name', label: 'Abuela materna' },
+] as const;
+
+function PedigreeFormSheet({ horseId, onClose }: { horseId: string; onClose: () => void }) {
   const { data: existing } = usePedigree(horseId);
   const upsert = useUpsertPedigree(horseId);
-  const [showGrandparents, setShowGrandparents] = useState(false);
 
   const [form, setForm] = useState({
     sire_id: existing?.sire_id ?? '',
@@ -70,120 +75,71 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
     maternal_grandsire_name: existing?.maternal_grandsire_name ?? '',
     maternal_granddam_name: existing?.maternal_granddam_name ?? '',
   });
+  const tieneAbuelos = ABUELOS.some(({ key }) => form[key]);
+  const [showGrandparents, setShowGrandparents] = useState(tieneAbuelos);
 
-  const handleSave = async () => {
-    const dto = {
-      sire_id: form.sire_id || undefined,
-      sire_name: form.sire_name || undefined,
-      sire_registration_number: form.sire_registration_number || undefined,
-      dam_id: form.dam_id || undefined,
-      dam_name: form.dam_name || undefined,
-      dam_registration_number: form.dam_registration_number || undefined,
-      paternal_grandsire_name: form.paternal_grandsire_name || undefined,
-      paternal_granddam_name: form.paternal_granddam_name || undefined,
-      maternal_grandsire_name: form.maternal_grandsire_name || undefined,
-      maternal_granddam_name: form.maternal_granddam_name || undefined,
-    };
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    const dto = Object.fromEntries(
+      Object.entries(form).map(([k, v]) => [k, v || undefined]),
+    ) as Record<keyof typeof form, string | undefined>;
     await upsert.mutateAsync(dto);
     onClose();
   };
 
-  const isPending = upsert.isPending;
-
-  const content = (
-    <div className="space-y-5 p-5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <fieldset className="border border-gray-200 rounded-lg p-4 space-y-3">
-          <legend className="px-1 text-xs font-semibold text-gray-500 uppercase tracking-wide">Padre</legend>
-          <HorseSearchInput
-            label="Nombre del padre"
-            value={form.sire_name}
-            onChange={(v) => setForm((f) => ({ ...f, sire_name: v, sire_id: '' }))}
-            onSelect={(id) => setForm((f) => ({ ...f, sire_id: id }))}
-          />
-          <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1 uppercase tracking-wide">N° de registro (opcional)</label>
-            <input className={inputCls} value={form.sire_registration_number} placeholder="SBA #12345"
+  return (
+    <Sheet open onClose={onClose} title="Pedigrí" formId="form-pedigri" confirmLabel="Guardar" confirmLoading={upsert.isPending} size="lg">
+      <form id="form-pedigri" onSubmit={handleSave} className="space-y-6">
+        <FormGroup header="Padre">
+          <FormRow label="Nombre" htmlFor="ped-padre">
+            <HorseSearchInput
+              id="ped-padre"
+              value={form.sire_name}
+              onChange={(v) => setForm((f) => ({ ...f, sire_name: v, sire_id: '' }))}
+              onSelect={(id) => setForm((f) => ({ ...f, sire_id: id }))}
+            />
+          </FormRow>
+          <FormRow label="Registro" htmlFor="ped-padre-reg">
+            <input id="ped-padre-reg" className="field-input" value={form.sire_registration_number} placeholder="Opcional"
               onChange={(e) => setForm((f) => ({ ...f, sire_registration_number: e.target.value }))} />
-          </div>
-        </fieldset>
+          </FormRow>
+        </FormGroup>
 
-        <fieldset className="border border-gray-200 rounded-lg p-4 space-y-3">
-          <legend className="px-1 text-xs font-semibold text-gray-500 uppercase tracking-wide">Madre</legend>
-          <HorseSearchInput
-            label="Nombre de la madre"
-            value={form.dam_name}
-            onChange={(v) => setForm((f) => ({ ...f, dam_name: v, dam_id: '' }))}
-            onSelect={(id) => setForm((f) => ({ ...f, dam_id: id }))}
-          />
-          <div>
-            <label className="block text-xs font-medium text-gray-500 mb-1 uppercase tracking-wide">N° de registro (opcional)</label>
-            <input className={inputCls} value={form.dam_registration_number} placeholder="SBA #67890"
+        <FormGroup header="Madre">
+          <FormRow label="Nombre" htmlFor="ped-madre">
+            <HorseSearchInput
+              id="ped-madre"
+              value={form.dam_name}
+              onChange={(v) => setForm((f) => ({ ...f, dam_name: v, dam_id: '' }))}
+              onSelect={(id) => setForm((f) => ({ ...f, dam_id: id }))}
+            />
+          </FormRow>
+          <FormRow label="Registro" htmlFor="ped-madre-reg">
+            <input id="ped-madre-reg" className="field-input" value={form.dam_registration_number} placeholder="Opcional"
               onChange={(e) => setForm((f) => ({ ...f, dam_registration_number: e.target.value }))} />
-          </div>
-        </fieldset>
-      </div>
+          </FormRow>
+        </FormGroup>
 
-      <button type="button" onClick={() => setShowGrandparents((v) => !v)}
-        className="inline-flex items-center gap-1 text-sm text-[var(--color-primary)] hover:underline cursor-pointer">
-        {showGrandparents ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        {showGrandparents ? 'Ocultar abuelos' : 'Agregar abuelos (opcional)'}
-      </button>
+        {showGrandparents ? (
+          <FormGroup header="Abuelos">
+            {ABUELOS.map(({ key, label }) => (
+              <FormRow key={key} label={label} htmlFor={`ped-${key}`}>
+                <input id={`ped-${key}`} className="field-input" value={form[key]} placeholder="Opcional"
+                  onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
+              </FormRow>
+            ))}
+          </FormGroup>
+        ) : (
+          <button type="button" onClick={() => setShowGrandparents(true)} className="pl-5 text-[17px] text-tint">
+            Agregar abuelos
+          </button>
+        )}
 
-      {showGrandparents && (
-        <div className="grid grid-cols-2 gap-3">
-          {[
-            { key: 'paternal_grandsire_name', label: 'Abuelo paterno' },
-            { key: 'paternal_granddam_name', label: 'Abuela paterna' },
-            { key: 'maternal_grandsire_name', label: 'Abuelo materno' },
-            { key: 'maternal_granddam_name', label: 'Abuela materna' },
-          ].map(({ key, label }) => (
-            <div key={key}>
-              <label className="block text-xs font-medium text-gray-500 mb-1">{label}</label>
-              <input className={inputCls} value={form[key as keyof typeof form]}
-                onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {upsert.isError && (
-        <p className="text-xs text-red-500">Error al guardar. Intentá de nuevo.</p>
-      )}
-
-      <div className="flex gap-2 pt-1">
-        <button type="button" onClick={onClose}
-          className="flex-1 rounded-lg border border-gray-200 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition cursor-pointer">
-          Cancelar
-        </button>
-        <button type="button" onClick={handleSave} disabled={isPending}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-clay-500 py-2.5 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer hover:bg-clay-500/90 transition">
-          {isPending ? 'Guardando...' : <>Guardar <Check size={16} /></>}
-        </button>
-      </div>
-    </div>
-  );
-
-  return createPortal(
-    <>
-      <div className="fixed inset-0 z-[999] flex flex-col bg-[var(--surface-card)] sm:hidden">
-        <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-5 py-4">
-          <p className="text-base font-semibold text-gray-900">Pedigrí</p>
-          <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X size={18} /></button>
-        </div>
-        <div className="overflow-y-auto flex-1">{content}</div>
-      </div>
-      <div className="fixed inset-0 z-[999] hidden sm:flex items-center justify-center bg-black/40">
-        <div className="w-full max-w-2xl rounded-2xl bg-[var(--surface-card)] shadow-2xl overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[var(--surface-card-border)] px-6 py-4">
-            <p className="text-base font-semibold text-gray-900">Pedigrí</p>
-            <button onClick={onClose} aria-label="Cerrar" className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 cursor-pointer"><X size={18} /></button>
-          </div>
-          <div className="overflow-y-auto max-h-[80vh]">{content}</div>
-        </div>
-      </div>
-    </>,
-    document.body,
+        {upsert.isError && (
+          <p role="alert" className="px-5 text-[13px] text-sys-red-text">No se pudo guardar. Probá de nuevo.</p>
+        )}
+      </form>
+    </Sheet>
   );
 }
 
@@ -192,64 +148,40 @@ export default function PedigreeSection({ horse, canEdit }: { horse: HorseType; 
   const [treeDepth, setTreeDepth] = useState<2 | 3>(2);
   const { data: pedigree, isLoading } = usePedigree(horse.id);
   const { data: tree } = usePedigreeTree(horse.id, treeDepth);
-
-  if (isLoading) {
-    return (
-      <div>
-        <h2 className="group-header">Genealogía</h2>
-        <div className="h-24 rounded-[26px] bg-surface animate-pulse" />
-      </div>
-    );
-  }
+  const docs = pedigree?.documents ?? [];
 
   return (
-    <section>
-      <h2 className="group-header">Genealogía</h2>
-
-      {!pedigree ? (
-        <div className="rounded-[26px] bg-surface p-8 text-center">
-          <HorseHead size={36} className="mx-auto mb-3 text-gray-300" />
-          <p className="font-medium text-gray-700">Sin pedigrí registrado</p>
-          <p className="text-sm text-gray-400 mt-1 mb-4">
-            Agregá los datos del padre y la madre para armar el árbol genealógico.
-          </p>
-          {canEdit && (
-            <button type="button" onClick={() => setShowForm(true)} className="btn-primary">
-              Agregar pedigrí
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="rounded-[26px] bg-surface p-5 space-y-4">
-          {canEdit && (
-            <div className="flex justify-end">
-              <button onClick={() => setShowForm(true)}
-                className="text-xs text-[var(--color-primary)] hover:underline cursor-pointer font-medium">
-                Editar pedigrí
-              </button>
-            </div>
-          )}
-
-          {tree && <PedigreeTree node={tree} depth={treeDepth} onDepthChange={setTreeDepth} />}
-
-          {/* Documentos */}
-          {(pedigree.documents?.length ?? 0) > 0 && (
-            <div>
-              <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Documentos</p>
+    <>
+      <GroupedList
+        header="Genealogía"
+        headerAction={canEdit && !isLoading ? (
+          <button type="button" onClick={() => setShowForm(true)} className="text-[15px] text-tint">
+            {pedigree ? 'Editar' : 'Agregar'}
+          </button>
+        ) : undefined}
+      >
+        {isLoading ? (
+          <li className="h-[52px] animate-pulse" />
+        ) : !pedigree ? (
+          <ListRow title={<span className="text-label-2">Sin pedigrí cargado</span>} chevron={false} />
+        ) : (
+          <li className="space-y-4 p-4">
+            {tree && <PedigreeTree node={tree} depth={treeDepth} onDepthChange={setTreeDepth} />}
+            {docs.length > 0 && (
               <div className="flex flex-wrap gap-2">
-                {pedigree.documents!.map((doc) => (
+                {docs.map((doc) => (
                   <a key={doc.id} href={doc.file_url} target="_blank" rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700 hover:bg-gray-50 transition">
-                    <FileText size={14} className="shrink-0 text-gray-400" /> {doc.file_name}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-fill px-3 py-1.5 text-[13px] text-label transition hover:bg-fill-2">
+                    <FileText size={14} className="shrink-0 text-label-2" aria-hidden /> {doc.file_name}
                   </a>
                 ))}
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </li>
+        )}
+      </GroupedList>
 
-      {showForm && <PedigreeFormModal horseId={horse.id} onClose={() => setShowForm(false)} />}
-    </section>
+      {showForm && <PedigreeFormSheet horseId={horse.id} onClose={() => setShowForm(false)} />}
+    </>
   );
 }
