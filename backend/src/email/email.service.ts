@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Resend } from 'resend';
 
-const FROM = process.env.RESEND_FROM || 'HandicApp <noreply@handicapp.com>';
+const FROM = process.env.RESEND_FROM || 'HandicApp <noreply@handicapp.com.ar>';
 
 @Injectable()
 export class EmailService {
