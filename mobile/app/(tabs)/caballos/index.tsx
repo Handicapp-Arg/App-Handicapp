@@ -218,7 +218,7 @@ const HorseCard = memo(function HorseCard({ horse, gasto }: { horse: Horse; gast
       style={[st.card, { backgroundColor: c.surfaceAlt }]}
       onPress={() => { haptic.light(); nav.push(router, Routes.caballo(horse.id)); }}
       accessibilityRole="button"
-      accessibilityLabel={`${horse.name}${chip ? `, ${chip.label}` : ''}`}
+      accessibilityLabel={`${horse.name}${chip ? `, ${chip.label}` : ''}${horse.entrenamiento_pendiente ? ', entrenamiento pendiente' : ''}`}
     >
       {horse.image_url ? (
         <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} />
@@ -229,6 +229,8 @@ const HorseCard = memo(function HorseCard({ horse, gasto }: { horse: Horse; gast
       )}
       <LinearGradient colors={[...photoScrim]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0.35 }} end={{ x: 0, y: 1 }} />
       {chip ? <PhotoChip label={chip.label} tone={chip.tone} style={st.cardChip} /> : null}
+      {/* Jinete: la tarea Entrenamiento de hoy todavía no está tildada. */}
+      {horse.entrenamiento_pendiente ? <PhotoChip label="Entrenamiento pendiente" tone="warn" style={st.cardChipDer} /> : null}
       <View style={st.cardPie}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={st.cardNombreRow}>
@@ -281,6 +283,9 @@ function FilaCaballo({ horse, c, onPress }: { horse: Horse; c: ThemeColors; onPr
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[ios.headline, { color: c.text }]} numberOfLines={1}>{horse.name}</Text>
         <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={1}>{datoCaballo(horse)}</Text>
+        {horse.entrenamiento_pendiente ? (
+          <Text style={[ios.footnote, { color: c.warning, fontWeight: '600' }]} numberOfLines={1}>Entrenamiento pendiente</Text>
+        ) : null}
         {linea ? (
           <View style={st.estadoRow}>
             <IconoEstado tipo={linea.icono} color={linea.icono === 'check' ? c.sys.green : linea.color === c.warning ? c.sys.orange : c.sys.red} />
@@ -787,6 +792,7 @@ const st = StyleSheet.create({
   card: { width: '100%', aspectRatio: 370 / 236, borderRadius: 28, overflow: 'hidden' },
   cardSinFoto: { alignItems: 'center', justifyContent: 'center' },
   cardChip: { position: 'absolute', top: 12, left: 12 },
+  cardChipDer: { position: 'absolute', top: 12, right: 12 },
   cardPie: { position: 'absolute', left: 18, right: 14, bottom: 14, flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   cardNombreRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardNombre: { color: '#fff', fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.44, flexShrink: 1 },

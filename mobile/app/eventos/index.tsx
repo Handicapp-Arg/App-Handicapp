@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef, useState, memo } from 'react';
 import {
-  View, Text, StyleSheet, SectionList, RefreshControl, ScrollView, ActivityIndicator, Pressable,
+  View, Text, StyleSheet, SectionList, RefreshControl, ScrollView, ActivityIndicator, Pressable, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
-import { Trash2, ListFilter, Plus } from 'lucide-react-native';
+import { Trash2, ListFilter, Plus, Search } from 'lucide-react-native';
 
 import { useAllEvents, useDeleteEvent } from '../../hooks/use-events';
 import { useHorses } from '../../hooks/use-horses';
@@ -113,6 +113,11 @@ function EventosSkeleton() {
   );
 }
 
+/** Minúsculas y sin acentos, para buscar "potrero" y encontrar "Potrero". */
+function sinAcentos(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
 export default function EventosScreen() {
   const router = useRouter();
   const { can, user } = useAuth();
@@ -136,7 +141,16 @@ export default function EventosScreen() {
   const listRef = useRef<SectionList<Event, Grupo>>(null);
   useScrollToTop(listRef as never);
 
-  const grupos = useMemo(() => agruparPorMes(events), [events]);
+  // Buscador de texto: filtra en el teléfono lo que ya se cargó (descripción,
+  // caballo y tipo), sin acentos ni mayúsculas. No pide nada al servidor.
+  const [texto, setTexto] = useState('');
+  const filtrados = useMemo(() => {
+    const q = sinAcentos(texto.trim());
+    if (!q) return events;
+    return events.filter((e) =>
+      sinAcentos(`${e.description ?? ''} ${e.horse?.name ?? ''} ${tipos[e.type]?.label ?? e.type}`).includes(q));
+  }, [events, texto, tipos]);
+  const grupos = useMemo(() => agruparPorMes(filtrados), [filtrados]);
   const caballo = horses?.find((h) => h.id === horseId);
   // Con un solo caballo filtrar por caballo no tiene sentido.
   const hayFiltroCaballo = (horses ?? []).length > 1;
@@ -185,6 +199,20 @@ export default function EventosScreen() {
   const cabecera = (
     <View>
       {subtitulo ? <Text style={[ios.subhead, st.subtitulo, { color: c.textMuted }]}>{subtitulo}</Text> : null}
+      <View style={[st.buscador, { backgroundColor: c.surfaceAlt }]}>
+        <Search size={17} color={c.textMuted} strokeWidth={2.2} />
+        <TextInput
+          style={[ios.body, st.buscadorInput, { color: c.text }]}
+          value={texto}
+          onChangeText={setTexto}
+          placeholder="Buscar en eventos"
+          placeholderTextColor={c.textMuted}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+          autoCorrect={false}
+          accessibilityLabel="Buscar en eventos"
+        />
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
         {filtros.map((t) => {
           const activo = tipo === t;
@@ -229,8 +257,10 @@ export default function EventosScreen() {
     return (
       <EmptyState
         icon="document-text-outline"
-        title={horseId || tipo ? 'Sin eventos con este filtro' : 'Sin eventos registrados'}
-        message="Los eventos de salud, entrenamiento y gastos aparecen acá."
+        title={texto.trim() && events.length > 0 ? `Nada coincide con “${texto.trim()}”` : horseId || tipo ? 'Sin eventos con este filtro' : 'Sin eventos registrados'}
+        message={texto.trim() && events.length > 0
+          ? (hasMore ? 'Busca en lo cargado. Bajá para traer eventos más viejos.' : 'Probá con otra palabra.')
+          : 'Los eventos de salud, entrenamiento y gastos aparecen acá.'}
         actionLabel={canCreate ? 'Cargar el primero' : undefined}
         onAction={irANuevo}
       />
@@ -290,6 +320,11 @@ export default function EventosScreen() {
 const st = StyleSheet.create({
   barraBotones: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 4 },
   subtitulo: { paddingHorizontal: 20, paddingBottom: 12 },
+  buscador: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, borderRadius: 999,
+    marginHorizontal: ui.inset, marginBottom: 12, paddingHorizontal: 12,
+  },
+  buscadorInput: { flex: 1, padding: 0 },
   chips: { gap: 8, paddingHorizontal: ui.inset, paddingBottom: 4 },
   chip: { height: 36, borderRadius: 18, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   punto: { width: 8, height: 8, borderRadius: 4 },

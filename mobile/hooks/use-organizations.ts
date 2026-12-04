@@ -43,6 +43,8 @@ export interface Organization {
   members: OrgMember[];
   horse_count: number;
   join_code: string | null;
+  /** RENSPA del establecimiento (SENASA). */
+  renspa?: string | null;
   created_at: string;
 }
 
@@ -83,6 +85,16 @@ export function useCancelInvitation(orgId: string) {
   return useMutation({
     mutationFn: async (invId: string) => { await api.delete(`/organizations/${orgId}/invitations/${invId}`); },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['organizations', orgId, 'invitations'] }),
+  });
+}
+
+/** Datos del establecimiento que edita su admin (hoy, el RENSPA). */
+export function useUpdateOrganization(orgId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (dto: { renspa: string | null }) =>
+      (await api.patch(`/organizations/${orgId}`, dto)).data as Organization,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['organizations', orgId] }),
   });
 }
 

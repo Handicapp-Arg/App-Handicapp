@@ -15,7 +15,8 @@ import { useToast } from '../../../../components/Toast';
 import { Avatar } from '../../../../components/Avatar';
 import { SwipeableRow } from '../../../../components/SwipeableRow';
 import { VetVerifiedBadge, isVetVerified } from '../../../../components/VerifiedBadge';
-import { Section, Row, IconTile, ios } from '../../../../components/ui';
+import { Section, Row, IconTile, Button, ios } from '../../../../components/ui';
+import { consultarRenspaEnSenasa, origenMicrochip } from '../../../../lib/identificacion';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { HojaAsignarVet, HojaAsignarGente, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
@@ -105,6 +106,8 @@ export default function HorseDetailScreen() {
   const gente = assignees ?? [];
   const docs = documents?.length ?? 0;
 
+  const renspaVigente = horse.renspa || horse.organizacion_renspa || null;
+
   // Datos: solo las filas que tienen algo que decir.
   const datos: { t: string; v: string }[] = [
     { t: 'Nacimiento', v: fechaDia(horse.birth_date) },
@@ -113,7 +116,6 @@ export default function HorseDetailScreen() {
     { t: 'Raza', v: horse.breed?.name ?? '' },
     { t: 'Actividad', v: horse.activity?.name ?? '' },
     { t: 'Lugar', v: horse.establishment?.name ?? '' },
-    { t: 'Microchip', v: horse.microchip ?? '' },
     { t: 'Registrado', v: fechaDia(horse.created_at) },
   ].filter((d) => d.v);
 
@@ -136,6 +138,35 @@ export default function HorseDetailScreen() {
             right={horse.horse_record_id ? <ShieldCheck size={18} color={c.success} strokeWidth={2.4} style={{ marginLeft: 6 }} /> : undefined}
             chevron={!horse.horse_record_id && puedeEditar}
             onPress={!horse.horse_record_id && puedeEditar ? () => nav.push(router, Routes.vincularPadron(horse.id)) : undefined}
+          />
+        </Section>
+
+        {/* ─── Identificación oficial: microchip y RENSPA ─── */}
+        <Section
+          header="Identificación oficial"
+          footer="El buscador de SENASA tiene captcha: se abre aparte y el RENSPA queda copiado para pegarlo."
+        >
+          <Row
+            title="Microchip"
+            subtitle={origenMicrochip(horse.microchip) ?? undefined}
+            value={horse.microchip ?? 'Sin cargar'}
+            valueStyle={horse.microchip ? { fontVariant: ['tabular-nums'] } : undefined}
+            chevron={!horse.microchip && puedeEditar}
+            onPress={!horse.microchip && puedeEditar ? () => nav.push(router, Routes.caballoEditar(horse.id)) : undefined}
+          />
+          <Row
+            title="RENSPA"
+            subtitle={renspaVigente
+              ? `${renspaVigente}${!horse.renspa ? ' · de la caballeriza' : ''}`
+              : 'Sin cargar'}
+            right={(
+              <Button
+                small
+                kind="secondary"
+                title="Consultar en SENASA"
+                onPress={() => { consultarRenspaEnSenasa(renspaVigente).catch(() => toast.error('No se pudo abrir SENASA.')); }}
+              />
+            )}
           />
         </Section>
 

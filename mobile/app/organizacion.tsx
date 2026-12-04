@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Copy, Crown, Home, Mail, Plus, Share as ShareIcon, UserPlus, UserMinus, X } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
-  useMyOrganizations, useOrganization, useOrgInvitations,
+  useMyOrganizations, useOrganization, useOrgInvitations, useUpdateOrganization,
   useCreateInvitation, useCancelInvitation, useRemoveMember,
   useJoinRequests, useApproveJoinRequest, useRejectJoinRequest,
   ROLE_LABELS, PLAN_LABELS, type OrgRole, type JoinRequest, type OrgMember,
@@ -27,6 +27,80 @@ import { fechaCorta } from '../components/gestion/fechas';
 import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
 import { fechaHumana } from '../lib/fechas';
+import {
+  consultarRenspaEnSenasa, errorRenspa, limpiarRenspa, renspaParaGuardar,
+} from '../lib/identificacion';
+import { mensajeDelServidor } from '../lib/errores';
+
+/** RENSPA de la caballeriza: lo ven todos, lo edita el admin. */
+function RenspaSection({ orgId, renspa, editable }: { orgId: string; renspa: string | null; editable: boolean }) {
+  const { c } = useTheme();
+  const toast = useToast();
+  const update = useUpdateOrganization(orgId);
+  const [abierta, setAbierta] = useState(false);
+  const [valor, setValor] = useState('');
+  const error = errorRenspa(valor);
+
+  const guardar = async () => {
+    if (error) { haptic.error(); return; }
+    try {
+      await update.mutateAsync({ renspa: renspaParaGuardar(valor) });
+      haptic.success();
+      toast.success('RENSPA guardado');
+      setAbierta(false);
+    } catch (err) {
+      haptic.error();
+      toast.error(mensajeDelServidor(err, 'No se pudo guardar el RENSPA.'));
+    }
+  };
+
+  return (
+    <>
+      <Section
+        header="Establecimiento"
+        footer="Vale para los caballos que no tienen un RENSPA propio. El buscador de SENASA tiene captcha: se abre aparte y el número queda copiado."
+      >
+        <Row
+          title="RENSPA"
+          subtitle={renspa ?? 'Sin cargar'}
+          right={(
+            <Button
+              small
+              kind="secondary"
+              title="Consultar en SENASA"
+              onPress={() => { consultarRenspaEnSenasa(renspa).catch(() => toast.error('No se pudo abrir SENASA.')); }}
+            />
+          )}
+        />
+        {editable ? (
+          <Row title={renspa ? 'Editar RENSPA' : 'Cargar RENSPA'} tinted onPress={() => { setValor(renspa ?? ''); setAbierta(true); }} />
+        ) : null}
+      </Section>
+      <FormSheet
+        visible={abierta}
+        onClose={() => setAbierta(false)}
+        title="RENSPA del establecimiento"
+        footer={<Button title="Guardar" onPress={guardar} loading={update.isPending} disabled={!!error} style={{ flex: 1 }} />}
+      >
+        <Grupo>
+          <CampoFila
+            label="RENSPA"
+            value={valor}
+            onChangeText={(v) => setValor(limpiarRenspa(v))}
+            placeholder="NN.NNN.N.NNNNN/NN"
+            keyboardType="numbers-and-punctuation"
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={guardar}
+          />
+        </Grupo>
+        <Text style={[ios.footnote, { color: error ? c.danger : c.textMuted, paddingHorizontal: 4, marginTop: 8 }]}>
+          {error ?? 'Formato de SENASA: NN.NNN.N.NNNNN/NN. Podés pegarlo con o sin puntos.'}
+        </Text>
+      </FormSheet>
+    </>
+  );
+}
 
 // Descripciones de rol unificadas con la web (fuente de verdad: ROLE_OPTIONS de organizacion/page.tsx).
 const ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
@@ -426,6 +500,8 @@ export default function OrganizacionScreen() {
             ))}
           </Section>
         ) : null}
+
+        <RenspaSection orgId={org.id} renspa={org.renspa ?? null} editable={!!isAdmin} />
 
         {/* Código de la caballeriza */}
         {isAdmin && org.join_code ? (

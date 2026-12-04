@@ -1,4 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  errorMicrochip, errorRenspa, limpiarMicrochip, limpiarRenspa, microchipParaGuardar, renspaParaGuardar,
+} from '../../../lib/identificacion';
+import { mensajeDelServidor } from '../../../lib/errores';
 import { View, Text, StyleSheet, ScrollView, Alert, Platform, ActionSheetIOS, Pressable } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -47,6 +51,7 @@ export default function NuevoCaballoScreen() {
   const [birthDate, setBirthDate] = useState('');
   const [establishmentId, setEstablishmentId] = useState('');
   const [microchip, setMicrochip] = useState('');
+  const [renspa, setRenspa] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [masDatos, setMasDatos] = useState(false);
@@ -94,7 +99,7 @@ export default function NuevoCaballoScreen() {
     }
   };
 
-  const isDirty = !!name.trim() || !!birthDate || !!microchip || !!photoUri
+  const isDirty = !!name.trim() || !!birthDate || !!microchip || !!renspa || !!photoUri
     || !!activityId || !!sex || !!establishmentId || !!color.trim() || !!breedId;
   const isBusy = createHorse.isPending || uploadImage.isPending;
 
@@ -129,8 +134,10 @@ export default function NuevoCaballoScreen() {
 
   const handleSubmit = async () => {
     if (!name.trim()) { setError('Poné el nombre del caballo.'); haptic.error(); return; }
-    if (microchip && microchip.length !== 15) {
-      setError('El microchip tiene 15 dígitos (o dejalo vacío).');
+    // Misma regla que el backend (packages/shared/src/identificacion.ts).
+    const errIdent = errorMicrochip(microchip) ?? errorRenspa(renspa);
+    if (errIdent) {
+      setError(errIdent);
       setMasDatos(true);
       haptic.error();
       return;
@@ -143,7 +150,8 @@ export default function NuevoCaballoScreen() {
       const payload = {
         name: name.trim(),
         birth_date: birthDate || undefined,
-        microchip: microchip || undefined,
+        microchip: microchipParaGuardar(microchip) ?? undefined,
+        renspa: renspaParaGuardar(renspa) ?? undefined,
         activity_id: activityId || undefined,
         breed_id: breedId || undefined,
         sex: sex || undefined,
@@ -175,11 +183,11 @@ export default function NuevoCaballoScreen() {
       const res = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
       // En iOS el tope del plan se avisa neutro (App Store 3.1.1, ver lib/tienda).
       const msg = mensajeLimitePlan(res?.status, res?.data?.message);
-      setError(msg ?? 'No se pudo crear el caballo. Probá de nuevo.');
+      setError(msg ?? mensajeDelServidor(err, 'No se pudo crear el caballo. Probá de nuevo.'));
     }
   };
 
-  const resumenMas = [actividadSel?.name, establecimientoSel?.name, microchip ? 'chip' : null].filter(Boolean).join(', ');
+  const resumenMas = [actividadSel?.name, establecimientoSel?.name, microchip ? 'chip' : null, renspa ? 'RENSPA' : null].filter(Boolean).join(', ');
 
   return (
     <View style={{ flex: 1, backgroundColor: c.isDark ? c.elevated : c.bg }}>
@@ -249,15 +257,23 @@ export default function NuevoCaballoScreen() {
               key="chip"
               label="Microchip"
               value={microchip}
-              onChangeText={(v) => setMicrochip(v.replace(/\D/g, '').slice(0, 15))}
+              onChangeText={(v) => setMicrochip(limpiarMicrochip(v))}
               placeholder="15 dígitos"
               keyboardType="number-pad"
+            />,
+            <CampoTexto
+              key="renspa"
+              label="RENSPA"
+              value={renspa}
+              onChangeText={(v) => setRenspa(limpiarRenspa(v))}
+              placeholder="NN.NNN.N.NNNNN/NN"
+              keyboardType="numbers-and-punctuation"
             />,
           ] : (
             <CampoElegir
               label="Más datos"
               valor={resumenMas || undefined}
-              placeholder="Actividad, lugar, chip"
+              placeholder="Actividad, lugar, chip, RENSPA"
               navega
               onPress={() => setMasDatos(true)}
             />

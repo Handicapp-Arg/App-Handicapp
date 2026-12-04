@@ -45,7 +45,7 @@ export interface CreateHorseResult {
 export function useCreateHorse() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dto: { name: string; birth_date?: string; establishment_id?: string; microchip?: string }) => {
+    mutationFn: async (dto: { name: string; birth_date?: string; establishment_id?: string; microchip?: string; renspa?: string }) => {
       const { data } = await api.post('/horses', dto);
       return data as CreateHorseResult;
     },
@@ -65,6 +65,7 @@ export function useUpdateHorse() {
       name?: string;
       birth_date?: string | null;
       microchip?: string | null;
+      renspa?: string | null;
       activity_id?: string | null;
       establishment_id?: string | null;
       sex?: Sexo | null;

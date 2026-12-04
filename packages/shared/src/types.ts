@@ -95,6 +95,13 @@ export interface Horse {
   owner_id: string;
   establishment_id: string | null;
   microchip: string | null;
+  /** RENSPA propio del lugar donde está (formato SENASA). */
+  renspa?: string | null;
+  organization_id?: string | null;
+  /** RENSPA de su caballeriza (solo en la ficha): vale si no tiene uno propio. */
+  organizacion_renspa?: string | null;
+  /** Solo en el listado del jinete: el Entrenamiento de hoy no está tildado. */
+  entrenamiento_pendiente?: boolean;
   breed_id: string | null;
   activity_id: string | null;
   registration_number: string | null;

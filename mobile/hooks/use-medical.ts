@@ -15,7 +15,26 @@ export interface MedicalRecord {
   batch: string | null;
   notes: string | null;
   recorded_by: string | null;
-  recorder?: { id: string; name: string; role: string } | null;
+  recorder?: { id: string; name: string; role: string; vet_license_number?: string | null } | null;
+  /** Anulado: queda en el historial, tachado, y no cuenta para la libreta. */
+  voided_at?: string | null;
+  voided_by?: string | null;
+  voider?: { id: string; name: string } | null;
+  void_reason?: string | null;
+}
+
+/**
+ * Quién puede anular un registro: quien lo cargó, el dueño del caballo o un
+ * admin. Jinete y peón nunca. Misma regla que el backend.
+ */
+export function puedeAnularRegistro(
+  user: { id: string; role: string } | null | undefined,
+  horseOwnerId: string,
+  rec: Pick<MedicalRecord, 'recorded_by' | 'voided_at'>,
+): boolean {
+  if (!user || rec.voided_at) return false;
+  if (user.role === 'jinete' || user.role === 'peon') return false;
+  return user.role === 'admin' || horseOwnerId === user.id || rec.recorded_by === user.id;
 }
 
 export interface CreateMedicalRecordDto {
@@ -75,11 +94,16 @@ export function useAddMedicalRecord(horseId: string) {
   });
 }
 
-export function useDeleteMedicalRecord(horseId: string) {
+/** Anula un registro con motivo (no lo borra). */
+export function useAnularMedicalRecord(horseId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => { await api.delete(`/horses/${horseId}/medical/${id}`); },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['medical', horseId] }),
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) =>
+      (await api.post(`/horses/${horseId}/medical/${id}/anular`, { motivo })).data as MedicalRecord,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['horses'] });
+    },
   });
 }
 
@@ -93,7 +117,7 @@ export function useDownloadMedicalPdf(horseId: string, horseName: string) {
       const token = await getToken();
       const url = `${baseUrl}/horses/${horseId}/medical/pdf`;
       const safeName = horseName.replace(/[^a-zA-Z0-9]/g, '_');
-      const localUri = `${FileSystem.cacheDirectory}historial-medico-${safeName}.pdf`;
+      const localUri = `${FileSystem.cacheDirectory}libreta-sanitaria-${safeName}.pdf`;
 
       const result = await FileSystem.downloadAsync(url, localUri, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},

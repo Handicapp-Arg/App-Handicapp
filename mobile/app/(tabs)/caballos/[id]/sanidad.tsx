@@ -1,14 +1,14 @@
 import { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, RefreshControl, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, RefreshControl, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Shield, ShieldAlert, ShieldCheck, Lock, Syringe, FlaskConical, Pill, Stethoscope, FileText, Trash2,
+  Shield, ShieldAlert, ShieldCheck, Lock, Syringe, FlaskConical, Pill, Stethoscope, FileText, Ban,
   type LucideIcon,
 } from 'lucide-react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 
 import {
-  useMedicalRecords, useDeleteMedicalRecord, useDownloadMedicalPdf, useDownloadHealthCertificate,
+  useMedicalRecords, useAnularMedicalRecord, puedeAnularRegistro, useDownloadMedicalPdf, useDownloadHealthCertificate,
   MEDICAL_TYPE_LABELS, resolverLibreta, healthStatusFromNextDue, type FilaLibreta,
 } from '../../../../hooks/use-medical';
 import { useHorse, useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
@@ -29,6 +29,7 @@ import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { diaCorto, fechaCorta } from '../../../../components/caballo/fechasFicha';
 import { Button, Card, IconTile, Row, Section, SectionTitle, ios } from '../../../../components/ui';
+import { mensajeDelServidor } from '../../../../lib/errores';
 
 /** Tile e ícono por tipo de registro médico (colores del sistema). */
 const tipoMedico = (type: string, c: ThemeColors): { color: string; Icon: LucideIcon } => {
@@ -87,7 +88,9 @@ export default function SanidadScreen() {
 
   const { data: horse, isLoading, refetch, isRefetching } = useHorse(id);
   const { data: medicalRecords, refetch: refetchMedical } = useMedicalRecords(id);
-  const deleteMedical = useDeleteMedicalRecord(id);
+  const anularMedical = useAnularMedicalRecord(id);
+  const [aAnular, setAAnular] = useState<{ id: string; name: string } | null>(null);
+  const [motivo, setMotivo] = useState('');
   const { download: downloadPdf, loading: pdfLoading } = useDownloadMedicalPdf(id, horse?.name ?? '');
   const { download: downloadCert, loading: certLoading } = useDownloadHealthCertificate(id, horse?.name ?? '');
   const { data: planStatus } = usePlanStatus();
@@ -146,12 +149,25 @@ export default function SanidadScreen() {
     try { await downloadPdf(); } catch { haptic.error(); toast.error('No se pudo descargar la libreta.'); }
   };
 
-  const borrarRegistro = (rec: { id: string; name: string }) => {
-    Alert.alert('Borrar registro', `¿Borrás "${rec.name}"?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Borrar', style: 'destructive', onPress: () => { haptic.medium(); deleteMedical.mutate(rec.id); } },
-    ]);
+  // Los registros no se borran: se anulan con motivo y quedan tachados.
+  const pedirAnulacion = (rec: { id: string; name: string }) => {
+    haptic.medium();
+    setMotivo('');
+    setAAnular(rec);
   };
+  const confirmarAnulacion = async () => {
+    if (!aAnular || motivo.trim().length < 3) return;
+    try {
+      await anularMedical.mutateAsync({ id: aAnular.id, motivo: motivo.trim() });
+      haptic.success();
+      toast.success('Registro anulado');
+      setAAnular(null);
+    } catch (err) {
+      haptic.error();
+      toast.error(mensajeDelServidor(err, 'No se pudo anular el registro.'));
+    }
+  };
+  const algunoAnulable = (medicalRecords ?? []).some((r) => puedeAnularRegistro(user, horse.owner_id, r));
 
   const ultimo = weightRecords?.[0];
   const primero = weightRecords && weightRecords.length > 1 ? weightRecords[Math.min(weightRecords.length, 7) - 1] : undefined;
@@ -309,33 +325,39 @@ export default function SanidadScreen() {
         <Section
           style={{ marginTop: 0 }}
           separatorIndent={58}
-          footer={puedeEditar && (medicalRecords?.length ?? 0) > 0 ? 'Deslizá un registro para borrarlo.' : undefined}
+          footer={algunoAnulable ? 'Deslizá un registro para anularlo. No se borra: queda tachado con el motivo.' : undefined}
         >
           {(medicalRecords ?? []).length === 0 ? (
             <Row title="Sin registros médicos" subtitle="Vacunas, desparasitaciones y tratamientos." />
           ) : (medicalRecords ?? []).map((rec) => {
+            const anulado = !!rec.voided_at;
             const t = tipoMedico(rec.type, c);
-            const dueStatus = rec.next_due ? healthStatusFromNextDue(rec.next_due) : null;
-            const sub = [
-              MEDICAL_TYPE_LABELS[rec.type] ?? rec.type,
-              rec.notes,
-              diaCorto(rec.date),
-            ].filter(Boolean).join(' · ');
+            const dueStatus = rec.next_due && !anulado ? healthStatusFromNextDue(rec.next_due) : null;
+            const sub = anulado
+              ? `Anulado${rec.voider?.name ? ` por ${rec.voider.name}` : ''} el ${diaCorto(rec.voided_at as string)}${rec.void_reason ? `: ${rec.void_reason}` : ''}`
+              : [
+                MEDICAL_TYPE_LABELS[rec.type] ?? rec.type,
+                rec.notes,
+                diaCorto(rec.date),
+              ].filter(Boolean).join(' · ');
+            const anulable = puedeAnularRegistro(user, horse.owner_id, rec);
             return (
               <View key={rec.id} style={{ backgroundColor: c.surface }}>
                 <SwipeableRow
-                  acciones={puedeEditar ? [{
-                    label: 'Borrar', Icon: Trash2, color: c.sys.red, onPress: () => borrarRegistro(rec),
+                  acciones={anulable ? [{
+                    label: 'Anular', Icon: Ban, color: c.sys.red, onPress: () => pedirAnulacion(rec),
                   }] : []}
                 >
                   <View style={{ backgroundColor: c.surface }}>
                     <Row
                       title={rec.name}
+                      titleStyle={anulado ? { textDecorationLine: 'line-through', color: c.textMuted } : undefined}
                       subtitle={sub}
-                      subtitleStyle={ios.footnote}
-                      left={<IconTile color={t.color}><t.Icon size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
-                      value={rec.next_due && dueStatus !== 'verde' ? vence(rec.next_due) : undefined}
-                      valueStyle={[ios.footnote, { color: dueStatus === 'rojo' ? c.danger : c.warning }]}
+                      subtitleStyle={[ios.footnote, anulado ? { color: c.danger } : null]}
+                      left={<IconTile color={anulado ? c.sys.gray : t.color}><t.Icon size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
+                      value={anulado ? 'Anulado' : rec.next_due && dueStatus !== 'verde' ? vence(rec.next_due) : undefined}
+                      valueStyle={[ios.footnote, { color: anulado ? c.textMuted : dueStatus === 'rojo' ? c.danger : c.warning }]}
+                      accessibilityLabel={anulado ? `${rec.name}, anulado` : undefined}
                     />
                   </View>
                 </SwipeableRow>
@@ -344,6 +366,39 @@ export default function SanidadScreen() {
           })}
         </Section>
       </ScrollView>
+
+      {/* ─── Hoja anular registro (motivo obligatorio) ─── */}
+      <FormSheet
+        visible={!!aAnular}
+        onClose={() => setAAnular(null)}
+        title="Anular registro"
+        footer={(
+          <Button
+            title="Anular"
+            kind="destructive"
+            style={{ flex: 1 }}
+            disabled={motivo.trim().length < 3}
+            loading={anularMedical.isPending}
+            onPress={confirmarAnulacion}
+          />
+        )}
+      >
+        <Text style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 4, marginBottom: 8 }]}>
+          {aAnular?.name}. No se borra: queda tachado en el historial con el motivo, quién y cuándo, y deja de contar para la libreta.
+        </Text>
+        <Section style={{ marginHorizontal: 0, marginTop: 0 }}>
+          <TextInput
+            style={[ios.body, st.motivo, { color: c.text }]}
+            value={motivo}
+            onChangeText={setMotivo}
+            placeholder="Motivo (ej.: cargado en el caballo equivocado)"
+            placeholderTextColor={c.textFaint}
+            multiline
+            maxLength={500}
+            autoFocus
+          />
+        </Section>
+      </FormSheet>
 
       {/* ─── Hoja registrar peso ─── */}
       <FormSheet
@@ -398,4 +453,5 @@ const st = StyleSheet.create({
   pesoValorFila: { flexDirection: 'row', alignItems: 'baseline', marginTop: 4, marginBottom: 2 },
   campo: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 16, gap: 12 },
   campoInput: { flex: 1, textAlign: 'right', paddingVertical: 12 },
+  motivo: { minHeight: 96, paddingHorizontal: 16, paddingVertical: 12, textAlignVertical: 'top' },
 });

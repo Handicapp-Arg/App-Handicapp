@@ -1,5 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
+  consultarRenspaEnSenasa, errorMicrochip, errorRenspa, limpiarMicrochip, limpiarRenspa,
+  microchipParaGuardar, renspaParaGuardar,
+} from '../../../../lib/identificacion';
+import { mensajeDelServidor } from '../../../../lib/errores';
+import {
   View, Text, StyleSheet, ScrollView,
   TextInput, ActivityIndicator, Alert,
 } from 'react-native';
@@ -57,6 +62,7 @@ export default function EditarCaballoScreen() {
   const [name, setName] = useState('');
   const [birthDate, setBirthDate] = useState('');
   const [microchip, setMicrochip] = useState('');
+  const [renspa, setRenspa] = useState('');
   const [activityId, setActivityId] = useState<string | null>(null);
   const [sex, setSex] = useState<Sexo | null>(null);
   const [color, setColor] = useState('');
@@ -73,6 +79,7 @@ export default function EditarCaballoScreen() {
     setName(horse.name);
     setBirthDate(horse.birth_date ?? '');
     setMicrochip(horse.microchip ?? '');
+    setRenspa(horse.renspa ?? '');
     setActivityId(horse.activity_id ?? null);
     setSex(horse.sex ?? null);
     setColor(horse.color ?? '');
@@ -93,6 +100,7 @@ export default function EditarCaballoScreen() {
     name !== horse.name ||
     birthDate !== (horse.birth_date ?? '') ||
     microchip !== (horse.microchip ?? '') ||
+    renspa !== (horse.renspa ?? '') ||
     activityId !== (horse.activity_id ?? null) ||
     sex !== (horse.sex ?? null) ||
     color !== (horse.color ?? '') ||
@@ -115,13 +123,16 @@ export default function EditarCaballoScreen() {
   const handleSave = async () => {
     if (!horse) return;
     if (!name.trim()) { setError('El nombre es obligatorio'); haptic.error(); return; }
+    const errIdent = errorMicrochip(microchip) ?? errorRenspa(renspa);
+    if (errIdent) { setError(errIdent); haptic.error(); return; }
     setError('');
     try {
       await updateHorse.mutateAsync({
         id: horse.id,
         name: name.trim(),
         birth_date: birthDate || null,
-        microchip: microchip || null,
+        microchip: microchipParaGuardar(microchip),
+        renspa: renspaParaGuardar(renspa),
         activity_id: activityId,
         sex,
         color: color.trim() || null,
@@ -131,9 +142,10 @@ export default function EditarCaballoScreen() {
       toast.success('Cambios guardados');
       guardado.current = true;
       router.back();
-    } catch {
+    } catch (err) {
       haptic.error();
-      setError('No se pudieron guardar los cambios. Intentá de nuevo.');
+      // El backend explica qué pasó (p. ej. microchip ya registrado en otro caballo).
+      setError(mensajeDelServidor(err, 'No se pudieron guardar los cambios. Intentá de nuevo.'));
     }
   };
 
@@ -269,13 +281,34 @@ export default function EditarCaballoScreen() {
           <CampoFila label="Pelaje" value={color} onChange={setColor} placeholder="Ej: zaino, alazán" autoCapitalize="words" returnKeyType="done" />
           <Row title="Disciplina" value={disciplinaLabel ?? 'Sin definir'} chevron onPress={() => setHoja('disciplina')} />
           <Row title="Dónde está" value={dondeLabel ?? 'Sin definir'} chevron onPress={() => setHoja('donde')} />
+        </Section>
+
+        {/* ─── Identificación oficial ─── */}
+        <Section
+          header="Identificación oficial"
+          footer={errorMicrochip(microchip) ?? errorRenspa(renspa)
+            ?? 'Microchip ISO de 15 dígitos. RENSPA del lugar donde está: si lo dejás vacío vale el de la caballeriza.'}
+        >
           <CampoFila
             label="Microchip"
             value={microchip}
-            onChange={(v) => setMicrochip(v.replace(/\D/g, '').slice(0, 15))}
+            onChange={(v) => setMicrochip(limpiarMicrochip(v))}
             placeholder="15 dígitos"
             keyboardType="numeric"
             returnKeyType="done"
+          />
+          <CampoFila
+            label="RENSPA"
+            value={renspa}
+            onChange={(v) => setRenspa(limpiarRenspa(v))}
+            placeholder="NN.NNN.N.NNNNN/NN"
+            keyboardType="numbers-and-punctuation"
+            returnKeyType="done"
+          />
+          <Row
+            title="Consultar en SENASA"
+            tinted
+            onPress={() => { consultarRenspaEnSenasa(renspa || horse.organizacion_renspa).catch(() => toast.error('No se pudo abrir SENASA.')); }}
           />
         </Section>
 
