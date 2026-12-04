@@ -37,7 +37,8 @@
     "production": {
       "ios": {
         "appleId": "alejo_maros@hotmail.com",
-        "appleTeamId": "B5PKJ4H5P4"
+        "appleTeamId": "B5PKJ4H5P4",
+        "ascAppId": "6843127015"
       }
     }
   }
