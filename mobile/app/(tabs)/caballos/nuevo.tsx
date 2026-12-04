@@ -6,7 +6,7 @@ import { mensajeDelServidor } from '../../../lib/errores';
 import { View, Text, StyleSheet, ScrollView, Alert, Platform, ActionSheetIOS, Pressable } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, ShieldCheck } from 'lucide-react-native';
+import { Camera } from 'lucide-react-native';
 
 import { useCreateHorse, useUploadHorseImage, SEXOS, type Sexo } from '../../../hooks/use-horses';
 import { useActividades, useCatalogItems } from '../../../hooks/use-catalog';
@@ -18,10 +18,9 @@ import { ActionSheet, type Accion } from '../../../components/ActionSheet';
 import { useToast } from '../../../components/Toast';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
-import { featureActiva } from '../../../lib/features';
 import { mensajeLimitePlan } from '../../../lib/tienda';
 import { useTheme } from '../../../lib/theme';
-import { SheetHeader, Section, Row, IconTile, ios } from '../../../components/ui';
+import { SheetHeader, Section, Row, ios } from '../../../components/ui';
 import { CampoTexto, CampoElegir, SegmentoOpcional } from '../../../components/caballo/Campos';
 
 const FOTO = 116;
@@ -172,9 +171,7 @@ export default function NuevoCaballoScreen() {
       else toast.success('Caballo guardado');
       haptic.success();
       guardado.current = true;
-      const destino = result.record_matches.length === 0
-        ? Routes.caballo(result.horse.id)
-        : `${Routes.vincularPadron(result.horse.id)}?matches=${encodeURIComponent(JSON.stringify(result.record_matches))}&microchip=${encodeURIComponent(microchip)}&birthDate=${encodeURIComponent(birthDate)}`;
+      const destino = Routes.caballo(result.horse.id);
       // Cerrar la hoja y abrir la ficha recién creada.
       if (router.canGoBack()) router.back();
       setTimeout(() => nav.push(router, destino), 60);
@@ -279,19 +276,6 @@ export default function NuevoCaballoScreen() {
             />
           )}
         </Section>
-
-        {/* El padrón trae el pedigrí en vez de tipearlo. */}
-        {featureActiva('padron') ? (
-          <Section>
-            <Row
-              title="¿Está en el padrón?"
-              subtitle="Buscalo y traé su pedigrí"
-              left={<IconTile color={c.brand}><ShieldCheck size={17} color={c.onBrand} strokeWidth={2.2} /></IconTile>}
-              chevron
-              onPress={() => nav.push(router, Routes.padron)}
-            />
-          </Section>
-        ) : null}
       </ScrollView>
 
       <ActionSheet visible={sheet === 'actividad'} onClose={() => setSheet(null)} title="Actividad" acciones={accionesActividad} />

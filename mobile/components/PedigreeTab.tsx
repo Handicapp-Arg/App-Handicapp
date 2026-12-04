@@ -1,12 +1,12 @@
 import { useState, useEffect, useMemo, useRef, forwardRef, type ReactNode } from 'react';
 import {
   View, Text, StyleSheet, TextInput, Modal,
-  KeyboardAvoidingView, Platform, ActivityIndicator,
+  KeyboardAvoidingView, Platform,
   ScrollView, useWindowDimensions,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import {
-  Plus, Pencil, ShieldCheck, Info, File,
+  Plus, Pencil, File,
   Network, CheckCircle2, AlertTriangle, XCircle, Circle,
 } from 'lucide-react-native';
 import { FormSheet } from './FormSheet';
@@ -20,7 +20,7 @@ import { space, text, radius, weight, shadow } from '../styles/tokens';
 import { duration, easing } from '../styles/motion';
 import {
   usePedigree, usePedigreeValidations, useUpsertPedigree,
-  useValidatePedigree, useSearchHorsesForPedigree, type CreatePedigreeDto,
+  useSearchHorsesForPedigree, type CreatePedigreeDto,
 } from '../hooks/use-pedigree';
 import type { PedigreeValidation } from '../../packages/shared/src';
 
@@ -326,8 +326,6 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
   const toast = useToast();
   const { data: existing } = usePedigree(horseId);
   const upsert = useUpsertPedigree(horseId);
-  const validate = useValidatePedigree(horseId);
-  const [validationResult, setValidationResult] = useState<{ status: string } | null>(null);
   const [initialized, setInitialized] = useState(false);
 
   const refSireReg = useRef<TextInput>(null);
@@ -364,9 +362,9 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
     }
   }, [existing, initialized]);
 
-  const isPending = upsert.isPending || validate.isPending;
+  const isPending = upsert.isPending;
 
-  const handleSave = async (andValidate: boolean) => {
+  const handleSave = async () => {
     const dto: CreatePedigreeDto = {
       sire_id: form.sire_id || undefined,
       sire_name: form.sire_name || undefined,
@@ -381,32 +379,15 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
     };
     try {
       await upsert.mutateAsync(dto);
-      if (andValidate) {
-        const result = await validate.mutateAsync();
-        setValidationResult(result);
-      } else {
-        haptic.success();
-        toast.success('Pedigrí guardado');
-        onClose();
-      }
+      haptic.success();
+      toast.success('Pedigrí guardado');
+      onClose();
     } catch {
       haptic.error();
       toast.error('No se pudo guardar el pedigrí. Probá de nuevo.');
     }
   };
 
-  const resultMap: Record<string, { Icon: typeof CheckCircle2; title: string; msg: string; color: string }> = {
-    verified: { Icon: CheckCircle2,  title: 'Pedigrí verificado',   msg: 'Los datos coinciden con registros oficiales.', color: c.success },
-    partial:  { Icon: AlertTriangle, title: 'Validación parcial',   msg: 'Algunos datos coinciden. Revisá y corregí para mejorar el resultado.', color: c.warning },
-    failed:   { Icon: XCircle,       title: 'Sin coincidencias',    msg: 'No se encontró en ningún registro oficial. Revisá cómo está escrito el nombre.', color: c.danger },
-    disputed: { Icon: AlertTriangle, title: 'Datos inconsistentes', msg: 'Distintas fuentes muestran información contradictoria.', color: c.danger },
-  };
-  const resultCfg = validationResult
-    ? (resultMap[validationResult.status] ?? { Icon: Info, title: validationResult.status, msg: '', color: c.textMuted })
-    : null;
-  const ResultIcon = resultCfg?.Icon;
-
-  const closeResult = () => { setValidationResult(null); onClose(); };
   const set = (k: keyof CreatePedigreeDto) => (v: string) => setForm((x) => ({ ...x, [k]: v }));
 
   return (
@@ -415,8 +396,8 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
         <SheetHeader
           title="Editar pedigrí"
           onCancel={onClose}
-          onDone={() => { haptic.light(); handleSave(false); }}
-          saving={upsert.isPending && !validate.isPending}
+          onDone={() => { haptic.light(); handleSave(); }}
+          saving={upsert.isPending}
           doneDisabled={isPending}
         />
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -469,41 +450,15 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
                 onChange={set('maternal_granddam_name')} placeholder="Nombre" returnKeyType="done" />
             </Section>
 
-            {(upsert.isError || validate.isError) ? (
+            {upsert.isError ? (
               <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]}>
                 No se pudo guardar. Probá de nuevo.
               </Text>
             ) : null}
-
-            <View style={{ paddingHorizontal: ui.inset, marginTop: 28, gap: 8 }}>
-              <Button
-                title="Guardar y verificar"
-                kind="secondary"
-                loading={validate.isPending}
-                disabled={isPending}
-                icon={<ShieldCheck size={18} color={c.brand} strokeWidth={2.2} />}
-                onPress={() => handleSave(true)}
-              />
-              <Text style={[ios.footnote, { color: c.textMuted, paddingHorizontal: 20, textAlign: 'center' }]}>
-                Verificar consulta Stud Book Argentino, SRA y PedigreeQuery.
-              </Text>
-            </View>
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
 
-      {/* ─── Resultado de la validación ─── */}
-      <FormSheet visible={!!validationResult} onClose={closeResult} title={resultCfg?.title ?? 'Verificación'}>
-        <View style={{ alignItems: 'center', paddingVertical: 16 }}>
-          {ResultIcon && resultCfg ? (
-            <View style={{ marginBottom: 16 }}>
-              <ResultIcon size={48} color={resultCfg.color} strokeWidth={2} />
-            </View>
-          ) : null}
-          {resultCfg?.msg ? <Text style={[ios.body, { color: c.textMuted, textAlign: 'center' }]}>{resultCfg.msg}</Text> : null}
-          <Button title="Listo" onPress={closeResult} style={{ marginTop: 24, alignSelf: 'stretch' }} />
-        </View>
-      </FormSheet>
     </Modal>
   );
 }
@@ -512,7 +467,9 @@ function PedigreeFormModal({ horseId, onClose }: { horseId: string; onClose: () 
 // Estado de la verificación
 // ──────────────────────────────────────────────
 
-const FUENTES: Record<string, string> = { studbook_ar: 'Stud Book', sra: 'SRA', pedigreequery: 'PedigreeQuery', manual_admin: 'Admin' };
+// La verificación contra bases externas se sacó: hoy solo la hace un admin a
+// mano. Las filas viejas quedan en el historial como "Consulta externa".
+const FUENTES: Record<string, string> = { manual_admin: 'Revisión manual' };
 
 /** Resume las validaciones (la última por fuente) en un estado, un texto y las fuentes. */
 function resumenValidacion(validations: PedigreeValidation[], c: ThemeColors) {
@@ -520,11 +477,11 @@ function resumenValidacion(validations: PedigreeValidation[], c: ThemeColors) {
   const bySource: Record<string, PedigreeValidation> = {};
   for (const v of validations) if (!bySource[v.source]) bySource[v.source] = v;
   const latest = Object.values(bySource);
-  const fuentes = latest.map((v) => FUENTES[v.source] ?? v.source).join(', ');
-  if (latest.some((v) => v.status === 'validated')) return { title: 'Verificado', msg: 'Los datos coinciden con registros oficiales.', color: c.success, Icon: CheckCircle2, fuentes };
-  if (latest.some((v) => v.status === 'partial')) return { title: 'Parcial', msg: 'Algunos datos coinciden. Editá y volvé a verificar.', color: c.warning, Icon: AlertTriangle, fuentes };
-  if (latest.some((v) => v.status === 'disputed')) return { title: 'Inconsistente', msg: 'Las fuentes se contradicen. Requiere revisión manual.', color: c.danger, Icon: XCircle, fuentes };
-  if (latest.every((v) => v.status === 'failed')) return { title: 'No encontrado', msg: 'Sin coincidencias en los registros. Revisá nombres y números.', color: c.textMuted, Icon: Circle, fuentes };
+  const fuentes = [...new Set(latest.map((v) => FUENTES[v.source] ?? 'Consulta externa'))].join(', ');
+  if (latest.some((v) => v.status === 'validated')) return { title: 'Verificado', msg: 'El pedigrí fue revisado y validado.', color: c.success, Icon: CheckCircle2, fuentes };
+  if (latest.some((v) => v.status === 'partial')) return { title: 'Parcial', msg: 'Algunos datos coinciden y otros no. Revisalos.', color: c.warning, Icon: AlertTriangle, fuentes };
+  if (latest.some((v) => v.status === 'disputed')) return { title: 'Inconsistente', msg: 'Hay datos en duda. Requiere revisión manual.', color: c.danger, Icon: XCircle, fuentes };
+  if (latest.every((v) => v.status === 'failed')) return { title: 'No encontrado', msg: 'No se pudo confirmar. Revisá nombres y números.', color: c.textMuted, Icon: Circle, fuentes };
   return null;
 }
 
@@ -533,10 +490,10 @@ function resumenValidacion(validations: PedigreeValidation[], c: ThemeColors) {
 // ──────────────────────────────────────────────
 
 /**
- * Genealogía del caballo: árbol (caballo → padres → abuelos), estado de la
- * verificación contra registros oficiales, acciones y documentos adjuntos.
+ * Genealogía del caballo: árbol (caballo → padres → abuelos) cargado a mano,
+ * estado de la revisión, acciones y documentos adjuntos.
  * Es el contenido scrolleable de la pantalla: `header` va arriba de todo
- * (p. ej. las pestañas del padrón y los vitales del caballo).
+ * (p. ej. los vitales del caballo).
  */
 export function PedigreeTab({ horseId, horseName, canEdit, header }: {
   horseId: string;
@@ -549,7 +506,6 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
   const [showForm, setShowForm] = useState(false);
   const { data: pedigree, isLoading } = usePedigree(horseId);
   const { data: validations = [] } = usePedigreeValidations(horseId);
-  const validate = useValidatePedigree(horseId);
 
   const contenido = () => {
     if (isLoading) {
@@ -562,7 +518,7 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
           <Network size={48} color={c.textFaint} strokeWidth={1.75} />
           <Text style={[ios.title3, { color: c.text, marginTop: 8 }]}>Sin pedigrí</Text>
           <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center' }]}>
-            Cargá el padre y la madre para armar el árbol y verificarlo con los registros oficiales.
+            Cargá el padre y la madre para armar el árbol.
           </Text>
           {canEdit ? (
             <Button
@@ -598,33 +554,22 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
           )}
         </Section>
 
-        <Section
-          header="Verificación"
-          footer={estado ? estado.msg : hasData ? 'Datos guardados. Verificalos con los registros oficiales.' : undefined}
-        >
-          <Row
-            title="Estado"
-            subtitle={estado?.fuentes || undefined}
-            value={estado ? estado.title : 'Sin verificar'}
-            valueStyle={estado ? { color: estado.color, fontWeight: '600' } : undefined}
-            right={EstadoIcon && estado ? <EstadoIcon size={18} color={estado.color} strokeWidth={2.2} style={{ marginLeft: 6 }} /> : undefined}
-          />
+        <Section footer={estado ? estado.msg : undefined}>
+          {estado ? (
+            <Row
+              title="Estado"
+              subtitle={estado.fuentes || undefined}
+              value={estado.title}
+              valueStyle={{ color: estado.color, fontWeight: '600' }}
+              right={EstadoIcon ? <EstadoIcon size={18} color={estado.color} strokeWidth={2.2} style={{ marginLeft: 6 }} /> : undefined}
+            />
+          ) : null}
           {canEdit ? (
             <Row
               title={hasData ? 'Editar pedigrí' : 'Agregar padre y madre'}
               tinted
               left={<IconTile color={c.sys.gray}><Pencil size={16} color="#fff" strokeWidth={2.4} /></IconTile>}
               onPress={() => setShowForm(true)}
-            />
-          ) : null}
-          {canEdit && hasData ? (
-            <Row
-              title={validate.isPending ? 'Verificando…' : 'Verificar con registros oficiales'}
-              tinted
-              disabled={validate.isPending}
-              left={<IconTile color={c.sys.green}><ShieldCheck size={16} color="#fff" strokeWidth={2.4} /></IconTile>}
-              right={validate.isPending ? <ActivityIndicator color={c.brand} /> : undefined}
-              onPress={() => validate.mutate()}
             />
           ) : null}
         </Section>

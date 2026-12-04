@@ -35,13 +35,12 @@ export type Seccion =
   | 'reportes'
   // Apagadas en v1 (dependen de su feature):
   | 'remates'
-  | 'padron'
   | 'directorio'
   | 'solicitudes';
 
 const PROPIETARIO: readonly Seccion[] = [
   'eventos', 'avisos', 'facturacion', 'contratos', 'unirme', 'escanear', 'miPlan', 'reportes',
-  'remates', 'padron', 'directorio',
+  'remates', 'directorio',
 ];
 
 const SECCIONES_POR_ROL: Record<string, readonly Seccion[]> = {
@@ -49,16 +48,15 @@ const SECCIONES_POR_ROL: Record<string, readonly Seccion[]> = {
   admin: PROPIETARIO,
   establecimiento: [
     'supervision', 'eventos', 'avisos', 'facturacion', 'contratos', 'organizacion', 'escanear', 'miPlan', 'reportes',
-    'remates', 'padron', 'solicitudes',
+    'remates', 'solicitudes',
   ],
-  veterinario: ['eventos', 'avisos', 'unirme', 'escanear', 'miPlan', 'padron'],
+  veterinario: ['eventos', 'avisos', 'unirme', 'escanear', 'miPlan'],
   encargado: ['supervision', 'eventos', 'avisos', 'escanear'],
 };
 
 /** Secciones que dependen de un flag de "próximamente". */
 const FEATURE_DE: Partial<Record<Seccion, Feature>> = {
   remates: 'remates',
-  padron: 'padron',
   directorio: 'directorio',
   solicitudes: 'solicitudes',
 };

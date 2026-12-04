@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import {
   User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, CircleHelp, Shield, FileText,
-  ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BookOpen, Gavel, MapPin, BadgeCheck,
+  ClipboardCheck, Activity, Inbox, QrCode, KeyRound, Gavel, MapPin, BadgeCheck,
   ChevronRight, type LucideIcon,
 } from 'lucide-react-native';
 import { useAuth } from '../../../lib/auth';
@@ -73,7 +73,6 @@ const GESTION: Fila[] = [
   { seccion: 'contratos', label: 'Contratos', Icon: FilePen, color: (c) => c.sys.orange, path: Routes.contratos },
   { seccion: 'reportes', label: 'Reportes', Icon: ChartColumn, color: (c) => c.sys.purple, path: Routes.reportes },
   { seccion: 'unirme', label: 'Unirme a una caballeriza', Icon: KeyRound, color: (c) => c.sys.orange, path: Routes.unirme },
-  { seccion: 'padron', label: 'Padrón de caballos', Icon: BookOpen, color: (c) => c.sys.purple, path: Routes.padron },
   { seccion: 'solicitudes', label: 'Solicitudes de pensión', Icon: Inbox, color: (c) => c.sys.blue, path: Routes.solicitudes },
   { seccion: 'remates', label: 'Remates', Icon: Gavel, color: (c) => c.sys.blue, path: Routes.remates },
   { seccion: 'directorio', label: 'Directorio', Icon: MapPin, color: (c) => c.sys.teal, path: Routes.directorio },

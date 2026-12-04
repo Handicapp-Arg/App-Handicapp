@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { ShieldCheck, Camera } from 'lucide-react-native';
+import { Camera } from 'lucide-react-native';
 
 import {
   useHorse, useUpdateHorse, useDeleteHorse, useUploadHorseImage,
@@ -23,7 +23,7 @@ import { DatePicker } from '../../../../components/DatePicker';
 import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
 import { PressableScale } from '../../../../components/PressableScale';
 import { CampoFila } from '../../../../components/caballo/CampoFila';
-import { IconTile, Row, Section, ios, ui } from '../../../../components/ui';
+import { Row, Section, ios, ui } from '../../../../components/ui';
 import { SegmentoOpcional } from '../../../../components/caballo/Campos';
 import { usePieConBarra } from '../../../../lib/barra';
 import { ActionSheet, type Accion } from '../../../../components/ActionSheet';
@@ -32,7 +32,6 @@ import { useToast } from '../../../../components/Toast';
 import { Skeleton } from '../../../../components/Skeleton';
 import { haptic } from '../../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
-import { Routes, nav } from '../../../../lib/routes';
 
 const FOTO = 112;
 
@@ -312,24 +311,12 @@ export default function EditarCaballoScreen() {
           />
         </Section>
 
-        {/* ─── Padrón ─── Si ya está vinculado muestra el número; si no, ofrece vincularlo. */}
-        <Section header="Padrón" separatorIndent={58}>
-          {horse.registration_number ? (
-            <Row
-              title="En el padrón"
-              value={horse.registration_number}
-              left={<IconTile color={c.sys.green}><ShieldCheck size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
-            />
-          ) : (
-            <Row
-              title="Vincular al padrón"
-              subtitle="Traés su pedigrí y su número oficial"
-              left={<IconTile color={c.sys.gray}><ShieldCheck size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
-              chevron
-              onPress={() => nav.push(router, Routes.vincularPadron(horse.id))}
-            />
-          )}
-        </Section>
+        {/* ─── Registro ─── Solo lectura: el número que ya tenga cargado. */}
+        {horse.registration_number ? (
+          <Section header="Registro">
+            <Row title="N.º de registro" value={horse.registration_number} />
+          </Section>
+        ) : null}
 
         {error ? <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]}>{error}</Text> : null}
 

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScrollToTop } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Search, Bell, Plus, ChevronRight, ChevronDown, ShieldCheck, Star, QrCode, KeyRound, Check,
+  Search, Bell, Plus, ChevronRight, ChevronDown, Star, QrCode, KeyRound, Check,
 } from 'lucide-react-native';
 import { useHorses, labelSexo } from '../../../hooks/use-horses';
 import { useDashboard } from '../../../hooks/use-dashboard';
@@ -235,7 +235,6 @@ const HorseCard = memo(function HorseCard({ horse, gasto }: { horse: Horse; gast
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={st.cardNombreRow}>
             <Text style={st.cardNombre} numberOfLines={1}>{horse.name}</Text>
-            {horse.horse_record_id ? <ShieldCheck size={17} color="#fff" strokeWidth={2.2} /> : null}
           </View>
           {dato ? <Text style={st.cardDato} numberOfLines={1}>{dato}</Text> : null}
         </View>

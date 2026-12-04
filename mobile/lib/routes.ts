@@ -40,7 +40,7 @@ export const Routes = {
   notificacionesConfigRol: (rol: string) => `/notificaciones-config/${rol}`,
   superadmin:          '/superadmin',
   /**
-   * Muro, remates, directorio, solicitudes y padrón están "próximamente"
+   * Muro, remates, directorio y solicitudes están "próximamente"
    * (`lib/features.ts`): sus rutas existen, pero apagadas muestran
    * `Proximamente`. Nadie debe navegar acá sin preguntar `featureActiva`.
    */
@@ -61,9 +61,6 @@ export const Routes = {
   caballoEventoNuevo:  (id: string) => `/(tabs)/caballos/${id}/evento-nuevo`,
   perfilEditar:        '/(tabs)/perfil/editar',
   perfilContrasena:    '/(tabs)/perfil/contrasena',
-  vincularPadron:      (id: string) => `/(tabs)/caballos/${id}/vincular-padron`,
-  padron:              '/padron',
-  padronRegistro:      (id: string) => `/padron/${id}`,
   supervision:         '/supervision',
   escanear:            '/escanear',
 } as const;

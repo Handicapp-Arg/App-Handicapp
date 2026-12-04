@@ -35,11 +35,9 @@ export function useHorse(id: string) {
   });
 }
 
-import type { HorseRecord } from './use-horse-records';
 
 export interface CreateHorseResult {
   horse: Horse;
-  record_matches: HorseRecord[];
 }
 
 export function useCreateHorse() {

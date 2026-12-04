@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, Alert, Linking, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Plus, FileText, Network, Trash2, Phone, ShieldCheck } from 'lucide-react-native';
+import { Plus, FileText, Network, Trash2, Phone } from 'lucide-react-native';
 
 import {
   useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, labelSexo,
@@ -132,13 +132,6 @@ export default function HorseDetailScreen() {
         {/* ─── Datos ─── */}
         <Section header="Datos">
           {datos.map((d) => <Row key={d.t} title={d.t} value={d.v} />)}
-          <Row
-            title="Padrón"
-            value={horse.horse_record_id ? 'Vinculado' : 'Sin vincular'}
-            right={horse.horse_record_id ? <ShieldCheck size={18} color={c.success} strokeWidth={2.4} style={{ marginLeft: 6 }} /> : undefined}
-            chevron={!horse.horse_record_id && puedeEditar}
-            onPress={!horse.horse_record_id && puedeEditar ? () => nav.push(router, Routes.vincularPadron(horse.id)) : undefined}
-          />
         </Section>
 
         {/* ─── Identificación oficial: microchip y RENSPA ─── */}

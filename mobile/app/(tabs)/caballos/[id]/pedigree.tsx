@@ -7,7 +7,6 @@ import { useTheme } from '../../../../lib/theme';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { PedigreeTab, PedigreeTreeSkeleton } from '../../../../components/PedigreeTab';
 import { ios } from '../../../../components/ui';
-import { PadronTabs } from '../../../padron/[id]/index';
 
 export default function PedigreeScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -49,9 +48,6 @@ export default function PedigreeScreen() {
               <Text style={[ios.title2, { color: c.text }]} numberOfLines={1}>{horse.name}</Text>
               {vitales ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>{vitales}</Text> : null}
             </View>
-            {/* Las tres caras del registro (Pedigrí / Hijos / Datos) viven en el
-                padrón: solo si el caballo está vinculado. */}
-            {horse.horse_record_id ? <PadronTabs id={horse.horse_record_id} active="pedigree" /> : null}
           </View>
         )}
       />

@@ -44,19 +44,6 @@ export function useUpsertPedigree(horseId: string) {
   });
 }
 
-export function useValidatePedigree(horseId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () =>
-      (await api.post(`/horses/${horseId}/pedigree/validate`)).data as { status: string; validations: PedigreeValidation[] },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['pedigree', horseId] });
-      queryClient.invalidateQueries({ queryKey: ['pedigree-validations', horseId] });
-      queryClient.invalidateQueries({ queryKey: ['horse', horseId] });
-    },
-  });
-}
-
 export function useSearchHorsesForPedigree(query: string) {
   return useQuery<{ id: string; name: string; registration_number: string | null }[]>({
     queryKey: ['pedigree-search', query],

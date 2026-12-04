@@ -10,7 +10,7 @@
  * (`EXPO_PUBLIC_*` se resuelve al armar el bundle: hace falta reiniciar Metro o
  * publicar un update nuevo para que cambie.)
  */
-export type Feature = 'muro' | 'remates' | 'directorio' | 'solicitudes' | 'padron';
+export type Feature = 'muro' | 'remates' | 'directorio' | 'solicitudes';
 
 const PRENDIDAS = new Set(
   String(process.env.EXPO_PUBLIC_FEATURES ?? '')
@@ -25,7 +25,6 @@ export const FEATURES: Readonly<Record<Feature, boolean>> = {
   remates: PRENDIDAS.has('remates'),
   directorio: PRENDIDAS.has('directorio'),
   solicitudes: PRENDIDAS.has('solicitudes'),
-  padron: PRENDIDAS.has('padron'),
 };
 
 export function featureActiva(f: Feature): boolean {
