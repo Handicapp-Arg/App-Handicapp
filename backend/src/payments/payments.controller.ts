@@ -1,6 +1,6 @@
 import { SkipThrottle } from '@nestjs/throttler';
 import {
-  Controller, Post, Get, Body, UseGuards, HttpCode, Headers, Query, UnauthorizedException,
+  Controller, Post, Get, Body, UseGuards, HttpCode, Headers, Query, UnauthorizedException, ForbiddenException,
 } from '@nestjs/common';
 import { firmaMercadoPagoValida } from './firma-mercadopago';
 import { AuthGuard } from '@nestjs/passport';
@@ -8,6 +8,7 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { PaymentsService } from './payments.service';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from '../auth/user.entity';
+import { cobrosActivos } from '../plans/plans.service';
 
 @ApiTags('payments')
 @Controller('payments')
@@ -19,6 +20,7 @@ export class PaymentsController {
   @ApiBearerAuth()
   @UseGuards(AuthGuard('jwt'))
   subscribe(@GetUser() user: User, @Body('plan_id') planId: string) {
+    if (!cobrosActivos()) throw new ForbiddenException('Los planes pagos todavía no están disponibles');
     return this.paymentsService.createSubscription(user, planId);
   }
 

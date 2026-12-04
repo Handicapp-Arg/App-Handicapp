@@ -41,6 +41,16 @@ const PLAN_SEED: Array<Partial<Plan>> = [
   { role_target: 'haras', tier_key: 'enterprise', name: 'Haras Enterprise', tier: 3, price_ars: 190000, horse_limit: null, staff_limit: null, features: ['reproductivo', 'whatsapp', 'reportes'] },
 ];
 
+/**
+ * Interruptor de cobros. Apagado (por defecto) mientras no hay medio de pago:
+ * nadie tiene límites de caballos ni features bloqueadas, y las apps esconden
+ * "Mi plan". Para cobrar, COBROS_ACTIVOS=true en el .env: vuelven los planes
+ * tal cual están definidos, sin tocar código.
+ */
+export function cobrosActivos(): boolean {
+  return process.env.COBROS_ACTIVOS === 'true';
+}
+
 @Injectable()
 export class PlansService implements OnModuleInit {
   constructor(
@@ -104,6 +114,7 @@ export class PlansService implements OnModuleInit {
 
   /** Gating de features. Pasá user (plan individual) u orgId (plan de org). */
   async hasFeature(feature: PlanFeature, ctx: { user?: User; orgId?: string | null }): Promise<boolean> {
+    if (!cobrosActivos()) return true;
     const plan = ctx.orgId
       ? await this.getPlanForOrg(ctx.orgId)
       : ctx.user
@@ -140,10 +151,11 @@ export class PlansService implements OnModuleInit {
       plan_expires_at: user.plan_expires_at,
       horse_count: horseCount,
       horse_limit: horseLimit,
-      is_limited: horseLimit != null && horseCount >= horseLimit,
+      is_limited: cobrosActivos() && horseLimit != null && horseCount >= horseLimit,
       label,
       features: plan?.features ?? [],
       price_ars: plan?.price_ars ?? 0,
+      cobros_activos: cobrosActivos(),
     };
   }
 
@@ -162,11 +174,12 @@ export class PlansService implements OnModuleInit {
       plan_expires_at: org.plan_expires_at,
       horse_count: horseCount,
       horse_limit: horseLimit,
-      is_limited: horseLimit != null && horseCount >= horseLimit,
+      is_limited: cobrosActivos() && horseLimit != null && horseCount >= horseLimit,
       label,
       features: plan?.features ?? [],
       staff_limit: plan?.staff_limit ?? null,
       price_ars: plan?.price_ars ?? 0,
+      cobros_activos: cobrosActivos(),
     };
   }
 
