@@ -296,9 +296,12 @@ export class AuthService {
         .addSelect('user.password')
         .where('user.id = :id', { id: user.id })
         .getOne();
-      if (!fullUser || !currentPassword || !(await bcrypt.compare(currentPassword, fullUser.password))) {
-        // 403 y no 401: el 401 los clientes lo toman como sesión vencida.
+      // 403 y no 401: el 401 los clientes lo toman como sesión vencida.
+      if (!fullUser || !currentPassword) {
         throw new ForbiddenException('Para cambiar el email, poné tu contraseña actual');
+      }
+      if (!(await bcrypt.compare(currentPassword, fullUser.password))) {
+        throw new ForbiddenException('La contraseña actual es incorrecta');
       }
       const exists = await this.userRepository.findOne({
         where: { email: cambios.email },

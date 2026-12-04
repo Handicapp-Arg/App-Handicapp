@@ -165,7 +165,7 @@ describe('AuthService.updateProfile: cambio de email', () => {
     await expect(svc.updateProfile(actual(), { email: 'otro@mail.com' })).rejects.toThrow('contraseña actual');
     await expect(
       svc.updateProfile(actual(), { email: 'otro@mail.com', currentPassword: 'mal' }),
-    ).rejects.toThrow('contraseña actual');
+    ).rejects.toThrow('contraseña actual es incorrecta');
     expect(userRepository.save).not.toHaveBeenCalled();
   });
 
