@@ -56,7 +56,7 @@ export class BoardingRequestsService {
     // Notificar al establecimiento
     const notification = await this.notificationsService.create({
       type: NotificationType.BOARDING_REQUEST,
-      title: '🏠 Nueva solicitud de alojamiento',
+      title: 'Nueva solicitud de alojamiento',
       message: `${requester.name} solicita alojar a ${horse.name} en tu establecimiento.`,
       recipient_id: dto.establishment_id,
       actor_id: requester.id,
@@ -111,7 +111,7 @@ export class BoardingRequestsService {
     // Notificar al propietario
     const notification = await this.notificationsService.create({
       type: NotificationType.BOARDING_ACCEPTED,
-      title: '✅ Solicitud aceptada',
+      title: 'Solicitud aceptada',
       message: `${request.establishment.name} aceptó alojar a ${request.horse.name}.`,
       recipient_id: request.requester_id,
       actor_id: user.id,
@@ -140,7 +140,7 @@ export class BoardingRequestsService {
     // Notificar al propietario
     const notification = await this.notificationsService.create({
       type: NotificationType.BOARDING_REJECTED,
-      title: '❌ Solicitud rechazada',
+      title: 'Solicitud rechazada',
       message: `${request.establishment.name} no aceptó la solicitud de alojamiento para ${request.horse.name}.`,
       recipient_id: request.requester_id,
       actor_id: user.id,

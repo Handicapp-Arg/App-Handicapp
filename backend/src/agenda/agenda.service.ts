@@ -220,13 +220,13 @@ export class AgendaService {
       });
 
       const timeStr = appt.scheduled_at.toLocaleTimeString('es-AR', {
-        timeZone: ZONA_AR, hour: '2-digit', minute: '2-digit',
+        timeZone: ZONA_AR, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
       });
       const typeLabel = TYPE_LABELS[appt.type] ?? appt.type;
       // Con la anticipación configurable, "mañana" dejó de ser cierto: el aviso
       // puede salir el mismo día o varios días antes. Se dice cuándo es.
       const cuando = cuandoEs(appt.scheduled_at, now);
-      const title = `🗓️ Turno ${cuando} — ${typeLabel}`;
+      const title = `Turno ${cuando} — ${typeLabel}`;
       const quien = appt.professional ? ` con ${appt.professional}` : '';
       const message = `${appt.horse.name}: ${appt.title}${quien} ${cuando} a las ${timeStr}.`;
 

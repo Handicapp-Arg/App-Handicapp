@@ -87,7 +87,7 @@ export class BillingService {
     const notifications = await this.notificationsService.createMany([{
       type: NotificationType.BILL_CREATED,
       title: `Nueva factura — ${bill.horse?.name ?? 'Caballo'}`,
-      message: `Factura de ${monthName} ${bill.year} por $${bill.total.toLocaleString('es-AR')}. Revisala en la sección de facturación.`,
+      message: `Factura de ${monthName} ${bill.year} por $${Number(bill.total).toLocaleString('es-AR', { maximumFractionDigits: 0 })}.`,
       recipient_id: bill.owner_id,
       actor_id: user.id,
       horse_id: bill.horse_id,
