@@ -98,7 +98,8 @@ export function itemsParaRol(role: string | undefined, opts: NavOpciones = {}): 
   return NAV_ITEMS.filter((i) =>
     (i.roles as readonly string[]).includes(role)
     && (!i.cobros || opts.cobrosActivos === true)
-    && (!i.planFeature || (opts.planFeatures ?? []).includes(i.planFeature)),
+    // Con cobros apagados el backend habilita todas las features pagas.
+    && (!i.planFeature || opts.cobrosActivos === false || (opts.planFeatures ?? []).includes(i.planFeature)),
   );
 }
 

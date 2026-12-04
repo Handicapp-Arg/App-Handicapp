@@ -614,7 +614,9 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
   const { data: planStatus } = usePlanStatus();
   // Gating (doble condición): vet con matrícula aprobada + feature del plan.
   const isApprovedVet = user?.role === 'veterinario' && user?.vet_license_status === 'approved';
-  const hasLibretaFeature = planStatus?.features?.includes('libreta_digital') ?? false;
+  // Con cobros apagados (v1) el backend habilita todas las features pagas.
+  const hasLibretaFeature = planStatus?.cobros_activos === false
+    || (planStatus?.features?.includes('libreta_digital') ?? false);
   const canCertify = isApprovedVet && hasLibretaFeature;
 
   return (
