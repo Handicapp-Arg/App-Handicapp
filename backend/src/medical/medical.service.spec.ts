@@ -237,6 +237,23 @@ describe('MedicalService: auditoría de alta y edición', () => {
     expect(registros()).toHaveLength(0);
   });
 
+  it('corregir la fecha recalcula el vencimiento automático', async () => {
+    const { svc, auditorias } = servicio();
+    await svc.update('h1', 'r1', { date: '2026-11-10' }, u('vet', 'veterinario'));
+    expect(auditorias()[0].changes).toEqual({
+      date: { antes: '2026-11-01', despues: '2026-11-10' },
+      next_due: { antes: '2027-01-30', despues: '2027-02-08' },
+    });
+  });
+
+  it('un vencimiento puesto a mano no se pisa al corregir la fecha', async () => {
+    const { svc, auditorias } = servicio({ ...registro(), next_due: '2027-03-01' });
+    await svc.update('h1', 'r1', { date: '2026-11-10' }, u('vet', 'veterinario'));
+    expect(auditorias()[0].changes).toEqual({
+      date: { antes: '2026-11-01', despues: '2026-11-10' },
+    });
+  });
+
   it('un registro anulado no se edita', async () => {
     const { svc } = servicio({ ...registro(), voided_at: new Date() });
     await expect(

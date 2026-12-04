@@ -155,6 +155,20 @@ export class MedicalService {
   async update(horseId: string, recordId: string, dto: UpdateMedicalRecordDto, user: User): Promise<MedicalRecord> {
     const { record } = await this.registroModificable(horseId, recordId, user, 'editar');
 
+    // Si cambian fecha, tipo o nombre y el vencimiento era el automático (o
+    // no había), se recalcula: corregir la fecha de una vacuna mueve la
+    // próxima dosis. Un vencimiento puesto a mano o enviado en este mismo
+    // pedido se respeta.
+    const vencimientoEraAutomatico =
+      (record.next_due ?? null) === vencimientoAutomatico(record.type, record.name, record.date);
+    const cambiaBase = (['date', 'type', 'name'] as const).some((c) => dto[c] !== undefined && dto[c] !== record[c]);
+    if (dto.next_due === undefined && cambiaBase && vencimientoEraAutomatico) {
+      dto = {
+        ...dto,
+        next_due: vencimientoAutomatico(dto.type ?? record.type, dto.name ?? record.name, dto.date ?? record.date),
+      };
+    }
+
     const cambios: CambiosAuditoria = {};
     for (const campo of CAMPOS_AUDITADOS) {
       const nuevo = dto[campo];
