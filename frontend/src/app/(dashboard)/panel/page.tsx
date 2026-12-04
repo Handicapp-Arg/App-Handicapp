@@ -207,7 +207,8 @@ export default function PanelPage() {
 
         <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
           <Atencion data={hoy.atencion} titulo={esVet ? 'Vencido o por vencer' : 'Requiere atención'} />
-          <div className="space-y-3">
+          {/* lg:pt-7: arranca a la altura de la lista, no de su encabezado */}
+          <div className="space-y-3 lg:pt-7">
             <Numeros dashboard={dashboard} />
             <AgendaDeHoy turnos={hoy.agenda_hoy} esVeterinario={esVet} />
           </div>
