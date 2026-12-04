@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useTrainingMetrics, useUpsertTrainingMetrics } from '@/hooks/use-events';
+import { Button } from '@/components/ui/button';
 
 const INTENSITY_LABELS = ['', 'Muy liviano', 'Liviano', 'Moderado', 'Intenso', 'Máximo'];
 
@@ -41,84 +42,68 @@ export function TrainingMetricsPanel({ eventId, canEdit }: Props) {
 
   if (!hasData && !canEdit) return null;
 
-  const inputCls = 'w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs focus:border-gray-400 focus:bg-[var(--surface-card)] focus:outline-none dark:border-yellow-500/40 dark:bg-yellow-500/10 dark:text-yellow-100 dark:focus:border-yellow-500/60';
+  const inputCls = 'w-full rounded-[10px] bg-surface px-3 py-2 text-[15px] text-label outline-none placeholder:text-label-3 focus:ring-2 focus:ring-[var(--tint)]/30';
+  const labelCls = 'mb-1 block text-[13px] text-label-2';
+  const filas: { label: string; value: string }[] = [];
+  if (metrics?.distance_km != null) filas.push({ label: 'Distancia', value: `${metrics.distance_km} km` });
+  if (metrics?.duration_min != null) filas.push({ label: 'Duración', value: `${metrics.duration_min} min` });
+  if (metrics?.intensity != null) filas.push({ label: 'Intensidad', value: `${metrics.intensity}/5 · ${INTENSITY_LABELS[metrics.intensity] ?? ''}` });
+  if (metrics?.discipline) filas.push({ label: 'Disciplina', value: metrics.discipline });
 
   return (
-    <div className="mt-2 rounded-lg bg-yellow-50 border border-yellow-100 p-3 dark:bg-yellow-500/[0.12] dark:border-yellow-500/35">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-semibold text-yellow-700 uppercase tracking-wide dark:text-yellow-300">Métricas de entrenamiento</p>
+    <div className="mt-2 rounded-[14px] bg-fill p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-[15px] font-semibold text-label">Métricas</p>
         {canEdit && !editing && (
-          <button onClick={openEdit} className="text-xs font-medium text-yellow-600 hover:underline cursor-pointer dark:text-yellow-400">
-            {hasData ? 'Editar' : '+ Agregar'}
+          <button type="button" onClick={openEdit} className="text-[15px] text-tint">
+            {hasData ? 'Editar' : 'Agregar'}
           </button>
         )}
       </div>
 
       {!editing ? (
         hasData ? (
-          <div className="flex flex-wrap gap-3">
-            {metrics.distance_km != null && (
-              <div>
-                <p className="text-[10px] text-yellow-600 font-medium uppercase dark:text-yellow-400">Distancia</p>
-                <p className="text-sm font-bold text-yellow-900 dark:text-yellow-200">{metrics.distance_km} km</p>
+          <dl className="flex flex-wrap gap-x-6 gap-y-2">
+            {filas.map((f) => (
+              <div key={f.label}>
+                <dt className="text-[13px] text-label-2">{f.label}</dt>
+                <dd className="text-[15px] font-semibold text-label tabular-nums">{f.value}</dd>
               </div>
-            )}
-            {metrics.duration_min != null && (
-              <div>
-                <p className="text-[10px] text-yellow-600 font-medium uppercase dark:text-yellow-400">Duración</p>
-                <p className="text-sm font-bold text-yellow-900 dark:text-yellow-200">{metrics.duration_min} min</p>
-              </div>
-            )}
-            {metrics.intensity != null && (
-              <div>
-                <p className="text-[10px] text-yellow-600 font-medium uppercase dark:text-yellow-400">Intensidad</p>
-                <p className="text-sm font-bold text-yellow-900 dark:text-yellow-200">{metrics.intensity}/5 — {INTENSITY_LABELS[metrics.intensity]}</p>
-              </div>
-            )}
-            {metrics.discipline && (
-              <div>
-                <p className="text-[10px] text-yellow-600 font-medium uppercase dark:text-yellow-400">Disciplina</p>
-                <p className="text-sm font-bold text-yellow-900 dark:text-yellow-200">{metrics.discipline}</p>
-              </div>
-            )}
-          </div>
+            ))}
+          </dl>
         ) : (
-          <p className="text-xs text-yellow-500 dark:text-yellow-400">Sin métricas registradas</p>
+          <p className="text-[15px] text-label-2">Sin métricas cargadas</p>
         )
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[10px] font-semibold text-yellow-700 mb-1 dark:text-yellow-300">Distancia (km)</label>
+              <label className={labelCls}>Distancia (km)</label>
               <input type="number" step="0.1" value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="0.0" className={inputCls} />
             </div>
             <div>
-              <label className="block text-[10px] font-semibold text-yellow-700 mb-1 dark:text-yellow-300">Duración (min)</label>
+              <label className={labelCls}>Duración (min)</label>
               <input type="number" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="60" className={inputCls} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[10px] font-semibold text-yellow-700 mb-1 dark:text-yellow-300">Intensidad (1-5)</label>
+              <label className={labelCls}>Intensidad</label>
               <select value={intensity} onChange={(e) => setIntensity(e.target.value)} className={inputCls}>
                 <option value="">—</option>
-                {[1,2,3,4,5].map((n) => (
-                  <option key={n} value={n}>{n} — {INTENSITY_LABELS[n]}</option>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>{n} · {INTENSITY_LABELS[n]}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-semibold text-yellow-700 mb-1 dark:text-yellow-300">Disciplina</label>
-              <input value={discipline} onChange={(e) => setDiscipline(e.target.value)} placeholder="Salto, doma, polo..." className={inputCls} />
+              <label className={labelCls}>Disciplina</label>
+              <input value={discipline} onChange={(e) => setDiscipline(e.target.value)} placeholder="Salto, doma, polo…" className={inputCls} />
             </div>
           </div>
-          <div className="flex gap-2 pt-1">
-            <button onClick={() => setEditing(false)} className="text-xs text-gray-500 hover:text-gray-700 cursor-pointer">Cancelar</button>
-            <button onClick={save} disabled={upsert.isPending}
-              className="rounded-md bg-yellow-600 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer hover:bg-yellow-700 transition dark:bg-yellow-700 dark:hover:bg-yellow-800"
-            >
-              {upsert.isPending ? 'Guardando...' : 'Guardar'}
-            </button>
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>Cancelar</Button>
+            <Button type="button" size="sm" onClick={save} loading={upsert.isPending}>Guardar</Button>
           </div>
         </div>
       )}
