@@ -567,7 +567,8 @@ function HealthBook({ records, canEdit, onCertify }: {
             chevron={false}
             trailing={
               <span className="flex shrink-0 items-center gap-2">
-                <EstadoChip tono={st.tono}>{st.label}</EstadoChip>
+                {/* En celular el subtítulo ya dice el estado: el chip solo suma ruido y corta la fecha. */}
+                <span className="hidden sm:contents"><EstadoChip tono={st.tono}>{st.label}</EstadoChip></span>
                 {canEdit && (
                   <button type="button" onClick={() => onCertify(row.name)} className="text-[15px] font-semibold text-tint">Cargar</button>
                 )}
