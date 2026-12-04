@@ -8,6 +8,7 @@ import {
   MEDICAL_TYPE_LABELS, type CreateMedicalRecordDto,
 } from '../../../../hooks/use-medical';
 import { parcheDeCorreccion } from '../../../../../packages/shared/src/auditoria-medica';
+import { conVencimientoAutomatico } from '../../../../../packages/shared/src/sanidad';
 import { useHorse } from '../../../../hooks/use-horses';
 import { todayISO } from '../../../../hooks/use-routines';
 import { DatePicker } from '../../../../components/DatePicker';
@@ -140,7 +141,7 @@ export default function SanidadNuevoScreen() {
               title={MEDICAL_TYPE_LABELS[t]}
               left={<IconTile color={tile.color}><tile.Icon size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
               right={activo ? <Check size={20} color={c.brand} strokeWidth={2.8} /> : undefined}
-              onPress={() => setForm((p) => ({ ...p, type: t }))}
+              onPress={() => setForm((p) => conVencimientoAutomatico(p, { type: t }))}
               accessibilityLabel={`${MEDICAL_TYPE_LABELS[t]}${activo ? ', elegido' : ''}`}
             />
           );
@@ -148,12 +149,12 @@ export default function SanidadNuevoScreen() {
       </Section>
 
       <Section header="Qué se aplicó">
-        {campo(form.name, (v) => setForm((p) => ({ ...p, name: v })), 'Ej: Influenza equina')}
+        {campo(form.name, (v) => setForm((p) => conVencimientoAutomatico(p, { name: v })), 'Ej: Influenza equina')}
         {campo(form.brand ?? '', (v) => setForm((p) => ({ ...p, brand: v || undefined })), 'Marca o laboratorio (opcional)')}
       </Section>
 
       <Section header="Fechas">
-        <DatePicker label="Cuándo" value={form.date} onChange={(v) => setForm((p) => ({ ...p, date: v }))} maxDate={new Date()} />
+        <DatePicker label="Cuándo" value={form.date} onChange={(v) => setForm((p) => conVencimientoAutomatico(p, { date: v }))} maxDate={new Date()} />
         <DatePicker
           label="Vuelve a vencer"
           placeholder="Opcional"

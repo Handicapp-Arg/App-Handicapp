@@ -10,7 +10,7 @@ import { useFinancialSummary } from '@/hooks/use-financial-summary';
 import { ROLES_RUTINA } from '@/hooks/use-routines';
 import { RutinaDeHoy } from '@/components/rutina';
 import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTIVITY_TYPES } from '@/hooks/use-activity-photos';
-import { hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
+import { conVencimientoAutomatico, hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
 import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/hooks/use-event-comments';
@@ -1655,7 +1655,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             form={medicalForm}
             onOpenForm={() => setShowAddMedical(true)}
             onCloseForm={() => { setShowAddMedical(false); setMedicalEditando(null); setMedicalForm({ type: 'vacuna', name: '', date: hoyISO() }); }}
-            onFormChange={(f) => setMedicalForm((prev) => ({ ...prev, ...f }))}
+            onFormChange={(f) => setMedicalForm((prev) => conVencimientoAutomatico(prev, f))}
             onSubmit={async () => {
               try {
                 if (medicalEditando) await corregirMedical.mutateAsync({ original: medicalEditando, form: medicalForm });
