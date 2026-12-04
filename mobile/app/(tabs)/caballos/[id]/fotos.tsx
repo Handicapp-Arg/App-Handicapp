@@ -214,7 +214,7 @@ export default function FotosScreen() {
             <EmptyState
               icon="paw-outline"
               title={filtro === 'todas' ? 'Sin fotos' : 'Nada en este filtro'}
-              message="Las fotos que sacás desde la app guardan quién la sacó y cuándo."
+              message="Cada foto guarda quién la sacó y cuándo."
               actionLabel={filtro === 'todas' ? 'Sacar foto' : undefined}
               onAction={filtro === 'todas' ? sacarFoto : undefined}
             />

@@ -1716,7 +1716,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                 </div>
               </div>
               {!activityPhotos?.length ? (
-                <p className="rounded-[26px] bg-surface px-5 py-4 text-[15px] text-label-2">Las fotos que saques acá llevan fecha y autor.</p>
+                <p className="flex min-h-[52px] items-center rounded-[26px] bg-surface px-4 text-[17px] text-label-2">Sin fotos todavía</p>
               ) : (
                 <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
                   {activityPhotos.map((p) => {
@@ -1747,7 +1747,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                 {isOwner && galleryEvents.length > 0 && <span className="text-[13px] text-label-2">Compartí para publicarlas</span>}
               </div>
               {galleryEvents.length === 0 ? (
-                <p className="rounded-[26px] bg-surface px-5 py-4 text-[15px] text-label-2">Todavía no hay eventos con fotos o videos.</p>
+                <p className="flex min-h-[52px] items-center rounded-[26px] bg-surface px-4 text-[17px] text-label-2">Sin fotos en los eventos</p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {galleryEvents.map((ev) => {
