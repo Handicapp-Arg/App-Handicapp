@@ -11,7 +11,6 @@ import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonStat } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
-import { hoyLargo } from '@/components/nativo/caballo';
 import { AvanceRutina } from '@/components/avance-rutina';
 
 /** Lo mismo que trae el bloque Supervisión de Hoy (encargado y establecimiento). */
@@ -119,7 +118,7 @@ export default function SupervisionPage() {
 
   return (
     <div>
-      <PageHeader title="Supervisión" subtitle={hoyLargo()} />
+      <PageHeader title="Supervisión" />
 
       {isLoading && (
         <div className="grid grid-cols-3 gap-3">

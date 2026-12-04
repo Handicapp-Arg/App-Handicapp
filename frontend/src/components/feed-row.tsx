@@ -30,7 +30,10 @@ export const formatFeedTime = (iso: string) => {
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate();
   const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  return sameDay ? hora : `${fechaCorta(iso)} · ${hora}`;
+  // Lo cargado solo con fecha llega a medianoche: ahí la hora no dice nada.
+  const sinHora = d.getHours() === 0 && d.getMinutes() === 0;
+  if (sameDay) return sinHora ? 'Hoy' : hora;
+  return sinHora ? fechaCorta(iso) : `${fechaCorta(iso)} · ${hora}`;
 };
 
 export function FeedRow({
