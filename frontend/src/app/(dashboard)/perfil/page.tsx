@@ -912,8 +912,6 @@ function PerfilPage() {
                 </PieForm>
               </form>
 
-              <EliminarCuenta />
-
               <GroupedList>
                 <ListRow
                   destructive
@@ -922,6 +920,8 @@ function PerfilPage() {
                   leading={<IconTile color="var(--sys-gray)"><LogOut size={17} strokeWidth={2.2} aria-hidden /></IconTile>}
                 />
               </GroupedList>
+
+              <EliminarCuenta />
 
               <p className="flex justify-center gap-4 text-[13px] text-label-2">
                 <Link href="/terminos" className="hover:text-label hover:underline">Términos y condiciones</Link>
