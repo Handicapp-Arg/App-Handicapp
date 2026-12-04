@@ -3,6 +3,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import api, { getToken } from '../lib/api';
+import { parcheDeCorreccion, type AuditoriaMedica } from '../../packages/shared/src/auditoria-medica';
+
+export { lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, type AuditoriaMedica } from '../../packages/shared/src/auditoria-medica';
 
 export interface MedicalRecord {
   id: string;
@@ -24,8 +27,9 @@ export interface MedicalRecord {
 }
 
 /**
- * Quién puede anular un registro: quien lo cargó, el dueño del caballo o un
- * admin. Jinete y peón nunca. Misma regla que el backend.
+ * Quién puede anular (o corregir) un registro: quien lo cargó, el dueño del
+ * caballo o un admin. Jinete y peón nunca. Misma regla que el backend
+ * (`puedeModificarRegistro`).
  */
 export function puedeAnularRegistro(
   user: { id: string; role: string } | null | undefined,
@@ -43,7 +47,21 @@ export interface CreateMedicalRecordDto {
   date: string;
   next_due?: string;
   brand?: string;
+  batch?: string;
   notes?: string;
+}
+
+/** El formulario de carga, completado con un registro existente (para corregirlo). */
+export function formDesdeRegistro(rec: MedicalRecord): CreateMedicalRecordDto {
+  return {
+    type: rec.type,
+    name: rec.name,
+    date: rec.date.slice(0, 10),
+    next_due: rec.next_due?.slice(0, 10) ?? undefined,
+    brand: rec.brand ?? undefined,
+    batch: rec.batch ?? undefined,
+    notes: rec.notes ?? undefined,
+  };
 }
 
 export const MEDICAL_TYPE_LABELS: Record<string, string> = {
@@ -100,10 +118,40 @@ export function useAnularMedicalRecord(horseId: string) {
   return useMutation({
     mutationFn: async ({ id, motivo }: { id: string; motivo: string }) =>
       (await api.post(`/horses/${horseId}/medical/${id}/anular`, { motivo })).data as MedicalRecord,
-    onSuccess: () => {
+    onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, id] });
       queryClient.invalidateQueries({ queryKey: ['horses'] });
     },
+  });
+}
+
+/**
+ * Corrige un registro (PATCH). Manda solo lo que cambió; el backend deja la
+ * corrección en la auditoría con quién, cuándo y valor anterior → nuevo.
+ */
+export function useCorregirMedicalRecord(horseId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ original, form }: { original: MedicalRecord; form: CreateMedicalRecordDto }) => {
+      const parche = parcheDeCorreccion(original, { ...form });
+      if (Object.keys(parche).length === 0) return original;
+      return (await api.patch(`/horses/${horseId}/medical/${original.id}`, parche)).data as MedicalRecord;
+    },
+    onSuccess: (_data, { original }) => {
+      queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, original.id] });
+      queryClient.invalidateQueries({ queryKey: ['horses'] });
+    },
+  });
+}
+
+/** Historial de cambios de un registro: alta, correcciones y anulación. */
+export function useAuditoriaMedica(horseId: string, recordId: string | null | undefined) {
+  return useQuery<AuditoriaMedica[]>({
+    queryKey: ['medical-auditoria', horseId, recordId],
+    queryFn: async () => (await api.get(`/horses/${horseId}/medical/${recordId}/auditoria`)).data,
+    enabled: !!horseId && !!recordId,
   });
 }
 

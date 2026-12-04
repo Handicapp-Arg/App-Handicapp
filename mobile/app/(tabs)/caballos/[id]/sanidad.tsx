@@ -26,6 +26,7 @@ import { SwipeableRow } from '../../../../components/SwipeableRow';
 import { todayISO } from '../../../../hooks/use-routines';
 import { Routes, nav } from '../../../../lib/routes';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { DetalleRegistroMedico } from '../../../../components/caballo/DetalleRegistroMedico';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { diaCorto, fechaCorta } from '../../../../components/caballo/fechasFicha';
 import { Button, Card, IconTile, Row, Section, SectionTitle, ios } from '../../../../components/ui';
@@ -90,6 +91,7 @@ export default function SanidadScreen() {
   const { data: medicalRecords, refetch: refetchMedical } = useMedicalRecords(id);
   const anularMedical = useAnularMedicalRecord(id);
   const [aAnular, setAAnular] = useState<{ id: string; name: string } | null>(null);
+  const [detalleId, setDetalleId] = useState<string | null>(null);
   const [motivo, setMotivo] = useState('');
   const { download: downloadPdf, loading: pdfLoading } = useDownloadMedicalPdf(id, horse?.name ?? '');
   const { download: downloadCert, loading: certLoading } = useDownloadHealthCertificate(id, horse?.name ?? '');
@@ -166,6 +168,17 @@ export default function SanidadScreen() {
       haptic.error();
       toast.error(mensajeDelServidor(err, 'No se pudo anular el registro.'));
     }
+  };
+  // Detalle del registro: se busca por id para que se refresque solo.
+  const detalle = detalleId ? (medicalRecords ?? []).find((r) => r.id === detalleId) ?? null : null;
+  // Dos modales no pueden presentarse a la vez en iOS: se espera a que cierre el detalle.
+  const trasCerrarDetalle = (accion: () => void) => {
+    setDetalleId(null);
+    setTimeout(accion, 320);
+  };
+  const corregirRegistro = (rid: string) => {
+    haptic.light();
+    nav.push(router, `${Routes.caballoSanidadNuevo(id)}?editar=${encodeURIComponent(rid)}`);
   };
   const algunoAnulable = (medicalRecords ?? []).some((r) => puedeAnularRegistro(user, horse.owner_id, r));
 
@@ -325,7 +338,7 @@ export default function SanidadScreen() {
         <Section
           style={{ marginTop: 0 }}
           separatorIndent={58}
-          footer={algunoAnulable ? 'Deslizá un registro para anularlo. No se borra: queda tachado con el motivo.' : undefined}
+          footer={algunoAnulable ? 'Tocá un registro para ver su historial o corregirlo; deslizalo para anularlo. No se borra: queda tachado con el motivo.' : undefined}
         >
           {(medicalRecords ?? []).length === 0 ? (
             <Row title="Sin registros médicos" subtitle="Vacunas, desparasitaciones y tratamientos." />
@@ -357,6 +370,8 @@ export default function SanidadScreen() {
                       left={<IconTile color={anulado ? c.sys.gray : t.color}><t.Icon size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
                       value={anulado ? 'Anulado' : rec.next_due && dueStatus !== 'verde' ? vence(rec.next_due) : undefined}
                       valueStyle={[ios.footnote, { color: anulado ? c.textMuted : dueStatus === 'rojo' ? c.danger : c.warning }]}
+                      chevron
+                      onPress={() => setDetalleId(rec.id)}
                       accessibilityLabel={anulado ? `${rec.name}, anulado` : undefined}
                     />
                   </View>
@@ -366,6 +381,16 @@ export default function SanidadScreen() {
           })}
         </Section>
       </ScrollView>
+
+      {/* ─── Hoja de detalle: datos, historial de cambios, Corregir y Anular ─── */}
+      <DetalleRegistroMedico
+        rec={detalle}
+        horseId={id}
+        puedeModificar={!!detalle && puedeAnularRegistro(user, horse.owner_id, detalle)}
+        onClose={() => setDetalleId(null)}
+        onCorregir={(rec) => trasCerrarDetalle(() => corregirRegistro(rec.id))}
+        onAnular={(rec) => trasCerrarDetalle(() => pedirAnulacion(rec))}
+      />
 
       {/* ─── Hoja anular registro (motivo obligatorio) ─── */}
       <FormSheet
