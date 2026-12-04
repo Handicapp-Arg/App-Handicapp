@@ -6,7 +6,7 @@ import {
 import { mensajeDelServidor } from '../../../../lib/errores';
 import {
   View, Text, StyleSheet, ScrollView,
-  TextInput, ActivityIndicator, Alert,
+  ActivityIndicator, Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';

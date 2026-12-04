@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
+import { Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, Check, type LucideIcon } from 'lucide-react-native';
 

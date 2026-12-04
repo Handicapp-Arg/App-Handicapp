@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -7,9 +7,8 @@ import {
   Newspaper, Search, SlidersHorizontal, Mail, Users, Bell, Trophy, Inbox,
 } from 'lucide-react-native';
 import { HorseIcon } from './icons/equine';
-import { colors } from '../lib/colors';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, weight, radius, touch } from '../styles/tokens';
+import { space, text, weight, radius } from '../styles/tokens';
 
 type IconComp = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 const ICON_MAP: Record<string, IconComp> = {

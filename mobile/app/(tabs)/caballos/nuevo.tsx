@@ -20,7 +20,7 @@ import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
 import { mensajeLimitePlan } from '../../../lib/tienda';
 import { useTheme } from '../../../lib/theme';
-import { SheetHeader, Section, Row, ios } from '../../../components/ui';
+import { SheetHeader, Section, ios } from '../../../components/ui';
 import { CampoTexto, CampoElegir, SegmentoOpcional } from '../../../components/caballo/Campos';
 
 const FOTO = 116;

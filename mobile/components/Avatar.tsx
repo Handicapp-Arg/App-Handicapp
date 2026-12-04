@@ -10,7 +10,7 @@
  * Theme-aware: el aro (borde) usa el color de superficie del tema.
  * Paridad con `frontend` (misma paleta y hash en `lib/avatar-color`).
  */
-import { View, Text, Image, StyleSheet, type StyleProp, type ViewStyle, type ImageStyle } from 'react-native';
+import { View, Text, StyleSheet, type StyleProp, type ViewStyle, type ImageStyle } from 'react-native';
 import { avatarColor, initialsOf } from '../lib/avatar-color';
 import { useTheme } from '../lib/theme';
 import { colors } from '../lib/colors';

@@ -7,7 +7,7 @@ aplicarFuenteGlobal();
 import * as Sentry from '@sentry/react-native';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 
 if (process.env.EXPO_PUBLIC_SENTRY_DSN) {
   Sentry.init({
