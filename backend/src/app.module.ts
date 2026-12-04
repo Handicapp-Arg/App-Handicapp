@@ -30,7 +30,6 @@ import { OrganizationsModule } from './organizations/organizations.module';
 import { SuperAdminModule } from './superadmin/superadmin.module';
 import { PedigreeModule } from './pedigree/pedigree.module';
 import { AuctionsModule } from './auctions/auctions.module';
-import { HorseRecordsModule } from './horse-records/horse-records.module';
 import { FeedModule } from './feed/feed.module';
 import { ReportsModule } from './reports/reports.module';
 import { HealthController } from './common/health.controller';
@@ -66,7 +65,6 @@ import { HealthController } from './common/health.controller';
     SuperAdminModule,
     PedigreeModule,
     AuctionsModule,
-    HorseRecordsModule,
     FeedModule,
     ReportsModule,
   ],

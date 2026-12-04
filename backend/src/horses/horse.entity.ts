@@ -115,7 +115,7 @@ export class Horse {
   @Column({ type: 'smallint', nullable: true })
   height_cm: number | null;
 
-  // Apunta al registro global scraped del mismo caballo (si fue validado)
+  // Columna heredada del padrón importado (tabla horse_records, sin uso). Se conserva sin escribirla.
   @Column('uuid', { nullable: true })
   horse_record_id: string | null;
 

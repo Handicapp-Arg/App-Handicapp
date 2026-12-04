@@ -27,7 +27,6 @@ import { User } from '../auth/user.entity';
 import { resolverLibreta, resumenLibreta, TIPOS_LIBRETA } from '../medical/health-status';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PlansService } from '../plans/plans.service';
-import { HorseRecordsService } from '../horse-records/horse-records.service';
 import { assertAccesoCaballo, ROLES_ORG_GESTION, puedeVerFinanzas } from '../common/acceso-caballo';
 import { diaEnZona } from '../common/fechas';
 
@@ -52,7 +51,6 @@ export class HorsesService implements OnModuleInit {
     private readonly movementRepository: Repository<HorseMovement>,
     private readonly cloudinaryService: CloudinaryService,
     private readonly plansService: PlansService,
-    private readonly horseRecordsService: HorseRecordsService,
   ) {}
 
   /**
@@ -111,7 +109,7 @@ export class HorsesService implements OnModuleInit {
     }
   }
 
-  async create(dto: CreateHorseDto, user: User): Promise<{ horse: Horse; record_matches: import('../horse-records/horse-record.entity').HorseRecord[] }> {
+  async create(dto: CreateHorseDto, user: User): Promise<{ horse: Horse }> {
     let owner_id: string;
     let establishment_id: string | null = null;
     let organization_id: string | null = null;
@@ -205,17 +203,7 @@ export class HorsesService implements OnModuleInit {
     await this.syncHorseUsers(saved);
     await this.logMovement(saved.id, 'created', 'Caballo registrado en HandicApp', user.id);
 
-    const birthYear = dto.birth_date ? Number(String(dto.birth_date).slice(0, 4)) || undefined : undefined;
-    const { items: record_matches } = await this.horseRecordsService.search({
-      name: dto.name,
-      birth_year: birthYear,
-      limit: 3,
-      offset: 0,
-    }).then(({ items }) => ({
-      items: items.filter(r => r.ownership_status !== 'verified'),
-    })).catch(() => ({ items: [] }));
-
-    return { horse: saved, record_matches };
+    return { horse: saved };
   }
 
   /**

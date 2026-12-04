@@ -15,6 +15,11 @@ export interface FraudSignal {
   detail: string;
 }
 
+/**
+ * Tabla heredada `horse_ownership_claims` (reclamos de propiedad sobre el
+ * padrón importado). Sin uso desde que se sacó la importación automática; se
+ * conserva la entidad para no generar una migración destructiva.
+ */
 @Entity('horse_ownership_claims')
 export class HorseOwnershipClaim {
   @PrimaryGeneratedColumn('uuid')

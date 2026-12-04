@@ -47,11 +47,6 @@ export class PedigreeController {
     return this.pedigreeService.upsert(horseId, dto, user);
   }
 
-  @Post('horses/:horseId/pedigree/validate')
-  validate(@Param('horseId') horseId: string, @GetUser() user: User) {
-    return this.pedigreeService.triggerValidation(horseId, user);
-  }
-
   @Get('horses/:horseId/pedigree/validations')
   getValidations(@Param('horseId') horseId: string, @GetUser() user: User) {
     return this.pedigreeService.getValidations(horseId, user);

@@ -19,6 +19,12 @@ export type RecordSource =
   | 'manual'
   | 'other';
 
+/**
+ * Tabla heredada `horse_records` (el padrón que se armaba trayendo datos de
+ * bases externas). La importación automática se sacó por completo: ya nada
+ * escribe ni lee esta tabla. Se conserva la entidad solo para no generar una
+ * migración destructiva y porque `horses.horse_record_id` la referencia.
+ */
 @Entity('horse_records')
 @Index(['name', 'birth_year', 'registration_source'], { unique: false })
 @Index('idx_hr_name_trgm', { synchronize: false }) // created manually for pg_trgm full-text

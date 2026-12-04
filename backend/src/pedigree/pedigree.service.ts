@@ -6,7 +6,6 @@ import { HorseUser } from '../horses/horse-user.entity';
 import { User } from '../auth/user.entity';
 import { Pedigree, PedigreeValidation, PedigreeDocument, ValidationSource, ValidationStatus } from './entities/pedigree.entity';
 import { CreatePedigreeDto, AdminResolveDto, UploadDocumentDto } from './dto/create-pedigree.dto';
-import { PedigreeScrapingService } from './pedigree-scraping.service';
 import { assertAccesoCaballo } from '../common/acceso-caballo';
 
 @Injectable()
@@ -22,7 +21,6 @@ export class PedigreeService {
     private readonly horseRepo: Repository<Horse>,
     @InjectRepository(HorseUser)
     private readonly horseUserRepo: Repository<HorseUser>,
-    private readonly scrapingService: PedigreeScrapingService,
   ) {}
 
   async findByHorse(horseId: string, user: User): Promise<Pedigree | null> {
@@ -56,44 +54,6 @@ export class PedigreeService {
       where: { id: pedigree.id },
       relations: ['sire', 'dam', 'validations', 'documents'],
     }) as Promise<Pedigree>;
-  }
-
-  async triggerValidation(horseId: string, user: User): Promise<{ status: string; validations: PedigreeValidation[] }> {
-    const horse = await this.assertHorseAccess(horseId, user);
-    if (user.role !== 'admin' && horse.owner_id !== user.id) {
-      throw new ForbiddenException('Solo el propietario o un admin puede validar el pedigrí');
-    }
-
-    const pedigree = await this.pedigreeRepo.findOne({
-      where: { horse_id: horseId },
-      relations: ['sire', 'dam'],
-    });
-    if (!pedigree) throw new NotFoundException('El caballo no tiene pedigrí registrado aún');
-
-    const { validations, scrapedParents } = await this.scrapingService.validate(pedigree);
-    const overallStatus = this.scrapingService.overallStatus(validations);
-    await this.horseRepo.update(horseId, { pedigree_status: overallStatus });
-
-    // Si se encontraron los padres en alguna fuente, buscar automáticamente los abuelos
-    if (scrapedParents) {
-      const sireName  = scrapedParents.sireName  ?? pedigree.sire_name  ?? pedigree.sire?.name  ?? null;
-      const damName   = scrapedParents.damName   ?? pedigree.dam_name   ?? pedigree.dam?.name   ?? null;
-      const breedName = (horse as unknown as { breed?: { name: string } }).breed?.name ?? '';
-
-      const grandparents = await this.scrapingService.scrapeGrandparents(sireName, damName, breedName);
-
-      const updates: Partial<Pedigree> = {};
-      if (grandparents.paternalGrandsire && !pedigree.paternal_grandsire_name) updates.paternal_grandsire_name = grandparents.paternalGrandsire;
-      if (grandparents.paternalGranddam  && !pedigree.paternal_granddam_name)  updates.paternal_granddam_name  = grandparents.paternalGranddam;
-      if (grandparents.maternalGrandsire && !pedigree.maternal_grandsire_name) updates.maternal_grandsire_name = grandparents.maternalGrandsire;
-      if (grandparents.maternalGranddam  && !pedigree.maternal_granddam_name)  updates.maternal_granddam_name  = grandparents.maternalGranddam;
-
-      if (Object.keys(updates).length) {
-        await this.pedigreeRepo.update(pedigree.id, updates as any);
-      }
-    }
-
-    return { status: overallStatus, validations };
   }
 
   async getValidations(horseId: string, user: User): Promise<PedigreeValidation[]> {

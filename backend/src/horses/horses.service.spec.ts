@@ -32,7 +32,6 @@ function servicio() {
     { save: jest.fn(), create: jest.fn((x: unknown) => x) } as never,
     { delete: jest.fn() } as never,
     {} as never,
-    {} as never,
   );
   return { svc, horseRepository, horseUserRepository };
 }
