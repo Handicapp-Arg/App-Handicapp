@@ -20,6 +20,8 @@ export interface SheetProps {
   confirmLabel?: string;
   confirmDisabled?: boolean;
   confirmLoading?: boolean;
+  /** El ✓ en rojo: la acción es destructiva (anular, borrar). */
+  destructive?: boolean;
   /** Pie fijo (botones). */
   footer?: ReactNode;
   /** Si false, tocar el fondo o Escape no la cierra. */
@@ -39,7 +41,7 @@ const SIZES = { sm: 'sm:max-w-sm', md: 'sm:max-w-md', lg: 'sm:max-w-lg', xl: 'sm
  */
 export function Sheet({
   open, onClose, title, description, size = 'md', onConfirm, formId, confirmLabel = 'Listo',
-  confirmDisabled, confirmLoading, footer, dismissible = true, hideClose, children, bodyClassName,
+  confirmDisabled, confirmLoading, destructive, footer, dismissible = true, hideClose, children, bodyClassName,
 }: SheetProps) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -94,7 +96,7 @@ export function Sheet({
               {(onConfirm || formId) && (
                 <button type={formId ? 'submit' : 'button'} form={formId} onClick={formId ? undefined : onConfirm} disabled={confirmDisabled || confirmLoading}
                   aria-label={confirmLabel} title={confirmLabel}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-tint text-white transition active:scale-95 disabled:opacity-40">
+                  className={cn('inline-flex h-9 w-9 items-center justify-center rounded-full text-white transition active:scale-95 disabled:opacity-40', destructive ? 'bg-[var(--sys-red)]' : 'bg-tint')}>
                   {confirmLoading
                     ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                     : <IconTilde size={18} />}

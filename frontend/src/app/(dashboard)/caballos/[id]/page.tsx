@@ -752,6 +752,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
         formId="form-anular-registro"
         confirmLabel="Anular"
         confirmLoading={anulando}
+        destructive
         bodyClassName="px-4 pb-6 pt-2"
       >
         <form
@@ -779,7 +780,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
               />
             </FormRow>
           </FormGroup>
-          <button type="submit" disabled={anulando || motivo.trim().length < 3} className="btn-primary h-[52px] w-full text-[17px] sm:hidden">
+          <button type="submit" disabled={anulando || motivo.trim().length < 3} className="btn-primary h-[52px] w-full !bg-[var(--sys-red)] text-[17px] text-white hover:brightness-95 sm:hidden">
             {anulando ? 'Anulando…' : 'Anular'}
           </button>
         </form>
