@@ -195,33 +195,32 @@ export default function PedigreeSection({ horse, canEdit }: { horse: HorseType; 
 
   if (isLoading) {
     return (
-      <div className="mt-8">
-        <h2 className="text-base font-semibold text-gray-900 mb-3">Genealogía</h2>
-        <div className="h-24 rounded-xl bg-gray-100 animate-pulse" />
+      <div>
+        <h2 className="group-header">Genealogía</h2>
+        <div className="h-24 rounded-[26px] bg-surface animate-pulse" />
       </div>
     );
   }
 
   return (
-    <section className="mt-8">
-      <h2 className="text-base font-semibold text-gray-900 mb-3">Genealogía</h2>
+    <section>
+      <h2 className="group-header">Genealogía</h2>
 
       {!pedigree ? (
-        <div className="rounded-xl border border-dashed border-gray-200 p-8 text-center">
+        <div className="rounded-[26px] bg-surface p-8 text-center">
           <HorseHead size={36} className="mx-auto mb-3 text-gray-300" />
           <p className="font-medium text-gray-700">Sin pedigrí registrado</p>
           <p className="text-sm text-gray-400 mt-1 mb-4">
             Agregá los datos del padre y la madre para armar el árbol genealógico.
           </p>
           {canEdit && (
-            <button onClick={() => setShowForm(true)}
-              className="rounded-lg bg-clay-500 px-4 py-2 text-sm font-semibold text-white cursor-pointer hover:bg-clay-500/90 transition">
+            <button type="button" onClick={() => setShowForm(true)} className="btn-primary">
               Agregar pedigrí
             </button>
           )}
         </div>
       ) : (
-        <div className="rounded-xl border border-gray-200 bg-[var(--surface-card)] p-5 space-y-4">
+        <div className="rounded-[26px] bg-surface p-5 space-y-4">
           {canEdit && (
             <div className="flex justify-end">
               <button onClick={() => setShowForm(true)}
