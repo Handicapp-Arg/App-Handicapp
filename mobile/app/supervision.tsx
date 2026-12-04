@@ -12,7 +12,7 @@ import { useEncargadoDashboard, useHoy, type EncargadoDashboard } from '../hooks
 import { useRoutineSupervision } from '../hooks/use-routines';
 import { CATEGORIAS, type CategoriaTarea } from '../hooks/use-rutina';
 import { useAuth } from '../lib/auth';
-import type { Avance as AvanceApi } from '../../packages/shared/src/rutina';
+import { etiquetaRol, type Avance as AvanceApi } from '../../packages/shared/src/rutina';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { usePieConBarra } from '../lib/barra';
@@ -179,7 +179,7 @@ export default function SupervisionScreen() {
                   <Row
                     key={p.user_id}
                     title={nombre}
-                    subtitle={p.caballos === 1 ? '1 caballo' : `${p.caballos} caballos`}
+                    subtitle={[etiquetaRol(p.role), p.caballos === 1 ? '1 caballo' : `${p.caballos} caballos`].filter(Boolean).join(' · ')}
                     left={<Avatar name={nombre} size={36} />}
                     right={
                       <View style={{ alignItems: 'flex-end' }}>

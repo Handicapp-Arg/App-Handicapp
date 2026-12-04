@@ -184,7 +184,11 @@ export function useSetRoutineTask(horseId: string) {
         aplicarPendientes(horseId, [r, ...(old ?? []).filter((x) => x.date?.slice(0, 10) !== r.date)]),
       );
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ['routines-supervision'] }),
+    onSettled: (_d, _e, v) => {
+      qc.invalidateQueries({ queryKey: ['routines-supervision'] });
+      // El chip "Entrenamiento pendiente" del listado del jinete sale de ahí.
+      if (v.task === 'trained') qc.invalidateQueries({ queryKey: ['horses'] });
+    },
   });
 }
 

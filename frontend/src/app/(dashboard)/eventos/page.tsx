@@ -48,7 +48,7 @@ type HorseLite = Pick<Horse, 'id' | 'name' | 'image_url'>;
 
 /** Minúsculas y sin acentos, para buscar "potrero" y encontrar "Potrero". */
 function sinAcentos(s: string): string {
-  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
