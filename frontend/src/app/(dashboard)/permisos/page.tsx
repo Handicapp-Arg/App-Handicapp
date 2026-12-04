@@ -308,11 +308,19 @@ const TABS: readonly Tab[] = ['permisos', 'notificaciones', 'catalogos'];
 
 // useSearchParams necesita un Suspense arriba para el prerender.
 export default function PermisosRoute() {
+  const { user } = useAuth();
+  // El chequeo va antes de montar la página: así un no-admin que llega por
+  // link (/catalogo, /notificaciones-config) no dispara pedidos que dan 403.
+  if (user?.role !== 'admin') return (
+    <div className="px-8 py-20 text-center">
+      <h1 className="text-[20px] font-semibold text-label">Acceso restringido</h1>
+      <p className="mt-1 text-[15px] text-label-2">Solo el administrador puede entrar acá.</p>
+    </div>
+  );
   return <Suspense><PermisosPage /></Suspense>;
 }
 
 function PermisosPage() {
-  const { user } = useAuth();
   const router = useRouter();
   // La pestaña vive en la URL (?tab=catalogos): así /catalogo y /notificaciones-config redirigen acá.
   const tabParam = useSearchParams().get('tab');
@@ -329,13 +337,6 @@ function PermisosPage() {
   const [newRoleName, setNewRoleName] = useState('');
   const [confirmDeleteRole, setConfirmDeleteRole] = useState<{ id: string; name: string } | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
-
-  if (user?.role !== 'admin') return (
-    <div className="px-8 py-20 text-center">
-      <h1 className="text-[20px] font-semibold text-label">Acceso restringido</h1>
-      <p className="mt-1 text-[15px] text-label-2">Solo el administrador puede entrar acá.</p>
-    </div>
-  );
 
   if (loadingPerms || loadingRoles || loadingSettings || loadingTypes) return (
     <div className="space-y-5">
