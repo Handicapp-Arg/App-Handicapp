@@ -2,11 +2,10 @@
 
 import { use, useState, useRef } from 'react';
 import { FilasIdentificacion } from '@/components/identificacion';
-import { isFeatureEnabled } from '@/lib/features';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useHorse, useHorseOwnership, useDeleteHorse, useTransferHorse, usePropietarios, useHorseVets, useAssignVet, useRemoveVet, useVeterinarios, useHorseAssignees, useHorseOrgMembers, useAssignMember, useRemoveMember, useHorseDocuments, useUploadDocument, useDeleteDocument, useWeightRecords, useAddWeightRecord, useDeleteWeightRecord, useHorseMovements, type HorseMovement } from '@/hooks/use-horses';
-import { useEventsByHorse, useCreateEvent, useUpdateEvent, useDeleteEvent, useShareEvent } from '@/hooks/use-events';
+import { useEventsByHorse, useCreateEvent, useUpdateEvent, useDeleteEvent } from '@/hooks/use-events';
 import { useFinancialSummary } from '@/hooks/use-financial-summary';
 import { ROLES_RUTINA } from '@/hooks/use-routines';
 import { RutinaDeHoy } from '@/components/rutina';
@@ -15,8 +14,6 @@ import { hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../pa
 import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/hooks/use-event-comments';
-import { useCreateBoardingRequest, useBoardingRequests } from '@/hooks/use-boarding-requests';
-import { useQuery } from '@tanstack/react-query';
 import QRCode from 'react-qr-code';
 import { TrainingMetricsPanel } from '@/components/training-metrics-panel';
 import PedigreeSection from '@/components/pedigree/PedigreeSection';
@@ -27,7 +24,7 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import ImagePicker from '@/components/image-picker';
 import { cldTransform } from '@/lib/cloudinary';
 import { formatMoney } from '@/lib/currency';
-import { X, Share2, Trash2, Syringe, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, AlertTriangle, XCircle, CircleDashed, Lock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
+import { X, Trash2, Syringe, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, AlertTriangle, XCircle, CircleDashed, Lock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { Avatar } from '@/components/ui/avatar';
@@ -36,7 +33,7 @@ import type { Event } from '@/types';
 import { Sheet } from '@/components/nativo/sheet';
 import { GroupedList, ListRow, IconTile, FormGroup, FormRow } from '@/components/nativo/list';
 import { Segmented, EstadoChip, Switch } from '@/components/nativo/controls';
-import { ChevronAtras, IconMas, IconLapiz, IconTilde } from '@/components/nativo/icons';
+import { ChevronAtras, IconMas, IconLapiz } from '@/components/nativo/icons';
 import { FotoCaballo, chipSanitario, datoCaballo, fechaCorta, fechaLarga, categoriaEvento, TileCategoria } from '@/components/nativo/caballo';
 
 /* ─── Constants ─── */
@@ -229,7 +226,6 @@ function EventCard({
   event,
   onEdit,
   onDelete,
-  onShare,
   onTogglePublic,
   canEditMetrics,
   currentUserId,
@@ -237,7 +233,6 @@ function EventCard({
   event: Event;
   onEdit?: (e: Event) => void;
   onDelete?: (id: string) => void;
-  onShare?: (id: string) => void;
   onTogglePublic?: (id: string, val: boolean) => void;
   canEditMetrics?: boolean;
   currentUserId?: string;
@@ -286,7 +281,7 @@ function EventCard({
         </div>
       )}
 
-      {(onTogglePublic || onEdit || onDelete || (onShare && hasMedia)) && (
+      {(onTogglePublic || onEdit || onDelete) && (
         <div className="mt-3 flex items-center justify-between gap-2 border-t border-separator pl-12 pt-2.5">
           {onTogglePublic ? (
             <span className="flex items-center gap-2.5">
@@ -295,13 +290,6 @@ function EventCard({
             </span>
           ) : <span />}
           <div className="flex items-center">
-            {onShare && hasMedia && (
-              <button type="button" onClick={() => onShare(event.id)} disabled={!!event.feed_post_id}
-                className={`${accion} disabled:opacity-40`} aria-label={event.feed_post_id ? 'Ya compartido' : 'Compartir al muro'}
-                title={event.feed_post_id ? 'Ya compartido' : 'Compartir al muro'}>
-                <Share2 className="h-4 w-4" />
-              </button>
-            )}
             {onEdit && (
               <button type="button" onClick={() => onEdit(event)} className={accion} aria-label="Editar" title="Editar">
                 <IconLapiz size={16} />
@@ -1009,108 +997,6 @@ function FinancialDashboard({
 const CONTENT_TABS = ['ficha', 'historial', 'medico', 'rutina', 'finanzas', 'fotos', 'galeria'] as const;
 type ContentTab = (typeof CONTENT_TABS)[number];
 
-/* ─── Send to Establishment Modal ─── */
-
-interface EstabItem { id: string; name: string; horse_count: number; }
-
-function SendToEstabModal({ horseId, horseName, onClose }: {
-  horseId: string; horseName: string; onClose: () => void;
-}) {
-  const [search, setSearch] = useState('');
-  const [selectedEstab, setSelectedEstab] = useState<EstabItem | null>(null);
-  const [message, setMessage] = useState('');
-  const [sent, setSent] = useState(false);
-
-  const { data: estabs = [] } = useQuery<EstabItem[]>({
-    queryKey: ['directorio', search],
-    queryFn: async () => {
-      const url = search ? `/auth/directorio?search=${encodeURIComponent(search)}` : '/auth/directorio';
-      return (await api.get(url)).data;
-    },
-  });
-
-  const { data: requests = [] } = useBoardingRequests();
-  const create = useCreateBoardingRequest();
-
-  const alreadyPending = (estabId: string) =>
-    requests.some((r) => r.horse_id === horseId && r.establishment_id === estabId && r.status === 'pending');
-
-  const handleSubmit = async () => {
-    if (!selectedEstab) return;
-    await create.mutateAsync({ horse_id: horseId, establishment_id: selectedEstab.id, message: message.trim() || undefined });
-    setSent(true);
-  };
-
-  if (sent) {
-    return (
-      <Sheet open onClose={onClose} size="sm" bodyClassName="px-4 pb-6 pt-2">
-        <div className="flex flex-col items-center rounded-[26px] bg-surface px-6 py-8 text-center">
-          <IconTile color="var(--sys-green)" size={36}><IconTilde size={20} /></IconTile>
-          <p className="mt-3 text-[20px] font-semibold text-label">Solicitud enviada</p>
-          <p className="mt-1 text-[15px] text-label-2">{selectedEstab?.name} va a poder aceptar o rechazar a {horseName}.</p>
-        </div>
-        <button type="button" onClick={onClose} className="btn-primary mt-4 h-[52px] w-full text-[17px]">Listo</button>
-      </Sheet>
-    );
-  }
-
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Enviar a un establecimiento"
-      description={`Pedido de pensión para ${horseName}`}
-      size="sm"
-      onConfirm={handleSubmit}
-      confirmDisabled={!selectedEstab || create.isPending}
-      confirmLoading={create.isPending}
-      bodyClassName="space-y-4 px-4 pb-6 pt-2"
-    >
-      <input
-        value={search}
-        onChange={(e) => { setSearch(e.target.value); setSelectedEstab(null); }}
-        placeholder="Buscar establecimiento"
-        aria-label="Buscar establecimiento"
-        className="h-11 w-full rounded-[12px] bg-fill px-4 text-[17px] text-label placeholder:text-label-3 focus:outline-none"
-      />
-
-      {selectedEstab ? (
-        <GroupedList>
-          <ListRow
-            leading={<IconTile color="var(--sys-green)" size={30}><IconTilde size={16} /></IconTile>}
-            title={selectedEstab.name}
-            chevron={false}
-            trailing={<button type="button" onClick={() => { setSelectedEstab(null); setSearch(''); }} className="shrink-0 text-[15px] text-tint">Cambiar</button>}
-          />
-        </GroupedList>
-      ) : estabs.length > 0 && (
-        <GroupedList>
-          {estabs.map((e) => (
-            <ListRow
-              key={e.id}
-              title={e.name}
-              value={alreadyPending(e.id) ? <span className="text-sys-orange-text">Pendiente</span> : `${e.horse_count} caballos`}
-              onClick={() => { setSelectedEstab(e); setSearch(e.name); }}
-              disabled={alreadyPending(e.id)}
-              chevron={false}
-            />
-          ))}
-        </GroupedList>
-      )}
-
-      <FormGroup footer={create.isError ? <span className="text-sys-red-text">No se pudo enviar la solicitud.</span> : undefined}>
-        <FormRow label="Mensaje" htmlFor="estab-msg" stacked>
-          <textarea id="estab-msg" value={message} onChange={(e) => setMessage(e.target.value)} rows={3} placeholder="Opcional" className="field-input !min-h-0 resize-none" />
-        </FormRow>
-      </FormGroup>
-
-      <button type="button" onClick={handleSubmit} disabled={!selectedEstab || create.isPending} className="btn-primary h-[52px] w-full text-[17px] sm:hidden">
-        {create.isPending ? 'Enviando…' : 'Enviar solicitud'}
-      </button>
-    </Sheet>
-  );
-}
-
 export default function HorseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
@@ -1168,7 +1054,6 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const [newBodyCondition, setNewBodyCondition] = useState('');
   const [newWeightNotes, setNewWeightNotes] = useState('');
   const [showQR, setShowQR] = useState(false);
-  const [showSendEstab, setShowSendEstab] = useState(false);
   const [showMas, setShowMas] = useState(false);
   // Desde Hoy se llega con ?tab=medico para caer directo en la libreta. Leerlo en el
   // initializer es seguro: las pestañas se pintan recién cuando llega el caballo (cliente).
@@ -1176,7 +1061,6 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
     const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
     return CONTENT_TABS.includes(tab as ContentTab) ? (tab as ContentTab) : 'ficha';
   });
-  const shareEvent = useShareEvent();
   const [showAddMedical, setShowAddMedical] = useState(false);
   const [medicalEditando, setMedicalEditando] = useState<MedicalRecord | null>(null);
   const [medicalForm, setMedicalForm] = useState<CreateMedicalRecordDto>({
@@ -1319,10 +1203,6 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             <ListRow title="Transferir" subtitle="Pasarlo a otro propietario" chevron={false} tint
               onClick={() => { cerrarMas(); setShowTransfer(true); }} />
           )}
-          {isOwner && isFeatureEnabled('solicitudes') && (
-            <ListRow title="Enviar a un establecimiento" chevron={false} tint
-              onClick={() => { cerrarMas(); setShowSendEstab(true); }} />
-          )}
         </GroupedList>
         {canDelete && (
           <GroupedList>
@@ -1368,10 +1248,6 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
           </FormRow>
         </FormGroup>
       </Sheet>
-
-      {showSendEstab && (
-        <SendToEstabModal horseId={horse.id} horseName={horse.name} onClose={() => setShowSendEstab(false)} />
-      )}
 
       {/* ─── Asignar veterinario ─── */}
       <Sheet
@@ -1757,7 +1633,6 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                     event={ev}
                     onEdit={canEditEvent ? setEditingEvent : undefined}
                     onDelete={canDeleteEvent ? setDeletingEventId : undefined}
-                    onShare={isOwner ? (eid) => shareEvent.mutate(eid) : undefined}
                     onTogglePublic={isOwner ? (eid, val) => updateEvent.mutate({ id: eid, is_public: val }) : undefined}
                     canEditMetrics={canEditEvent}
                     currentUserId={user?.id}
@@ -1895,12 +1770,6 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                             <p className="truncate text-[15px] font-semibold text-label">{cat.label}</p>
                             <p className="text-[13px] text-label-2">{fechaCorta(ev.date)}{ev.is_public ? ' · Publicado' : ''}</p>
                           </div>
-                          {isOwner && !ev.feed_post_id && (
-                            <button type="button" onClick={() => shareEvent.mutate(ev.id)} disabled={shareEvent.isPending}
-                              className="h-[34px] shrink-0 rounded-full bg-tint-soft px-3.5 text-[15px] font-semibold text-tint disabled:opacity-50">
-                              Compartir
-                            </button>
-                          )}
                         </div>
                       </div>
                     );

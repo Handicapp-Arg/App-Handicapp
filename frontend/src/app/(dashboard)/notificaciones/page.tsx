@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo } from 'react';
-import { isFeatureEnabled } from '@/lib/features';
 import { useRouter } from 'next/navigation';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Users, UserPlus, UserX,
@@ -10,7 +9,6 @@ import {
 import type { NotificationItem } from '../../../../../packages/shared/src/notification';
 import { useNotifications, useMarkAsRead, useRemoveNotification } from '@/hooks/use-notifications';
 import { useAcceptInvitation } from '@/hooks/use-organizations';
-import { useAcceptBoardingRequest, useRejectBoardingRequest } from '@/hooks/use-boarding-requests';
 import { useToast } from '@/lib/toast-context';
 import { Avatar } from '@/components/ui/avatar';
 import { PageHeader } from '@/components/ui/page-header';
@@ -128,13 +126,11 @@ type RowProps = {
   onOpen: (n: NotificationItem) => void;
   onMarkRead: (n: NotificationItem) => void;
   onAcceptInvitation: (n: NotificationItem) => void;
-  onAcceptBoarding: (n: NotificationItem) => void;
-  onRejectBoarding: (n: NotificationItem) => void;
   onRemove: (n: NotificationItem) => void;
   busy: boolean;
 };
 
-function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onAcceptBoarding, onRejectBoarding, onRemove, busy }: RowProps) {
+function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onRemove, busy }: RowProps) {
   const router = useRouter();
 
   // Las acciones viven dentro de la fila clickeable: frenar el burbujeo para no navegar dos veces.
@@ -160,13 +156,6 @@ function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onAcceptBoarding,
       // Aprobar exige orgId y el rol a asignar, que el aviso no trae: se resuelve en Organización.
       actions = (
         <button type="button" className={PILL_SOFT} onClick={stop(() => { onMarkRead(n); router.push('/organizacion'); })}>Ver solicitud</button>
-      );
-    } else if (n.type === 'boarding_request' && n.ref_id) {
-      actions = (
-        <>
-          <button type="button" disabled={busy} className={PILL_TINT} onClick={stop(() => onAcceptBoarding(n))}>Aceptar</button>
-          <button type="button" disabled={busy} className={PILL_GRIS} onClick={stop(() => onRejectBoarding(n))}>Rechazar</button>
-        </>
       );
     }
   }
@@ -225,10 +214,8 @@ export default function NotificacionesPage() {
   const removeNotification = useRemoveNotification();
   const handleRemove = (n: NotificationItem) => { removeNotification.mutate(n.id, { onSuccess: () => toast.info('Aviso borrado') }); };
   const acceptInvitation = useAcceptInvitation();
-  const acceptBoarding = useAcceptBoardingRequest();
-  const rejectBoarding = useRejectBoardingRequest();
 
-  const busy = acceptInvitation.isPending || acceptBoarding.isPending || rejectBoarding.isPending;
+  const busy = acceptInvitation.isPending;
 
   // Secciones por día, más nuevo primero. Se recalcula solo si cambia la lista.
   const sections = useMemo(() => {
@@ -256,7 +243,6 @@ export default function NotificacionesPage() {
     else if (n.type.startsWith('join_')) router.push('/organizacion');
     else if (n.horse_id) router.push(`/caballos/${n.horse_id}`);
     else if (n.type.startsWith('bill_') && n.ref_id) router.push(`/facturacion#factura-${n.ref_id}`);
-    else if (n.type === 'boarding_request' && isFeatureEnabled('solicitudes')) router.push('/solicitudes');
     else if (n.event_id) router.push(`/eventos?event=${n.event_id}`);
   };
 
@@ -264,20 +250,6 @@ export default function NotificacionesPage() {
     acceptInvitation.mutate(n.ref_id!, {
       onSuccess: () => { markRead(n); toast.success('Te sumaste a la organización'); },
       onError: () => toast.error('No se pudo aceptar la invitación'),
-    });
-  };
-
-  const handleAcceptBoarding = (n: NotificationItem) => {
-    acceptBoarding.mutate(n.ref_id!, {
-      onSuccess: () => { markRead(n); toast.success('Solicitud de pensión aceptada'); },
-      onError: () => toast.error('No se pudo aceptar la solicitud'),
-    });
-  };
-
-  const handleRejectBoarding = (n: NotificationItem) => {
-    rejectBoarding.mutate(n.ref_id!, {
-      onSuccess: () => { markRead(n); toast.info('Solicitud rechazada'); },
-      onError: () => toast.error('No se pudo rechazar la solicitud'),
     });
   };
 
@@ -318,8 +290,6 @@ export default function NotificacionesPage() {
                 onOpen={handleOpen}
                 onMarkRead={markRead}
                 onAcceptInvitation={handleAcceptInvitation}
-                onAcceptBoarding={handleAcceptBoarding}
-                onRejectBoarding={handleRejectBoarding}
                 onRemove={handleRemove}
                 busy={busy}
               />

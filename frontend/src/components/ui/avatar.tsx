@@ -11,7 +11,7 @@ import { avatarGradient, initialsOf } from '@/lib/avatar-color';
  *   (paleta cálida dark-safe compartida con el móvil y el back — ver
  *   `@/lib/avatar-color`).
  *
- * Mismo componente en header, muro, perfil, ficha de caballo, directorio, etc.
+ * Mismo componente en header, perfil, ficha de caballo, equipo, etc.
  */
 
 export type AvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';

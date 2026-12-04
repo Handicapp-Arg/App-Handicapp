@@ -6,58 +6,14 @@ import { useDashboard, useHoy } from '@/hooks/use-dashboard';
 import type { DashboardData } from '@/hooks/use-dashboard';
 import { useHorses } from '@/hooks/use-horses';
 import { usePlanStatus } from '@/hooks/use-plan';
-import { useBoardingRequests, useAcceptBoardingRequest, useRejectBoardingRequest } from '@/hooks/use-boarding-requests';
 import { SkeletonStat } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Atencion, AgendaDeHoy, BloqueDelRol } from '@/components/hoy-section';
-import { GroupedList, ListRow } from '@/components/nativo/list';
+import { ListRow } from '@/components/nativo/list';
 import { TarjetaCaballo, TileCategoria, categoriaEvento, fechaCorta, hoyLargo } from '@/components/nativo/caballo';
 import { formatMoney } from '@/lib/currency';
-import { isFeatureEnabled } from '@/lib/features';
 import type { Event } from '@/types';
-
-/* ─── Solicitudes de alojamiento (establecimiento) ─── */
-
-function SolicitudesAlojamiento() {
-  const { data: requests } = useBoardingRequests();
-  const accept = useAcceptBoardingRequest();
-  const reject = useRejectBoardingRequest();
-  const pending = requests?.filter((r) => r.status === 'pending') ?? [];
-  if (!pending.length) return null;
-
-  return (
-    <GroupedList header={`Solicitudes de alojamiento · ${pending.length}`}>
-      {pending.map((req) => (
-        <li key={req.id} className="flex items-center gap-3 border-b border-separator px-4 py-3 last:border-b-0">
-          <div className="min-w-0 flex-1">
-            <p className="text-[17px] leading-[22px] text-label">
-              {req.requester?.name} solicita alojar a <span className="font-semibold">{req.horse?.name}</span>
-            </p>
-            {req.message && <p className="mt-0.5 text-[15px] italic text-label-2">“{req.message}”</p>}
-            <p className="mt-0.5 text-[13px] text-label-2">{fechaCorta(req.created_at)}</p>
-          </div>
-          <div className="flex shrink-0 gap-2">
-            <button
-              onClick={() => reject.mutate(req.id)}
-              disabled={reject.isPending || accept.isPending}
-              className="h-[34px] rounded-full bg-fill px-3.5 text-[15px] font-semibold text-sys-red-text disabled:opacity-50"
-            >
-              Rechazar
-            </button>
-            <button
-              onClick={() => accept.mutate(req.id)}
-              disabled={accept.isPending || reject.isPending}
-              className="h-[34px] rounded-full bg-tint px-3.5 text-[15px] font-semibold text-white disabled:opacity-50"
-            >
-              {accept.isPending ? '…' : 'Aceptar'}
-            </button>
-          </div>
-        </li>
-      ))}
-    </GroupedList>
-  );
-}
 
 /* ─── Tus caballos (carrusel de tarjetas con foto) ─── */
 
@@ -108,7 +64,8 @@ function Numeros({ dashboard }: { dashboard: DashboardData | undefined }) {
 
   const total = dashboard.role === 'veterinario' ? dashboard.total_horses : dashboard.horses.length;
   const limite = plan?.horse_limit ?? null;
-  const conPlan = (user?.role === 'propietario' || user?.role === 'establecimiento') && limite;
+  // El "N de M" y el plan solo con cobros activos (COBROS_ACTIVOS en el backend).
+  const conPlan = plan?.cobros_activos === true && (user?.role === 'propietario' || user?.role === 'establecimiento') && limite;
 
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -236,8 +193,6 @@ export default function PanelPage() {
       <div className="space-y-7">
         {/* El encargado abre la app para saber qué pasó en la caballeriza: su bloque va primero. */}
         {esEncargado && hoy.bloque && <BloqueDelRol bloque={hoy.bloque} />}
-
-        {user?.role === 'establecimiento' && isFeatureEnabled('solicitudes') && <SolicitudesAlojamiento />}
 
         <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
           <Atencion data={hoy.atencion} titulo={esVet ? 'Vencido o por vencer' : 'Requiere atención'} />

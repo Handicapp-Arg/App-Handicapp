@@ -61,7 +61,7 @@ export function Sidebar() {
     return next;
   });
 
-  const sections = seccionesParaRol(user?.role, { planFeatures: planStatus?.features });
+  const sections = seccionesParaRol(user?.role, { planFeatures: planStatus?.features, cobrosActivos: planStatus?.cobros_activos });
   const activeHref = itemActivo(sections.flatMap((s) => s.items), pathname)?.href;
   const badges: Record<string, number> = { avisos: unread?.count ?? 0 };
 

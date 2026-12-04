@@ -4,23 +4,19 @@ import { useState, useRef, Suspense, type ComponentType, type ReactNode } from '
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Rocket, Zap, Crown, Building2, Lock, Eye, EyeOff, Camera, Image as ImageIcon, LogOut, Trash2 } from 'lucide-react';
-import { WhatsApp } from '@/components/icons/whatsapp';
 import { useAuth } from '@/lib/auth-context';
 import { AVATAR_PALETTE } from '@/lib/avatar-color';
-import { useFeed } from '@/hooks/use-feed';
-import PostCard from '@/components/feed/PostCard';
 import api from '@/lib/api';
 import { formatMoney } from '@/lib/currency';
 import { Spinner } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { getErrorMessage } from '@/lib/errors';
-import { isFeatureEnabled } from '@/lib/features';
 import { Container } from '@/components/ui/container';
 import { VetVerifiedBadge, isVetVerified } from '@/components/ui/verified-badge';
 import { Avatar } from '@/components/ui/avatar';
 import { PaymentMethods } from '@/components/ui/payment-methods';
 import { GroupedList, ListRow, IconTile, FormGroup, FormRow } from '@/components/nativo/list';
-import { Segmented, Switch, EstadoChip, Progress } from '@/components/nativo/controls';
+import { Segmented, EstadoChip, Progress } from '@/components/nativo/controls';
 import { Sheet } from '@/components/nativo/sheet';
 import { fechaLarga } from '@/components/nativo/caballo';
 import { usePlanStatus, usePlanCatalog, useSubscribe, type Plan, type PlanRoleTarget } from '@/hooks/use-plan';
@@ -38,12 +34,13 @@ const ROL_LABEL: Record<string, string> = {
 
 /** Traducción de las keys de features del backend a labels legibles. */
 const FEATURE_LABELS: Record<string, string> = {
-  whatsapp: 'WhatsApp',
   libreta_digital: 'Libreta digital',
   reportes: 'Reportes',
   reproductivo: 'Módulo reproductivo',
 };
 const featureLabel = (key: string) => FEATURE_LABELS[key] ?? key;
+/** Features que se muestran: WhatsApp no está en la v1 (no se promete). */
+const featuresVisibles = (features: readonly string[]) => features.filter((f) => f !== 'whatsapp');
 
 /** Rol del usuario → role_target del catálogo de planes. */
 function roleTargetFor(role?: string): PlanRoleTarget {
@@ -61,15 +58,11 @@ const TILE_SECCION: Record<string, string> = {
   supervision: 'var(--sys-indigo)',
   eventos: 'var(--sys-green)',
   avisos: 'var(--sys-red)',
-  muro: 'var(--sys-blue)',
-  remates: 'var(--sys-orange)',
   facturacion: 'var(--sys-blue)',
   contratos: 'var(--sys-orange)',
   caballeriza: 'var(--sys-pink)',
   reportes: 'var(--sys-purple)',
   'mi-plan': 'var(--sys-indigo)',
-  solicitudes: 'var(--sys-pink)',
-  directorio: 'var(--sys-blue)',
   catalogo: 'var(--sys-gray)',
 };
 const TILE_RESERVA = ['var(--sys-blue)', 'var(--sys-purple)', 'var(--sys-orange)', 'var(--sys-pink)', 'var(--sys-gray)'];
@@ -156,30 +149,6 @@ function PasswordInput({ id, ...props }: Omit<React.InputHTMLAttributes<HTMLInpu
   );
 }
 
-/* ─── Publicaciones (relación con el muro) ─── */
-
-function MisPublicaciones({ userId }: { userId: string }) {
-  const { data, isLoading } = useFeed({ author_id: userId });
-  const posts = data?.pages.flatMap((p) => p.data) ?? [];
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        {[1, 2].map((i) => <div key={i} className="h-32 animate-pulse rounded-[26px] bg-surface" />)}
-      </div>
-    );
-  }
-  if (!posts.length) {
-    return (
-      <div className="rounded-[26px] bg-surface px-6 py-10 text-center">
-        <p className="text-[20px] font-semibold text-label">Todavía no publicaste nada</p>
-        <p className="mt-1 text-[15px] text-label-2">Lo que compartas en el muro aparece acá.</p>
-      </div>
-    );
-  }
-  return <div className="stagger-children space-y-4">{posts.map((p) => <PostCard key={p.id} post={p} />)}</div>;
-}
-
 /* ─── Mi plan ─── */
 
 function PlanCard({
@@ -221,9 +190,9 @@ function PlanCard({
         {plan.staff_limit != null && (
           <li className="flex items-center gap-2.5"><Tilde />{plan.staff_limit === 0 ? 'Sin equipo' : `${plan.staff_limit} en el equipo`}</li>
         )}
-        {plan.features.map((f) => (
+        {featuresVisibles(plan.features).map((f) => (
           <li key={f} className="flex items-center gap-2.5">
-            {f === 'whatsapp' ? <WhatsApp size={16} className="shrink-0" /> : <Tilde />}
+            <Tilde />
             {featureLabel(f)}
           </li>
         ))}
@@ -301,8 +270,8 @@ function CheckoutSheet({ plan, onClose }: { plan: Plan | null; onClose: () => vo
             {plan.staff_limit != null && plan.staff_limit > 0 && (
               <ListRow leading={<Tilde />} title={`Hasta ${plan.staff_limit} en el equipo`} />
             )}
-            {plan.features.slice(0, 2).map((f) => (
-              <ListRow key={f} leading={f === 'whatsapp' ? <WhatsApp size={16} /> : <Tilde />} title={featureLabel(f)} />
+            {featuresVisibles(plan.features).slice(0, 2).map((f) => (
+              <ListRow key={f} leading={<Tilde />} title={featureLabel(f)} />
             ))}
           </GroupedList>
 
@@ -361,14 +330,14 @@ function MiPlan({ role }: { role?: string }) {
             )}
           </section>
 
-          <GroupedList header="Incluye" footer={status.features.length ? undefined : 'Tu plan no incluye funciones adicionales.'}>
+          <GroupedList header="Incluye" footer={featuresVisibles(status.features).length ? undefined : 'Tu plan no incluye funciones adicionales.'}>
             <ListRow
               leading={<Tilde />}
               title={status.horse_limit == null ? 'Caballos ilimitados' : `Hasta ${status.horse_limit} caballos`}
               value={`${status.horse_count} en uso`}
             />
-            {status.features.map((f) => (
-              <ListRow key={f} leading={f === 'whatsapp' ? <WhatsApp size={16} /> : <Tilde />} title={featureLabel(f)} />
+            {featuresVisibles(status.features).map((f) => (
+              <ListRow key={f} leading={<Tilde />} title={featureLabel(f)} />
             ))}
           </GroupedList>
         </div>
@@ -419,7 +388,7 @@ function SeccionesMovil({ role }: { role?: string }) {
   const { data: unread } = useUnreadCount();
 
   const tabs = new Set(tabsParaRol(role).map((i) => i.key));
-  const items: NavItem[] = seccionesParaRol(role, { planFeatures: planStatus?.features })
+  const items: NavItem[] = seccionesParaRol(role, { planFeatures: planStatus?.features, cobrosActivos: planStatus?.cobros_activos })
     .flatMap((s) => s.items)
     .filter((i) => !tabs.has(i.key));
   if (!items.length) return null;
@@ -631,14 +600,12 @@ function MatriculaVet() {
   );
 }
 
-/* ─── Contacto / WhatsApp ─── */
+/* ─── Contacto ─── */
 
 function Contacto() {
   const { user, refreshUser } = useAuth();
   const [phone, setPhone] = useState(user?.phone || '');
-  const [optIn, setOptIn] = useState(!!user?.whatsapp_opt_in);
   const [savingPhone, setSavingPhone] = useState(false);
-  const [togglingOptIn, setTogglingOptIn] = useState(false);
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
 
@@ -654,31 +621,12 @@ function Contacto() {
     } finally { setSavingPhone(false); }
   };
 
-  const handleToggle = async (next: boolean) => {
-    setOptIn(next);
-    setMsg(''); setError(''); setTogglingOptIn(true);
-    try {
-      await api.patch('/auth/profile', { whatsapp_opt_in: next });
-      await refreshUser();
-    } catch (err: unknown) {
-      setOptIn(!next); // revertir en caso de error
-      setError(errMessage(err, 'No se pudo actualizar la preferencia'));
-    } finally { setTogglingOptIn(false); }
-  };
-
   return (
     <form onSubmit={handlePhoneSubmit}>
-      <FormGroup header="Contacto" footer="Con código de país. Los avisos por WhatsApp dependen de tu plan.">
+      <FormGroup header="Contacto" footer="Con código de país.">
         <FormRow label="Teléfono" htmlFor="perfil-tel">
           <input id="perfil-tel" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="field-input" placeholder="+54 9 11 …" />
         </FormRow>
-        <div className="flex min-h-[52px] items-center gap-3 pl-4">
-          <WhatsApp size={22} className="shrink-0" />
-          <div className="flex min-w-0 flex-1 items-center justify-between gap-3 self-stretch pr-4">
-            <span className="truncate text-[17px] text-label">Avisos por WhatsApp</span>
-            <Switch checked={optIn} onChange={handleToggle} disabled={togglingOptIn} label="Recibir recordatorios por WhatsApp" />
-          </div>
-        </div>
       </FormGroup>
       <PieForm ok={msg} error={error}>
         <Button type="submit" variant="secondary" loading={savingPhone} className="w-full sm:w-auto">{savingPhone ? 'Guardando…' : 'Guardar teléfono'}</Button>
@@ -689,7 +637,7 @@ function Contacto() {
 
 /* ─── Página ─── */
 
-type PerfilTab = 'posts' | 'plan' | 'config';
+type PerfilTab = 'plan' | 'config';
 
 // useSearchParams necesita un Suspense arriba para el prerender.
 export default function PerfilRoute() {
@@ -716,12 +664,12 @@ function PerfilPage() {
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
-  // "Publicaciones" depende del muro (apagado en v1). La pestaña vive en la URL (?tab=plan).
-  const conMuro = isFeatureEnabled('muro');
-  const tabs = ([['config', 'Cuenta'], ['plan', 'Mi plan'], ['posts', 'Publicaciones']] as const)
-    .filter(([key]) => key !== 'posts' || conMuro);
+  // "Mi plan" solo con cobros activos (COBROS_ACTIVOS del backend). La pestaña vive en la URL (?tab=plan).
+  const cobrosActivos = planStatus?.cobros_activos === true;
+  const tabs = ([['config', 'Cuenta'], ['plan', 'Mi plan']] as const)
+    .filter(([key]) => key !== 'plan' || cobrosActivos);
   const tabParam = useSearchParams().get('tab');
-  const tab: PerfilTab = tabs.some(([k]) => k === tabParam) ? (tabParam as PerfilTab) : (conMuro ? 'posts' : 'config');
+  const tab: PerfilTab = tabs.some(([k]) => k === tabParam) ? (tabParam as PerfilTab) : 'config';
   const setTab = (t: PerfilTab) => router.replace(`/perfil?tab=${t}`, { scroll: false });
 
   const avatarInput = useRef<HTMLInputElement>(null);
@@ -794,7 +742,7 @@ function PerfilPage() {
   const plan = (user as { plan?: string } | null)?.plan;
   const planLabel = planStatus?.label ?? (plan ? PLAN_LABELS[plan] ?? plan : null);
   const rolLabel = user?.role ? ROL_LABEL[user.role] ?? user.role : null;
-  const lineaRol = [rolLabel, planLabel && `Plan ${planLabel}`].filter(Boolean).join(' · ');
+  const lineaRol = [rolLabel, cobrosActivos && planLabel && `Plan ${planLabel}`].filter(Boolean).join(' · ');
 
   return (
     <Container className="mx-auto max-w-[1100px] space-y-7 pb-6">
@@ -840,18 +788,19 @@ function PerfilPage() {
       {/* Celular: secciones que no están en la barra de pestañas (reemplaza la hamburguesa) */}
       <SeccionesMovil role={user?.role} />
 
-      <Segmented
-        ariaLabel="Secciones del perfil"
-        value={tab}
-        onChange={setTab}
-        options={tabs.map(([value, label]) => ({ value, label }))}
-        className="mx-auto w-full max-w-[420px]"
-      />
+      {/* Sin cobros activos queda una sola pestaña (Cuenta): sin selector. */}
+      {tabs.length > 1 && (
+        <Segmented
+          ariaLabel="Secciones del perfil"
+          value={tab}
+          onChange={setTab}
+          options={tabs.map(([value, label]) => ({ value, label }))}
+          className="mx-auto w-full max-w-[420px]"
+        />
+      )}
 
       <div key={tab} className="animate-fade-in">
-        {tab === 'posts' ? (
-          user && <MisPublicaciones userId={user.id} />
-        ) : tab === 'plan' ? (
+        {tab === 'plan' ? (
           <MiPlan role={user?.role} />
         ) : (
           <div className="grid items-start gap-x-6 gap-y-7 lg:grid-cols-2">

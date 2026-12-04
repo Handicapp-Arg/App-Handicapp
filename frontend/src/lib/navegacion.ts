@@ -1,13 +1,11 @@
 import type { ComponentType } from 'react';
 import {
-  Newspaper, CalendarClock, Gavel, FileText,
-  Receipt, MapPin, Building2, Inbox, Library, CreditCard, BarChart3,
+  CalendarClock, FileText, Receipt, Building2, Library, CreditCard, BarChart3,
   ClipboardList, Bell,
 } from 'lucide-react';
 import {
   IconCaballo, IconHoy, IconAgenda, IconPerfil, IconPanel, IconOrganizaciones, IconPlanes, IconPermisos,
 } from '@/components/nativo/icons';
-import { isFeatureEnabled, type Feature } from './features';
 
 /**
  * Navegación de la web: ÚNICA fuente de verdad.
@@ -36,8 +34,8 @@ export interface NavItem {
   seccion: NavSeccion;
   /** Ruta que marca el ítem como activo, si difiere del href (p. ej. por query string). */
   match?: string;
-  /** Sección apagable por flag (src/lib/features.ts). */
-  feature?: Feature;
+  /** Solo aparece con cobros activos (COBROS_ACTIVOS del backend): Mi plan. */
+  cobros?: boolean;
   /** Solo aparece si el plan del usuario incluye esta feature. */
   planFeature?: string;
   /** Aparece como tab en la barra inferior (pantallas angostas). */
@@ -68,18 +66,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: 'supervision', href: '/supervision', label: 'Supervisión', icon: ClipboardList, roles: ['establecimiento', 'encargado'], seccion: 'principal' },
   { key: 'eventos', href: '/eventos', label: 'Eventos', icon: CalendarClock, roles: GESTION, seccion: 'principal', atajo: 'g e' },
   { key: 'avisos', href: '/notificaciones', label: 'Avisos', icon: Bell, roles: GESTION, seccion: 'principal', atajo: 'g n', keywords: ['notificaciones'] },
-  // Apagadas en v1 (Próximamente):
-  { key: 'muro', href: '/muro', label: 'Muro', icon: Newspaper, roles: GESTION, seccion: 'principal', feature: 'muro' },
-  { key: 'remates', href: '/remates', label: 'Remates', icon: Gavel, roles: ['propietario', 'establecimiento', 'admin'], seccion: 'principal', feature: 'remates' },
 
   /* ─── Gestión ─── */
   { key: 'facturacion', href: '/facturacion', label: 'Facturación', icon: Receipt, roles: ['propietario', 'establecimiento', 'admin'], seccion: 'gestion', atajo: 'g f' },
   { key: 'contratos', href: '/contratos', label: 'Contratos', icon: FileText, roles: ['propietario', 'establecimiento', 'admin'], seccion: 'gestion' },
   { key: 'caballeriza', href: '/organizacion', label: 'Caballeriza', icon: Building2, roles: ['establecimiento'], seccion: 'gestion', atajo: 'g o', keywords: ['organizacion', 'equipo'] },
   { key: 'reportes', href: '/reportes', label: 'Reportes', icon: BarChart3, roles: ['propietario', 'establecimiento'], seccion: 'gestion', planFeature: 'reportes' },
-  { key: 'mi-plan', href: '/perfil?tab=plan', match: '/perfil', label: 'Mi plan', icon: CreditCard, roles: ['propietario', 'establecimiento', 'veterinario', 'admin'], seccion: 'gestion', keywords: ['plan', 'suscripcion'] },
-  { key: 'solicitudes', href: '/solicitudes', label: 'Solicitudes', icon: Inbox, roles: ['establecimiento'], seccion: 'gestion', feature: 'solicitudes' },
-  { key: 'directorio', href: '/directorio', label: 'Directorio', icon: MapPin, roles: ['propietario'], seccion: 'gestion', feature: 'directorio' },
+  { key: 'mi-plan', href: '/perfil?tab=plan', match: '/perfil', label: 'Mi plan', icon: CreditCard, roles: ['propietario', 'establecimiento', 'veterinario', 'admin'], seccion: 'gestion', cobros: true, keywords: ['plan', 'suscripcion'] },
 
   /* ─── Administración (solo admin, web) ─── */
   { key: 'superadmin', href: '/superadmin/panel', label: 'Superadmin', tabLabel: 'Panel', icon: IconPanel, roles: ['admin'], seccion: 'admin', tab: true, keywords: ['metricas', 'usuarios'] },
@@ -95,14 +88,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
 export interface NavOpciones {
   /** Features del plan del usuario (de /plans/status), para ítems con planFeature. */
   planFeatures?: readonly string[];
+  /** `cobros_activos` de /plans/status: sin cobros no hay "Mi plan". */
+  cobrosActivos?: boolean;
 }
 
-/** Ítems que el rol puede ver (respeta flags de features y del plan). */
+/** Ítems que el rol puede ver (respeta el plan y si hay cobros activos). */
 export function itemsParaRol(role: string | undefined, opts: NavOpciones = {}): NavItem[] {
   if (!role) return [];
   return NAV_ITEMS.filter((i) =>
     (i.roles as readonly string[]).includes(role)
-    && (!i.feature || isFeatureEnabled(i.feature))
+    && (!i.cobros || opts.cobrosActivos === true)
     && (!i.planFeature || (opts.planFeatures ?? []).includes(i.planFeature)),
   );
 }

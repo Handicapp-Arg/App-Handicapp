@@ -9,8 +9,6 @@ import { ShortcutsCheatsheet } from '@/components/ui/shortcuts-cheatsheet';
 import { ToastProvider } from '@/lib/toast-context';
 import { ConfirmProvider } from '@/lib/confirm-context';
 import { usePathname } from 'next/navigation';
-import { featureApagadaEnRuta, FEATURE_LABEL } from '@/lib/features';
-import { Proximamente } from '@/components/proximamente';
 import { esRutaConFoto } from '@/components/layout/topbar';
 import { cn } from '@/lib/cn';
 
@@ -22,8 +20,6 @@ import { cn } from '@/lib/cn';
  */
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  // Secciones apagadas en v1: si se entra por URL directa, "Próximamente" en vez de la página.
-  const apagada = featureApagadaEnRuta(pathname);
   const conFoto = esRutaConFoto(pathname);
 
   return (
@@ -42,7 +38,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   conFoto ? 'pt-0 md:pt-1' : 'pt-1',
                 )}
               >
-                {apagada ? <Proximamente seccion={FEATURE_LABEL[apagada]} /> : children}
+                {children}
               </main>
             </div>
             <TabBar />

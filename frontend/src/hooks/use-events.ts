@@ -188,20 +188,3 @@ export function useUpsertTrainingMetrics(eventId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events', eventId, 'training-metrics'] }),
   });
 }
-
-export function useShareEvent() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  return useMutation({
-    mutationFn: async (eventId: string) => {
-      const { data } = await api.post(`/events/${eventId}/share`);
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      toast.success('Compartido en el muro');
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-}

@@ -7,10 +7,8 @@ import {
 } from '@/hooks/use-admin';
 import { useIsMobile } from '@/hooks/use-is-mobile';
 import { SearchInput, Pagination, UserTable } from '@/components/panel';
-import { useAdminAuctions, useAdminCancelAuction, useAdminPauseAuction } from '@/hooks/use-auctions';
 import { useSuperAdminMetrics } from '@/hooks/use-superadmin';
 import { PLAN_LABELS } from '@/hooks/use-organizations';
-import { useConfirm } from '@/lib/confirm-context';
 import { PageHeader } from '@/components/ui/page-header';
 import { Avatar } from '@/components/ui/avatar';
 import { GroupedList, ListRow, IconTile } from '@/components/nativo/list';
@@ -21,28 +19,21 @@ import { CalendarPlus, List, Users } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/currency';
-import { isFeatureEnabled } from '@/lib/features';
-import type { Auction } from '@/types';
 
 /* ─── tipos ─── */
 
-type Tab = 'propietarios' | 'establecimientos' | 'planes' | 'remates';
+type Tab = 'propietarios' | 'establecimientos' | 'planes';
 
-const allTabs: { key: Tab; label: string }[] = [
+const tabs: { key: Tab; label: string }[] = [
   { key: 'propietarios',    label: 'Propietarios' },
   { key: 'establecimientos', label: 'Establecimientos' },
   { key: 'planes',          label: 'Planes' },
-  { key: 'remates',         label: 'Remates' },
 ];
-
-// La pestaña Remates sigue el flag de la sección (src/lib/features.ts).
-const tabs = allTabs.filter((t) => t.key !== 'remates' || isFeatureEnabled('remates'));
 
 const roleForTab: Record<Tab, string | undefined> = {
   propietarios:    'propietario',
   establecimientos: 'establecimiento',
   planes:          undefined,
-  remates:         undefined,
 };
 
 const formatARS = (n: number) => formatMoney(n);
@@ -211,7 +202,6 @@ export function AdminPanel() {
 
   const isUserTab = tab === 'propietarios' || tab === 'establecimientos';
   const isPlanesTab = tab === 'planes';
-  const isRematesTab = tab === 'remates';
 
   const { data: usersResult, isLoading: loadingUsers } = useAdminUsers({
     search: isUserTab ? search : undefined,
@@ -233,11 +223,7 @@ export function AdminPanel() {
     setUserPage(1);
   };
 
-  const loading = isRematesTab
-    ? false
-    : isPlanesTab
-    ? loadingPlans
-    : loadingUsers;
+  const loading = isPlanesTab ? loadingPlans : loadingUsers;
 
   const filteredPlanUsers = planUsers?.filter((u) =>
     search
@@ -296,8 +282,6 @@ export function AdminPanel() {
               isPending={setPlan.isPending}
             />
           )}
-
-          {isRematesTab && <RematesAdminTab />}
         </div>
 
         {/* Accesos */}
@@ -313,84 +297,6 @@ export function AdminPanel() {
         </GroupedList>
       </div>
     </div>
-  );
-}
-
-/* ─── Remates Admin Tab ─── */
-
-const AUCTION_STATUS_LABELS: Record<string, string> = {
-  draft: 'Borrador', active: 'Activo', paused: 'Pausado',
-  closed: 'Cerrado', sold: 'Vendido', cancelled: 'Cancelado',
-};
-
-const AUCTION_STATUS_COLORS: Record<string, string> = {
-  active: 'text-sys-green-text',
-  draft: 'text-label-2',
-  paused: 'text-sys-orange-text',
-  closed: 'text-label-2',
-  sold: 'text-label-2',
-  cancelled: 'text-sys-red-text',
-};
-
-function RematesAdminTab() {
-  const { data: auctions, isLoading } = useAdminAuctions();
-  const cancel = useAdminCancelAuction();
-  const pause = useAdminPauseAuction();
-  const confirm = useConfirm();
-
-  const cancelar = async (a: Auction) => {
-    const ok = await confirm({
-      title: 'Cancelar remate',
-      message: `Vas a cancelar “${a.title}” de ${a.seller?.name ?? '—'}. No se puede deshacer.`,
-      confirmLabel: 'Cancelar remate',
-      cancelLabel: 'Volver',
-      danger: true,
-    });
-    if (ok) await cancel.mutateAsync(a.id);
-  };
-
-  if (isLoading) return <Cargando />;
-
-  const active = auctions?.filter((a) => a.status === 'active') ?? [];
-  const others = auctions?.filter((a) => a.status !== 'active') ?? [];
-  const all = [...active, ...others];
-
-  if (!all.length) {
-    return <Vacio icon={<HorseHead size={44} />} title="Sin remates" />;
-  }
-
-  return (
-    <GroupedList
-      header={`${all.length} remate${all.length !== 1 ? 's' : ''} · ${active.length} activo${active.length !== 1 ? 's' : ''}`}
-    >
-      {all.map((a) => (
-        <li key={a.id} className="group/row flex items-center gap-3 pl-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3 border-b border-separator py-3 pr-4 group-last/row:border-b-0">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[17px] leading-[22px] text-label">{a.title}</p>
-              <p className="truncate text-[15px] leading-5 text-label-2">
-                {a.horse?.name ?? '—'} · {a.seller?.name ?? a.seller?.email ?? '—'}
-                {a.auction_end ? ` · cierra ${fechaCorta(a.auction_end)}` : ''}
-              </p>
-              <p className="text-[13px] leading-[18px]">
-                <span className={cn('font-semibold', AUCTION_STATUS_COLORS[a.status] ?? 'text-label-2')}>
-                  {AUCTION_STATUS_LABELS[a.status] ?? a.status}
-                </span>
-                <span className="text-label-2"> · {a.type === 'remate' ? 'Remate' : 'Venta directa'}</span>
-              </p>
-            </div>
-            <div className="flex shrink-0 gap-1.5">
-              {a.status === 'active' && (
-                <Accion onClick={() => pause.mutate(a.id)} disabled={pause.isPending}>Pausar</Accion>
-              )}
-              {!['sold', 'cancelled', 'closed'].includes(a.status) && (
-                <Accion tono="peligro" onClick={() => cancelar(a)}>Cancelar</Accion>
-              )}
-            </div>
-          </div>
-        </li>
-      ))}
-    </GroupedList>
   );
 }
 
