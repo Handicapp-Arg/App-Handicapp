@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import type { User } from '@/types';
+import { rutaDeInicio } from '@/lib/navegacion';
 
 interface AuthContextType {
   user: User | null;
@@ -25,7 +26,7 @@ interface AuthContextType {
     invitationToken?: string,
   ) => Promise<void>;
   logout: () => void;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<unknown>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -36,17 +37,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  const fetchUser = useCallback(async () => {
+  const fetchUser = useCallback(async (): Promise<User | null> => {
     const token = localStorage.getItem('token');
     if (!token) {
       setLoading(false);
-      return;
+      return null;
     }
     try {
       const { data } = await api.get('/auth/me');
       setUser(data);
+      return data;
     } catch {
       localStorage.removeItem('token');
+      return null;
     } finally {
       setLoading(false);
     }
@@ -56,12 +59,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fetchUser();
   }, [fetchUser]);
 
-  const login = async (email: string, password: string, redirectTo = '/caballos') => {
+  const login = async (email: string, password: string, redirectTo?: string) => {
     const { data } = await api.post('/auth/login', { email, password });
     localStorage.setItem('token', data.accessToken);
     localStorage.setItem('refreshToken', data.refreshToken);
-    await fetchUser();
-    router.push(redirectTo);
+    const me = await fetchUser();
+    // Sin destino pedido, a la pantalla inicial del rol: Hoy para la familia
+    // de gestión, Caballos para el modo de campo (docs/adr/0001).
+    router.push(redirectTo ?? rutaDeInicio(me?.role));
   };
 
   const register = async (

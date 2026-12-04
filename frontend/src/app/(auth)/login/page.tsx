@@ -41,7 +41,7 @@ function LoginForm() {
   // recién logueado, a una página ajena (redirección abierta para phishing).
   const pedido = searchParams.get('returnTo') ?? '';
   const esRutaInterna = pedido.startsWith('/') && !pedido.startsWith('//') && !pedido.startsWith('/\\');
-  const returnTo = esRutaInterna ? pedido : '/caballos';
+  const returnTo = esRutaInterna ? pedido : undefined;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
