@@ -1,25 +1,25 @@
-import { featureActiva, type Feature } from './features';
+import { cobrosActivos, tieneFeature, type PlanStatus } from '../hooks/use-plan';
 
 /**
  * Qué secciones ve cada rol en el móvil: fuente única de verdad.
  *
- * El menú "Más", el Perfil y cualquier otra puerta a estas secciones preguntan
- * acá con `puedeVer(rol, seccion)` en vez de repetir `role === '...'` sueltos.
- * Alcance v1 (decisión del dueño):
+ * El Perfil, la pantalla de Hoy y cualquier otra puerta a estas secciones
+ * preguntan acá con `puedeVer(rol, seccion, plan)` en vez de repetir
+ * `role === '...'` sueltos. Alcance v1 (decisión del dueño):
  *
  * - Propietario y admin: Eventos, Avisos, Facturación, Contratos, Unirme,
- *   Escanear QR, Mi plan.
+ *   Escanear QR, Reportes y Mi plan.
  * - Establecimiento: Supervisión, Eventos, Avisos, Facturación, Contratos,
- *   Caballeriza, Escanear QR, Mi plan.
- * - Veterinario: Eventos, Avisos, Unirme, Escanear QR (la matrícula vive en
- *   Perfil). Sin Facturación.
+ *   Caballeriza, Escanear QR, Reportes y Mi plan.
+ * - Veterinario: Eventos, Avisos, Unirme, Escanear QR y Mi plan (la matrícula
+ *   vive en Perfil). Sin Facturación.
  * - Encargado: Supervisión, Eventos, Avisos, Escanear QR. Sin Facturación.
+ *
+ * Mi plan solo aparece con los cobros prendidos (`cobros_activos`); Reportes,
+ * si el plan la incluye (con cobros apagados, siempre).
  *
  * Jinete y peón no pasan por acá: viven en su modo de campo (ADR 0001). El
  * superadmin es solo web: no tiene ninguna puerta en el móvil.
- *
- * Las secciones "próximamente" figuran en la tabla del rol que las usaría,
- * pero solo aparecen si su flag de `lib/features.ts` está prendido (demos).
  */
 export type Seccion =
   | 'supervision'
@@ -30,17 +30,12 @@ export type Seccion =
   | 'organizacion'
   | 'unirme'
   | 'escanear'
+  // Dependen del plan, no solo del rol:
   | 'miPlan'
-  // Depende del plan (feature 'reportes'), no solo del rol:
-  | 'reportes'
-  // Apagadas en v1 (dependen de su feature):
-  | 'remates'
-  | 'directorio'
-  | 'solicitudes';
+  | 'reportes';
 
 const PROPIETARIO: readonly Seccion[] = [
   'eventos', 'avisos', 'facturacion', 'contratos', 'unirme', 'escanear', 'miPlan', 'reportes',
-  'remates', 'directorio',
 ];
 
 const SECCIONES_POR_ROL: Record<string, readonly Seccion[]> = {
@@ -48,31 +43,19 @@ const SECCIONES_POR_ROL: Record<string, readonly Seccion[]> = {
   admin: PROPIETARIO,
   establecimiento: [
     'supervision', 'eventos', 'avisos', 'facturacion', 'contratos', 'organizacion', 'escanear', 'miPlan', 'reportes',
-    'remates', 'solicitudes',
   ],
   veterinario: ['eventos', 'avisos', 'unirme', 'escanear', 'miPlan'],
   encargado: ['supervision', 'eventos', 'avisos', 'escanear'],
 };
 
-/** Secciones que dependen de un flag de "próximamente". */
-const FEATURE_DE: Partial<Record<Seccion, Feature>> = {
-  remates: 'remates',
-  directorio: 'directorio',
-  solicitudes: 'solicitudes',
-};
-
-/**
- * `features` = las del plan del usuario (usePlanStatus). Reportes es una
- * función paga: el rol la habilita y el plan la prende.
- */
+/** `plan` = el estado del plan del usuario (usePlanStatus). */
 export function puedeVer(
   rol: string | undefined | null,
   seccion: Seccion,
-  featuresDelPlan: readonly string[] = [],
+  plan?: PlanStatus | null,
 ): boolean {
   if (!rol) return false;
-  if (seccion === 'reportes' && !featuresDelPlan.includes('reportes')) return false;
-  const feature = FEATURE_DE[seccion];
-  if (feature && !featureActiva(feature)) return false;
+  if (seccion === 'miPlan' && !cobrosActivos(plan)) return false;
+  if (seccion === 'reportes' && !tieneFeature(plan, 'reportes')) return false;
   return SECCIONES_POR_ROL[rol]?.includes(seccion) ?? false;
 }

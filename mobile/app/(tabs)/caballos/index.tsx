@@ -11,7 +11,7 @@ import {
 } from 'lucide-react-native';
 import { useHorses, labelSexo } from '../../../hooks/use-horses';
 import { useDashboard } from '../../../hooks/use-dashboard';
-import { usePlanStatus } from '../../../hooks/use-plan';
+import { usePlanStatus, cobrosActivos } from '../../../hooks/use-plan';
 import { SANITARY_DISEASES } from '../../../hooks/use-medical';
 import { formatMoney } from '../../../lib/currency';
 import { Skeleton } from '../../../components/Skeleton';
@@ -516,13 +516,16 @@ function CaballosScreen() {
       : 'propietario';
   const esPropietario = variante === 'propietario';
   const { data: plan } = usePlanStatus();
+  // Con los cobros apagados (v1) no se habla de planes: ni nombre, ni tope.
+  const conPlanes = cobrosActivos(plan);
+  const planLabel = conPlanes ? plan?.label : undefined;
 
   const [vista, setVista] = useState<'propietario' | 'establecimiento'>('propietario');
   const [menuProp, setMenuProp] = useState(false);
 
   const puedeCrear = can('horses', 'create');
   const total = horses?.length ?? 0;
-  const enLimite = !!plan?.is_limited && plan.horse_limit != null && plan.horse_count >= plan.horse_limit;
+  const enLimite = conPlanes && !!plan?.is_limited && plan.horse_limit != null && plan.horse_count >= plan.horse_limit;
 
   const irANuevo = useCallback(() => {
     haptic.medium();
@@ -588,10 +591,10 @@ function CaballosScreen() {
     }
     return (
       <Text style={[ios.subhead, sub]}>
-        {total} {total === 1 ? 'caballo' : 'caballos'}{plan?.label ? ` · ${plan.label}` : ''}
+        {total} {total === 1 ? 'caballo' : 'caballos'}{planLabel ? ` · ${planLabel}` : ''}
       </Text>
     );
-  }, [variante, total, plan?.label, filtros.opcionesPropietario.length, filtros.propietario, c]);
+  }, [variante, total, planLabel, filtros.opcionesPropietario.length, filtros.propietario, c]);
 
   const encabezado = useMemo(() => (
     <Cabeza
@@ -672,7 +675,7 @@ function CaballosScreen() {
         </>
       ) : null}
 
-      {esPropietario && puedeCrear && total > 0 ? (
+      {conPlanes && esPropietario && puedeCrear && total > 0 ? (
         <Section
           header="Tu plan"
           style={{ marginTop: 28 }}

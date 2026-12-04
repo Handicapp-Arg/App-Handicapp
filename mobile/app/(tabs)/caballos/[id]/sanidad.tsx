@@ -12,7 +12,7 @@ import {
   MEDICAL_TYPE_LABELS, resolverLibreta, healthStatusFromNextDue, type FilaLibreta,
 } from '../../../../hooks/use-medical';
 import { useHorse, useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
-import { usePlanStatus } from '../../../../hooks/use-plan';
+import { usePlanStatus, tieneFeature } from '../../../../hooks/use-plan';
 import { useAuth } from '../../../../lib/auth';
 import { haptic } from '../../../../lib/haptics';
 import { DatePicker } from '../../../../components/DatePicker';
@@ -97,7 +97,7 @@ export default function SanidadScreen() {
   const { download: downloadCert, loading: certLoading } = useDownloadHealthCertificate(id, horse?.name ?? '');
   const { data: planStatus } = usePlanStatus();
   const isApprovedVet = user?.role === 'veterinario' && user?.vet_license_status === 'approved';
-  const canCertify = isApprovedVet && (planStatus?.features?.includes('libreta_digital') ?? false);
+  const canCertify = isApprovedVet && tieneFeature(planStatus, 'libreta_digital');
 
   const { data: weightRecords } = useWeightRecords(id);
   const addWeight = useAddWeightRecord(id);

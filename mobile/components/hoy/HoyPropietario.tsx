@@ -2,14 +2,14 @@ import { View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { DollarSign } from 'lucide-react-native';
 
-import { Section, SectionTitle, ios } from '../ui';
+import { Section, SectionTitle, HorseGlyph, ios } from '../ui';
 import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { useAuth } from '../../lib/auth';
 import { puedeVer } from '../../lib/menu-rol';
 import { useHorses } from '../../hooks/use-horses';
 import { useDashboard } from '../../hooks/use-dashboard';
-import { usePlanStatus } from '../../hooks/use-plan';
+import { usePlanStatus, cobrosActivos } from '../../hooks/use-plan';
 import {
   filasAtencion, FilaAlDia, CarruselCaballos, Contador, Anillo, IconoCirculo, montoCorto,
   AgendaVacia, FilaEvento,
@@ -40,7 +40,9 @@ export function HoyPropietario({ data }: { data: Hoy }) {
   const actividad = (dash?.recent_events ?? []).slice(0, MAX_ACTIVIDAD);
   const verFinanzas = puedeVer(user?.role, 'facturacion') && dash?.monthly_spend != null;
 
-  const limite = plan?.horse_limit ?? null;
+  // Con los cobros apagados (v1) el contador es solo la cantidad: sin tope ni plan.
+  const conPlanes = cobrosActivos(plan);
+  const limite = conPlanes ? plan?.horse_limit ?? null : null;
   const cantidad = plan?.horse_count ?? horses?.length ?? 0;
   const lleno = limite != null && cantidad >= limite;
 
@@ -68,18 +70,20 @@ export function HoyPropietario({ data }: { data: Hoy }) {
       <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 16 }}>
         <Contador
           rotulo="Caballos"
-          icono={limite != null ? <Anillo valor={limite > 0 ? cantidad / limite : 0} color={lleno ? c.sys.orange : c.brand} /> : undefined}
+          icono={limite != null
+            ? <Anillo valor={limite > 0 ? cantidad / limite : 0} color={lleno ? c.sys.orange : c.brand} />
+            : <IconoCirculo bg={c.surfaceAlt}><HorseGlyph size={20} color={c.text} /></IconoCirculo>}
           numero={String(cantidad)}
           sufijo={limite != null ? `de ${limite}` : undefined}
-          bajada={plan ? (
+          bajada={conPlanes && plan ? (
             <Text style={[ios.footnote, { color: c.textMuted }]} numberOfLines={2}>
               {lleno ? `Plan ${plan.label} completo` : `Plan ${plan.label}`}
-              {lleno && puedeVer(user?.role, 'miPlan') ? (
+              {lleno && puedeVer(user?.role, 'miPlan', plan) ? (
                 <Text style={{ color: c.brand, fontWeight: '600' }}> · Mejorar</Text>
               ) : null}
             </Text>
           ) : undefined}
-          onPress={puedeVer(user?.role, 'miPlan') ? () => nav.push(router, Routes.miPlan) : () => nav.push(router, Routes.tabsCaballos)}
+          onPress={puedeVer(user?.role, 'miPlan', plan) ? () => nav.push(router, Routes.miPlan) : () => nav.push(router, Routes.tabsCaballos)}
         />
         {verFinanzas ? (
           <Contador

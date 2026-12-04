@@ -3,8 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Alert, Pressable } from 'react-nati
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import {
-  User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, CircleHelp, Shield, FileText,
-  ClipboardCheck, Activity, Inbox, QrCode, KeyRound, Gavel, MapPin, BadgeCheck,
+  User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, Shield, FileText,
+  ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BadgeCheck,
   ChevronRight, type LucideIcon,
 } from 'lucide-react-native';
 import { useAuth } from '../../../lib/auth';
@@ -14,7 +14,7 @@ import { Avatar } from '../../../components/Avatar';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { EliminarCuentaSheet } from '../../../components/EliminarCuentaSheet';
 import { VetVerifiedBadge, isVetVerified } from '../../../components/VerifiedBadge';
-import { Section, Row, IconTile, Pill, CountBadge, ios, ui } from '../../../components/ui';
+import { Section, Row, IconTile, CountBadge, ios, ui } from '../../../components/ui';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { usePieConBarra } from '../../../lib/barra';
 import { usePlanStatus } from '../../../hooks/use-plan';
@@ -73,9 +73,6 @@ const GESTION: Fila[] = [
   { seccion: 'contratos', label: 'Contratos', Icon: FilePen, color: (c) => c.sys.orange, path: Routes.contratos },
   { seccion: 'reportes', label: 'Reportes', Icon: ChartColumn, color: (c) => c.sys.purple, path: Routes.reportes },
   { seccion: 'unirme', label: 'Unirme a una caballeriza', Icon: KeyRound, color: (c) => c.sys.orange, path: Routes.unirme },
-  { seccion: 'solicitudes', label: 'Solicitudes de pensión', Icon: Inbox, color: (c) => c.sys.blue, path: Routes.solicitudes },
-  { seccion: 'remates', label: 'Remates', Icon: Gavel, color: (c) => c.sys.blue, path: Routes.remates },
-  { seccion: 'directorio', label: 'Directorio', Icon: MapPin, color: (c) => c.sys.teal, path: Routes.directorio },
 ];
 
 function Tile({ Icon, color }: { Icon: LucideIcon; color: string }) {
@@ -107,7 +104,7 @@ function FilaContratos({ fila, onPress }: { fila: Fila; onPress: () => void }) {
 
 /**
  * Perfil: identidad, cuenta, todo lo que antes estaba en "Más" (con las mismas
- * reglas `puedeVer`), soporte y legal, y la salida. Peón y jinete no tienen
+ * reglas `puedeVer`), legal, y la salida. Peón y jinete no tienen
  * secciones de gestión en `menu-rol`, así que les queda un perfil simple.
  */
 export default function PerfilScreen() {
@@ -124,8 +121,7 @@ export default function PerfilScreen() {
 
   const role = user.role;
   const isVet = role === 'veterinario';
-  const features = plan?.features ?? [];
-  const ve = (sec: Seccion) => puedeVer(role, sec, features);
+  const ve = (sec: Seccion) => puedeVer(role, sec, plan);
   const ir = (path: string) => nav.push(router, path);
   const irPerfil = (sub: string) => nav.push(router, `/(tabs)/perfil/${sub}`);
 
@@ -217,7 +213,7 @@ export default function PerfilScreen() {
           <Row title="Datos personales" left={<Tile Icon={User} color={c.sys.gray} />} chevron onPress={() => irPerfil('cuenta')} />
         ) : null}
         <Row
-          title="Contacto y avisos"
+          title="Teléfono"
           left={<Tile Icon={Phone} color={c.sys.green} />}
           value={user.phone ?? 'Sin cargar'}
           chevron
@@ -244,13 +240,7 @@ export default function PerfilScreen() {
         </Section>
       ) : null}
 
-      <Section header="Soporte y legal" separatorIndent={CON_TILE}>
-        <Row
-          title="Ayuda"
-          left={<Tile Icon={CircleHelp} color={c.sys.indigo} />}
-          right={<Pill label="Pronto" />}
-          accessibilityLabel="Ayuda, próximamente"
-        />
+      <Section header="Legal" separatorIndent={CON_TILE}>
         <Row
           title="Privacidad"
           left={<Tile Icon={Shield} color={c.sys.gray} />}

@@ -31,6 +31,7 @@ import {
   consultarRenspaEnSenasa, errorRenspa, limpiarRenspa, renspaParaGuardar,
 } from '../lib/identificacion';
 import { mensajeDelServidor } from '../lib/errores';
+import { usePlanStatus, cobrosActivos } from '../hooks/use-plan';
 
 /** RENSPA de la caballeriza: lo ven todos, lo edita el admin. */
 function RenspaSection({ orgId, renspa, editable }: { orgId: string; renspa: string | null; editable: boolean }) {
@@ -240,6 +241,8 @@ export default function OrganizacionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  // Con los cobros apagados (v1) no se muestra el plan ni el tope de caballos.
+  const conPlanes = cobrosActivos(usePlanStatus().data);
   const { c } = useTheme();
   const toast = useToast();
   const { data: myOrgs, isLoading: loadingOrgs, isError: errorOrgs, refetch: refetchOrgs } = useMyOrganizations();
@@ -308,7 +311,7 @@ export default function OrganizacionScreen() {
     );
   }
 
-  const horseLimit = org.horse_limit;
+  const horseLimit = conPlanes ? org.horse_limit : null;
   const pct = horseLimit ? Math.min(org.horse_count / horseLimit, 1) : 0;
   const ownerEmail = org.members.find((m) => m.user_id === org.owner_id)?.user.email;
 
@@ -355,7 +358,7 @@ export default function OrganizacionScreen() {
       >
         {header}
 
-        {/* Identidad + plan + cupo */}
+        {/* Identidad + plan (con cobros) + caballos */}
         <View style={[s.hero, { backgroundColor: c.surface }]}>
           <View style={s.heroTop}>
             <IconTile color={c.brand} size={76} radius={18}><Home size={36} color={c.onBrand} strokeWidth={2.2} /></IconTile>
@@ -363,14 +366,18 @@ export default function OrganizacionScreen() {
             {ownerEmail ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>{ownerEmail}</Text> : null}
           </View>
           <Separator />
-          <Row
-            title="Plan"
-            value={PLAN_LABELS[org.plan] ?? org.plan}
-            left={<IconTile color={c.brand}><Crown size={17} color={c.onBrand} strokeWidth={2.4} /></IconTile>}
-            chevron
-            onPress={() => nav.push(router, Routes.miPlan)}
-          />
-          <Separator indent={58} />
+          {conPlanes ? (
+            <>
+              <Row
+                title="Plan"
+                value={PLAN_LABELS[org.plan] ?? org.plan}
+                left={<IconTile color={c.brand}><Crown size={17} color={c.onBrand} strokeWidth={2.4} /></IconTile>}
+                chevron
+                onPress={() => nav.push(router, Routes.miPlan)}
+              />
+              <Separator indent={58} />
+            </>
+          ) : null}
           <View style={s.cupo}>
             <View style={s.cupoTop}>
               <IconTile color={c.sys.purple}><HorseGlyph size={18} color="#FFFFFF" /></IconTile>

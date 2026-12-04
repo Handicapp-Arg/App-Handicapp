@@ -13,6 +13,27 @@ export interface PlanStatus {
   label: string;
   features: string[];
   price_ars: number;
+  /**
+   * Interruptor `COBROS_ACTIVOS` del backend. Apagado (v1): no hay cobros ni
+   * límites, y la app no muestra nada de planes (Mi plan, precios, límites,
+   * badges). Al prenderlo vuelve todo sin tocar código.
+   */
+  cobros_activos?: boolean;
+}
+
+/** ¿Se muestran los planes? Mientras carga o si el backend no lo informa: no. */
+export function cobrosActivos(plan: PlanStatus | null | undefined): boolean {
+  return plan?.cobros_activos === true;
+}
+
+/**
+ * ¿El usuario tiene esta función paga? Con cobros apagados el backend habilita
+ * todas; prendidos, depende del plan.
+ */
+export function tieneFeature(plan: PlanStatus | null | undefined, feature: PlanFeature): boolean {
+  if (!plan) return false;
+  if (!cobrosActivos(plan)) return true;
+  return plan.features.includes(feature);
 }
 
 export interface Plan {

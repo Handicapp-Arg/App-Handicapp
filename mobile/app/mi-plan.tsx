@@ -3,13 +3,13 @@ import type { ComponentType } from 'react';
 import {
   ScrollView, View, Text, StyleSheet, ActivityIndicator, Pressable, Linking, Image,
 } from 'react-native';
+import { Redirect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated from 'react-native-reanimated';
 import {
   Check, Rocket, Zap, Crown, Building2, Lock, ArrowRight,
   BarChart3, ClipboardPlus, Sprout,
 } from 'lucide-react-native';
-import { WhatsappLogo } from '../components/icons/WhatsappLogo';
 import { PaymentMethods } from '../components/PaymentMethods';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { Skeleton } from '../components/Skeleton';
@@ -23,7 +23,7 @@ import { entradaFila } from '../styles/motion';
 import { Routes } from '../lib/routes';
 import { formatMoney } from '../lib/currency';
 import {
-  usePlanStatus, usePlanCatalog, useSubscribe, type Plan, type PlanRoleTarget,
+  usePlanStatus, usePlanCatalog, useSubscribe, cobrosActivos, type Plan, type PlanRoleTarget,
 } from '../hooks/use-plan';
 import { FormSheet } from '../components/FormSheet';
 import { vence } from '../lib/fechas';
@@ -42,12 +42,17 @@ function errMessage(err: unknown, fallback: string): string {
 const SALES_MAILTO = 'mailto:ventas@handicapp.com?subject=Consulta%20plan%20Enterprise';
 
 const FEATURE_LABELS: Record<string, string> = {
-  whatsapp: 'WhatsApp',
   libreta_digital: 'Libreta digital',
   reportes: 'Reportes',
   reproductivo: 'Módulo reproductivo',
 };
 const featureLabel = (key: string) => FEATURE_LABELS[key] ?? key;
+
+/**
+ * Features que la app muestra. Los avisos por WhatsApp no están en la v1: el
+ * catálogo del back puede traer la clave, pero acá no se promete.
+ */
+const visibles = (features: string[]) => features.filter((f) => f !== 'whatsapp');
 
 function roleTargetFor(role?: string): PlanRoleTarget {
   if (role === 'veterinario') return 'veterinario';
@@ -121,7 +126,6 @@ function tierMetaOf(kind: TierKind, c: ThemeColors): TierMeta {
 
 /**
  * Glyph con SIGNIFICADO por feature (lucide), en el color de acento del tier.
- * WhatsApp NO pasa por acá: usa su logo real (verde) — se resuelve aparte.
  */
 function FeatureGlyph({
   featureKey, accent, size = 11,
@@ -147,13 +151,9 @@ function FeatureRow({
 }) {
   return (
     <View style={s.featRow}>
-      {featureKey === 'whatsapp' ? (
-        <WhatsappLogo size={18} />
-      ) : (
-        <View style={[s.featCheck, { backgroundColor: soft }]}>
-          <FeatureGlyph featureKey={featureKey} accent={accent} />
-        </View>
-      )}
+      <View style={[s.featCheck, { backgroundColor: soft }]}>
+        <FeatureGlyph featureKey={featureKey} accent={accent} />
+      </View>
       <Text style={[s.featRowText, { color: textColor }]}>{label}</Text>
     </View>
   );
@@ -216,14 +216,14 @@ function PlanCardInner({
         {staffLabel && (
           <FeatureRow label={staffLabel} accent={accent} soft={soft} textColor={c.textMuted} s={s} />
         )}
-        {plan.features.slice(0, 3).map((f) => (
+        {visibles(plan.features).slice(0, 3).map((f) => (
           <FeatureRow
             key={f} label={featureLabel(f)} featureKey={f}
             accent={accent} soft={soft} textColor={c.textMuted} s={s}
           />
         ))}
-        {plan.features.length > 3 && (
-          <Text style={s.masBeneficios}>y {plan.features.length - 3} beneficios más</Text>
+        {visibles(plan.features).length > 3 && (
+          <Text style={s.masBeneficios}>y {visibles(plan.features).length - 3} beneficios más</Text>
         )}
       </View>
 
@@ -303,7 +303,7 @@ function CheckoutSheet({
   const bullets: { label: string; key?: string }[] = plan ? [
     { label: plan.horse_limit == null ? 'Caballos ilimitados' : `Hasta ${plan.horse_limit} caballos` },
     ...(plan.staff_limit != null && plan.staff_limit > 0 ? [{ label: `Hasta ${plan.staff_limit} en el equipo` }] : []),
-    ...plan.features.slice(0, 2).map((f) => ({ label: featureLabel(f), key: f })),
+    ...visibles(plan.features).slice(0, 2).map((f) => ({ label: featureLabel(f), key: f })),
   ] : [];
 
   const handlePay = async () => {
@@ -402,7 +402,18 @@ function CheckoutSheet({
  * PANTALLA
  * ───────────────────────────────────────────────────────────── */
 
+/**
+ * Con los cobros apagados (`cobros_activos`, v1) Mi plan no existe: quien
+ * llegue por un enlace viejo vuelve al inicio. Prendidos, la pantalla de siempre.
+ */
 export default function MiPlanScreen() {
+  const { data: status, isLoading } = usePlanStatus();
+  if (isLoading) return null;
+  if (!cobrosActivos(status)) return <Redirect href={Routes.tabsHome as never} />;
+  return <MiPlanContenido />;
+}
+
+function MiPlanContenido() {
   const { user } = useAuth();
   const pie = usePieConBarra();
   const { c } = useTheme();
@@ -507,7 +518,7 @@ export default function MiPlanScreen() {
             {staffLimit != null && staffLimit > 0 ? (
               <Row left={<Tilde c={c} />} title={`Hasta ${staffLimit} en el equipo`} />
             ) : null}
-            {status.features.map((f) => (
+            {visibles(status.features).map((f) => (
               <Row key={f} left={<Tilde c={c} />} title={featureLabel(f)} />
             ))}
           </Section>
