@@ -11,7 +11,6 @@ import { useNotifications, type NotificationItem } from '../lib/notifications';
 import { hora, rotuloDia } from '../lib/fechas';
 import { haptic } from '../lib/haptics';
 import { Routes, nav } from '../lib/routes';
-import { featureActiva } from '../lib/features';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { colors } from '../lib/colors';
 import { usePieConBarra } from '../lib/barra';
@@ -25,7 +24,6 @@ import { useToast } from '../components/Toast';
 import { Section, Button, IconTile, ios, ui } from '../components/ui';
 import { PressableScale } from '../components/PressableScale';
 import { useAcceptInvitation } from '../hooks/use-organizations';
-import { useAcceptBoardingRequest, useRejectBoardingRequest } from '../hooks/use-boarding-requests';
 
 /** Foto del caballo / iniciales del actor. */
 const AVATAR = 44;
@@ -82,10 +80,10 @@ function accionesDe(n: NotificationItem): Array<{ accion: Accion; label: string;
       { accion: 'agendar', label: 'Agendar turno', kind: 'gray' },
     ];
   }
-  if ((n.type === 'invitation_received' || n.type === 'boarding_request') && n.ref_id) {
+  if (n.type === 'invitation_received' && n.ref_id) {
     return [
       { accion: 'aceptar', label: 'Aceptar', kind: 'primary' },
-      { accion: 'rechazar', label: n.type === 'boarding_request' ? 'Rechazar' : 'Ahora no', kind: 'gray' },
+      { accion: 'rechazar', label: 'Ahora no', kind: 'gray' },
     ];
   }
   // Aprobar un pedido de ingreso necesita la caballeriza y el rol a asignar,
@@ -245,8 +243,6 @@ export default function NotificacionesScreen() {
   const { notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne } = useNotifications();
   const { c } = useTheme();
   const aceptarInvitacion = useAcceptInvitation();
-  const aceptarPension = useAcceptBoardingRequest();
-  const rechazarPension = useRejectBoardingRequest();
 
   // El badge del ícono NO se limpia al abrir la pantalla: sigue al total sin
   // leer (efecto en `lib/notifications`) y baja solo cuando algo se marca leído.
@@ -264,12 +260,10 @@ export default function NotificacionesScreen() {
   const handlePress = useCallback((a: Aviso) => {
     const n = a.item;
     if (a.sinLeer) marcarAviso(a);
-    // Remates y solicitudes están "próximamente": con el flag apagado el
-    // aviso no lleva a ninguna parte (se queda marcado como leído).
-    if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid'].includes(n.type)) {
-      if (featureActiva('remates')) nav.push(router, Routes.remates);
-    } else if (n.type === 'boarding_request') {
-      if (featureActiva('solicitudes')) nav.push(router, Routes.solicitudes);
+    // Remates y solicitudes de pensión no están en la v1: esos avisos viejos
+    // no llevan a ninguna parte (se quedan marcados como leídos).
+    if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid', 'boarding_request'].includes(n.type)) {
+      return;
     } else if (n.type === 'appointment_reminder' && n.ref_id) {
       nav.push(router, Routes.agendaEditar(n.ref_id));
     } else if (['join_request', 'join_approved', 'join_rejected', 'invitation_accepted'].includes(n.type)) {
@@ -318,14 +312,6 @@ export default function NotificacionesScreen() {
           await aceptarInvitacion.mutateAsync(n.ref_id);
           toast.success('Te sumaste a la caballeriza');
         }
-      } else if (n.type === 'boarding_request') {
-        if (accion === 'aceptar') {
-          await aceptarPension.mutateAsync(n.ref_id);
-          toast.success('Solicitud aceptada');
-        } else {
-          await rechazarPension.mutateAsync(n.ref_id);
-          toast.info('Solicitud rechazada');
-        }
       }
       haptic.success();
       marcarAviso(a);
@@ -333,7 +319,7 @@ export default function NotificacionesScreen() {
       haptic.error();
       toast.error('No se pudo resolver el aviso. Probá de nuevo.');
     }
-  }, [marcarAviso, router, toast, aceptarInvitacion, aceptarPension, rechazarPension]);
+  }, [marcarAviso, router, toast, aceptarInvitacion]);
 
   const marcarTodos = useCallback(() => { haptic.success(); void markAllRead(); }, [markAllRead]);
   const derecha = useMemo(

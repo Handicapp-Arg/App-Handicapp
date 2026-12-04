@@ -29,29 +29,17 @@ export const Routes = {
   authRegistro:        '/(auth)/registro',
   organizacion:        '/organizacion',
   unirme:              '/unirme',
-  directorio:          '/directorio',
   contratos:           '/contratos',
   contratoNuevo:       '/contratos/nuevo',
   contrato:            (id: string) => `/contratos/${id}`,
   contratoFirmar:      (id: string) => `/contratos/${id}/firmar`,
-  solicitudes:         '/solicitudes',
   notificaciones:      '/notificaciones',
   notificacionesConfig: '/notificaciones-config',
   notificacionesConfigRol: (rol: string) => `/notificaciones-config/${rol}`,
   superadmin:          '/superadmin',
-  /**
-   * Muro, remates, directorio y solicitudes están "próximamente"
-   * (`lib/features.ts`): sus rutas existen, pero apagadas muestran
-   * `Proximamente`. Nadie debe navegar acá sin preguntar `featureActiva`.
-   */
-  muro:                '/muro',
-  muroNuevo:           '/muro/nuevo',
   mas:                 '/mas',
   miPlan:              '/mi-plan',
   reportes:            '/reportes',
-  remates:             '/remates',
-  remateCrear:         '/remates/crear',
-  remate:              (id: string) => `/remates/${id}`,
   invitacion:          (token: string) => `/invitacion/${token}`,
   caballo:             (id: string) => `/(tabs)/caballos/${id}`,
   caballoNuevo:        '/(tabs)/caballos/nuevo',

@@ -175,25 +175,6 @@ export function ReportSkeleton() {
   );
 }
 
-/** Skeleton para una publicación del muro */
-export function PostSkeleton() {
-  const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
-  return (
-    <View style={s.post}>
-      <View style={s.postHead}>
-        <Skeleton width={40} height={40} borderRadius={radius.full} />
-        <View style={{ gap: 6 }}>
-          <Skeleton height={13} width={120} />
-          <Skeleton height={10} width={70} />
-        </View>
-      </View>
-      <Skeleton height={12} width="92%" style={{ marginTop: 12 }} />
-      <Skeleton height={12} width="70%" style={{ marginTop: 6 }} />
-    </View>
-  );
-}
-
 type Styles = ReturnType<typeof makeStyles>;
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
@@ -204,7 +185,6 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   },
   eventRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: c.surface, marginBottom: 2 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: c.surface, marginBottom: 8, borderRadius: radius.lg },
-  post: { backgroundColor: c.surface, borderRadius: radius.xl, padding: 16, marginHorizontal: 16, marginBottom: 12 },
   postHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   statsRow: { flexDirection: 'row', gap: 12 },
   homePad: { padding: 16, gap: 0 },

@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import QRCode from 'react-native-qrcode-svg';
 import {
   Pencil, MoreHorizontal, ArrowLeftRight, Share as ShareIcon, QrCode, Camera,
-  DollarSign, CalendarPlus, Megaphone, Trash2, Copy,
+  DollarSign, CalendarPlus, Trash2, Copy,
 } from 'lucide-react-native';
 
 import type { Horse } from '../../../packages/shared/src';
@@ -17,7 +17,6 @@ import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
-import { featureActiva } from '../../lib/features';
 import { edadEnAnios } from '../../lib/fechas';
 import { colors } from '../../lib/colors';
 import { useToast } from '../Toast';
@@ -174,11 +173,6 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
       Icon: CalendarPlus,
       onPress: () => nav.push(router, `${Routes.tabsAgenda}/nuevo`),
     },
-    ...(featureActiva('remates') && (user?.role === 'propietario' || can('auctions', 'create')) ? [{
-      label: 'Publicar en venta',
-      Icon: Megaphone,
-      onPress: () => nav.push(router, `${Routes.remateCrear}?horse=${horse.id}`),
-    }] : []),
     ...(can('horses', 'delete') ? [{ label: 'Eliminar caballo', Icon: Trash2, destructiva: true, onPress: eliminar }] : []),
   ];
   // El menú solo aparece para quien gestiona el caballo: al jinete y al peón

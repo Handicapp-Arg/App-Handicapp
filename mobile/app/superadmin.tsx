@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Bell, Building2, ChevronRight, IdCard, Users, CalendarPlus } from 'lucide-react-native';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
@@ -8,7 +8,6 @@ import { ErrorState } from '../components/ErrorState';
 import { Skeleton } from '../components/Skeleton';
 import { Avatar } from '../components/Avatar';
 import { ActionSheet } from '../components/ActionSheet';
-import { Proximamente } from '../components/Proximamente';
 import { Anillos } from '../components/gestion/Anillos';
 import { Card, Section, SectionTitle, Row, IconTile, ProgressBar, HorseGlyph, ios, ui } from '../components/ui';
 import { PLAN_ORG_LABEL, PLANES_ORG, orgVencida } from '../components/gestion/admin';
@@ -24,10 +23,10 @@ import {
   type OrgPlan, type PendingLicense,
 } from '../hooks/use-superadmin';
 
-// La ruta suelta `/superadmin` no tiene puerta en el móvil para otros roles:
-// el panel del superadmin vive en las pestañas de `(admin)`.
+// La ruta suelta `/superadmin` no tiene puerta en el móvil: el panel del
+// superadmin vive en las pestañas de `(admin)`. Quien llegue acá vuelve al inicio.
 export default function SuperAdminScreen() {
-  return <Proximamente texto="Esto se gestiona desde la web." />;
+  return <Redirect href={Routes.tabsHome as never} />;
 }
 
 /** Color de cada plan en la barra de ingresos (de más a menos caro). */
