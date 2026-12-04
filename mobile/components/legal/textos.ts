@@ -15,7 +15,7 @@ export const CORREO_LEGAL = 'hola@intellix.com.ar';
 const terminos: DocLegal = {
   barra: 'Términos',
   titulo: 'Términos y condiciones de uso',
-  actualizado: '2 de diciembre de 2026',
+  actualizado: '4 de diciembre de 2026',
   secciones: [
     {
       titulo: '1. Quiénes somos',
@@ -28,7 +28,7 @@ const terminos: DocLegal = {
       titulo: '2. Objeto del servicio',
       bloques: [
         { p: 'HandicApp es una herramienta de gestión equina: permite registrar caballos, su historial sanitario, eventos, agenda, entrenamientos, rutinas, contratos y facturación, y coordinar el trabajo entre propietarios, caballerizas, veterinarios y su equipo.' },
-        { p: 'Podemos agregar, cambiar o discontinuar funciones. Algunas secciones pueden estar marcadas como “próximamente” y no forman parte del servicio hasta que se habiliten.' },
+        { p: 'Podemos agregar, cambiar o discontinuar funciones.' },
       ],
     },
     {
@@ -69,10 +69,9 @@ const terminos: DocLegal = {
       bloques: [
         {
           ul: [
-            'Hay un plan gratuito con límites y planes pagos con más capacidad y funciones. Los precios vigentes se muestran en la app.',
-            'Los planes pagos se cobran por suscripción a través de Mercado Pago, que procesa los datos de pago. HandicApp no guarda datos de tarjetas.',
-            'Podés cancelar la suscripción cuando quieras; la cancelación rige para el período siguiente.',
-            'Podemos actualizar precios avisando con anticipación razonable. Si no estás de acuerdo, podés cancelar antes de que rijan.',
+            'Hoy HandicApp se usa sin costo. Si más adelante sumamos planes pagos, te vamos a avisar con anticipación razonable y los precios se van a mostrar en la app antes de cobrar nada.',
+            'Los planes pagos se cobrarían por suscripción a través de Mercado Pago, que procesa los datos de pago. HandicApp no guarda datos de tarjetas.',
+            'Podrías cancelar la suscripción cuando quieras; la cancelación regiría para el período siguiente.',
             'Las facturas que una caballeriza emite a sus clientes dentro de la app son responsabilidad de quien las emite.',
           ],
         },
@@ -120,7 +119,7 @@ const terminos: DocLegal = {
 const privacidad: DocLegal = {
   barra: 'Privacidad',
   titulo: 'Política de privacidad',
-  actualizado: '2 de diciembre de 2026',
+  actualizado: '4 de diciembre de 2026',
   secciones: [
     {
       titulo: '1. Quiénes somos',
@@ -134,7 +133,7 @@ const privacidad: DocLegal = {
       bloques: [
         {
           ul: [
-            '**Datos de cuenta:** nombre, correo electrónico, contraseña (cifrada), rol y, opcionalmente, teléfono y preferencia de contacto por WhatsApp.',
+            '**Datos de cuenta:** nombre, correo electrónico, contraseña (cifrada), rol y, opcionalmente, teléfono.',
             '**Perfil:** foto de avatar, foto de portada y, en el caso de veterinarios, número de matrícula y provincia.',
             '**Datos de tus caballos:** nombre, raza, sexo, fecha de nacimiento, pelaje, número de registro/microchip, pedigrí y documentación asociada.',
             '**Registros operativos:** eventos de salud, gastos, entrenamientos, tareas, rutinas diarias, notas y fotos de actividad.',
@@ -152,8 +151,8 @@ const privacidad: DocLegal = {
           ul: [
             'Brindar el servicio: gestionar tus caballos, eventos, agenda, contratos y la operación de la caballeriza.',
             'Autenticarte y mantener tu sesión de forma segura.',
-            'Enviarte avisos y recordatorios (por ejemplo, vencimientos sanitarios) por la app, por correo o por WhatsApp si lo activás.',
-            'Procesar suscripciones y pagos.',
+            'Enviarte avisos y recordatorios (por ejemplo, vencimientos sanitarios) por la app y por correo.',
+            'Procesar suscripciones y pagos, si en el futuro hay planes pagos.',
             'Mejorar la aplicación y prevenir fraudes o abusos.',
           ],
         },
@@ -173,8 +172,7 @@ const privacidad: DocLegal = {
           ul: [
             '**Cloudinary** — almacenamiento de imágenes, documentos y firmas.',
             '**Resend** — envío de correos electrónicos (verificación, recuperación de contraseña, avisos).',
-            '**Meta (WhatsApp Cloud API)** — recordatorios por WhatsApp, solo si los activás.',
-            '**Mercado Pago** — pagos y suscripciones. Los datos de tu tarjeta los maneja Mercado Pago; HandicApp no los almacena.',
+            '**Mercado Pago** — pagos y suscripciones, si en el futuro hay planes pagos. Los datos de tu tarjeta los maneja Mercado Pago; HandicApp no los almacena.',
             '**Expo** — envío de notificaciones push a la aplicación móvil.',
             '**Sentry** — diagnóstico de errores de la aplicación.',
             '**Hosting** — los servidores y la base de datos de HandicApp están alojados en Argentina.',

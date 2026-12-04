@@ -1,14 +1,13 @@
 import { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator } from 'react-native';
-import { MessageCircle } from 'lucide-react-native';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { useToast } from '../../../components/Toast';
 import { ScreenHeader, HeaderButton } from '../../../components/ScreenHeader';
-import { Section, Row, IconTile, Toggle, ios, ui } from '../../../components/ui';
+import { Section, ios, ui } from '../../../components/ui';
 
-/** Teléfono y aviso por WhatsApp — pantalla empujada, como Ajustes de iOS. */
+/** Teléfono de contacto — pantalla empujada, como Ajustes de iOS. */
 export default function ContactoScreen() {
   const { user, updateProfile } = useAuth();
   const { c } = useTheme();
@@ -16,9 +15,7 @@ export default function ContactoScreen() {
   const toast = useToast();
 
   const [phone, setPhone] = useState(user?.phone ?? '');
-  const [optIn, setOptIn] = useState(!!user?.whatsapp_opt_in);
   const [savingPhone, setSavingPhone] = useState(false);
-  const [togglingOptIn, setTogglingOptIn] = useState(false);
 
   const phoneDirty = phone.trim() !== (user?.phone ?? '');
 
@@ -34,19 +31,6 @@ export default function ContactoScreen() {
       toast.error('No se pudo guardar el teléfono. Intentá de nuevo.');
     } finally {
       setSavingPhone(false);
-    }
-  };
-
-  const handleToggle = async (next: boolean) => {
-    setOptIn(next);
-    setTogglingOptIn(true);
-    try {
-      await updateProfile({ whatsapp_opt_in: next });
-    } catch {
-      setOptIn(!next); // revertir en caso de error
-      toast.error('No se pudo actualizar la preferencia. Intentá de nuevo.');
-    } finally {
-      setTogglingOptIn(false);
     }
   };
 
@@ -69,7 +53,7 @@ export default function ContactoScreen() {
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
     >
-      <ScreenHeader title="Contacto y avisos" right={guardar} />
+      <ScreenHeader title="Teléfono" right={guardar} />
 
       <Section header="Teléfono" footer="Formato internacional, con código de país.">
         <View style={s.campoFila}>
@@ -88,17 +72,6 @@ export default function ContactoScreen() {
             accessibilityLabel="Teléfono celular"
           />
         </View>
-      </Section>
-
-      {/* Solo WhatsApp: es el único canal que el perfil guarda hoy
-          (`whatsapp_opt_in`). Push se maneja en Notificaciones. */}
-      <Section header="Avisos" footer="Vencimientos y turnos. Según tu plan." separatorIndent={58}>
-        <Row
-          title="WhatsApp"
-          subtitle="Recordatorios a tu celular"
-          left={<IconTile color={c.sys.green}><MessageCircle size={18} color="#FFFFFF" strokeWidth={2.2} /></IconTile>}
-          right={<Toggle value={optIn} onValueChange={handleToggle} disabled={togglingOptIn} />}
-        />
       </Section>
     </ScrollView>
   );

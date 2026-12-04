@@ -17,7 +17,7 @@ import { Routes, nav } from '../../../lib/routes';
 
 /**
  * Color de avatar. No hay subida de foto de perfil en el back
- * (`updateProfile` acepta name/email/phone/avatar_color/whatsapp_opt_in),
+ * (`updateProfile` acepta name/email/phone/avatar_color),
  * así que lo que se elige es el COLOR, que sí existe.
  */
 function AvatarColorSection({ user, c, s }: {
