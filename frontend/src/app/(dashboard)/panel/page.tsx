@@ -1,6 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { rutaDeInicio } from '@/lib/navegacion';
 import { useAuth } from '@/lib/auth-context';
 import { useDashboard, useHoy } from '@/hooks/use-dashboard';
 import type { DashboardData } from '@/hooks/use-dashboard';
@@ -156,8 +159,16 @@ export default function PanelPage() {
   const { user } = useAuth();
   const { data: dashboard } = useDashboard();
   const { data: hoy, isLoading, isError, refetch } = useHoy();
+  const router = useRouter();
+  // Jinete y peón (modo de campo) no tienen "Hoy": su inicio es Caballos.
+  const inicio = rutaDeInicio(user?.role);
+  useEffect(() => {
+    if (inicio !== '/panel') router.replace(inicio);
+  }, [inicio, router]);
 
   const subtitulo = hoyLargo();
+
+  if (inicio !== '/panel') return null;
 
   if (isLoading) {
     return (

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useCobrosActivos } from '@/hooks/use-plan';
 import {
   useAdminUsers, useAdminStats, useAdminPlanUsers, useAdminSetPlan,
   type AdminPlanUser,
@@ -123,6 +124,8 @@ function TileRedondo({ children }: { children: React.ReactNode }) {
 function AdminMetrics() {
   const { data: basic } = useAdminStats();
   const { data: rawSa } = useSuperAdminMetrics();
+  // Sin cobros, el ingreso mensual mostraría precios de lista que nadie paga.
+  const cobros = useCobrosActivos();
   // Solo se muestran las métricas si llegaron completas (evita "undefined" en pantalla).
   const sa = rawSa && typeof rawSa.total_organizations === 'number' ? rawSa : undefined;
 
@@ -133,16 +136,20 @@ function AdminMetrics() {
     <div className="grid gap-3 lg:grid-cols-2">
       {/* Ingreso mensual */}
       <div className="rounded-[26px] bg-surface p-4 sm:p-5">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-[15px] font-semibold text-label-2">Ingreso mensual</p>
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-sys-green-text">
-            <span className="h-1.5 w-1.5 rounded-full bg-[var(--sys-green)]" aria-hidden /> MRR activo
-          </span>
-        </div>
-        <p className="big-number mt-2 text-label">{sa ? formatARS(sa.mrr_ars) : '—'}</p>
-        {sa && <p className="mt-1 text-[13px] text-label-2">Anual (ARR) {formatARS(sa.arr_ars)}</p>}
+        {cobros && (
+          <>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-[15px] font-semibold text-label-2">Ingreso mensual</p>
+              <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-sys-green-text">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--sys-green)]" aria-hidden /> MRR activo
+              </span>
+            </div>
+            <p className="big-number mt-2 text-label">{sa ? formatARS(sa.mrr_ars) : '—'}</p>
+            {sa && <p className="mt-1 text-[13px] text-label-2">Anual (ARR) {formatARS(sa.arr_ars)}</p>}
+          </>
+        )}
         {sa && (
-          <div className="mt-4 space-y-2.5">
+          <div className={cobros ? 'mt-4 space-y-2.5' : 'space-y-2.5'}>
             <p className="text-[13px] font-semibold text-label-2">Organizaciones por plan</p>
             {planes.map((p) => {
               const n = sa.by_plan?.[p] ?? 0;
