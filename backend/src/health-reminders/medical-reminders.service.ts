@@ -147,7 +147,7 @@ export class MedicalRemindersService {
 }
 
 /** Prefijo del tema "vacunas o tratamientos que vencen esta semana". */
-export const TEMA_VENCIMIENTO = 'vencimiento:';
+const TEMA_VENCIMIENTO = 'vencimiento:';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 

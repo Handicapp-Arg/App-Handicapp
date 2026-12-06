@@ -1,6 +1,6 @@
 import { PerfilPublicoInterceptor } from '../common/interceptors/perfil-publico.interceptor';
 import {
-  Controller, Get, Post, Patch, Delete, Body, Param,
+  Controller, Get, Post, Patch, Body, Param,
   Query, UseGuards, ParseUUIDPipe, HttpCode, HttpStatus,
   ForbiddenException, UseInterceptors,
 } from '@nestjs/common';

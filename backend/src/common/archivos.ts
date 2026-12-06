@@ -20,7 +20,7 @@ function filtro(permitido: (mime: string) => boolean, mensaje: string) {
 }
 
 export const esImagen = (mime: string) => IMAGENES.test(mime);
-export const esImagenOPdf = (mime: string) =>
+const esImagenOPdf = (mime: string) =>
   IMAGENES.test(mime) || PDF.test(mime);
 
 export const soloImagenes = filtro(

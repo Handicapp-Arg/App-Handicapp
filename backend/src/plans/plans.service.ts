@@ -16,7 +16,7 @@ export const PLAN_LIMITS: Record<OrganizationPlan, { horses: number | null; labe
   enterprise: { horses: null, label: 'Enterprise' },
 };
 
-export const INDIVIDUAL_PLAN_LIMITS = {
+const INDIVIDUAL_PLAN_LIMITS = {
   free: { horses: 3, label: 'Gratis' },
   pro:  { horses: null, label: 'Pro' },
 };

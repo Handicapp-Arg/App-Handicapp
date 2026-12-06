@@ -179,7 +179,6 @@ export class BillingService {
 
     const dark = rgb(0.06, 0.12, 0.24); // #0f1f3d
     const gray = rgb(0.42, 0.45, 0.50);
-    const lightGray = rgb(0.96, 0.97, 0.98);
     const white = rgb(1, 1, 1);
 
     // Header background

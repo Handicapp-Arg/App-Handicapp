@@ -8,7 +8,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, IsNull, QueryFailedError } from 'typeorm';
+import { Repository, IsNull, QueryFailedError } from 'typeorm';
 import { Horse } from './horse.entity';
 import { HorseUser } from './horse-user.entity';
 import { HorseMovement, MovementType } from './horse-movement.entity';
@@ -238,7 +238,7 @@ export class HorsesService implements OnModuleInit {
   /**
    * Adjunta a cada caballo el vencimiento sanitario que hay que atender.
    *
-   * Replica el criterio de la libreta (`MedicalService.getHealthBook`) y no
+   * Replica el criterio de la libreta (`MedicalService.libretaDe`) y no
    * otro: por cada enfermedad oficial se mira su ÚLTIMO registro por fecha, y
    * de todas ellas gana la que está peor.
    *
@@ -424,7 +424,6 @@ export class HorsesService implements OnModuleInit {
       await this.horseUserRepository.save(prevOwnerEntry);
     }
 
-    const prevOwnerId = horse.owner_id;
     horse.owner_id = dto.new_owner_id;
     const saved = await this.horseRepository.save(horse);
     await this.syncHorseUsers(saved);

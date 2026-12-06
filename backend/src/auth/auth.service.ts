@@ -4,7 +4,6 @@ import {
   UnauthorizedException,
   ForbiddenException,
   BadRequestException,
-  NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -418,33 +417,6 @@ export class AuthService {
           ? (horseMap.get(u.id) ?? 0)
           : (estMap.get(u.id) ?? 0),
     }));
-
-    return { data, total, page, limit };
-  }
-
-  async getAdminHorses(query: AdminQueryDto) {
-    const { search, page = 1, limit = 10 } = query;
-
-    const qb = this.userRepository.manager
-      .getRepository(Horse)
-      .createQueryBuilder('h')
-      .leftJoinAndSelect('h.owner', 'owner')
-      .leftJoinAndSelect('h.establishment', 'establishment');
-
-    if (search) {
-      qb.where(
-        '(h.name ILIKE :s OR owner.name ILIKE :s OR establishment.name ILIKE :s)',
-        { s: `%${search}%` },
-      );
-    }
-
-    qb.orderBy('h.created_at', 'DESC');
-
-    const total = await qb.getCount();
-    const data = await qb
-      .skip((page - 1) * limit)
-      .take(limit)
-      .getMany();
 
     return { data, total, page, limit };
   }

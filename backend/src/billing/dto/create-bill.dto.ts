@@ -1,7 +1,7 @@
 import { IsUUID, IsInt, IsArray, IsString, IsNumber, Min, Max, ValidateNested, IsOptional, IsIn, IsNotEmpty, ArrayMinSize } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
-export class BillItemDto {
+class BillItemDto {
   @IsString()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsNotEmpty({ message: 'Cada ítem necesita una descripción' })

@@ -22,11 +22,6 @@ export class AgendaController {
     return this.agendaService.findByUser(user, upcoming === 'true');
   }
 
-  @Get('horse/:horseId')
-  findByHorse(@Param('horseId') horseId: string, @GetUser() user: User) {
-    return this.agendaService.findByHorse(horseId, user);
-  }
-
   @Post()
   create(@Body(ValidationPipe) dto: CreateAppointmentDto, @GetUser() user: User) {
     return this.agendaService.create(dto, user);
