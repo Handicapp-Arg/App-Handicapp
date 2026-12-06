@@ -406,6 +406,12 @@ const Cabeza = memo(function Cabeza({
             <CountBadge count={unread} style={st.badge} />
           </View>
         )}
+        {/* Agregar caballo siempre a mano para quien puede (propietario y establecimiento). */}
+        {(variante === 'propietario' || variante === 'establecimiento') && puedeCrear ? (
+          <GlassButton onPress={onCrear} accessibilityLabel="Agregar caballo">
+            <Plus size={22} color={c.brand} strokeWidth={2.6} />
+          </GlassButton>
+        ) : null}
         {variante === 'propietario' ? (
           <Pressable
             onPress={() => { haptic.selection(); router.navigate('/(tabs)/perfil' as never); }}
@@ -415,10 +421,6 @@ const Cabeza = memo(function Cabeza({
           >
             <Avatar name={user?.name} avatarColor={user?.avatar_color} size={44} />
           </Pressable>
-        ) : variante === 'establecimiento' && puedeCrear ? (
-          <GlassButton onPress={onCrear} accessibilityLabel="Agregar caballo">
-            <Plus size={22} color={c.brand} strokeWidth={2.6} />
-          </GlassButton>
         ) : null}
       </View>
 
@@ -602,13 +604,13 @@ function CaballosScreen() {
       titulo="Caballos"
       subtitulo={subtitulo}
       filtros={filtros}
-      puedeCrear={puedeCrear}
+      puedeCrear={puedeCrear && !enLimite}
       onCrear={irANuevo}
       vista={vista}
       setVista={setVista}
       c={c}
     />
-  ), [variante, subtitulo, filtros, puedeCrear, irANuevo, vista, c]);
+  ), [variante, subtitulo, filtros, puedeCrear, enLimite, irANuevo, vista, c]);
 
   const renderItem = useCallback(({ item }: { item: Item }) => {
     if (item.tipo === 'card') {
