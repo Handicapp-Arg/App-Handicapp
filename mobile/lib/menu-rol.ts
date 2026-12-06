@@ -48,6 +48,14 @@ const SECCIONES_POR_ROL: Record<string, readonly Seccion[]> = {
   encargado: ['supervision', 'eventos', 'avisos', 'escanear'],
 };
 
+/**
+ * Solo el rol, sin mirar el plan: si la sección existe para ese rol. Para
+ * cerrarle la puerta a quien llega por un enlace a una pantalla de otro rol.
+ */
+export function rolVe(rol: string | undefined | null, seccion: Seccion): boolean {
+  return !!rol && (SECCIONES_POR_ROL[rol]?.includes(seccion) ?? false);
+}
+
 /** `plan` = el estado del plan del usuario (usePlanStatus). */
 export function puedeVer(
   rol: string | undefined | null,

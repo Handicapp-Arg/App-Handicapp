@@ -32,6 +32,7 @@ import {
 } from '../lib/identificacion';
 import { mensajeDelServidor } from '../lib/errores';
 import { usePlanStatus, cobrosActivos } from '../hooks/use-plan';
+import { SoloParaRol } from '../components/SoloParaRol';
 
 /** RENSPA de la caballeriza: lo ven todos, lo edita el admin. */
 function RenspaSection({ orgId, renspa, editable }: { orgId: string; renspa: string | null; editable: boolean }) {
@@ -238,6 +239,10 @@ function ApproveJoinModal({
 }
 
 export default function OrganizacionScreen() {
+  return <SoloParaRol seccion="organizacion"><OrganizacionPantalla /></SoloParaRol>;
+}
+
+function OrganizacionPantalla() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();

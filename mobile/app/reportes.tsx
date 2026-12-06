@@ -19,6 +19,7 @@ import { Avatar } from '../components/Avatar';
 import { formatMoney } from '../lib/currency';
 import { fechaHumana, hora, vence } from '../lib/fechas';
 import { Section, Row, Card, IconTile, SectionTitle, ProgressBar, Button, ios, ui } from '../components/ui';
+import { SoloParaRol } from '../components/SoloParaRol';
 
 const CATEGORY_LABELS: Record<string, string> = {
   alimentacion: 'Alimentación',
@@ -264,7 +265,9 @@ function NoPlanState({ c }: { c: ThemeColors }) {
   return (
     <View style={st.noPlan}>
       <BarChart3 size={48} color={c.textFaint} strokeWidth={1.8} />
-      <Text style={[ios.title3, { color: c.text, textAlign: 'center' }]}>Tu plan no incluye reportes</Text>
+      <Text style={[ios.title3, { color: c.text, textAlign: 'center' }]}>
+        {VENDE_PLANES ? 'Tu plan no incluye reportes' : 'Los reportes no están disponibles para tu cuenta'}
+      </Text>
       {/* En iOS no se invita a cambiar de plan (App Store 3.1.1, ver lib/tienda). */}
       {VENDE_PLANES ? (
         <>
@@ -279,6 +282,10 @@ function NoPlanState({ c }: { c: ThemeColors }) {
 }
 
 export default function ReportesScreen() {
+  return <SoloParaRol seccion="reportes"><ReportesPantalla /></SoloParaRol>;
+}
+
+function ReportesPantalla() {
   const { c } = useTheme();
   const pie = usePieConBarra();
   const { data, isLoading, error, refetch, isRefetching } = useReportSummary();

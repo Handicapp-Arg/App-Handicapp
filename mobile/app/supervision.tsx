@@ -18,6 +18,7 @@ import { haptic } from '../lib/haptics';
 import { usePieConBarra } from '../lib/barra';
 import { Routes, nav } from '../lib/routes';
 import { diaLargo } from '../lib/fechas';
+import { SoloParaRol } from '../components/SoloParaRol';
 
 /** Color de cada categoría de la rutina (anillo de afuera hacia adentro). */
 function colorCategoria(c: ThemeColors, k: CategoriaTarea) {
@@ -43,6 +44,10 @@ function horaDe(iso: string | null | undefined): string | undefined {
 }
 
 export default function SupervisionScreen() {
+  return <SoloParaRol seccion="supervision"><SupervisionPantalla /></SoloParaRol>;
+}
+
+function SupervisionPantalla() {
   const { c } = useTheme();
   const router = useRouter();
   const pie = usePieConBarra();
