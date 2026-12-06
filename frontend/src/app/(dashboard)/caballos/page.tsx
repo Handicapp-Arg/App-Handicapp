@@ -9,7 +9,6 @@ import {
 } from '@/components/identificacion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { createPortal } from 'react-dom';
 import {
   useHorses,
   useCreateHorse,
@@ -18,20 +17,15 @@ import {
   useUploadHorseImage,
   useRemoveHorseImage,
   useEstablishments,
-  useHorseOwnership,
-  useUpdateOwnership,
   usePropietarios,
 } from '@/hooks/use-horses';
 import { useBreeds, useActivities } from '@/hooks/use-catalog-items';
 import { useAuth } from '@/lib/auth-context';
 import { getErrorMessage } from '@/lib/errors';
-import { cldTransform } from '@/lib/cloudinary';
-import { calcAge } from '@/lib/utils';
 import ImagePicker from '@/components/image-picker';
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Plus, Search as SearchIcon, X } from 'lucide-react';
 import { HorseIllustration } from '@/components/illustrations';
-import { avatarGradient } from '@/lib/avatar-color';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
@@ -43,223 +37,7 @@ import { Progress, EstadoChip } from '@/components/nativo/controls';
 import { Chevron } from '@/components/nativo/icons';
 import { TarjetaCaballo, FotoCaballo, hoyLargo } from '@/components/nativo/caballo';
 import { useResumenRutina } from '@/components/rutina';
-import type { Horse, HorseOwnership } from '@/types';
-
-const inputClass =
-  'w-full rounded-lg border border-[var(--surface-card-border)] bg-[var(--surface-page)] px-4 py-2.5 text-sm text-gray-900 transition focus:border-[var(--color-primary)] focus:bg-[var(--surface-card)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/12';
-
-// Chips de filtro sanitario: misma base, el color lo pone el estado activo.
-const chipClass =
-  'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition cursor-pointer';
-const chipIdleClass =
-  'border-[var(--surface-card-border)] bg-[var(--surface-card)] text-gray-600 hover:bg-gray-50 dark:hover:bg-white/5';
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <label className="block text-sm font-medium text-gray-700">{label}</label>
-      {children}
-    </div>
-  );
-}
-
-
-function OwnershipSection({
-  horseId,
-  ownerId,
-  canManage,
-}: {
-  horseId: string;
-  ownerId: string;
-  canManage: boolean;
-}) {
-  const { data: ownership, isLoading } = useHorseOwnership(horseId);
-  const { data: propietarios } = usePropietarios();
-  const updateOwnership = useUpdateOwnership();
-  const [editing, setEditing] = useState(false);
-  const [entries, setEntries] = useState<{ user_id: string; percentage: number }[]>([]);
-  const [error, setError] = useState('');
-
-  const startEditing = () => {
-    if (ownership?.length) {
-      setEntries(ownership.map((o) => ({ user_id: o.user_id, percentage: Number(o.percentage) || 0 })));
-    } else {
-      setEntries([{ user_id: ownerId, percentage: 100 }]);
-    }
-    setError('');
-    setEditing(true);
-  };
-
-  const total = entries.reduce((s, e) => s + (e.percentage || 0), 0);
-
-  const addEntry = () => {
-    setEntries([...entries, { user_id: '', percentage: 0 }]);
-  };
-
-  const removeEntry = (idx: number) => {
-    if (entries[idx].user_id === ownerId) return;
-    setEntries(entries.filter((_, i) => i !== idx));
-  };
-
-  const save = async () => {
-    if (total !== 100) {
-      setError(`Los porcentajes deben sumar 100% (actual: ${total}%)`);
-      return;
-    }
-    if (entries.some((e) => !e.user_id)) {
-      setError('Seleccioná un propietario para cada entrada');
-      return;
-    }
-    setError('');
-    await updateOwnership.mutateAsync({ horseId, owners: entries });
-    setEditing(false);
-  };
-
-  const usedUserIds = new Set(entries.map((e) => e.user_id));
-  const availablePropietarios = propietarios?.filter((p) => !usedUserIds.has(p.id)) ?? [];
-
-  if (isLoading) return <div className="text-xs text-gray-400">Cargando tenencia...</div>;
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-gray-700">Tenencia</p>
-        {canManage && !editing && (
-          <button type="button" onClick={startEditing}
-            className="text-xs font-medium text-[var(--color-primary)] hover:underline cursor-pointer">
-            Editar
-          </button>
-        )}
-      </div>
-
-      {!editing ? (
-        <div className="space-y-1.5">
-          {ownership?.length ? ownership.map((o) => (
-            <div key={o.id} className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2">
-              <span className="text-sm text-gray-700">{o.user?.name ?? 'Sin nombre'}</span>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                {o.percentage != null ? `${Number(o.percentage)}%` : '—'}
-              </span>
-            </div>
-          )) : (
-            <p className="text-xs text-gray-400">Propietario único (100%)</p>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {entries.map((entry, idx) => (
-            <div key={idx} className="flex items-center gap-2">
-              <select
-                value={entry.user_id}
-                onChange={(e) => {
-                  const updated = [...entries];
-                  updated[idx].user_id = e.target.value;
-                  setEntries(updated);
-                }}
-                disabled={entry.user_id === ownerId}
-                className={`${inputClass} flex-1 ${entry.user_id === ownerId ? 'opacity-60' : ''}`}
-              >
-                <option value="">Seleccionar...</option>
-                {propietarios?.map((p) => (
-                  (p.id === entry.user_id || !usedUserIds.has(p.id) || p.id === entry.user_id) && (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  )
-                ))}
-              </select>
-              <div className="relative w-20">
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={entry.percentage || ''}
-                  onChange={(e) => {
-                    const newVal = Math.max(0, Math.min(100, parseInt(e.target.value) || 0));
-                    const updated = [...entries];
-                    updated[idx].percentage = newVal;
-
-                    if (entries.length > 1) {
-                      const ownerIdx = updated.findIndex((en) => en.user_id === ownerId);
-                      if (entry.user_id !== ownerId && ownerIdx !== -1) {
-                        // Ajustar el porcentaje del propietario principal
-                        const otherSum = updated.reduce((s, en, i) => i !== ownerIdx && i !== idx ? s + (en.percentage || 0) : s, 0);
-                        updated[ownerIdx].percentage = Math.max(0, 100 - newVal - otherSum);
-                      } else {
-                        // Si se cambia el principal, distribuir el resto proporcionalmente entre los demás
-                        const others = updated.filter((_, i) => i !== idx);
-                        const oldOtherSum = others.reduce((s, en) => s + (en.percentage || 0), 0);
-                        const remaining = 100 - newVal;
-                        if (oldOtherSum > 0) {
-                          others.forEach((en) => {
-                            en.percentage = Math.round((en.percentage / oldOtherSum) * remaining);
-                          });
-                          // Ajustar redondeo en el último otro
-                          const newOtherSum = others.reduce((s, en) => s + en.percentage, 0);
-                          if (newOtherSum !== remaining && others.length > 0) {
-                            others[others.length - 1].percentage += remaining - newOtherSum;
-                          }
-                        } else if (others.length > 0) {
-                          others[0].percentage = remaining;
-                        }
-                      }
-                    }
-
-                    setEntries(updated);
-                  }}
-                  className={`${inputClass} pr-6 text-right`}
-                />
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
-              </div>
-              {entry.user_id !== ownerId && (
-                <button type="button" onClick={() => removeEntry(idx)}
-                  className="p-1 text-red-400 hover:text-red-600 cursor-pointer">
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              )}
-            </div>
-          ))}
-
-          {/* Barra de progreso */}
-          <div className="space-y-1">
-            <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all ${total === 100 ? 'bg-emerald-500' : total > 100 ? 'bg-red-500' : 'bg-amber-500'}`}
-                style={{ width: `${Math.min(total, 100)}%` }}
-              />
-            </div>
-            <p className={`text-xs font-medium ${total === 100 ? 'text-emerald-600' : 'text-red-500'}`}>
-              Total: {total}%
-            </p>
-          </div>
-
-          {availablePropietarios.length > 0 && (
-            <button type="button" onClick={addEntry}
-              className="flex items-center gap-1 text-xs font-medium text-[var(--color-primary)] hover:underline cursor-pointer">
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
-              Agregar co-propietario
-            </button>
-          )}
-
-          {error && <p className="text-xs text-red-500">{error}</p>}
-
-          <div className="flex gap-2">
-            <button type="button" onClick={save} disabled={updateOwnership.isPending}
-              className="rounded-lg bg-clay-500 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer">
-              {updateOwnership.isPending ? 'Guardando...' : 'Guardar tenencia'}
-            </button>
-            <button type="button" onClick={() => setEditing(false)}
-              className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 cursor-pointer">
-              Cancelar
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+import type { Horse } from '@/types';
 
 function EditModal({
   horse,
@@ -564,13 +342,6 @@ export default function CaballosPage() {
     await updateHorse.mutateAsync({ id: editingHorse.id, ...data });
     setEditingHorse(null);
   };
-
-  const handleDelete = (id: string, horseName: string) => {
-    setConfirmDelete({ id, name: horseName });
-  };
-
-  const hayAtencion = (horses ?? []).some(necesitaAtencion);
-  const haySinCargar = (horses ?? []).some(tieneSinCargar);
 
   const esCampo = user?.role === 'peon' || user?.role === 'jinete';
   const puedeCrear = can('horses', 'create');

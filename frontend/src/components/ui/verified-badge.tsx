@@ -1,6 +1,6 @@
 import { BadgeCheck } from 'lucide-react';
 import type { User } from '@/types';
-import { cn } from '@/lib/utils';
+import { cn } from '@/lib/cn';
 
 /**
  * Badge de verificación (solo visual).

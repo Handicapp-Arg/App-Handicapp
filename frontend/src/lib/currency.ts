@@ -25,8 +25,3 @@ export function formatMoney(amount: number | null | undefined, currency: Currenc
 
 /** @deprecated Usar `formatMoney`. Alias de compatibilidad. */
 export const formatAmount = formatMoney;
-
-export const CURRENCIES: { value: Currency; label: string }[] = [
-  { value: 'ARS', label: '$ ARS — Pesos' },
-  { value: 'USD', label: 'US$ USD — Dólares' },
-];

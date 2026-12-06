@@ -273,34 +273,6 @@ export function useHorseOwnership(horseId: string | null) {
   });
 }
 
-export function useUpdateOwnership() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-
-  return useMutation({
-    mutationFn: async ({
-      horseId,
-      owners,
-    }: {
-      horseId: string;
-      owners: { user_id: string; percentage: number }[];
-    }) => {
-      const { data } = await api.put(`/horses/${horseId}/ownership`, {
-        owners,
-      });
-      return data;
-    },
-    onSuccess: (_data, { horseId }) => {
-      queryClient.invalidateQueries({ queryKey: ['horses'] });
-      queryClient.invalidateQueries({
-        queryKey: ['horses', horseId, 'ownership'],
-      });
-      toast.success('Titularidad actualizada');
-    },
-    onError: (err) => toast.error(getErrorMessage(err)),
-  });
-}
-
 export function useDeleteHorse() {
   const queryClient = useQueryClient();
   const toast = useToast();

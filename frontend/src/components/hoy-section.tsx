@@ -1,11 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useHoy, type Hoy, type HoyAtencionFila, type HoyTurno, type HoyBloque } from '@/hooks/use-dashboard';
+import { type Hoy, type HoyAtencionFila, type HoyTurno, type HoyBloque } from '@/hooks/use-dashboard';
 import { ZONA_HORARIA } from '../../../packages/shared/src/sanidad';
 import { FeedRow } from '@/components/feed-row';
-import { SkeletonStat } from '@/components/ui/skeleton';
-import { ErrorState } from '@/components/ui/error-state';
 import { GroupedList, ListRow, IconTile } from '@/components/nativo/list';
 import { FotoCaballo, fechaCorta } from '@/components/nativo/caballo';
 import { IconTilde } from '@/components/nativo/icons';
@@ -213,27 +211,3 @@ export function BloqueDelRol({ bloque }: { bloque: NonNullable<HoyBloque> }) {
     </GroupedList>
   );
 }
-
-/* ─── Sección ─── */
-
-export function HoySection() {
-  const { data, isLoading, isError, refetch } = useHoy();
-
-  if (isLoading) {
-    return <div className="grid gap-3 sm:grid-cols-2">{[1, 2].map((i) => <SkeletonStat key={i} />)}</div>;
-  }
-  if (isError || !data) return <ErrorState onRetry={() => refetch()} />;
-
-  // El encargado abre la app para saber qué pasó en la caballeriza: su bloque va primero.
-  const rolPrimero = data.role === 'encargado' && data.bloque;
-
-  return (
-    <div className="space-y-7">
-      {rolPrimero && data.bloque && <BloqueDelRol bloque={data.bloque} />}
-      <Atencion data={data.atencion} titulo={data.role === 'veterinario' ? 'Vencido o por vencer' : 'Requiere atención'} />
-      <AgendaDeHoy turnos={data.agenda_hoy} esVeterinario={data.role === 'veterinario'} />
-      {!rolPrimero && data.bloque && <BloqueDelRol bloque={data.bloque} />}
-    </div>
-  );
-}
-

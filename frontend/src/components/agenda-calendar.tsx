@@ -11,7 +11,7 @@ const MESES = [
 ];
 
 /** Color del sistema por tipo de turno (barrita de la fila y puntito del calendario). */
-export const COLOR_TURNO: Record<string, string> = {
+const COLOR_TURNO: Record<string, string> = {
   veterinario: 'var(--sys-pink)',
   vacuna: 'var(--sys-red)',
   herrador: 'var(--sys-orange)',

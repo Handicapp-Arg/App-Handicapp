@@ -13,7 +13,6 @@ import {
 } from '../../../packages/shared/src/rutina';
 
 export type { SupervisionRutina, TareaRutina, CategoriaRutina } from '../../../packages/shared/src/rutina';
-export { hoyISO };
 
 export interface DailyRoutine {
   id: string;
@@ -35,22 +34,11 @@ export interface DailyRoutine {
   created_at: string;
 }
 
-export function useRoutines(horseId: string, limit = 30) {
+function useRoutines(horseId: string, limit = 30) {
   return useQuery<DailyRoutine[]>({
     queryKey: ['routines', horseId],
     queryFn: async () => (await api.get(`/horses/${horseId}/routines?limit=${limit}`)).data,
     enabled: !!horseId,
-  });
-}
-
-export function useUpsertRoutine(horseId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (dto: Partial<Omit<DailyRoutine, 'id' | 'horse_id' | 'filler' | 'created_at' | 'task_log'>>) => {
-      const { data } = await api.post(`/horses/${horseId}/routines`, dto);
-      return data as DailyRoutine;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['routines', horseId] }),
   });
 }
 
@@ -59,7 +47,7 @@ export function useUpsertRoutine(horseId: string) {
  * cada tilde se guarda sola, con su autor y hora. Optimista: la lista cambia
  * al toque y vuelve atrás si el servidor falla.
  */
-export function useSetRoutineTask(horseId: string) {
+function useSetRoutineTask(horseId: string) {
   const qc = useQueryClient();
   const key = ['routines', horseId];
   return useMutation({

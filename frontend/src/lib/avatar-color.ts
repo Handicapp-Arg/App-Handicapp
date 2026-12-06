@@ -42,7 +42,7 @@ function hashSeed(seed: string): number {
  * @param seed    nombre (o id) del usuario, para el color automático
  * @param colorId tono elegido por el usuario (si lo eligió); tiene prioridad
  */
-export function avatarColors(
+function avatarColors(
   seed: string | null | undefined,
   colorId?: string | null,
 ): { from: string; to: string } {

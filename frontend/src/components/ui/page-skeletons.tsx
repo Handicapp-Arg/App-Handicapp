@@ -74,51 +74,6 @@ export function OrganizacionSkeleton() {
   );
 }
 
-// ─────────────────────────── Superadmin ───────────────────────────
-export function SuperadminSkeleton() {
-  return (
-    <div className="space-y-6">
-      <HeaderSkeleton />
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <CardBox key={i} className="space-y-3">
-            <Bar className="h-3 w-20" />
-            <Bar className="h-8 w-28" />
-            <Bar className="h-3 w-32 opacity-70" />
-          </CardBox>
-        ))}
-      </div>
-
-      <div className="flex gap-3">
-        <Bar className="h-10 flex-1 rounded-xl" />
-        <Bar className="h-10 w-40 rounded-xl" />
-      </div>
-
-      <CardBox className="space-y-3 p-0">
-        <div className="border-b border-slate-100 px-4 py-3">
-          <Bar className="h-3 w-32" />
-        </div>
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <div key={i} className="grid grid-cols-6 gap-4 px-4 py-3">
-            <div className="col-span-2 space-y-2">
-              <Bar className="h-3 w-32" />
-              <Bar className="h-3 w-20 opacity-60" />
-            </div>
-            <Bar className="h-5 w-14 rounded-full" />
-            <Bar className="h-3 w-24 opacity-70" />
-            <Bar className="h-3 w-20 opacity-70" />
-            <div className="flex justify-end gap-2">
-              <Bar className="h-7 w-14 rounded-lg" />
-              <Bar className="h-7 w-20 rounded-lg" />
-            </div>
-          </div>
-        ))}
-      </CardBox>
-    </div>
-  );
-}
-
 // ─────────────────────────── Lista genérica ───────────────────────────
 /** Skeleton "lista de items con avatar" — útil en eventos, notificaciones, etc. */
 export function ListSkeleton({ rows = 6 }: { rows?: number }) {
