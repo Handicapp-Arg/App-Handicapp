@@ -10,7 +10,6 @@ import type { NotificationItem } from '../../../../../packages/shared/src/notifi
 import { useNotifications, useMarkAsRead, useRemoveNotification } from '@/hooks/use-notifications';
 import { useAcceptInvitation } from '@/hooks/use-organizations';
 import { useToast } from '@/lib/toast-context';
-import { Avatar } from '@/components/ui/avatar';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ListSkeleton } from '@/components/ui/page-skeletons';
@@ -49,69 +48,39 @@ const TYPE_META: Record<string, { icon: LucideIcon; color: string }> = {
   default:             { icon: Bell,           color: 'var(--sys-gray)' },
 };
 
-/* ───────────────────────── Agrupar por día ─────────────────────────
-   Igual que el móvil: Hoy, Ayer, el día de la semana si fue esta semana,
-   y la fecha para lo más viejo. La hora va en cada fila. */
+/* ───────────────────────── Cuándo ─────────────────────────
+   Igual que el móvil: "Ahora", "Hace 5 min", la hora si es de hoy; "Ayer",
+   el día de la semana si fue esta semana y la fecha corta para lo más viejo. */
 const DAY_MS = 86_400_000;
 
 function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-function dayLabel(iso: string, todayStart: number): string {
-  const diffDays = Math.round((todayStart - startOfDay(new Date(iso))) / DAY_MS);
-  if (diffDays <= 0) return 'Hoy';
-  if (diffDays === 1) return 'Ayer';
+function momento(iso: string): string {
   const d = new Date(iso);
-  const label = diffDays < 7
+  const minutos = Math.floor((Date.now() - d.getTime()) / 60_000);
+  if (minutos < 1) return 'Ahora';
+  if (minutos < 60) return `Hace ${minutos} min`;
+  const dias = Math.round((startOfDay(new Date()) - startOfDay(d)) / DAY_MS);
+  if (dias <= 0) return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (dias === 1) return 'Ayer';
+  const label = dias < 7
     ? d.toLocaleDateString('es-AR', { weekday: 'long' })
-    : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+    : d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }).replace('.', '');
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-function timeOf(iso: string) {
-  return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-}
-
-/* ───────────────────────── Imagen del aviso ─────────────────────────
-   Foto del caballo (con el tile del tipo abajo a la derecha) → iniciales del
-   actor (con tile) → tile del tipo solo. */
-function NotifAvatar({ n }: { n: NotificationItem }) {
+/* ───────────────────────── Tile del aviso ─────────────────────────
+   Cuadrado redondeado de color con el ícono del tipo, como en las listas de
+   Hoy y Eventos (y como el móvil). */
+function NotifTile({ n }: { n: NotificationItem }) {
   const meta = TYPE_META[n.type] ?? TYPE_META.default;
   const Icon = meta.icon;
-
-  const insignia = (
-    <span aria-hidden="true" className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-[6px] text-white ring-2 ring-[var(--surface)]"
-      style={{ backgroundColor: meta.color }}>
-      <Icon className="h-3 w-3" strokeWidth={3} />
-    </span>
-  );
-
-  if (n.horse?.image_url) {
-    return (
-      <span className="relative shrink-0">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={n.horse.image_url} alt={n.horse.name} className="block h-11 w-11 rounded-full object-cover" />
-        {insignia}
-      </span>
-    );
-  }
-
-  if (n.actor) {
-    return (
-      <span className="relative shrink-0">
-        <Avatar name={n.actor.name} size="md" className="h-11 w-11 shadow-none" />
-        {insignia}
-      </span>
-    );
-  }
-
   return (
-    <span className="flex h-11 w-11 shrink-0 items-center justify-center">
-      <IconTile color={meta.color} size={36}>
-        <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden />
-      </IconTile>
-    </span>
+    <IconTile color={meta.color} size={36}>
+      <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden />
+    </IconTile>
   );
 }
 
@@ -168,18 +137,16 @@ function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onRemove, busy }:
         onClick={() => onOpen(n)}
         onKeyDown={(e) => { if (e.key === 'Enter') onOpen(n); }}
         aria-label={n.read ? undefined : `Sin leer: ${n.title}`}
-        className="group flex cursor-pointer items-start gap-3 pl-2.5 transition hover:bg-[rgba(118,118,128,0.06)] active:bg-fill"
+        className="group flex cursor-pointer items-start gap-3 pl-4 transition hover:bg-[rgba(118,118,128,0.06)] active:bg-fill"
       >
-        {/* Punto azul del sistema = sin leer (como Mail) */}
-        <span className="flex w-2 shrink-0 justify-center pt-[30px]" aria-hidden="true">
-          {!n.read && <span className="h-2 w-2 rounded-full bg-[var(--sys-blue)]" />}
-        </span>
-        <span className="py-3"><NotifAvatar n={n} /></span>
+        <span className="shrink-0 py-3"><NotifTile n={n} /></span>
         <div className="flex min-w-0 flex-1 items-start gap-1 border-b border-separator py-3 pr-2 group-last/row:border-b-0">
           <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-center gap-1.5">
               <p className={cn('min-w-0 flex-1 truncate text-[17px] leading-[22px] text-label', !n.read && 'font-semibold')}>{n.title}</p>
-              <span className="shrink-0 text-[15px] tabular-nums text-label-2">{timeOf(n.updated_at ?? n.created_at)}</span>
+              <span className={cn('shrink-0 text-[15px] tabular-nums', n.read ? 'text-label-2' : 'text-[var(--sys-blue)]')}>{momento(n.updated_at ?? n.created_at)}</span>
+              {/* Punto azul del sistema = sin leer (como Mail) */}
+              {!n.read && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--sys-blue)]" aria-hidden="true" />}
             </div>
             {n.message && <p className="mt-0.5 line-clamp-2 text-[15px] leading-5 text-label-2">{n.message}</p>}
             {actions && <div className="mt-2.5 flex flex-wrap gap-2">{actions}</div>}
@@ -245,20 +212,11 @@ export default function NotificacionesPage() {
     const ids = grupo(n).map((x) => x.id);
     ids.forEach((id, i) => removeNotification.mutate(id, i === ids.length - 1 ? { onSuccess: () => toast.info('Aviso borrado') } : undefined));
   };
-  // Secciones por día, más nuevo primero. Se recalcula solo si cambia la lista.
-  const sections = useMemo(() => {
-    const todayStart = startOfDay(new Date());
-    const out: { label: string; items: NotificationItem[] }[] = [];
-    for (const n of avisos) {
-      const label = dayLabel(n.updated_at ?? n.created_at, todayStart);
-      const last = out[out.length - 1];
-      if (last?.label === label) last.items.push(n);
-      else out.push({ label, items: [n] });
-    }
-    return out;
-  }, [avisos]);
+  // Como el móvil: lo sin leer arriba ("Nuevos") y lo ya leído debajo.
+  const nuevos = avisos.filter((n) => !n.read);
+  const anteriores = avisos.filter((n) => n.read);
 
-  const unreadCount = avisos.filter((n) => !n.read).length;
+  const unreadCount = nuevos.length;
 
   // Marcar leído es lo ÚNICO que baja el contador: abrir la página no lo toca.
   const markRead = (n: NotificationItem) => { for (const x of grupo(n)) if (!x.read) markAsRead.mutate(x.id); };
@@ -287,30 +245,37 @@ export default function NotificacionesPage() {
       <PageHeader
         title="Avisos"
         subtitle={notifications?.length ? (unreadCount === 0 ? 'Todo leído' : unreadCount === 1 ? '1 sin leer' : `${unreadCount} sin leer`) : undefined}
-        action={unreadCount > 0 ? (
-          <button
-            type="button"
-            onClick={() => markAsRead.mutate(undefined)}
-            disabled={markAsRead.isPending}
-            className="text-[17px] text-tint transition hover:text-tint-hover disabled:opacity-40"
-          >
-            Marcar todo como leído
-          </button>
-        ) : undefined}
       />
 
       {!notifications?.length && (
         <EmptyState
           icon={<Bell className="h-12 w-12" strokeWidth={1.5} />}
-          title="Sin avisos"
-          message="Cuando haya novedades de tus caballos, aparecen acá."
+          title="Estás al día"
+          message="Cuando haya novedades de tus caballos (vacunas, turnos, facturas), te avisamos acá."
         />
       )}
 
       <div className="space-y-6">
-        {sections.map((section) => (
-          <GroupedList key={section.label} header={section.label}>
-            {section.items.map((n) => (
+        {[
+          { label: 'Nuevos', items: nuevos },
+          { label: 'Anteriores', items: anteriores },
+        ].filter((sec) => sec.items.length > 0).map((sec, i, secciones) => (
+          <GroupedList
+            key={sec.label}
+            header={sec.label}
+            headerAction={sec.label === 'Nuevos' ? (
+              <button
+                type="button"
+                onClick={() => markAsRead.mutate(undefined)}
+                disabled={markAsRead.isPending}
+                className="text-[15px] font-semibold text-tint transition hover:text-tint-hover disabled:opacity-40"
+              >
+                Marcar leídos
+              </button>
+            ) : undefined}
+            footer={i === secciones.length - 1 ? 'Cada caballo tiene un aviso por tema, que se actualiza solo.' : undefined}
+          >
+            {sec.items.map((n) => (
               <NotifRow
                 key={n.id}
                 n={n}
