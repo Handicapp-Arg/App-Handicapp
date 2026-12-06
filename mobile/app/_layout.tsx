@@ -95,8 +95,9 @@ function InnerLayout() {
       <NotificationsProvider userId={user?.id}>
         <Stack screenOptions={stackOptions(c)}>
           {/* Grupos con navegación propia */}
-          <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-          <Stack.Screen name="(admin)" options={{ animation: 'fade' }} />
+          {/* `title`: es lo que VoiceOver lee en el atrás de lo que se apila encima (si no, "(tabs)"). */}
+          <Stack.Screen name="(tabs)" options={{ animation: 'fade', title: 'Inicio' }} />
+          <Stack.Screen name="(admin)" options={{ animation: 'fade', title: 'Panel' }} />
           <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
           {/* Hojas nativas (UISheetPresentationController) */}
           <Stack.Screen name="nuevo-evento" options={sheetOptions(c, [1])} />
