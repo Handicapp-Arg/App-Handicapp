@@ -1,5 +1,5 @@
 import { useCallback, useMemo, memo } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Home, Trophy,
@@ -14,21 +14,18 @@ import { Routes, nav } from '../lib/routes';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { colors } from '../lib/colors';
 import { usePieConBarra } from '../lib/barra';
-import { ScreenHeader, HeaderButton } from '../components/ScreenHeader';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { SwipeableRow } from '../components/SwipeableRow';
-import { AppImage } from '../components/AppImage';
-import { Avatar } from '../components/Avatar';
 import { useToast } from '../components/Toast';
 import { Section, Button, IconTile, ios, ui } from '../components/ui';
-import { PressableScale } from '../components/PressableScale';
 import { useAcceptInvitation } from '../hooks/use-organizations';
 
-/** Foto del caballo / iniciales del actor. */
-const AVATAR = 44;
-/** Mini-tile con el ícono del tipo, abajo a la derecha del avatar. */
-const MINI = 20;
+/** Tile del tipo de aviso: el mismo de las listas de Hoy y Eventos. */
+const TILE = 36;
+/** Sangría del separador: hasta el texto (16 + tile + 12). */
+const SANGRIA = 16 + TILE + 12;
 
 /**
  * Tipo de aviso → ícono y color de categoría (los del sistema, como los tiles
@@ -123,40 +120,23 @@ function agrupar(lista: NotificationItem[]): Aviso[] {
   return salida;
 }
 
-/** "8:00" si es de hoy; "Ayer", "Lunes" o "1 sep" si no. */
+/** "Ahora", "Hace 5 min", "8:00" si es de hoy; "Ayer", "Lunes" o "1 sep" si no. */
 function momento(iso: string): string {
+  const minutos = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutos < 1) return 'Ahora';
+  if (minutos < 60) return `Hace ${minutos} min`;
   const dia = rotuloDia(iso);
   return dia === 'Hoy' ? hora(iso) : dia;
 }
 
-/* ─── Avatar: foto del caballo o iniciales, con el mini-tile del tipo ─── */
-function AvatarAviso({ item, c }: { item: NotificationItem; c: ThemeColors }) {
-  const meta = TIPO[item.type] ?? TIPO.default;
+/** Cuadrado redondeado de color con el ícono del tipo (como Ajustes de iOS). */
+function TileAviso({ tipo, c }: { tipo: string; c: ThemeColors }) {
+  const meta = TIPO[tipo] ?? TIPO.default;
   const Icono = meta.icon;
-  const color = c.sys[meta.color];
-
-  if (!item.horse?.image_url && !item.actor) {
-    return (
-      <IconTile color={color} size={AVATAR} radius={AVATAR / 2}>
-        <Icono size={20} color={colors.white} strokeWidth={2.4} />
-      </IconTile>
-    );
-  }
   return (
-    <View style={{ width: AVATAR, height: AVATAR }}>
-      {item.horse?.image_url ? (
-        <AppImage
-          source={{ uri: item.horse.image_url }}
-          style={{ width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: c.surfaceAlt }}
-          accessibilityLabel={item.horse.name}
-        />
-      ) : (
-        <Avatar name={item.actor?.name} size={AVATAR} />
-      )}
-      <View style={[st.mini, { backgroundColor: color, borderColor: c.surface }]}>
-        <Icono size={11} color={colors.white} strokeWidth={3} />
-      </View>
-    </View>
+    <IconTile color={c.sys[meta.color]} size={TILE} radius={Math.round(TILE * 0.28)}>
+      <Icono size={19} color={colors.white} strokeWidth={2.4} />
+    </IconTile>
   );
 }
 
@@ -195,26 +175,29 @@ const FilaAviso = memo(function FilaAviso({
   // ("Malbec · AIE vencida desde el 30 jul."). Sin caballo, el título del aviso.
   const titulo = n.horse?.name ?? n.title;
   const texto = n.horse ? (n.message || n.title) : n.message;
+  const cuando = momento(n.updated_at ?? n.created_at);
 
   return (
     <SwipeableRow acciones={swipe}>
-      <PressableScale
-        scaleTo={0.99}
+      <Pressable
         onPress={() => { haptic.selection(); onPress(aviso); }}
-        style={[st.fila, { backgroundColor: c.surface }]}
+        style={({ pressed }) => [st.fila, { backgroundColor: pressed ? (c.isDark ? c.elevated : '#E5E5EA') : c.surface }]}
         accessibilityRole="button"
-        accessibilityLabel={`${titulo}. ${texto ?? ''}${aviso.sinLeer ? ', sin leer' : ''}`}
+        accessibilityLabel={`${aviso.sinLeer ? 'Sin leer. ' : ''}${titulo}. ${texto ?? ''}. ${cuando}`}
       >
-        <View style={st.puntoHueco}>
-          {aviso.sinLeer ? <View style={[st.punto, { backgroundColor: c.brand }]} /> : null}
-        </View>
-        <AvatarAviso item={n} c={c} />
+        <TileAviso tipo={n.type} c={c} />
         <View style={st.cuerpo}>
           <View style={st.cabecera}>
-            <Text style={[ios.headline, { color: c.text, flex: 1 }]} numberOfLines={1}>{titulo}</Text>
-            <Text style={[ios.subhead, { color: c.textMuted, fontVariant: ['tabular-nums'] }]}>{momento(n.updated_at ?? n.created_at)}</Text>
+            <Text
+              style={[aviso.sinLeer ? ios.headline : ios.body, { color: c.text, flex: 1 }]}
+              numberOfLines={1}
+            >
+              {titulo}
+            </Text>
+            <Text style={[ios.subhead, st.cuando, { color: aviso.sinLeer ? c.sys.blue : c.textMuted }]}>{cuando}</Text>
+            {aviso.sinLeer ? <View style={[st.punto, { backgroundColor: c.sys.blue }]} /> : null}
           </View>
-          {texto ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 1 }]} numberOfLines={3}>{texto}</Text> : null}
+          {texto ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 1 }]} numberOfLines={2}>{texto}</Text> : null}
           {acciones.length > 0 ? (
             <View style={st.acciones}>
               {acciones.map((a) => (
@@ -230,7 +213,7 @@ const FilaAviso = memo(function FilaAviso({
             </View>
           ) : null}
         </View>
-      </PressableScale>
+      </Pressable>
     </SwipeableRow>
   );
 });
@@ -322,13 +305,9 @@ export default function NotificacionesScreen() {
   }, [marcarAviso, router, toast, aceptarInvitacion]);
 
   const marcarTodos = useCallback(() => { haptic.success(); void markAllRead(); }, [markAllRead]);
-  const derecha = useMemo(
-    () => (nuevos.length > 0 ? <HeaderButton label="Marcar leídos" onPress={marcarTodos} /> : undefined),
-    [nuevos.length, marcarTodos],
-  );
 
   const subtitulo = nuevos.length > 0
-    ? `${nuevos.length} sin leer`
+    ? (nuevos.length === 1 ? '1 sin leer' : `${nuevos.length} sin leer`)
     : avisos.length > 0 ? 'Todo leído' : undefined;
 
   const filas = (lista: Aviso[]) => lista.map((a) => (
@@ -351,69 +330,65 @@ export default function NotificacionesScreen() {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={loading && notifications.length > 0} onRefresh={refresh} tintColor={c.brand} colors={[c.brand]} />}
     >
-      <ScreenHeader title="Avisos" large backTo={Routes.mas} subtitle={subtitulo} right={derecha} />
+      <ScreenHeader title="Avisos" large backTo={Routes.tabsPerfil} subtitle={subtitulo} />
 
       {loading && notifications.length === 0 ? (
-        <View style={[st.esqueleto, { backgroundColor: c.surface }]}>
+        <Section>
           {[0, 1, 2, 3].map((i) => (
             <View key={i} style={st.fila}>
-              <View style={st.puntoHueco} />
-              <Skeleton width={AVATAR} height={AVATAR} borderRadius={AVATAR / 2} />
+              <Skeleton width={TILE} height={TILE} borderRadius={Math.round(TILE * 0.28)} />
               <View style={[st.cuerpo, { gap: 6 }]}>
                 <Skeleton width="45%" height={16} />
                 <Skeleton width="85%" height={14} />
               </View>
             </View>
           ))}
-        </View>
+        </Section>
       ) : isError && notifications.length === 0 ? (
         <ErrorState onRetry={() => refresh()} />
       ) : notifications.length === 0 ? (
         <EmptyState
           icon="notifications-outline"
-          title="Sin avisos"
-          message="Cuando haya algo de tus caballos, aparece acá."
+          title="Estás al día"
+          message="Cuando haya novedades de tus caballos (vacunas, turnos, facturas), te avisamos acá."
         />
       ) : (
         <>
           {nuevos.length > 0 ? (
-            <Section header="Nuevos" separatorIndent={84}>{filas(nuevos)}</Section>
+            <Section
+              header="Nuevos"
+              separatorIndent={SANGRIA}
+              headerRight={(
+                <Pressable onPress={marcarTodos} hitSlop={10} accessibilityRole="button" accessibilityLabel="Marcar todos como leídos">
+                  <Text style={[ios.subhead, { color: c.brand, fontWeight: '600' }]}>Marcar leídos</Text>
+                </Pressable>
+              )}
+              footer={anteriores.length === 0 ? PIE : undefined}
+            >
+              {filas(nuevos)}
+            </Section>
           ) : null}
           {anteriores.length > 0 ? (
-            <Section
-              header="Anteriores"
-              separatorIndent={84}
-              footer="Cada caballo tiene un aviso por tema, que se actualiza solo."
-            >
+            <Section header="Anteriores" separatorIndent={SANGRIA} footer={PIE}>
               {filas(anteriores)}
             </Section>
-          ) : (
-            <Text style={[ios.footnote, st.pie, { color: c.textMuted }]}>
-              Cada caballo tiene un aviso por tema, que se actualiza solo.
-            </Text>
-          )}
+          ) : null}
         </>
       )}
     </ScrollView>
   );
 }
 
+const PIE = 'Cada caballo tiene un aviso por tema, que se actualiza solo. Deslizá un aviso para marcarlo o borrarlo.';
+
 const st = StyleSheet.create({
   fila: {
-    flexDirection: 'row', alignItems: 'flex-start',
-    paddingVertical: 11, paddingRight: 16, minHeight: ui.rowMinSub,
+    flexDirection: 'row', alignItems: 'flex-start', gap: 12,
+    paddingVertical: 11, paddingHorizontal: 16, minHeight: ui.rowMinSub,
   },
-  // Canaleta del punto de "sin leer": 28 px, el avatar arranca siempre igual.
-  puntoHueco: { width: 28, alignItems: 'center', paddingTop: 18 },
+  cuerpo: { flex: 1, minWidth: 0 },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cuando: { fontVariant: ['tabular-nums'] },
   punto: { width: 8, height: 8, borderRadius: 4 },
-  cuerpo: { flex: 1, minWidth: 0, marginLeft: 12 },
-  cabecera: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
-  mini: {
-    position: 'absolute', right: -4, bottom: -4,
-    width: MINI + 4, height: MINI + 4, borderRadius: 8, borderWidth: 2,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  esqueleto: { marginHorizontal: ui.inset, marginTop: 20, borderRadius: ui.groupRadius, overflow: 'hidden' },
-  pie: { paddingHorizontal: 20 + ui.inset, marginTop: 8 },
 });
