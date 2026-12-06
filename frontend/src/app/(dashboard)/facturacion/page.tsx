@@ -47,7 +47,11 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 /* ─── Hoja: nueva factura ─── */
 
 function CreateBillSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { user } = useAuth();
   const { data: horses } = useHorses();
+  // Facturables: caballos ajenos que están en la caballeriza, como establecimiento
+  // o por una de sus organizaciones (mismo criterio que `assertRelacionComercial`).
+  const facturables = horses?.filter((h) => h.owner_id !== user?.id && (h.establishment_id || h.organization_id));
   const createBill = useCreateBill();
   const now = new Date();
   const [horseId, setHorseId] = useState('');
@@ -108,7 +112,7 @@ function CreateBillSheet({ open, onClose }: { open: boolean; onClose: () => void
             <select id="bill-horse" value={horseId} required className="field-input"
               onChange={(e) => { setHorseId(e.target.value); setOwnerId(horses?.find((h) => h.id === e.target.value)?.owner_id ?? ''); }}>
               <option value="">Elegir</option>
-              {horses?.filter((h) => h.establishment_id).map((h) => (
+              {facturables?.map((h) => (
                 <option key={h.id} value={h.id}>{h.name}</option>
               ))}
             </select>
@@ -300,9 +304,11 @@ export default function FacturacionPage() {
   const isProp = user?.role === 'propietario';
 
   const fotoDe = useMemo(() => new Map((horses ?? []).map((h) => [h.id, h.image_url])), [horses]);
-  const sinAprobar = (bills ?? []).filter((b) => b.status !== 'aprobada');
+  // El propietario no ve borradores (todavía no se los mandaron) y lo que tiene
+  // por aprobar es solo lo enviado: lo observado ya lo contestó.
+  const sinAprobar = (bills ?? []).filter((b) => b.status !== 'aprobada' && (isEst || b.status !== 'borrador'));
   const aprobadas = (bills ?? []).filter((b) => b.status === 'aprobada');
-  const pendientesDeAprobacion = sinAprobar.filter((b) => b.status === 'enviada' || b.status === 'disputada');
+  const pendientesDeAprobacion = sinAprobar.filter((b) => b.status === 'enviada' || (isEst && b.status === 'disputada'));
   const borradores = sinAprobar.filter((b) => b.status === 'borrador');
   const openBill = (bills ?? []).find((b) => b.id === openId) ?? null;
 

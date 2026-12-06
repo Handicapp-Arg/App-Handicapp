@@ -116,18 +116,20 @@ export default function FacturacionScreen() {
   }, [caballos.data]);
 
   // Sin aprobar = todo lo que todavía espera una decisión (borrador, enviada,
-  // observada). Aprobadas = historial.
+  // observada). Aprobadas = historial. El propietario no ve borradores: todavía
+  // no se los mandaron (el backend tampoco los devuelve).
   const { pendientes, aprobadas } = useMemo(() => ({
-    pendientes: (bills ?? []).filter((b) => b.status !== 'aprobada'),
+    pendientes: (bills ?? []).filter((b) => b.status !== 'aprobada' && (isEst || b.status !== 'borrador')),
     aprobadas: (bills ?? []).filter((b) => b.status === 'aprobada'),
-  }), [bills]);
+  }), [bills, isEst]);
+  // Lo que espera la decisión del propietario: solo lo enviado (lo observado ya lo contestó).
+  const porAprobar = useMemo(() => pendientes.filter((b) => b.status === 'enviada'), [pendientes]);
 
   // Lo que falta que aprueben: lo enviado u observado (el borrador todavía no salió).
   const esperando = useMemo(() => pendientes.filter((b) => b.status !== 'borrador'), [pendientes]);
   // `total` es decimal y llega como texto ("1500.00"): sumarlo sin Number()
   // concatenaba y daba NaN. Pesos y dólares no se suman entre sí.
   const totalEsperando = sumarPorMoneda(esperando);
-  const totalPendiente = sumarPorMoneda(pendientes);
 
   const conteo = useMemo(() => ({
     enviada: pendientes.filter((b) => b.status === 'enviada').length,
@@ -213,7 +215,7 @@ export default function FacturacionScreen() {
       ) : isEst ? (
         <>
           {/* Resumen: cuánto falta que te aprueben y en qué estado está. */}
-          {pendientes.length > 0 ? (
+          {porAprobar.length > 0 ? (
             <Card style={s.cardInset}>
               <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Falta que te aprueben</Text>
               <Text style={[ios.bigNumber, { color: c.text, marginTop: 4 }]}>{textoTotal(totalEsperando)}</Text>
@@ -303,7 +305,7 @@ export default function FacturacionScreen() {
         </>
       ) : (
         <>
-          {pendientes.length > 0 ? (
+          {porAprobar.length > 0 ? (
             <Card style={s.cardInset}>
               <View style={s.rotuloFila}>
                 <IconTile color={c.sys.orange} size={22} radius={6}>
@@ -311,9 +313,9 @@ export default function FacturacionScreen() {
                 </IconTile>
                 <Text style={[ios.subhead, { color: c.warning, fontWeight: '600' }]}>Por aprobar</Text>
               </View>
-              <Text style={[ios.bigNumber, { color: c.text, marginTop: 8 }]}>{textoTotal(totalPendiente)}</Text>
+              <Text style={[ios.bigNumber, { color: c.text, marginTop: 8 }]}>{textoTotal(sumarPorMoneda(porAprobar))}</Text>
               <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>
-                {pendientes.length === 1 ? '1 factura sin aprobar' : `${pendientes.length} facturas sin aprobar`}
+                {porAprobar.length === 1 ? '1 factura por aprobar' : `${porAprobar.length} facturas por aprobar`}
               </Text>
             </Card>
           ) : null}

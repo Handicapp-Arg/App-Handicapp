@@ -12,6 +12,7 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { ActionSheet, type Accion } from '../../components/ActionSheet';
 import { SwipeableRow } from '../../components/SwipeableRow';
 import { Routes } from '../../lib/routes';
+import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/Toast';
@@ -169,11 +170,18 @@ export default function NuevaFacturaScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
+  const { user } = useAuth();
   const { data: horses } = useHorses();
   const createBill = useCreateBill();
   const toast = useToast();
 
-  const boardedHorses = useMemo(() => (horses ?? []).filter((h) => h.establishment_id), [horses]);
+  // Facturables: caballos ajenos que están en la caballeriza, sea como
+  // establecimiento o por pertenecer a una de sus organizaciones (el mismo
+  // criterio que valida el backend en `assertRelacionComercial`).
+  const boardedHorses = useMemo(
+    () => (horses ?? []).filter((h) => h.owner_id !== user?.id && (h.establishment_id || h.organization_id)),
+    [horses, user?.id],
+  );
 
   const [horseId, setHorseId] = useState('');
   const [month, setMonth] = useState(() => new Date().getMonth() + 1);

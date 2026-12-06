@@ -30,7 +30,9 @@ export class BillingService {
     if (user.role === 'establecimiento') {
       qb.where('b.establishment_id = :uid', { uid: user.id });
     } else if (user.role === 'propietario') {
-      qb.where('b.owner_id = :uid', { uid: user.id });
+      // El borrador es del establecimiento hasta que lo envía: el dueño no lo ve.
+      qb.where('b.owner_id = :uid', { uid: user.id })
+        .andWhere('b.status != :borrador', { borrador: BillStatus.DRAFT });
     } else if (user.role === 'admin') {
       // admin ve todo
     } else {
@@ -150,6 +152,9 @@ export class BillingService {
     if (expectedRole === 'any') {
       if (bill.establishment_id !== user.id && bill.owner_id !== user.id) {
         throw new ForbiddenException('No tenés acceso a esta factura');
+      }
+      if (bill.establishment_id !== user.id && bill.status === BillStatus.DRAFT) {
+        throw new NotFoundException('Factura no encontrada');
       }
       return bill;
     }
