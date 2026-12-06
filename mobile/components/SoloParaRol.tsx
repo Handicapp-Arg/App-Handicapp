@@ -6,12 +6,22 @@ import { pestanaInicial } from '../lib/pestanas';
 
 /**
  * Puerta de las pantallas que son de algunos roles (Reportes, Supervisión,
- * Caballeriza). Desde la UI no se llega si el rol no la tiene (`puedeVer`),
- * pero sí por un enlace o una notificación: en vez de mostrar un 403 o un
- * mensaje de planes, se va a la pestaña inicial del rol.
+ * Caballeriza, Certificar, Matrícula, Nuevo entrenamiento). Desde la UI no se
+ * llega si el rol no la tiene (`puedeVer`), pero sí por un enlace o una
+ * notificación: en vez de mostrar un 403, un mensaje de planes o una hoja que
+ * no le corresponde, se va a la pestaña inicial del rol.
+ *
+ * `seccion` pregunta a `lib/menu-rol`; `roles` es para las hojas que no son
+ * una sección del menú (la del veterinario, la del jinete).
  */
-export function SoloParaRol({ seccion, children }: { seccion: Seccion; children: ReactNode }) {
+export function SoloParaRol({ seccion, roles, children }: {
+  seccion?: Seccion;
+  roles?: readonly string[];
+  children: ReactNode;
+}) {
   const { user } = useAuth();
-  if (user && !rolVe(user.role, seccion)) return <Redirect href={pestanaInicial(user.role) as never} />;
+  const permitido = !user
+    || (seccion ? rolVe(user.role, seccion) : true) && (roles ? roles.includes(user.role) : true);
+  if (!permitido) return <Redirect href={pestanaInicial(user!.role) as never} />;
   return <>{children}</>;
 }

@@ -1,4 +1,5 @@
 import { View, Text, StyleSheet, ScrollView, TextInput } from 'react-native';
+import { SoloParaRol } from '../../../components/SoloParaRol';
 import { useState, useMemo, useRef } from 'react';
 import { BadgeCheck, Camera } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -19,7 +20,7 @@ const makeLicenseStatus = (c: ThemeColors): Record<string, LicenseMeta> => ({
   rejected: { label: 'Rechazada', color: c.danger, bg: c.dangerSoft, detalle: 'Revisá los datos y volvé a enviarla.' },
 });
 
-export default function MatriculaScreen() {
+function MatriculaScreenPantalla() {
   const { user, refreshUser } = useAuth();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -166,3 +167,8 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   preview: { width: 44, height: 44, borderRadius: 8, backgroundColor: c.surfaceAlt },
   pie: { paddingHorizontal: 16, marginTop: 24 },
 });
+
+/** Solo para el veterinario: por un enlace, otro rol vuelve a su pestaña inicial. */
+export default function MatriculaScreen() {
+  return <SoloParaRol roles={['veterinario']}><MatriculaScreenPantalla /></SoloParaRol>;
+}
