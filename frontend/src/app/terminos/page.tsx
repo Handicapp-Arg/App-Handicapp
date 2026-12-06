@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 // Página pública (sin login).
 export default function TerminosPage() {
   return (
-    <LegalPage title="Términos y condiciones de uso" updated="4 de diciembre de 2026">
+    <LegalPage title="Términos y condiciones de uso" updated="5 de diciembre de 2026">
       {/* BORRADOR — pendiente de revisión legal (ver comentario al inicio del archivo). */}
 
       <LegalSection title="1. Quiénes somos">
@@ -98,11 +98,9 @@ export default function TerminosPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="7. Planes y pagos">
+      <LegalSection title="7. Costo del servicio">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Hoy HandicApp se usa sin costo. Si más adelante sumamos planes pagos, te vamos a avisar con anticipación razonable y los precios se van a mostrar en la app antes de cobrar nada.</li>
-          <li>Los planes pagos se cobrarían por suscripción a través de Mercado Pago, que procesa los datos de pago. HandicApp no guarda datos de tarjetas.</li>
-          <li>Podrías cancelar la suscripción cuando quieras; la cancelación regiría para el período siguiente.</li>
+          <li>Hoy HandicApp se usa sin costo. Si eso cambia, te vamos a avisar con anticipación razonable y vas a poder decidir si seguís antes de que se te cobre nada.</li>
           <li>Las facturas que una caballeriza emite a sus clientes dentro de la app son responsabilidad de quien las emite.</li>
         </ul>
       </LegalSection>

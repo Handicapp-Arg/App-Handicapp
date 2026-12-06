@@ -15,7 +15,7 @@ export const CORREO_LEGAL = 'hola@intellix.com.ar';
 const terminos: DocLegal = {
   barra: 'Términos',
   titulo: 'Términos y condiciones de uso',
-  actualizado: '4 de diciembre de 2026',
+  actualizado: '5 de diciembre de 2026',
   secciones: [
     {
       titulo: '1. Quiénes somos',
@@ -65,13 +65,11 @@ const terminos: DocLegal = {
       ],
     },
     {
-      titulo: '7. Planes y pagos',
+      titulo: '7. Costo del servicio',
       bloques: [
         {
           ul: [
-            'Hoy HandicApp se usa sin costo. Si más adelante sumamos planes pagos, te vamos a avisar con anticipación razonable y los precios se van a mostrar en la app antes de cobrar nada.',
-            'Los planes pagos se cobrarían por suscripción a través de Mercado Pago, que procesa los datos de pago. HandicApp no guarda datos de tarjetas.',
-            'Podrías cancelar la suscripción cuando quieras; la cancelación regiría para el período siguiente.',
+            'Hoy HandicApp se usa sin costo. Si eso cambia, te vamos a avisar con anticipación razonable y vas a poder decidir si seguís antes de que se te cobre nada.',
             'Las facturas que una caballeriza emite a sus clientes dentro de la app son responsabilidad de quien las emite.',
           ],
         },
@@ -119,7 +117,7 @@ const terminos: DocLegal = {
 const privacidad: DocLegal = {
   barra: 'Privacidad',
   titulo: 'Política de privacidad',
-  actualizado: '4 de diciembre de 2026',
+  actualizado: '5 de diciembre de 2026',
   secciones: [
     {
       titulo: '1. Quiénes somos',
@@ -152,7 +150,6 @@ const privacidad: DocLegal = {
             'Brindar el servicio: gestionar tus caballos, eventos, agenda, contratos y la operación de la caballeriza.',
             'Autenticarte y mantener tu sesión de forma segura.',
             'Enviarte avisos y recordatorios (por ejemplo, vencimientos sanitarios) por la app y por correo.',
-            'Procesar suscripciones y pagos, si en el futuro hay planes pagos.',
             'Mejorar la aplicación y prevenir fraudes o abusos.',
           ],
         },
@@ -172,7 +169,6 @@ const privacidad: DocLegal = {
           ul: [
             '**Cloudinary** — almacenamiento de imágenes, documentos y firmas.',
             '**Resend** — envío de correos electrónicos (verificación, recuperación de contraseña, avisos).',
-            '**Mercado Pago** — pagos y suscripciones, si en el futuro hay planes pagos. Los datos de tu tarjeta los maneja Mercado Pago; HandicApp no los almacena.',
             '**Expo** — envío de notificaciones push a la aplicación móvil.',
             '**Sentry** — diagnóstico de errores de la aplicación.',
             '**Hosting** — los servidores y la base de datos de HandicApp están alojados en Argentina.',
