@@ -16,12 +16,17 @@ export function fechaCorta(iso: string | null | undefined): string {
   return format(d, mismoAnio ? 'd MMM' : 'd MMM yyyy', { locale: es }).replace('.', '');
 }
 
-/** "Hoy 9:12" / "1 sep" para columnas de la derecha. */
+/**
+ * "Hoy 9:12" / "1 sep" para columnas de la derecha. Lo que se cargó solo con
+ * fecha llega a medianoche: va sin hora (antes decía "00:00").
+ */
 export function cuandoCorto(iso: string | null | undefined): { dia: string; hora: string } {
   if (!iso) return { dia: '', hora: '' };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { dia: fechaCorta(iso), hora: '' };
   const d = new Date(iso);
   if (isNaN(d.getTime())) return { dia: '', hora: '' };
   const hoy = new Date();
   const esHoy = d.toDateString() === hoy.toDateString();
-  return { dia: esHoy ? 'Hoy' : fechaCorta(iso), hora: hora(iso) };
+  const medianoche = d.getHours() === 0 && d.getMinutes() === 0;
+  return { dia: esHoy ? 'Hoy' : fechaCorta(iso), hora: medianoche ? '' : hora(iso) };
 }

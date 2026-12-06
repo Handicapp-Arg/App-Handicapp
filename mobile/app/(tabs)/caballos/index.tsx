@@ -7,8 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScrollToTop } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Search, Bell, Plus, ChevronRight, ChevronDown, Star, QrCode, KeyRound, Check,
-} from 'lucide-react-native';
+  Search, Bell, Plus, ChevronRight, ChevronDown, Star, QrCode, KeyRound, Check, CircleCheck } from 'lucide-react-native';
 import { useHorses, labelSexo } from '../../../hooks/use-horses';
 import { useDashboard } from '../../../hooks/use-dashboard';
 import { usePlanStatus, cobrosActivos } from '../../../hooks/use-plan';
@@ -25,7 +24,7 @@ import { useAuth } from '../../../lib/auth';
 import { useNotifications } from '../../../lib/notifications';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
-import { edadEnAnios } from '../../../lib/fechas';
+import { textoEdad } from '../../../lib/fechas';
 import { VENDE_PLANES } from '../../../lib/tienda';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import type { Horse } from '../../../../packages/shared/src';
@@ -33,7 +32,7 @@ import { photoScrim } from '../../../styles/tokens';
 import { usePieConBarra } from '../../../lib/barra';
 import { esRolDeCampo } from '../../../lib/pestanas';
 import { CaballosCampo } from '../../../components/campo/CaballosCampo';
-import { HorseshoeH } from '../../../components/icons/equine';
+import { HorseshoeH, HorseIcon } from '../../../components/icons/equine';
 import {
   GlassButton, CountBadge, PhotoChip, Section, Row, IconTile, Segmented, Card, ios, ui,
 } from '../../../components/ui';
@@ -62,10 +61,10 @@ function estaAlDia(health: Horse['health']): boolean {
 
 /** "Yegua · 6 años · alazana". */
 function datoCaballo(h: Horse): string {
-  const edad = edadEnAnios(h.birth_date);
+  const edad = textoEdad(h.birth_date);
   return [
     labelSexo(h.sex),
-    edad != null ? `${edad} ${edad === 1 ? 'año' : 'años'}` : null,
+    edad,
     h.color ? h.color.toLowerCase() : null,
   ].filter(Boolean).join(' · ') || (h.activity?.name ?? h.breed?.name ?? '');
 }
@@ -323,7 +322,7 @@ function PuntosLibreta({ horse, c }: { horse: Horse; c: ThemeColors }) {
 /** Fila del veterinario: nombre + dato chico, vencimiento y puntos de libreta. */
 function FilaVet({ horse, c, onPress }: { horse: Horse; c: ThemeColors; onPress: () => void }) {
   const linea = lineaSanitaria(horse, c, true);
-  const dato = [labelSexo(horse.sex), (() => { const e = edadEnAnios(horse.birth_date); return e != null ? `${e} ${e === 1 ? 'año' : 'años'}` : horse.color?.toLowerCase(); })()]
+  const dato = [labelSexo(horse.sex), textoEdad(horse.birth_date) ?? horse.color?.toLowerCase()]
     .filter(Boolean).join(' · ');
   return (
     <Pressable
@@ -723,16 +722,16 @@ function CaballosScreen() {
   const vacio = isError ? (
     <ErrorState onRetry={() => refetch()} />
   ) : filtros.busqueda.trim() ? (
-    <EmptyState icon="search-outline" title="No hay coincidencias" message="Probá con otra parte del nombre." />
+    <EmptyState icon={Search} title="No hay coincidencias" message="Probá con otra parte del nombre." />
   ) : filtros.filtro === 'atencion' || filtros.filtro === 'vencidas' ? (
-    <EmptyState icon="checkmark-circle-outline" title="Está todo al día" message="Ningún caballo tiene la sanidad vencida ni por vencer." />
+    <EmptyState icon={CircleCheck} title="Está todo al día" message="Ningún caballo tiene la sanidad vencida ni por vencer." />
   ) : filtros.filtro === 'sin_cargar' ? (
-    <EmptyState icon="checkmark-circle-outline" title="Libreta completa" message="Todos los caballos tienen sus vacunas cargadas." />
+    <EmptyState icon={CircleCheck} title="Libreta completa" message="Todos los caballos tienen sus vacunas cargadas." />
   ) : filtros.filtro === 'al_dia' ? (
-    <EmptyState icon="paw-outline" title="Ninguno al día" message="Revisá la libreta de cada caballo." />
+    <EmptyState icon={HorseIcon} title="Ninguno al día" message="Revisá la libreta de cada caballo." />
   ) : (
     <EmptyState
-      icon="paw-outline"
+      icon={HorseIcon}
       title={variante === 'veterinario' ? 'Sin caballos asignados' : 'Todavía no hay caballos'}
       message={variante === 'veterinario'
         ? 'Cuando un propietario te asigne un caballo, aparece acá.'
@@ -821,5 +820,9 @@ const st = StyleSheet.create({
  */
 export default function CaballosScreenRol() {
   const { user } = useAuth();
-  return esRolDeCampo(user?.role) ? <CaballosCampo /> : <CaballosScreen />;
+  const { c } = useTheme();
+  // Sin el usuario todavía no se sabe qué versión va: elegir una de más dejaría
+  // configurada la barra de la otra (en el jinete aparecía la de la Agenda común).
+  if (!user) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  return esRolDeCampo(user.role) ? <CaballosCampo /> : <CaballosScreen />;
 }

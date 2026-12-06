@@ -14,6 +14,7 @@ import {
   filasAtencion, Contador, CirculoOk, HojaCalendario, useResumenRutinas, TarjetaRutinas,
 } from './piezas';
 import { FilasFeed } from './FilasFeed';
+import { EmptyState } from '../EmptyState';
 import { TurnosHoy } from './TurnosHoy';
 import { mesLargoActual } from './formato';
 import type { Hoy } from '../../../packages/shared/src';
@@ -50,7 +51,7 @@ export function HoyEstablecimiento({ data }: { data: Hoy }) {
           numero={String(alertas)}
           bajada={(
             <Text style={[ios.footnote, { color: alertas === 0 ? c.success : c.danger, fontWeight: '600' }]} numberOfLines={2}>
-              {alertas === 0 ? 'Está todo al día' : alertas === 1 ? '1 vacuna o factura' : `${alertas} vacunas o facturas`}
+              {alertas === 0 ? 'Está todo al día' : alertas === 1 ? 'Requiere atención' : 'Requieren atención'}
             </Text>
           )}
           onPress={() => nav.push(router, Routes.caballosAtencion)}
@@ -61,7 +62,7 @@ export function HoyEstablecimiento({ data }: { data: Hoy }) {
           numero={String(turnos.length)}
           sufijo={turnos.length === 1 ? 'turno' : 'turnos'}
           bajada={proximo ? `Próximo ${hora(proximo.scheduled_at)}` : turnos.length > 0 ? 'Todos completados' : 'Sin turnos hoy'}
-          onPress={() => nav.push(router, Routes.tabsAgenda)}
+          onPress={() => nav.push(router, Routes.inicioAgenda)}
         />
       </View>
 
@@ -91,7 +92,7 @@ export function HoyEstablecimiento({ data }: { data: Hoy }) {
         <Section header="Actividad de la caballeriza" separatorIndent={64}>
           {sup.feed.length > 0
             ? FilasFeed({ feed: sup.feed.slice(0, MAX_FEED), router })
-            : <Row title="Sin actividad todavía" titleStyle={{ color: c.textMuted }} />}
+            : <EmptyState compact icon={Activity} title="Sin actividad todavía" message="Rutinas, fotos y entrenamientos del equipo aparecen acá." />}
         </Section>
       ) : null}
 

@@ -197,3 +197,19 @@ export function edadEnAnios(iso: string | null | undefined): number | null {
   if (m < 0 || (m === 0 && hoy.getDate() < d.getDate())) anios--;
   return anios >= 0 ? anios : null;
 }
+
+/**
+ * Edad para mostrar: "8 años", "1 año" y, para los potrillos de menos de un
+ * año, los meses ("5 meses", "1 mes", "Recién nacido") en vez de "0 años".
+ */
+export function textoEdad(iso: string | null | undefined): string | null {
+  const anios = edadEnAnios(iso);
+  if (anios == null) return null;
+  if (anios >= 1) return anios === 1 ? '1 año' : `${anios} años`;
+  const d = aFecha(iso)!;
+  const hoy = new Date();
+  let meses = (hoy.getFullYear() - d.getFullYear()) * 12 + hoy.getMonth() - d.getMonth();
+  if (hoy.getDate() < d.getDate()) meses--;
+  if (meses <= 0) return 'Recién nacido';
+  return meses === 1 ? '1 mes' : `${meses} meses`;
+}

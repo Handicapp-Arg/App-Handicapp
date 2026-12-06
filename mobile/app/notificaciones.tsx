@@ -4,8 +4,7 @@ import { useRouter } from 'expo-router';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Home, Trophy,
   Award, Lock, Bell, Stethoscope, UserPlus, CalendarDays, Camera, ListChecks,
-  Users, ArrowUp, Check, Activity, Trash2, type LucideIcon,
-} from 'lucide-react-native';
+  Users, ArrowUp, Check, Activity, Trash2, type LucideIcon, Inbox } from 'lucide-react-native';
 import { Skeleton } from '../components/Skeleton';
 import { useNotifications, type NotificationItem } from '../lib/notifications';
 import { hora, rotuloDia } from '../lib/fechas';
@@ -21,6 +20,7 @@ import { SwipeableRow } from '../components/SwipeableRow';
 import { useToast } from '../components/Toast';
 import { Section, Button, IconTile, ios, ui } from '../components/ui';
 import { useAcceptInvitation } from '../hooks/use-organizations';
+import { useAuth } from '../lib/auth';
 
 /** Tile del tipo de aviso: el mismo de las listas de Hoy y Eventos. */
 const TILE = 36;
@@ -109,6 +109,17 @@ function limpiarTitulo(titulo: string): string {
   return titulo.replace(EMOJIS_AL_INICIO, '');
 }
 
+/**
+ * Texto del aviso sin repetir el caballo (que ya es el título: "Malbec:
+ * turno mañana…") y sin el punto doble que deja el "a. m." del backend.
+ */
+function limpiarTexto(texto: string, caballo?: string | null): string {
+  let t = texto.trim();
+  if (caballo && t.toLowerCase().startsWith(`${caballo.toLowerCase()}:`)) t = t.slice(caballo.length + 1).trim();
+  t = t.replace(/\.{2,}$/, '.');
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+}
+
 function agrupar(lista: NotificationItem[]): Aviso[] {
   const ordenados = [...lista].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
   const porClave = new Map<string, Aviso>();
@@ -182,7 +193,8 @@ const FilaAviso = memo(function FilaAviso({
   // Con caballo, el título es el caballo y el texto dice qué pasa
   // ("Malbec · AIE vencida desde el 30 jul."). Sin caballo, el título del aviso.
   const titulo = n.horse?.name ?? limpiarTitulo(n.title);
-  const texto = n.horse ? (n.message || limpiarTitulo(n.title)) : n.message;
+  const crudo = n.horse ? (n.message || limpiarTitulo(n.title)) : n.message;
+  const texto = crudo ? limpiarTexto(crudo, n.horse?.name) : crudo;
   const cuando = momento(n.updated_at ?? n.created_at);
 
   return (
@@ -230,6 +242,7 @@ const FilaAviso = memo(function FilaAviso({
 /* ─── Pantalla ─── */
 export default function NotificacionesScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const pie = usePieConBarra();
   const toast = useToast();
   const { notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne } = useNotifications();
@@ -357,9 +370,11 @@ export default function NotificacionesScreen() {
         <ErrorState onRetry={() => refresh()} />
       ) : notifications.length === 0 ? (
         <EmptyState
-          icon="notifications-outline"
+          icon={Inbox}
           title="Estás al día"
-          message="Cuando haya novedades de tus caballos (vacunas, turnos, facturas), te avisamos acá."
+          message={user?.role === 'admin' || user?.role === 'superadmin'
+            ? 'Las novedades de tu cuenta aparecen acá.'
+            : 'Vacunas, turnos y facturas de tus caballos aparecen acá.'}
         />
       ) : (
         <>

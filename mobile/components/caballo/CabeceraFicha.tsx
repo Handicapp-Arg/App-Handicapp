@@ -17,7 +17,7 @@ import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
-import { edadEnAnios } from '../../lib/fechas';
+import { textoEdad } from '../../lib/fechas';
 import { colors } from '../../lib/colors';
 import { useToast } from '../Toast';
 import { ActionSheet, type Accion } from '../ActionSheet';
@@ -36,10 +36,10 @@ const mayuscula = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** "Macho · 8 años · Tordillo". */
 export function subtituloCaballo(horse: Pick<Horse, 'sex' | 'birth_date' | 'color'>): string {
-  const edad = edadEnAnios(horse.birth_date);
+  const edad = textoEdad(horse.birth_date);
   return [
     labelSexo(horse.sex),
-    edad != null ? `${edad} ${edad === 1 ? 'año' : 'años'}` : null,
+    edad,
     horse.color ? mayuscula(horse.color) : null,
   ].filter(Boolean).join(' · ');
 }
