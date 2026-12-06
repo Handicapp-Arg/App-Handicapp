@@ -2,16 +2,17 @@ import { useState, useMemo, useRef, useCallback, type ReactNode } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, Alert, Pressable } from 'react-native';
 import { useScrollToTop } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import { Check, Trash2, Plus, Pencil, CalendarDays, CalendarCheck } from 'lucide-react-native';
+import { Check, Trash2, Plus, Pencil, CalendarDays, CalendarCheck, CalendarClock } from 'lucide-react-native';
 import { useAgenda, useCompleteAppointment, useDeleteAppointment, APPOINTMENT_TYPES, type ServiceAppointment } from '../../../hooks/use-agenda';
 import { useHorses } from '../../../hooks/use-horses';
 import { MonthCalendar } from '../../../components/MonthCalendar';
 import { ErrorState } from '../../../components/ErrorState';
+import { EmptyState } from '../../../components/EmptyState';
 import { Skeleton } from '../../../components/Skeleton';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { ActionSheet } from '../../../components/ActionSheet';
 import { FilaTurno } from '../../../components/agenda/FilaTurno';
-import { Section, Segmented, Button, Card, ios, ui } from '../../../components/ui';
+import { Section, Segmented, Card, ios, ui } from '../../../components/ui';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { usePieConBarra } from '../../../lib/barra';
@@ -92,6 +93,16 @@ function AgendaScreen() {
     [todos.data, selectedDay],
   );
   const cantProximos = (proximos.data ?? []).filter((a) => a && !a.completed).length;
+  // Turnos de hoy cuya hora ya pasó y nadie marcó como hechos: "Próximos" no
+  // los trae, así que sin esto la Agenda diría "sin turnos" con uno pendiente.
+  const sinMarcarHoy = (todos.data ?? []).filter(
+    (a) => !!a && !a.completed && ymd(a.scheduled_at) === hoy && new Date(a.scheduled_at).getTime() < Date.now(),
+  ).length;
+  const subtitulo = cantProximos > 0
+    ? `${cantProximos} turno${cantProximos === 1 ? '' : 's'} próximo${cantProximos === 1 ? '' : 's'}`
+    : sinMarcarHoy > 0
+      ? (sinMarcarHoy === 1 ? '1 turno de hoy sin marcar hecho' : `${sinMarcarHoy} turnos de hoy sin marcar hechos`)
+      : null;
 
   /**
    * La respuesta de agenda trae del caballo solo `{ id, name }`: la foto se
@@ -157,10 +168,8 @@ function AgendaScreen() {
         large
         right={botonesBarra}
       />
-      {proximos.data ? (
-        <Text style={[ios.subhead, s.sub]}>
-          {cantProximos === 0 ? 'Sin turnos próximos' : `${cantProximos} turno${cantProximos === 1 ? '' : 's'} próximo${cantProximos === 1 ? '' : 's'}`}
-        </Text>
+      {proximos.data && subtitulo ? (
+        <Text style={[ios.subhead, s.sub]}>{subtitulo}</Text>
       ) : null}
 
       <View style={{ marginTop: 10 }}>
@@ -184,18 +193,14 @@ function AgendaScreen() {
         <View style={{ marginTop: 20 }}>
           <Text style={[ios.subhead, s.encabezadoGrupo]} accessibilityRole="header">{tituloDia}</Text>
           <Card style={s.libre}>
-            <CalendarCheck size={44} color={c.textFaint} strokeWidth={1.8} />
-            <Text style={[ios.title3, { color: c.text, marginTop: 10 }]}>Día libre</Text>
-            <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>
-              {selectedDay === hoy ? 'No hay turnos para hoy.' : 'No hay turnos para este día.'}
-            </Text>
-            <Button
-              title="Agendar"
-              kind="secondary"
-              small
-              icon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
-              onPress={irANuevo}
-              style={{ marginTop: 14 }}
+            <EmptyState
+              compact
+              icon={CalendarCheck}
+              title="Día libre"
+              message={selectedDay === hoy ? 'No hay turnos para hoy.' : 'No hay turnos para este día.'}
+              actionLabel="Agendar"
+              actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
+              onAction={irANuevo}
             />
           </Card>
         </View>
@@ -228,9 +233,14 @@ function AgendaScreen() {
       ) : lista.isError ? (
         <ErrorState onRetry={refrescar} />
       ) : !grupos.length ? (
-        <Text style={[ios.subhead, s.vacio]}>
-          {upcoming ? 'No tenés turnos próximos.' : 'Todavía no hay turnos.'}
-        </Text>
+        <EmptyState
+          compact
+          icon={CalendarClock}
+          title={upcoming ? 'Sin turnos próximos' : 'Todavía no hay turnos'}
+          message={upcoming && sinMarcarHoy > 0
+            ? 'Hoy quedó uno sin marcar hecho: lo ves arriba.'
+            : 'Vacunas, herraje o visitas del veterinario: agendalos y te avisamos.'}
+        />
       ) : null}
     </View>
   );
@@ -293,13 +303,12 @@ const st = StyleSheet.create({
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
   sub: { color: c.textMuted, paddingHorizontal: 20, marginTop: 2 },
   encabezadoGrupo: { color: c.text, fontWeight: '600', paddingHorizontal: 20, marginBottom: 8 },
-  libre: { marginHorizontal: ui.inset, alignItems: 'center', paddingVertical: 24 },
+  libre: { marginHorizontal: ui.inset },
   turnosHead: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingLeft: 20, paddingRight: ui.inset, marginTop: 28, marginBottom: 0,
   },
   esqueleto: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 66 },
-  vacio: { color: c.textMuted, textAlign: 'center', paddingVertical: 28, paddingHorizontal: 32 },
 });
 
 /**
@@ -307,5 +316,9 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
  */
 export default function AgendaScreenRol() {
   const { user } = useAuth();
-  return esRolDeCampo(user?.role) ? <AgendaCampo /> : <AgendaScreen />;
+  const { c } = useTheme();
+  // Sin el usuario todavía no se sabe qué versión va: elegir una de más dejaría
+  // configurada la barra de la otra (en el jinete aparecía la de la Agenda común).
+  if (!user) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
+  return esRolDeCampo(user.role) ? <AgendaCampo /> : <AgendaScreen />;
 }

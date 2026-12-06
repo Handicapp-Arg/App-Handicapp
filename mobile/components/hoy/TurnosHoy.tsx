@@ -31,7 +31,7 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
       <SectionTitle
         title={titulo}
         action={accion}
-        onAction={() => nav.push(router, Routes.tabsAgenda)}
+        onAction={() => nav.push(router, Routes.inicioAgenda)}
         style={{ marginTop: 30, marginBottom: 12 }}
       />
       <Section separatorIndent={87} style={{ marginTop: 0 }}>
