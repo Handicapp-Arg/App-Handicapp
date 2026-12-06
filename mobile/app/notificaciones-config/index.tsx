@@ -77,12 +77,12 @@ export default function NotificacionesConfigScreen() {
   const router = useRouter();
   const pie = usePieConBarra();
   const { user } = useAuth();
-  const { data: settings, isLoading: loadingSettings } = useNotificationSettings();
-  const { data: eventTypes = [], isLoading: loadingTypes } = useEventTypes();
+  const isAdmin = user?.role === 'admin';
+  const { data: settings, isLoading: loadingSettings } = useNotificationSettings(isAdmin);
+  const { data: eventTypes = [], isLoading: loadingTypes } = useEventTypes(isAdmin);
   const { c } = useTheme();
   const push = usePushMaestro();
 
-  const isAdmin = user?.role === 'admin';
   const isLoading = isAdmin && (loadingSettings || loadingTypes);
 
   const settingsByRole: Record<string, string[]> = {};

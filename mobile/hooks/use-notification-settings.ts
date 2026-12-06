@@ -12,17 +12,23 @@ export interface EventTypeMeta {
   label: string;
 }
 
-export function useEventTypes() {
+/**
+ * Las dos consultas son solo del admin (el backend responde 403 al resto):
+ * `enabled` permite no pedirlas cuando la pantalla la abre otro rol.
+ */
+export function useEventTypes(enabled = true) {
   return useQuery<EventTypeMeta[]>({
     queryKey: ['event-types'],
+    enabled,
     queryFn: async () => (await api.get('/notification-settings/event-types')).data,
     staleTime: Infinity,
   });
 }
 
-export function useNotificationSettings() {
+export function useNotificationSettings(enabled = true) {
   return useQuery<NotificationSetting[]>({
     queryKey: ['notification-settings'],
+    enabled,
     queryFn: async () => (await api.get('/notification-settings')).data,
   });
 }
