@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, RefreshControl, Pressable } from 'r
 import { useRouter } from 'expo-router';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Home, Trophy,
-  Award, Lock, Bell, Plus, UserPlus, CalendarDays, Camera, ListChecks,
+  Award, Lock, Bell, Stethoscope, UserPlus, CalendarDays, Camera, ListChecks,
   Users, ArrowUp, Check, Activity, Trash2, type LucideIcon,
 } from 'lucide-react-native';
 import { Skeleton } from '../components/Skeleton';
@@ -36,7 +36,7 @@ type ColorKey = 'pink' | 'red' | 'green' | 'blue' | 'orange' | 'indigo' | 'gray'
 
 const TIPO: Record<string, { icon: LucideIcon; color: ColorKey }> = {
   event_created:       { icon: Activity,     color: 'green' },
-  health_reminder:     { icon: Plus,         color: 'pink' },
+  health_reminder:     { icon: Stethoscope,  color: 'pink' },
   appointment_reminder:{ icon: CalendarDays, color: 'red' },
   billing:             { icon: Receipt,      color: 'blue' },
   bill_created:        { icon: Receipt,      color: 'blue' },
@@ -94,19 +94,27 @@ function accionesDe(n: NotificationItem): Array<{ accion: Accion; label: string;
 /**
  * Un aviso por caballo y por tema (SPEC, decisión 4). El backend todavía
  * puede mandar el mismo recordatorio un día tras otro: en la UI se agrupan por
- * caballo + tipo + registro y se muestra solo el más nuevo. Los avisos sin
- * caballo, o de eventos distintos, no se tocan.
+ * caballo + tipo + registro y se muestra solo el más nuevo. Los avisos viejos
+ * sin caballo se agrupan por tipo + título + registro (el título ya trae el
+ * nombre del caballo: "Recordatorio de salud — Malbec").
  */
 type Aviso = { item: NotificationItem; ids: string[]; sinLeer: boolean };
+
+/**
+ * Título sin los emojis que el backend ponía adelante ("✅ Solicitud
+ * aceptada"): los avisos viejos los siguen trayendo.
+ */
+const EMOJIS_AL_INICIO = /^(?:[☀-➿⭐⏰️‍]|[\uD83C-\uD83E][\uDC00-\uDFFF])+\s*/;
+function limpiarTitulo(titulo: string): string {
+  return titulo.replace(EMOJIS_AL_INICIO, '');
+}
 
 function agrupar(lista: NotificationItem[]): Aviso[] {
   const ordenados = [...lista].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
   const porClave = new Map<string, Aviso>();
   const salida: Aviso[] = [];
   for (const n of ordenados) {
-    const clave = n.horse_id
-      ? `${n.horse_id}|${n.type}|${n.ref_id ?? ''}|${n.event_id ?? ''}`
-      : `id|${n.id}`;
+    const clave = `${n.horse_id ?? limpiarTitulo(n.title)}|${n.type}|${n.ref_id ?? ''}|${n.event_id ?? ''}`;
     const previo = porClave.get(clave);
     if (previo) {
       previo.ids.push(n.id);
@@ -173,8 +181,8 @@ const FilaAviso = memo(function FilaAviso({
   const acciones = accionesDe(aviso.sinLeer ? { ...n, read: false } : n);
   // Con caballo, el título es el caballo y el texto dice qué pasa
   // ("Malbec · AIE vencida desde el 30 jul."). Sin caballo, el título del aviso.
-  const titulo = n.horse?.name ?? n.title;
-  const texto = n.horse ? (n.message || n.title) : n.message;
+  const titulo = n.horse?.name ?? limpiarTitulo(n.title);
+  const texto = n.horse ? (n.message || limpiarTitulo(n.title)) : n.message;
   const cuando = momento(n.updated_at ?? n.created_at);
 
   return (
@@ -183,14 +191,15 @@ const FilaAviso = memo(function FilaAviso({
         onPress={() => { haptic.selection(); onPress(aviso); }}
         style={({ pressed }) => [st.fila, { backgroundColor: pressed ? (c.isDark ? c.elevated : '#E5E5EA') : c.surface }]}
         accessibilityRole="button"
-        accessibilityLabel={`${aviso.sinLeer ? 'Sin leer. ' : ''}${titulo}. ${texto ?? ''}. ${cuando}`}
+        accessibilityLabel={[aviso.sinLeer ? 'Sin leer' : '', titulo, texto, cuando]
+          .filter(Boolean).map((t) => t!.replace(/\.+$/, '')).join('. ')}
       >
         <TileAviso tipo={n.type} c={c} />
         <View style={st.cuerpo}>
           <View style={st.cabecera}>
             <Text
               style={[aviso.sinLeer ? ios.headline : ios.body, { color: c.text, flex: 1 }]}
-              numberOfLines={1}
+              numberOfLines={2}
             >
               {titulo}
             </Text>
@@ -387,8 +396,8 @@ const st = StyleSheet.create({
     paddingVertical: 11, paddingHorizontal: 16, minHeight: ui.rowMinSub,
   },
   cuerpo: { flex: 1, minWidth: 0 },
-  cabecera: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cuando: { fontVariant: ['tabular-nums'] },
-  punto: { width: 8, height: 8, borderRadius: 4 },
+  cabecera: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  cuando: { fontVariant: ['tabular-nums'], marginTop: 1 },
+  punto: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
   acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
 });

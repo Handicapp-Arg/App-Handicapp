@@ -193,7 +193,7 @@ export class OrganizationsService {
         const org = await this.orgRepo.findOne({ where: { id: orgId } });
         const notif = await this.notificationsService.create({
           type: NotificationType.INVITATION_RECEIVED,
-          title: '📨 Te invitaron a una caballeriza',
+          title: 'Te invitaron a una caballeriza',
           message: `${user.name} te invitó a unirte a ${org?.name ?? 'su organización'}.`,
           recipient_id: existingUser.id,
           actor_id: user.id,
@@ -260,7 +260,7 @@ export class OrganizationsService {
     if (invitation.invited_by) {
       const notif = await this.notificationsService.create({
         type: NotificationType.INVITATION_ACCEPTED,
-        title: '✅ Invitación aceptada',
+        title: 'Invitación aceptada',
         message: `${user.name} se unió a tu organización.`,
         recipient_id: invitation.invited_by,
         actor_id: user.id,
@@ -343,7 +343,7 @@ export class OrganizationsService {
     // Notificar al dueño de la organización
     const notif = await this.notificationsService.create({
       type: NotificationType.JOIN_REQUEST,
-      title: '🙋 Nueva solicitud de ingreso',
+      title: 'Nueva solicitud de ingreso',
       message: `${user.name} quiere unirse a ${org.name}.`,
       recipient_id: org.owner_id,
       actor_id: user.id,
@@ -397,7 +397,7 @@ export class OrganizationsService {
     const org = await this.orgRepo.findOne({ where: { id: request.organization_id } });
     const notif = await this.notificationsService.create({
       type: NotificationType.JOIN_APPROVED,
-      title: '✅ Solicitud aceptada',
+      title: 'Solicitud aceptada',
       message: `Fuiste aceptado en ${org?.name ?? 'la caballeriza'}.`,
       recipient_id: request.requester_id,
       actor_id: user.id,
@@ -422,7 +422,7 @@ export class OrganizationsService {
     const org = await this.orgRepo.findOne({ where: { id: request.organization_id } });
     const notif = await this.notificationsService.create({
       type: NotificationType.JOIN_REJECTED,
-      title: '❌ Solicitud rechazada',
+      title: 'Solicitud rechazada',
       message: `Tu solicitud para unirte a ${org?.name ?? 'la caballeriza'} fue rechazada.`,
       recipient_id: request.requester_id,
       actor_id: user.id,

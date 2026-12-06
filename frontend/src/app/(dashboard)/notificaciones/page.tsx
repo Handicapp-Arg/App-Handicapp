@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Users, UserPlus, UserX,
-  Home, Trophy, Award, Lock, ArrowUp, Bell, Check, Plus, Camera, CalendarClock, ClipboardCheck, Trash2, type LucideIcon,
+  Home, Trophy, Award, Lock, ArrowUp, Bell, Check, Plus, Stethoscope, Camera, CalendarClock, ClipboardCheck, Trash2, type LucideIcon,
 } from 'lucide-react';
 import type { NotificationItem } from '../../../../../packages/shared/src/notification';
 import { useNotifications, useMarkAsRead, useRemoveNotification } from '@/hooks/use-notifications';
@@ -24,7 +24,7 @@ const TYPE_META: Record<string, { icon: LucideIcon; color: string }> = {
   event_created:       { icon: FileText,       color: 'var(--sys-green)' },
   activity_photo:      { icon: Camera,         color: 'var(--sys-indigo)' },
   routine_filled:      { icon: ClipboardCheck, color: 'var(--sys-orange)' },
-  health_reminder:     { icon: AlertCircle,    color: 'var(--sys-pink)' },
+  health_reminder:     { icon: Stethoscope,    color: 'var(--sys-pink)' },
   appointment_reminder:{ icon: CalendarClock,  color: 'var(--sys-red)' },
   billing:             { icon: Receipt,        color: 'var(--sys-blue)' },
   bill_created:        { icon: Receipt,        color: 'var(--sys-blue)' },
@@ -47,6 +47,12 @@ const TYPE_META: Record<string, { icon: LucideIcon; color: string }> = {
   appointment_done:    { icon: Check,          color: 'var(--sys-green)' },
   default:             { icon: Bell,           color: 'var(--sys-gray)' },
 };
+
+/** Título sin los emojis que el backend ponía adelante ("✅ Solicitud aceptada"): los avisos viejos los traen. */
+const EMOJIS_AL_INICIO = /^(?:[☀-➿⭐⏰️‍]|[\uD83C-\uD83E][\uDC00-\uDFFF])+\s*/;
+function limpiarTitulo(titulo: string): string {
+  return titulo.replace(EMOJIS_AL_INICIO, '');
+}
 
 /* ───────────────────────── Cuándo ─────────────────────────
    Igual que el móvil: "Ahora", "Hace 5 min", la hora si es de hoy; "Ayer",
@@ -136,14 +142,14 @@ function NotifRow({ n, onOpen, onMarkRead, onAcceptInvitation, onRemove, busy }:
         tabIndex={0}
         onClick={() => onOpen(n)}
         onKeyDown={(e) => { if (e.key === 'Enter') onOpen(n); }}
-        aria-label={n.read ? undefined : `Sin leer: ${n.title}`}
+        aria-label={n.read ? undefined : `Sin leer: ${limpiarTitulo(n.title)}`}
         className="group flex cursor-pointer items-start gap-3 pl-4 transition hover:bg-[rgba(118,118,128,0.06)] active:bg-fill"
       >
         <span className="shrink-0 py-3"><NotifTile n={n} /></span>
         <div className="flex min-w-0 flex-1 items-start gap-1 border-b border-separator py-3 pr-2 group-last/row:border-b-0">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <p className={cn('min-w-0 flex-1 truncate text-[17px] leading-[22px] text-label', !n.read && 'font-semibold')}>{n.title}</p>
+              <p className={cn('min-w-0 flex-1 line-clamp-2 text-[17px] leading-[22px] text-label', !n.read && 'font-semibold')}>{limpiarTitulo(n.title)}</p>
               <span className={cn('shrink-0 text-[15px] tabular-nums', n.read ? 'text-label-2' : 'text-[var(--sys-blue)]')}>{momento(n.updated_at ?? n.created_at)}</span>
               {/* Punto azul del sistema = sin leer (como Mail) */}
               {!n.read && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--sys-blue)]" aria-hidden="true" />}
@@ -192,7 +198,7 @@ export default function NotificacionesPage() {
     const reps = new Map<string, NotificationItem[]>();
     const lista: NotificationItem[] = [];
     for (const n of sorted) {
-      const clave = n.horse_id ? `${n.horse_id}|${n.type}|${n.ref_id ?? ''}|${n.event_id ?? ''}` : `id|${n.id}`;
+      const clave = `${n.horse_id ?? limpiarTitulo(n.title)}|${n.type}|${n.ref_id ?? ''}|${n.event_id ?? ''}`;
       const visible = porClave.get(clave);
       if (visible) { reps.get(visible.id)!.push(n); continue; }
       porClave.set(clave, n);

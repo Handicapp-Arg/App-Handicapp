@@ -11,13 +11,13 @@ describe('avisos de vencimiento (uno por caballo)', () => {
 
   it('un registro: título con la urgencia y fecha sin correrse de día', () => {
     const r = armarAvisoVencimientos([a], 'Malbec', hoy);
-    expect(r.title).toBe('📋 Vence en 6 días — Influenza');
+    expect(r.title).toBe('Vence en 6 días — Influenza');
     expect(r.message).toBe('Influenza de Malbec vence el 09 dic 2026');
   });
 
   it('varios registros se agrupan en un solo aviso', () => {
     const r = armarAvisoVencimientos([a, b], 'Malbec', hoy);
-    expect(r.title).toBe('📋 Vence en 2 días — 2 vencimientos de Malbec');
+    expect(r.title).toBe('Vence en 2 días — 2 vencimientos de Malbec');
     expect(r.message).toBe('AIE: 05 dic 2026 · Influenza: 09 dic 2026');
   });
 

@@ -178,7 +178,8 @@ export function armarAvisoVencimientos(
 ): { title: string; message: string; relevance_key: string } {
   const orden = [...registros].sort((a, b) => a.next_due.localeCompare(b.next_due));
   const dias = diasEntre(hoy, orden[0].next_due);
-  const urgencia = dias <= 0 ? '⚠️ Hoy vence' : dias === 1 ? '⏰ Mañana vence' : `📋 Vence en ${dias} días`;
+  // Sin emojis: el tipo de aviso ya tiene su ícono en la app.
+  const urgencia = dias <= 0 ? 'Hoy vence' : dias === 1 ? 'Mañana vence' : `Vence en ${dias} días`;
   const title = orden.length === 1
     ? `${urgencia} — ${orden[0].name}`
     : `${urgencia} — ${orden.length} vencimientos de ${horseName}`;
