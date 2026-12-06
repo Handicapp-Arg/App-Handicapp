@@ -46,6 +46,9 @@ export function necesitaAtrasPropio(navigation: Nav, routeKey: string): boolean 
   const padre = navigation.getParent();
   const pestanas = padre?.getState();
   if (pestanas?.type !== 'tab') return true;
+  // Una pantalla interna de la pestaña abierta sin su raíz debajo (p. ej. un
+  // turno nuevo abierto desde otra pestaña) también necesita volver.
+  if (pila.routes[0].name !== 'index') return true;
 
   // Raíz de pestaña: solo si este juego de pestañas no es el primero de la pila raíz.
   // Si la pila raíz todavía no tiene registrado el estado de las pestañas (recién

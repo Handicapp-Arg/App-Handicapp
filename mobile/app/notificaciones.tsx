@@ -279,7 +279,7 @@ export default function NotificacionesScreen() {
     const n = a.item;
     if (n.type === 'health_reminder' && n.horse_id) {
       marcarAviso(a);
-      nav.push(router, accion === 'libreta' ? Routes.caballoSanidad(n.horse_id) : Routes.agendaNuevo);
+      nav.push(router, accion === 'libreta' ? Routes.caballoSanidad(n.horse_id) : Routes.agendaNuevoPara(n.horse_id));
       return;
     }
     if (accion === 'verSolicitud') {
@@ -330,7 +330,7 @@ export default function NotificacionesScreen() {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={loading && notifications.length > 0} onRefresh={refresh} tintColor={c.brand} colors={[c.brand]} />}
     >
-      <ScreenHeader title="Avisos" large backTo={Routes.tabsPerfil} subtitle={subtitulo} />
+      <ScreenHeader title="Avisos" large subtitle={subtitulo} />
 
       {loading && notifications.length === 0 ? (
         <Section>

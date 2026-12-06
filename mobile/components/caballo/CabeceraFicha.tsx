@@ -171,7 +171,7 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
     {
       label: 'Nuevo turno',
       Icon: CalendarPlus,
-      onPress: () => nav.push(router, `${Routes.tabsAgenda}/nuevo`),
+      onPress: () => nav.push(router, Routes.agendaNuevoPara(horse.id)),
     },
     ...(can('horses', 'delete') ? [{ label: 'Eliminar caballo', Icon: Trash2, destructiva: true, onPress: eliminar }] : []),
   ];

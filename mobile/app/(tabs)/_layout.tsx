@@ -22,6 +22,10 @@ import { pestanasDelRol, recordarPestana, type Pestana } from '../../lib/pestana
  * redondo separado a la derecha de la barra. No es una pantalla: al tocarlo,
  * `app/(tabs)/nuevo.tsx` abre la hoja que corresponde y vuelve a la pestaña
  * donde estabas.
+ *
+ * `backBehavior="none"`: "atrás" nunca salta a otra pestaña. Así, cuando la
+ * barra entera se apila sobre otra pantalla (Avisos → Ver libreta), volver
+ * desde la ficha regresa a Avisos en vez de caer en Hoy.
  */
 export default function TabsLayout() {
   const { user } = useAuth();
@@ -43,6 +47,7 @@ export default function TabsLayout() {
       labelStyle={{ default: { color: c.text, fontSize: 10, fontWeight: '600' }, selected: { color: c.brand, fontSize: 10, fontWeight: '600' } }}
       badgeBackgroundColor={c.sys.red}
       minimizeBehavior="never"
+      backBehavior="none"
     >
       <NativeTabs.Trigger name="inicio" hidden={ver('inicio')}>
         <Label>Hoy</Label>

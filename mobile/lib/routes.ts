@@ -19,6 +19,8 @@ export const Routes = {
   evento:              (id: string) => `/eventos/${id}`,
   tabsAgenda:          '/(tabs)/agenda',
   agendaNuevo:         '/(tabs)/agenda/nuevo',
+  /** Nuevo turno con el caballo ya elegido (desde la ficha o un aviso). */
+  agendaNuevoPara:     (horseId: string) => `/(tabs)/agenda/nuevo?horse_id=${horseId}`,
   agendaEditar:        (id: string) => `/(tabs)/agenda/${id}/editar`,
   tabsFacturacion:     '/facturacion',
   facturacionNueva:    '/facturacion/nueva',
