@@ -4,7 +4,7 @@ import type { AxiosError } from 'axios';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useRouter } from 'expo-router';
-import { BarChart3, CalendarDays, DollarSign, Plus } from 'lucide-react-native';
+import { BarChart3, CalendarDays, DollarSign, Stethoscope } from 'lucide-react-native';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { usePieConBarra } from '../lib/barra';
@@ -130,7 +130,7 @@ function Sanidad({ health, c }: { health: ReportSummary['health']; c: ThemeColor
   return (
     <Card style={[st.cardInset, { marginTop: 16 }]}>
       <View style={st.rotulo}>
-        <Plus size={18} color={c.sys.pink} strokeWidth={3} />
+        <Stethoscope size={18} color={c.sys.pink} strokeWidth={2.4} />
         <Text style={[ios.subhead, { color: c.sys.pink, fontWeight: '600' }]}>Sanidad</Text>
       </View>
       <View style={st.numeros}>
@@ -228,7 +228,7 @@ function Proximos({ upcoming, c }: { upcoming: ReportSummary['upcoming']; c: The
       abajo: hora(a.scheduled_at),
     })),
     ...upcoming.medical.map((m) => ({
-      key: `medico-${m.id}`, tile: c.sys.pink, Icon: Plus,
+      key: `medico-${m.id}`, tile: c.sys.pink, Icon: Stethoscope,
       title: m.name,
       sub: m.horse_name,
       arriba: vence(m.next_due),

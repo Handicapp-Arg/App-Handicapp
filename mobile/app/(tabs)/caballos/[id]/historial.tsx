@@ -2,8 +2,7 @@ import { useState, useMemo, memo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, RefreshControl, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  ArrowUp, X, Plus, Activity, ClipboardCheck, DollarSign, StickyNote, Trash2, Calendar, Flag, Bell,
-  type LucideIcon,
+  ArrowUp, X, Activity, StickyNote, Trash2,
 } from 'lucide-react-native';
 
 import { useHorse } from '../../../../hooks/use-horses';
@@ -27,20 +26,10 @@ import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { claveMes, diaCorto, tituloMes } from '../../../../components/caballo/fechasFicha';
 import { ProgresoJinete } from '../../../../components/campo/ProgresoJinete';
+import { ICONO_TIPO } from '../../../../components/hoy/tipos';
 import { HorseGlyph, IconTile, Row, Section, ios } from '../../../../components/ui';
 import type { Event } from '../../../../../packages/shared/src';
 
-/** Ícono por tipo de evento (en tile de color, como Ajustes de iOS). */
-const ICONO_TIPO: Record<string, LucideIcon> = {
-  salud: Plus,
-  entrenamiento: Activity,
-  tarea: ClipboardCheck,
-  gasto: DollarSign,
-  nota: StickyNote,
-  turno: Calendar,
-  carrera: Flag,
-  aviso: Bell,
-};
 
 /**
  * Filtros del historial. Agrupan tipos del backend, no inventan categorías:
@@ -266,7 +255,7 @@ export default function HistorialScreen() {
         {grupos.length === 0 ? (
           <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>
             <EmptyState
-              icon="newspaper-outline"
+              icon={Activity}
               title={filtro === 'todo' ? 'Sin eventos' : 'Nada en este filtro'}
               message={filtro === 'todo' ? 'Cargá entrenamientos, salud y gastos para armar el historial.' : 'Probá con otro filtro.'}
               actionLabel={puedeCrear && filtro === 'todo' ? 'Agregar al historial' : undefined}

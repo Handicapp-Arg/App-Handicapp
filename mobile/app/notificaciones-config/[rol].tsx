@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import {
-  Receipt, FileText, AlertCircle, Plus, Activity,
-  type LucideIcon,
-} from 'lucide-react-native';
+import { AlertCircle } from 'lucide-react-native';
+import { ICONO_TIPO } from '../../components/hoy/tipos';
 import { haptic } from '../../lib/haptics';
 import { makeEventTypeColors, colors } from '../../lib/colors';
 import { useTheme } from '../../lib/theme';
@@ -25,12 +23,6 @@ const ROLE_LABELS: Record<string, string> = {
   vet:           'Veterinario en org',
 };
 
-const EVENT_ICONS: Record<string, LucideIcon> = {
-  salud:         Plus,
-  entrenamiento: Activity,
-  gasto:         Receipt,
-  nota:          FileText,
-};
 
 export default function RolNotificacionesScreen() {
   const rawRole = useLocalSearchParams<{ rol: string }>().rol;
@@ -99,7 +91,7 @@ export default function RolNotificacionesScreen() {
             footer="Este rol recibe un aviso cuando se carga un evento de los tipos prendidos."
           >
             {eventTypes.map((et) => {
-              const Icon = EVENT_ICONS[et.value] ?? AlertCircle;
+              const Icon = ICONO_TIPO[et.value] ?? AlertCircle;
               return (
                 <Row
                   key={et.value}
