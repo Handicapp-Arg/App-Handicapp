@@ -7,7 +7,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "update:preview": "cross-env EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL=https://app.handicapp.com.ar/api EXPO_PUBLIC_APP_URL=https://app.handicapp.com.ar npx eas-cli update --branch preview --platform ios --clear-cache"
+    "update:preview": "cross-env EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL=https://app.handicapp.com.ar/api EXPO_PUBLIC_APP_URL=https://app.handicapp.com.ar npx eas-cli update --branch preview --platform ios --clear-cache",
+    "update:production": "cross-env EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL=https://app.handicapp.com.ar/api EXPO_PUBLIC_APP_URL=https://app.handicapp.com.ar npx eas-cli update --branch production --platform ios --clear-cache"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
