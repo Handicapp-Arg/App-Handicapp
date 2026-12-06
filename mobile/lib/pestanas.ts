@@ -33,4 +33,9 @@ export function hojaDelMas(rol: string | null | undefined): string {
 
 let ultima: Pestana | null = null;
 export function recordarPestana(p: Pestana) { ultima = p; }
-export function ultimaPestana(): Pestana | null { return ultima; }
+
+/** Pestaña a la que vuelve la barra después del "+": la última visitada, o la inicial del rol. */
+export function pestanaDeRegreso(rol: string | null | undefined): Pestana {
+  if (ultima && ultima !== 'nuevo' && pestanasDelRol(rol).includes(ultima)) return ultima;
+  return esRolDeCampo(rol) ? 'caballos' : 'inicio';
+}
