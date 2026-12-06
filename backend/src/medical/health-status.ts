@@ -228,3 +228,35 @@ export function resumenLibreta(filas: readonly FilaLibreta[]): ResumenSanitario 
   const [proxima] = conFecha('verde');
   return { status: 'verde', name: proxima?.name ?? null, next_due: proxima?.next_due ?? null, faltan: 0 };
 }
+
+/**
+ * Vencimiento que corresponde a un registro por la vigencia oficial de la
+ * enfermedad. Una vacuna combinada toma la vigencia MÁS CORTA (ante la duda,
+ * se avisa antes). Fuera de los tipos de la libreta, no hay vencimiento.
+ * Es la misma regla que aplica el backend al guardar.
+ */
+export function vencimientoAutomatico(type: string, name: string, date: string): string | null {
+  if (!(TIPOS_LIBRETA as readonly string[]).includes(type) || !date) return null;
+  const vigencias = SANITARY_DISEASES.filter((d) => d.match.test(name ?? '')).map((d) => d.validityDays);
+  return vigencias.length ? sumarDias(date, Math.min(...vigencias)) : null;
+}
+
+interface FormLibreta {
+  type: string;
+  name: string;
+  date: string;
+  next_due?: string | null;
+}
+
+/**
+ * Aplica un cambio al formulario de un registro sanitario y, si cambió tipo,
+ * nombre o fecha, mueve la próxima dosis con ellos, salvo que el usuario la
+ * haya puesto a mano (no coincide con la automática anterior).
+ */
+export function conVencimientoAutomatico<F extends FormLibreta>(prev: F, cambio: Partial<F>): F {
+  const next = { ...prev, ...cambio };
+  const cambiaBase = (['type', 'name', 'date'] as const).some((c) => c in cambio && cambio[c] !== prev[c]);
+  const eraAutomatico = !prev.next_due || prev.next_due === vencimientoAutomatico(prev.type, prev.name, prev.date);
+  if ('next_due' in cambio || !cambiaBase || !eraAutomatico) return next;
+  return { ...next, next_due: vencimientoAutomatico(next.type, next.name, next.date) ?? undefined };
+}
