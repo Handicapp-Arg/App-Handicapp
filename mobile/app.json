@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/splash-icon-marca.png",
       "resizeMode": "contain",
-      "backgroundColor": "#15140f"
+      "backgroundColor": "#0f6b4a"
     },
     "ios": {
       "supportsTablet": true,
@@ -37,7 +37,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#15140f"
+        "backgroundColor": "#0f6b4a"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -102,7 +102,7 @@
         {
           "image": "./assets/splash-icon-marca.png",
           "imageWidth": 160,
-          "backgroundColor": "#15140f"
+          "backgroundColor": "#0f6b4a"
         }
       ]
     ],
