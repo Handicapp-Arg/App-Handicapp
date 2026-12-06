@@ -12,6 +12,7 @@ import { X, QrCode, ScanLine, Lightbulb, ChevronRight } from 'lucide-react-nativ
 
 import { haptic } from '../lib/haptics';
 import { Routes, nav } from '../lib/routes';
+import { useVolver } from '../lib/volver';
 import { getItemAsync, setItemAsync } from '../lib/secure-storage';
 import { AUTH_DARK } from '../components/auth-dark';
 import { PressableScale } from '../components/PressableScale';
@@ -86,11 +87,8 @@ export default function EscanearScreen() {
     }, [])
   );
 
-  const cerrar = () => {
-    haptic.light();
-    if (router.canGoBack()) router.back();
-    else nav.replace(router, Routes.mas);
-  };
+  const volver = useVolver(Routes.tabsCaballos);
+  const cerrar = () => { haptic.light(); volver(); };
 
   const handleBarcodeScanned = async (result: BarcodeScanningResult) => {
     if (procesadoRef.current) return;

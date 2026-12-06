@@ -160,8 +160,9 @@ export function NotificationsProvider({ children, userId }: { children: React.Re
     onResponse: (payload) => {
       const target = deepLinkFor(payload);
       if (target) {
-        // expo-router acepta string libre — el cast a never permite rutas dinámicas
-        router.push(target as never);
+        // `navigate` y no `push`: si esa pantalla ya está abierta se vuelve a
+        // ella en vez de apilar otra copia (y que "atrás" muestre lo mismo).
+        router.navigate(target as never);
       }
       void refresh();
     },

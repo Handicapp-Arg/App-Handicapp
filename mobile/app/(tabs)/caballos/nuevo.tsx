@@ -18,6 +18,7 @@ import { ActionSheet, type Accion } from '../../../components/ActionSheet';
 import { useToast } from '../../../components/Toast';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
+import { useVolver } from '../../../lib/volver';
 import { mensajeLimitePlan } from '../../../lib/tienda';
 import { useTheme } from '../../../lib/theme';
 import { SheetHeader, Section, ios } from '../../../components/ui';
@@ -126,10 +127,7 @@ export default function NuevoCaballoScreen() {
   ];
   const accionesEstablecimiento: Accion[] = establecimientos.map((o) => ({ label: o.name, onPress: () => setEstablishmentId(o.owner_id) }));
 
-  const cerrar = () => {
-    if (router.canGoBack()) router.back();
-    else router.navigate(Routes.tabsCaballos as never);
-  };
+  const cerrar = useVolver(Routes.tabsCaballos);
 
   const handleSubmit = async () => {
     if (!name.trim()) { setError('Poné el nombre del caballo.'); haptic.error(); return; }

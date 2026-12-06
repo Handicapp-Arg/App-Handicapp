@@ -1,16 +1,17 @@
 import { useLayoutEffect, type ReactNode } from 'react';
 import { Text, Pressable, StyleSheet, View } from 'react-native';
-import { useNavigation, useRouter } from 'expo-router';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { ChevronLeft, type LucideIcon } from 'lucide-react-native';
 import { useTheme } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { ios } from './ui/type';
+import { necesitaAtrasPropio, useVolver } from '../lib/volver';
 
 interface ScreenHeaderProps {
   title: string;
   /** Se muestra debajo de la barra, en gris (iOS no tiene subtítulo en la barra). */
   subtitle?: string;
-  /** Sin efecto: el atrás lo pone la barra nativa cuando hay historial. */
+  /** Sin efecto: el atrás se decide solo (ver `lib/volver`). */
   showBack?: boolean;
   /** Acción a la derecha de la barra (botón de texto o ícono). */
   right?: ReactNode;
@@ -20,50 +21,60 @@ interface ScreenHeaderProps {
   dark?: boolean;
   /** @deprecated sin efecto: el header ya no vive dentro del scroll. */
   scrollable?: boolean;
-  /** Ruta a la que vuelve el atrás si NO hay historial (deep link directo). */
+  /** Adónde vuelve el atrás si NO hay historial (link directo). Por defecto, la pestaña inicial del rol. */
   backTo?: string;
 }
 
 /**
- * Configura la BARRA DE NAVEGACIÓN NATIVA de iOS de la pantalla (título, atrás
- * del sistema, acción a la derecha). No dibuja una barra propia: prende el
- * header del stack (`lib/nav-options`) con `navigation.setOptions`.
+ * Configura la BARRA DE NAVEGACIÓN NATIVA de iOS de la pantalla (título, atrás,
+ * acción a la derecha). No dibuja una barra propia: prende el header del stack
+ * (`lib/nav-options`) con `navigation.setOptions`.
+ *
+ * El atrás: cuando la pantalla no es la primera de su pila, lo dibuja la barra
+ * nativa. Cuando sí lo es pero se llegó desde otra pantalla (o por un link sin
+ * historial), la barra no lo pondría, así que se agrega uno igual al del
+ * sistema con la regla única de `lib/volver`. Las raíces de pestaña no llevan.
  *
  * Lo único que devuelve es el subtítulo, si hay, para mostrarlo arriba del
  * contenido.
  */
 export function ScreenHeader({ title, subtitle, right, large, backTo }: ScreenHeaderProps) {
   const navigation = useNavigation();
-  const router = useRouter();
+  const route = useRoute();
+  const volver = useVolver(backTo);
   const { c } = useTheme();
 
   useLayoutEffect(() => {
-    const sinHistorial = !navigation.canGoBack();
+    const atrasPropio = necesitaAtrasPropio(navigation, route.key);
     navigation.setOptions({
       headerShown: true,
       title,
       headerLargeTitle: !!large,
       headerRight: right ? () => right : undefined,
-      headerLeft: sinHistorial && backTo
-        ? () => (
-          <Pressable
-            onPress={() => { haptic.selection(); router.navigate(backTo as never); }}
-            accessibilityRole="button"
-            accessibilityLabel="Volver"
-            hitSlop={10}
-          >
-            <ChevronLeft size={26} color={c.text} strokeWidth={2.4} />
-          </Pressable>
-        )
-        : undefined,
+      headerLeft: atrasPropio ? () => <BotonAtras onPress={volver} color={c.text} /> : undefined,
     } as never);
-  }, [navigation, title, large, right, backTo, router, c.text]);
+  }, [navigation, route.key, title, large, right, volver, c.text]);
 
   if (!subtitle) return null;
   return (
     <View style={s.subWrap}>
       <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={2}>{subtitle}</Text>
     </View>
+  );
+}
+
+/** El atrás propio: el mismo chevron del sistema, para las pantallas sin uno nativo. */
+function BotonAtras({ onPress, color }: { onPress: () => void; color: string }) {
+  return (
+    <Pressable
+      onPress={() => { haptic.selection(); onPress(); }}
+      accessibilityRole="button"
+      accessibilityLabel="Volver"
+      hitSlop={10}
+      style={({ pressed }) => pressed && { opacity: 0.5 }}
+    >
+      <ChevronLeft size={26} color={color} strokeWidth={2.4} />
+    </Pressable>
   );
 }
 

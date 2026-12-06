@@ -8,6 +8,8 @@ import { AppImage } from '../AppImage';
 import { useTheme } from '../../lib/theme';
 import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
+import { Routes } from '../../lib/routes';
+import { useVolver } from '../../lib/volver';
 import { GlassButton, PhotoChip, Segmented } from '../ui';
 import { photoScrim } from '../../styles/tokens';
 import type { Horse } from '../../../packages/shared/src';
@@ -61,10 +63,7 @@ export function HorseHero({
   const { user } = useAuth();
   const secciones = seccionesDelRol(user?.role);
 
-  const volver = () => {
-    if (router.canGoBack()) router.back();
-    else router.navigate('/(tabs)/caballos' as never);
-  };
+  const volver = useVolver(Routes.tabsCaballos);
 
   const irA = (s: SeccionCaballo) => {
     if (s === seccion) return;
