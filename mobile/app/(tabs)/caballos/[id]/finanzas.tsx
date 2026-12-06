@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Wheat, Syringe, Hammer, Activity, Wrench, Truck, Package, DollarSign, BarChart3, type LucideIcon, Receipt } from 'lucide-react-native';
+  Wheat, Syringe, Hammer, Activity, Wrench, Truck, Package, DollarSign, BarChart3, Receipt, Lock, type LucideIcon,
+} from 'lucide-react-native';
 import { format, subMonths } from 'date-fns';
 
 import { useHorse, useFinancialSummary } from '../../../../hooks/use-horses';
@@ -14,6 +15,7 @@ import { useTheme, type ThemeColors } from '../../../../lib/theme';
 import { usePieConBarra } from '../../../../lib/barra';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ErrorState } from '../../../../components/ErrorState';
+import { Skeleton } from '../../../../components/Skeleton';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { diaCorto, mesEje, mesLargo } from '../../../../components/caballo/fechasFicha';
@@ -52,7 +54,7 @@ export default function FinanzasScreen() {
 
   const { data: horse, isLoading, refetch: refetchHorse, isRefetching } = useHorse(id);
   const isJineteOrPeon = user?.role === 'jinete' || user?.role === 'peon';
-  const { data: financial, isError, refetch } = useFinancialSummary(id, !isJineteOrPeon);
+  const { data: financial, isError, isLoading: cargandoGastos, refetch } = useFinancialSummary(id, !!user && !isJineteOrPeon);
 
   // Cargar un gasto sin salir del caballo: la hoja abre ya en tipo "gasto".
   const puedeRegistrar = can('horses', 'update');
@@ -96,7 +98,14 @@ export default function FinanzasScreen() {
     >
       <CabeceraFicha horse={horse} seccion="finanzas" />
 
-      {sinDatos === 'error' ? (
+      {isJineteOrPeon ? (
+        <EmptyState icon={Lock} title="Solo para el propietario" message="Los gastos del caballo los ve su dueño." />
+      ) : cargandoGastos ? (
+        <View style={{ paddingHorizontal: 16, paddingTop: 16, gap: 12 }}>
+          <Skeleton height={110} borderRadius={26} />
+          <Skeleton height={220} borderRadius={26} />
+        </View>
+      ) : sinDatos === 'error' ? (
         <ErrorState onRetry={refetch} />
       ) : sinDatos === 'vacio' || !financial ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>

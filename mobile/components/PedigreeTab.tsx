@@ -463,22 +463,14 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
 
     if (!pedigree) {
       return (
-        <View style={{ alignItems: 'center', paddingHorizontal: 32, paddingTop: 48, gap: 8 }}>
-          <Network size={48} color={c.textFaint} strokeWidth={1.75} />
-          <Text style={[ios.title3, { color: c.text, marginTop: 8 }]}>Sin pedigrí</Text>
-          <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center' }]}>
-            Cargá el padre y la madre para armar el árbol.
-          </Text>
-          {canEdit ? (
-            <Button
-              small
-              title="Agregar pedigrí"
-              icon={<Plus size={16} color={c.onBrand} strokeWidth={2.4} />}
-              onPress={() => setShowForm(true)}
-              style={{ marginTop: 8 }}
-            />
-          ) : null}
-        </View>
+        <EmptyState
+          icon={Network}
+          title="Sin pedigrí"
+          message={canEdit ? 'Cargá el padre y la madre para armar el árbol.' : 'Todavía no se cargó el padre ni la madre.'}
+          actionLabel={canEdit ? 'Agregar pedigrí' : undefined}
+          actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
+          onAction={() => setShowForm(true)}
+        />
       );
     }
 

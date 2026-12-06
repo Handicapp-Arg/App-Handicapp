@@ -15,6 +15,7 @@ import { useDashboard } from '../hooks/use-dashboard';
 import { useHorses } from '../hooks/use-horses';
 import { Skeleton } from '../components/Skeleton';
 import { ErrorState } from '../components/ErrorState';
+import { EmptyState } from '../components/EmptyState';
 import { Avatar } from '../components/Avatar';
 import { formatMoney } from '../lib/currency';
 import { fechaHumana, hora, vence } from '../lib/fechas';
@@ -260,24 +261,19 @@ function Proximos({ upcoming, c }: { upcoming: ReportSummary['upcoming']; c: The
   );
 }
 
-function NoPlanState({ c }: { c: ThemeColors }) {
+function NoPlanState() {
   const router = useRouter();
-  return (
-    <View style={st.noPlan}>
-      <BarChart3 size={48} color={c.textFaint} strokeWidth={1.8} />
-      <Text style={[ios.title3, { color: c.text, textAlign: 'center' }]}>
-        {VENDE_PLANES ? 'Tu plan no incluye reportes' : 'Los reportes no están disponibles para tu cuenta'}
-      </Text>
-      {/* En iOS no se invita a cambiar de plan (App Store 3.1.1, ver lib/tienda). */}
-      {VENDE_PLANES ? (
-        <>
-          <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center' }]}>
-            Actualizá tu plan para ver el resumen de tus caballos, la sanidad, los gastos y lo que se viene.
-          </Text>
-          <Button title="Ver Mi plan" small kind="secondary" onPress={() => router.navigate(Routes.miPlan as never)} style={{ marginTop: 4 }} />
-        </>
-      ) : null}
-    </View>
+  // En iOS no se invita a cambiar de plan (App Store 3.1.1, ver lib/tienda).
+  return VENDE_PLANES ? (
+    <EmptyState
+      icon={BarChart3}
+      title="Tu plan no incluye reportes"
+      message="Con otro plan ves el resumen de salud, gastos y agenda."
+      actionLabel="Ver Mi plan"
+      onAction={() => router.navigate(Routes.miPlan as never)}
+    />
+  ) : (
+    <EmptyState icon={BarChart3} title="Reportes no disponibles" message="Tu cuenta no tiene reportes por ahora." />
   );
 }
 
@@ -308,7 +304,7 @@ function ReportesPantalla() {
           <Skeleton width="100%" height={150} borderRadius={ui.groupRadius} />
         </View>
       ) : status === 403 ? (
-        <NoPlanState c={c} />
+        <NoPlanState />
       ) : error ? (
         <ErrorState onRetry={refetch} titulo="No pudimos cargar tus reportes" />
       ) : data ? (
@@ -342,5 +338,4 @@ const st = StyleSheet.create({
   filaBarraHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   punto: { width: 10, height: 10, borderRadius: 5 },
   catDerecha: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  noPlan: { paddingVertical: 48, paddingHorizontal: 32, alignItems: 'center', gap: 10 },
 });
