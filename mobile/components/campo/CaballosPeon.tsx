@@ -10,6 +10,7 @@ import { haptic } from '../../lib/haptics';
 import { usePieConBarra } from '../../lib/barra';
 import { PressableScale } from '../PressableScale';
 import { EmptyState } from '../EmptyState';
+import { HorseIcon } from '../icons/equine';
 import { ErrorState } from '../ErrorState';
 import { Skeleton } from '../Skeleton';
 import { Card, LargeTitle, ProgressBar, ios, ui } from '../ui';
@@ -65,7 +66,7 @@ export function CaballosPeon() {
       ) : isError && !horses?.length ? (
         <ErrorState onRetry={refetch} />
       ) : !horses?.length ? (
-        <EmptyState icon="paw-outline" title="Todavía no tenés caballos" message="Cuando te asignen uno, aparece acá." />
+        <EmptyState icon={HorseIcon} title="Sin caballos asignados" message="Cuando el encargado te asigne uno, aparece acá." />
       ) : (
         <>
           <Card style={st.resumen}>

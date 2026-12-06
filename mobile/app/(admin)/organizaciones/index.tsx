@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TextInput, Pressable, Alert, RefreshControl } from 'react-native';
-import { Search, XCircle, Plus, Crown, RotateCw, Ban, ChevronsUpDown } from 'lucide-react-native';
+import { Search, XCircle, Plus, Crown, RotateCw, Ban, ChevronsUpDown, Lock, Building2 } from 'lucide-react-native';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
@@ -245,7 +245,7 @@ export default function AdminOrganizaciones() {
         data={[]}
         renderItem={null}
         ListHeaderComponent={<ScreenHeader title="Organizaciones" large />}
-        ListEmptyComponent={<EmptyState icon="lock-closed-outline" title="Acceso restringido" message="Solo el administrador de HandicApp." />}
+        ListEmptyComponent={<EmptyState icon={Lock} title="Acceso restringido" message="Solo el administrador de HandicApp." />}
       />
     );
   }
@@ -273,7 +273,7 @@ export default function AdminOrganizaciones() {
           ) : isError ? (
             <ErrorState onRetry={refetch} />
           ) : (
-            <EmptyState icon="business-outline" title="Sin organizaciones" message={busqueda || plan || filtro !== 'todas' ? 'Probá con otro filtro.' : undefined} />
+            <EmptyState icon={Building2} title="Sin organizaciones" message={busqueda || plan || filtro !== 'todas' ? 'Probá con otro filtro.' : undefined} />
           )
         }
         renderItem={({ item: o, index }) => {

@@ -8,6 +8,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import {
   Plus, Pencil, File, Network,
 } from 'lucide-react-native';
+import { EmptyState } from './EmptyState';
 import { Skeleton } from './Skeleton';
 import { useToast } from './Toast';
 import { Button, IconTile, Row, Section, Separator, SheetHeader, ios, ui } from './ui';
@@ -494,8 +495,13 @@ export function PedigreeTab({ horseId, horseName, canEdit, header }: {
               <PedigreeTree horseName={horseName ?? 'Caballo'} pedigree={pedigree as any} />
             </Animated.View>
           ) : (
-            <View style={{ backgroundColor: c.bg, paddingHorizontal: 20 }}>
-              <Text style={[ios.subhead, { color: c.textMuted }]}>Todavía no se cargó el padre ni la madre.</Text>
+            <View style={{ backgroundColor: c.bg }}>
+              <EmptyState
+                compact
+                icon={Network}
+                title="Sin pedigrí"
+                message={canEdit ? 'Cargá el padre y la madre para armar el árbol.' : 'Todavía no se cargó el padre ni la madre.'}
+              />
             </View>
           )}
         </Section>

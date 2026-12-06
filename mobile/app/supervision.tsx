@@ -1,8 +1,11 @@
 import { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { Activity, Users } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { ErrorState } from '../components/ErrorState';
+import { EmptyState } from '../components/EmptyState';
+import { Skeleton } from '../components/Skeleton';
 import { AppImage } from '../components/AppImage';
 import { Avatar } from '../components/Avatar';
 import { FilaSupervision, FILA_SUPERVISION_SANGRIA } from '../components/FilaSupervision';
@@ -92,7 +95,10 @@ function SupervisionPantalla() {
       <ScreenHeader title="Supervisión" backTo={Routes.mas} />
 
       {isLoading ? (
-        <View style={s.center}><ActivityIndicator size="large" color={c.brand} /></View>
+        <View style={{ paddingHorizontal: ui.inset, paddingTop: 12, gap: 16 }}>
+          <Skeleton height={250} borderRadius={ui.groupRadius} />
+          <Skeleton height={180} borderRadius={ui.groupRadius} />
+        </View>
       ) : isError ? (
         <ErrorState onRetry={refetch} />
       ) : (
@@ -172,9 +178,9 @@ function SupervisionPantalla() {
           {/* Por persona */}
           <SectionTitle title="Por persona" />
           {personas.length === 0 ? (
-            <Section style={{ marginTop: 0 }}>
-              <Row title="Nadie tildó tareas hoy" titleStyle={{ color: c.textMuted }} />
-            </Section>
+            <Card style={s.vacio}>
+              <EmptyState compact icon={Users} title="Nadie tildó tareas hoy" message="Cuando el equipo marque la rutina, ves quién hizo qué." />
+            </Card>
           ) : (
             <Section style={{ marginTop: 0 }} separatorIndent={64}>
               {personas.map((p) => {
@@ -201,13 +207,9 @@ function SupervisionPantalla() {
           {/* Actividad */}
           <SectionTitle title="Actividad" />
           {rest.length === 0 ? (
-            <Section style={{ marginTop: 0 }}>
-              <Row
-                title="Sin actividad todavía"
-                subtitle="Cuando el equipo registre rutinas, fotos o entrenamientos, lo vas a ver acá."
-                titleStyle={{ color: c.textMuted }}
-              />
-            </Section>
+            <Card style={s.vacio}>
+              <EmptyState compact icon={Activity} title="Sin actividad todavía" message="Rutinas, fotos y entrenamientos del equipo aparecen acá." />
+            </Card>
           ) : (
             <Section style={{ marginTop: 0 }} separatorIndent={16 + FILA_SUPERVISION_SANGRIA}>
               {rest.map((item, i) => (
@@ -233,7 +235,7 @@ function Stat({ value, label, c, alert }: { value: number; label: string; c: The
 }
 
 const s = StyleSheet.create({
-  center: { paddingVertical: 64, alignItems: 'center' },
+  vacio: { marginHorizontal: ui.inset },
   dia: { fontWeight: '600', paddingHorizontal: 36, marginTop: 8, marginBottom: 8 },
   resumen: { marginHorizontal: ui.inset, paddingBottom: 8 },
   resumenTop: { flexDirection: 'row', alignItems: 'center', gap: 20, paddingBottom: 16 },

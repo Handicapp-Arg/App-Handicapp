@@ -2,8 +2,7 @@ import { useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Wheat, Syringe, Hammer, Activity, Wrench, Truck, Package, DollarSign, BarChart3, type LucideIcon,
-} from 'lucide-react-native';
+  Wheat, Syringe, Hammer, Activity, Wrench, Truck, Package, DollarSign, BarChart3, type LucideIcon, Receipt } from 'lucide-react-native';
 import { format, subMonths } from 'date-fns';
 
 import { useHorse, useFinancialSummary } from '../../../../hooks/use-horses';
@@ -102,7 +101,7 @@ export default function FinanzasScreen() {
       ) : sinDatos === 'vacio' || !financial ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>
           <EmptyState
-            icon="receipt-outline"
+            icon={Receipt}
             title="Sin gastos"
             message="Cargá el primer gasto para ver el total y el detalle por mes."
             actionLabel={puedeRegistrar ? 'Agregar gasto' : undefined}

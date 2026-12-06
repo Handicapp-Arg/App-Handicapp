@@ -3,8 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Alert, RefreshControl } from 'react
 import { useRouter } from 'expo-router';
 import {
   ChevronDown, ChevronRight, Plus, ShieldCheck, User, Building2, Users, Stethoscope, Activity, ClipboardList, KeyRound,
-  CalendarDays, type LucideIcon,
-} from 'lucide-react-native';
+  CalendarDays, type LucideIcon, Lock } from 'lucide-react-native';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
@@ -232,7 +231,7 @@ export default function AdminPermisos() {
       <ScreenHeader title="Permisos" large />
 
       {!esAdmin ? (
-        <EmptyState icon="lock-closed-outline" title="Acceso restringido" message="Solo el administrador de HandicApp." />
+        <EmptyState icon={Lock} title="Acceso restringido" message="Solo el administrador de HandicApp." />
       ) : (
         <>
           <Segmented

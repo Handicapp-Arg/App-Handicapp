@@ -175,7 +175,7 @@ export default function DocumentosScreen() {
         {!total ? (
           <View style={{ paddingHorizontal: ui.inset, paddingTop: 40 }}>
             <EmptyState
-              icon="document-text-outline"
+              icon={FileText}
               title="Sin documentos"
               message={`Subí certificados, estudios y papeles de ${horse.name}.`}
               actionLabel={puedeEditar ? 'Subir documento' : undefined}

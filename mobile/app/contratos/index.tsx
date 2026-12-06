@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
-import { FileSignature, Check, X, Plus } from 'lucide-react-native';
+import { FileSignature, Check, X, Plus, FilePen } from 'lucide-react-native';
 import { useContracts, type Contract } from '../../hooks/use-contracts';
 import { useAuth } from '../../lib/auth';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -138,7 +138,7 @@ export default function ContratosScreen() {
         <ErrorState onRetry={refetch} />
       ) : !contracts?.length ? (
         <EmptyState
-          icon="document-text-outline"
+          icon={FilePen}
           title="Sin contratos"
           message={isEstab ? 'Creá un contrato para que el propietario lo firme desde la app.' : 'No tenés contratos pendientes.'}
           actionLabel={isEstab ? 'Nuevo contrato' : undefined}

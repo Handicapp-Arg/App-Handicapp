@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useScrollToTop } from '@react-navigation/native';
-import { Trash2, ListFilter, Plus, Search } from 'lucide-react-native';
+import { Trash2, ListFilter, Plus, Search, Activity } from 'lucide-react-native';
 
 import { useAllEvents, useDeleteEvent } from '../../hooks/use-events';
 import { useHorses } from '../../hooks/use-horses';
@@ -256,7 +256,7 @@ export default function EventosScreen() {
     if (isLoading) return <EventosSkeleton />;
     return (
       <EmptyState
-        icon="document-text-outline"
+        icon={Activity}
         title={texto.trim() && events.length > 0 ? `Nada coincide con “${texto.trim()}”` : horseId || tipo ? 'Sin eventos con este filtro' : 'Sin eventos registrados'}
         message={texto.trim() && events.length > 0
           ? (hasMore ? 'Busca en lo cargado. Bajá para traer eventos más viejos.' : 'Probá con otra palabra.')

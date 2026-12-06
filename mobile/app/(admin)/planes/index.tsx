@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, RefreshControl } from 'react-native';
-import { Search, XCircle } from 'lucide-react-native';
+import { Search, XCircle, Lock, Receipt, Users } from 'lucide-react-native';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
@@ -253,7 +253,7 @@ export default function AdminPlanes() {
         />
 
         {!esAdmin ? (
-          <EmptyState icon="lock-closed-outline" title="Acceso restringido" message="Solo el administrador de HandicApp." />
+          <EmptyState icon={Lock} title="Acceso restringido" message="Solo el administrador de HandicApp." />
         ) : (
           <>
             <Segmented
@@ -272,7 +272,7 @@ export default function AdminPlanes() {
               ) : catalogo.isError ? (
                 <ErrorState onRetry={() => catalogo.refetch()} />
               ) : grupos.length === 0 ? (
-                <EmptyState icon="receipt-outline" title="Sin planes cargados" />
+                <EmptyState icon={Receipt} title="Sin planes cargados" />
               ) : (
                 <>
                   {grupos.map(([rol, planes]) => (
@@ -315,7 +315,7 @@ export default function AdminPlanes() {
                 ) : usuarios.isError ? (
                   <ErrorState onRetry={() => usuarios.refetch()} />
                 ) : filtrados.length === 0 ? (
-                  <EmptyState icon="people-outline" title={busqueda ? 'Sin resultados' : 'Sin usuarios'} />
+                  <EmptyState icon={Users} title={busqueda ? 'Sin resultados' : 'Sin usuarios'} />
                 ) : (
                   <Section
                     header="Plan Pro manual"

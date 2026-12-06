@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable, Alert } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
-import { Bell, Building2, ChevronRight, IdCard, Users, CalendarPlus } from 'lucide-react-native';
+import { Bell, Building2, ChevronRight, IdCard, Users, CalendarPlus, Lock } from 'lucide-react-native';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
@@ -9,6 +9,7 @@ import { Skeleton } from '../components/Skeleton';
 import { Avatar } from '../components/Avatar';
 import { ActionSheet } from '../components/ActionSheet';
 import { Anillos } from '../components/gestion/Anillos';
+import { FilaAlDia } from '../components/hoy/piezas';
 import { Card, Section, SectionTitle, Row, IconTile, ProgressBar, HorseGlyph, ios, ui } from '../components/ui';
 import { PLAN_ORG_LABEL, PLANES_ORG, orgVencida } from '../components/gestion/admin';
 import { fechaCorta } from '../components/gestion/fechas';
@@ -107,7 +108,7 @@ export function SuperAdminScreenMovil() {
     return (
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1 }}>
         <ScreenHeader title="Panel" large />
-        <EmptyState icon="lock-closed-outline" title="Acceso restringido" message="Solo el administrador de HandicApp puede ver esto." />
+        <EmptyState icon={Lock} title="Acceso restringido" message="Solo el administrador de HandicApp puede ver esto." />
       </ScrollView>
     );
   }
@@ -228,7 +229,7 @@ export function SuperAdminScreenMovil() {
         </View>
         {totalRevisar === 0 && !orgs.isLoading && !licencias.isLoading ? (
           <Section style={{ marginTop: 0 }}>
-            <Row title="Todo en orden" subtitle="No hay matrículas ni cuentas para revisar." titleStyle={{ color: c.textMuted }} />
+            <FilaAlDia texto="No hay matrículas ni cuentas para revisar." />
           </Section>
         ) : (
           <Section header="Cuentas y matrículas" separatorIndent={58} style={{ marginTop: 4 }}>
