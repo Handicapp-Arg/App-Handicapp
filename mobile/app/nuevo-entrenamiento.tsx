@@ -143,9 +143,8 @@ export default function NuevoEntrenamiento() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SheetHeader
-        title="Nuevo entrenamiento"
+        title="Entrenamiento"
         onCancel={() => router.back()}
-        cancelAsIcon
         onDone={save}
         saving={saving}
         doneDisabled={!horseId}

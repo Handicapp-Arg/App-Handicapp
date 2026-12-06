@@ -4,7 +4,7 @@ import {
   type StyleProp, type ViewStyle, type LayoutChangeEvent,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { Check, X } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
@@ -272,36 +272,40 @@ export function PhotoChip({ label, tone = 'none', style }: { label: string; tone
 }
 
 /**
- * Encabezado de hoja (sheet): "Cancelar" (o ✕) a la izquierda, título compacto
- * centrado y botón ✓ circular con tinte a la derecha.
+ * Encabezado de hoja (sheet), el mismo en todas: píldora "Cancelar" a la
+ * izquierda, título compacto centrado (se achica un poco antes de cortarse) y
+ * botón ✓ circular con tinte a la derecha.
  */
 export function SheetHeader({
-  title, onCancel, onDone, doneDisabled, saving, cancelAsIcon,
+  title, onCancel, onDone, doneDisabled, saving,
 }: {
   title: string;
   onCancel: () => void;
   onDone?: () => void;
   doneDisabled?: boolean;
   saving?: boolean;
-  cancelAsIcon?: boolean;
 }) {
   const { c } = useTheme();
   return (
     <View style={st.sheetHeader}>
       <View style={st.sheetSide}>
-        {cancelAsIcon ? (
-          <GlassButton onPress={onCancel} accessibilityLabel="Cerrar"><X size={20} color={c.text} strokeWidth={2.4} /></GlassButton>
-        ) : (
-          <Pressable
-            onPress={() => { haptic.selection(); onCancel(); }}
-            style={[st.cancelPill, { backgroundColor: c.isDark ? c.elevated : '#FFFFFF' }]}
-            accessibilityRole="button"
-          >
-            <Text style={[ios.body, { color: c.text }]}>Cancelar</Text>
-          </Pressable>
-        )}
+        <Pressable
+          onPress={() => { haptic.selection(); onCancel(); }}
+          style={({ pressed }) => [st.cancelPill, { backgroundColor: c.isDark ? c.elevated : '#FFFFFF', opacity: pressed ? 0.6 : 1 }]}
+          accessibilityRole="button"
+        >
+          <Text style={[ios.body, { color: c.text }]}>Cancelar</Text>
+        </Pressable>
       </View>
-      <Text style={[ios.headline, { color: c.text, flex: 1, textAlign: 'center' }]} numberOfLines={1} accessibilityRole="header">{title}</Text>
+      <Text
+        style={[ios.headline, { color: c.text, flex: 1, textAlign: 'center' }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+        accessibilityRole="header"
+      >
+        {title}
+      </Text>
       <View style={[st.sheetSide, { alignItems: 'flex-end' }]}>
         {onDone ? (
           <PressableScale
