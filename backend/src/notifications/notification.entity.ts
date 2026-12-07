@@ -37,6 +37,8 @@ export enum NotificationType {
   CONTRACT_REJECTED = 'contract_rejected',
   ACTIVITY_PHOTO = 'activity_photo',
   ROUTINE_FILLED = 'routine_filled',
+  /** Módulo reproductivo del haras: servicio, control, parto, avisos de parto. */
+  REPRODUCCION = 'reproduccion',
 }
 
 @Entity('notifications')
