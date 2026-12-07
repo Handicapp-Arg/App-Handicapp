@@ -34,6 +34,7 @@ import { FeedModule } from './feed/feed.module';
 import { ReportsModule } from './reports/reports.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
 import { ReproduccionModule } from './reproduccion/reproduccion.module';
+import { IaModule } from './ia/ia.module';
 import { HealthController } from './common/health.controller';
 
 @Module({
@@ -71,6 +72,7 @@ import { HealthController } from './common/health.controller';
     FeedModule,
     ReportsModule,
     ReproduccionModule,
+    IaModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
