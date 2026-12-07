@@ -1,14 +1,21 @@
 import { Linking } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
-  SENASA_RENSPA_URL, normalizarMicrochip, validarMicrochip, validarRenspa,
+  SENASA_RENSPA_URL, normalizarMicrochip, validarMicrochip, validarRenspa, avisoMicrochip,
 } from '../../packages/shared/src/identificacion';
+import { hoyISO } from '../../packages/shared/src/sanidad';
 
 /**
  * Microchip y RENSPA en el móvil: la regla es la compartida con la web y el
  * backend (`packages/shared/src/identificacion.ts`).
  */
 export { validarMicrochip, validarRenspa };
+
+/** "Sin microchip: desde el 1/3/2027 es obligatorio para trasladarlo", o null. */
+export function avisoSinMicrochip(microchip: string | null | undefined): string | null {
+  return avisoMicrochip(microchip, hoyISO());
+}
+
 
 /** Mensaje de error, o null si está vacío o es válido. */
 export function errorMicrochip(valor: string): string | null {

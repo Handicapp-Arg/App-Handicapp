@@ -13,3 +13,4 @@ export * from './hoy';
 export * from './rutina';
 export * from './identificacion';
 export * from './auditoria-medica';
+export * from './auditoria';

@@ -17,7 +17,11 @@ export interface AuditoriaMedica {
   action: AccionAuditoriaMedica;
   user_id: string | null;
   user_name: string | null;
-  changes: Record<string, { antes: unknown; despues: unknown }>;
+  /** Rol y matrícula de quien actuó, al momento del cambio (desde dic-2026). */
+  user_role?: string | null;
+  user_vet_license?: string | null;
+  changes:
+ Record<string, { antes: unknown; despues: unknown }>;
   created_at: string;
 }
 

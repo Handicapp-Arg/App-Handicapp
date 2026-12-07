@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import * as SecureStore from './secure-storage';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001/api';
@@ -6,7 +8,14 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001/api';
 let onAuthFailure: (() => void) | null = null;
 export function setAuthFailureCallback(cb: () => void) { onAuthFailure = cb; }
 
-const api = axios.create({ baseURL: API_URL });
+/**
+ * Desde dónde llega cada pedido (`ios/1.5.0`): el backend lo guarda en el
+ * registro de auditoría junto con la IP.
+ */
+export const CLIENTE = `${Platform.OS}/${Constants.expoConfig?.version ?? ''}`;
+
+const api = axios.create({ baseURL: API_URL, headers: { 'X-HandicApp-Cliente': CLIENTE } });
+
 
 api.interceptors.request.use(async (config) => {
   const token = await SecureStore.getItemAsync('token');

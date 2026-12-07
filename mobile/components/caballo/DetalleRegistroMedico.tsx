@@ -96,7 +96,7 @@ export function DetalleRegistroMedico({
                       {fechaCorta(h.created_at)} · {horaCorta(h.created_at)}
                     </Text>
                   </View>
-                  <Text style={[ios.subhead, { color: c.textMuted, marginTop: 1 }]}>{h.user_name ?? 'Usuario eliminado'}</Text>
+                  <Text style={[ios.subhead, { color: c.textMuted, marginTop: 1 }]}>{h.user_name ?? 'Usuario eliminado'}{h.user_vet_license ? ` · Mat. ${h.user_vet_license}` : ''}</Text>
                   {lineas.map((l) => (
                     <Text key={l.campo} style={[ios.subhead, { color: c.text, marginTop: 4 }]}>
                       <Text style={{ color: c.textMuted }}>{l.campo}: </Text>

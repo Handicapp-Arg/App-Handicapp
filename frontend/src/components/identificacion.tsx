@@ -2,8 +2,9 @@
 
 import { ExternalLink } from 'lucide-react';
 import {
-  SENASA_RENSPA_URL, validarMicrochip, validarRenspa, normalizarMicrochip,
+  SENASA_RENSPA_URL, validarMicrochip, validarRenspa, normalizarMicrochip, avisoMicrochip,
 } from '../../../packages/shared/src/identificacion';
+import { hoyISO } from '../../../packages/shared/src/sanidad';
 import { ListRow } from '@/components/nativo/list';
 
 /**
@@ -73,11 +74,16 @@ export function FilasIdentificacion({
 }: { microchip: string | null; renspa?: string | null; renspaCaballeriza?: string | null }) {
   const renspaVigente = renspa || renspaCaballeriza || null;
   const chip = microchip ? validarMicrochip(microchip) : null;
+  // Res. SENASA 831/2026: desde el 1/3/2027 es obligatorio para moverse. Aviso, no bloqueo.
+  const aviso = avisoMicrochip(microchip, hoyISO());
   return (
     <>
       <ListRow
         title="Microchip"
-        subtitle={chip?.ok ? (chip.origen === 'pais' ? `Código de país ${chip.codigo}` : `Código de fabricante ${chip.codigo}`) : undefined}
+        subtitle={chip?.ok
+          ? (chip.origen === 'pais' ? `Código de país ${chip.codigo}` : `Código de fabricante ${chip.codigo}`)
+          : aviso ? <span className="text-sys-orange-text">{aviso}</span> : undefined}
+
         value={microchip ? <span className="font-mono text-[15px]">{microchip}</span> : <span className="text-label-3">Sin cargar</span>}
         chevron={false}
       />

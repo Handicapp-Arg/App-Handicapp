@@ -2,6 +2,8 @@
 
 import { use, useState, useRef } from 'react';
 import { FilasIdentificacion } from '@/components/identificacion';
+import { HojaAuditoriaCaballo } from '@/components/auditoria-caballo';
+import { useExportarLibreta } from '@/hooks/use-auditoria';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useHorse, useHorseOwnership, useDeleteHorse, useTransferHorse, usePropietarios, useHorseVets, useAssignVet, useRemoveVet, useVeterinarios, useHorseAssignees, useHorseOrgMembers, useAssignMember, useRemoveMember, useHorseDocuments, useUploadDocument, useDeleteDocument, useWeightRecords, useAddWeightRecord, useDeleteWeightRecord, useHorseMovements, type HorseMovement } from '@/hooks/use-horses';
@@ -24,7 +26,7 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import ImagePicker from '@/components/image-picker';
 import { cldTransform } from '@/lib/cloudinary';
 import { formatMoney } from '@/lib/currency';
-import { X, Trash2, Syringe, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, AlertTriangle, XCircle, CircleDashed, Lock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
+import { X, Trash2, Syringe, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, Share2, AlertTriangle, XCircle, CircleDashed, Lock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { Avatar } from '@/components/ui/avatar';
@@ -856,7 +858,8 @@ function DetalleRegistroMedico({ rec, horseId, puedeModificar, onClose, onCorreg
                 </span>
                 <span className="shrink-0 text-[15px] leading-5 text-label-2">{fechaCorta(h.created_at)} · {horaCorta(h.created_at)}</span>
               </div>
-              <p className="mt-0.5 text-[15px] leading-5 text-label-2">{h.user_name ?? 'Usuario eliminado'}</p>
+              <p className="mt-0.5 text-[15px] leading-5 text-label-2">{h.user_name ?? 'Usuario eliminado'}{h.user_vet_license ? ` · Mat. ${h.user_vet_license}` : ''}</p>
+
               {lineas.length > 0 && (
                 <ul className="mt-1.5 space-y-0.5">
                   {lineas.map((l) => (
@@ -1082,6 +1085,12 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const canEditEvent = can('events', 'update');
   const canDeleteEvent = can('events', 'delete');
   const isOwner = horse && user && horse.owner_id === user.id;
+  const [verAuditoria, setVerAuditoria] = useState(false);
+  const { exportar, cargando: exportando } = useExportarLibreta(id, horse?.name ?? '');
+  // La auditoría la ven los propietarios (principal o copropietarios) y el admin.
+  const veAuditoria = !!user && (user.role === 'admin' || !!isOwner
+    || (ownership ?? []).some((o) => o.user_id === user.id));
+  const exportaLibreta = !!user && user.role !== 'jinete' && user.role !== 'peon';
 
   const handleShare = async () => {
     try {
@@ -1606,6 +1615,44 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                     {movements.map((m) => <MovementRow key={m.id} movement={m} />)}
                   </div>
                 </section>
+              )}
+
+              {(exportaLibreta || veAuditoria) && (
+                <GroupedList footer={exportaLibreta ? 'Libreta sanitaria con identificación, RENSPA y firmantes, para SENASA u otro sistema.' : undefined}>
+                  {exportaLibreta && (
+                    <ListRow
+                      leading={<IconTile color="var(--sys-green)" size={30}><Share2 className="h-4 w-4" /></IconTile>}
+                      title="Exportar libreta"
+                      chevron={false}
+                      trailing={
+                        <span className="flex shrink-0 items-center gap-3">
+                          {(['json', 'csv'] as const).map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              onClick={() => exportar(f)}
+                              disabled={!!exportando}
+                              className="text-[15px] font-semibold text-tint disabled:opacity-50"
+                            >
+                              {exportando === f ? 'Preparando…' : f.toUpperCase()}
+                            </button>
+                          ))}
+                        </span>
+                      }
+                    />
+                  )}
+                  {veAuditoria && (
+                    <ListRow
+                      leading={<IconTile color="var(--sys-gray)" size={30}><ShieldCheck className="h-4 w-4" /></IconTile>}
+                      title="Auditoría"
+                      subtitle="Quién cambió qué, cuándo y desde dónde"
+                      onClick={() => setVerAuditoria(true)}
+                    />
+                  )}
+                </GroupedList>
+              )}
+              {veAuditoria && (
+                <HojaAuditoriaCaballo horseId={id} horseName={horse.name} open={verAuditoria} onClose={() => setVerAuditoria(false)} />
               )}
             </div>
 

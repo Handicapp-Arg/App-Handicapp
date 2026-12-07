@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, Alert, Linking, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Plus, FileText, Network, Trash2, Phone } from 'lucide-react-native';
+import { Plus, FileText, Network, Trash2, Phone, ShieldCheck, Share as ShareIcon, Braces, Sheet } from 'lucide-react-native';
 
 import {
   useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, labelSexo,
@@ -16,7 +16,9 @@ import { Avatar } from '../../../../components/Avatar';
 import { SwipeableRow } from '../../../../components/SwipeableRow';
 import { VetVerifiedBadge, isVetVerified } from '../../../../components/VerifiedBadge';
 import { Section, Row, IconTile, Button, ios } from '../../../../components/ui';
-import { consultarRenspaEnSenasa, origenMicrochip } from '../../../../lib/identificacion';
+import { consultarRenspaEnSenasa, origenMicrochip, avisoSinMicrochip } from '../../../../lib/identificacion';
+import { useExportarLibreta } from '../../../../hooks/use-auditoria';
+import { ActionSheet } from '../../../../components/ActionSheet';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { HojaAsignarVet, HojaAsignarGente, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
@@ -46,6 +48,8 @@ export default function HorseDetailScreen() {
 
   const [asignarVet, setAsignarVet] = useState(false);
   const [asignarGente, setAsignarGente] = useState(false);
+  const [exportarAbierto, setExportarAbierto] = useState(false);
+  const { exportar, cargando: exportando } = useExportarLibreta(id, horse?.name ?? '');
 
   const puedeEditar = can('horses', 'update');
 
@@ -99,6 +103,13 @@ export default function HorseDetailScreen() {
   const docs = documents?.length ?? 0;
 
   const renspaVigente = horse.renspa || horse.organizacion_renspa || null;
+  const aviso = avisoSinMicrochip(horse.microchip);
+  // La auditoría la ven los propietarios (principal o copropietarios) y el admin.
+  const veAuditoria = user?.role === 'admin' || horse.owner_id === user?.id
+    || (horse.co_owners ?? []).some((o) => o.user_id === user?.id);
+  const exportarEn = (formato: 'json' | 'csv') => {
+    exportar(formato).catch(() => { haptic.error(); toast.error('No se pudo exportar la libreta.'); });
+  };
 
   // Datos: solo las filas que tienen algo que decir.
   const datos: { t: string; v: string }[] = [
@@ -133,7 +144,8 @@ export default function HorseDetailScreen() {
         >
           <Row
             title="Microchip"
-            subtitle={origenMicrochip(horse.microchip) ?? undefined}
+            subtitle={origenMicrochip(horse.microchip) ?? aviso ?? undefined}
+            subtitleStyle={aviso ? { color: c.warning } : undefined}
             value={horse.microchip ?? 'Sin cargar'}
             valueStyle={horse.microchip ? { fontVariant: ['tabular-nums'] } : undefined}
             chevron={!horse.microchip && puedeEditar}
@@ -285,12 +297,38 @@ export default function HorseDetailScreen() {
             chevron
             onPress={() => goto('pedigree')}
           />
+          <Row
+            title="Exportar libreta"
+            value={exportando ? 'Preparando…' : 'JSON o CSV'}
+            left={<IconTile color={c.sys.green}><ShareIcon size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            chevron
+            onPress={exportando ? undefined : () => { haptic.light(); setExportarAbierto(true); }}
+          />
+          {veAuditoria ? (
+            <Row
+              title="Auditoría"
+              left={<IconTile color={c.sys.gray}><ShieldCheck size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+              chevron
+              onPress={() => goto('auditoria')}
+            />
+          ) : null}
         </Section>
       </ScrollView>
 
+      <ActionSheet
+        visible={exportarAbierto}
+        onClose={() => setExportarAbierto(false)}
+        title="Libreta sanitaria para SENASA u otro sistema"
+        acciones={[
+          { label: 'JSON (estructurado)', Icon: Braces, onPress: () => exportarEn('json') },
+          { label: 'CSV (planilla)', Icon: Sheet, onPress: () => exportarEn('csv') },
+        ]}
+      />
+
       {puedeEditar ? (
         <>
-          <HojaAsignarVet horseId={horse.id} visible={asignarVet} onClose={() => setAsignarVet(false)} />
+          <HojaAsignarVet
+ horseId={horse.id} visible={asignarVet} onClose={() => setAsignarVet(false)} />
           <HojaAsignarGente horseId={horse.id} visible={asignarGente} onClose={() => setAsignarGente(false)} />
         </>
       ) : null}

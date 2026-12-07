@@ -6,7 +6,10 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: DEFAULT_TIMEOUT_MS,
+  // El backend lo guarda en el registro de auditoría (plataforma + IP).
+  headers: { 'X-HandicApp-Cliente': 'web' },
 });
+
 
 api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
