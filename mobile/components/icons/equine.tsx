@@ -3,7 +3,7 @@ import { HorseGlyph } from '../ui/HorseGlyph';
 
 type Props = { size?: number; color?: string; strokeWidth?: number };
 
-/** Caballo completo en línea (Phosphor) — reconocible y coherente con Lucide. */
+/** Caballo de HandicApp ("crin al viento"), el mismo de la pestaña Caballos. */
 export function HorseIcon({ size = 24, color = '#000' }: Props) {
   return <HorseGlyph size={size} color={color} />;
 }

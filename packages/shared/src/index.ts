@@ -18,3 +18,4 @@ export * from './reproduccion';
 export * from './libreta-foto';
 export * from './permisos';
 export * from './cuit';
+export * from './icono-caballo';

@@ -1,3 +1,4 @@
+import { TrazosCaballo } from '../icons/caballo';
 /**
  * Íconos del sistema "Nativo": rellenos, estilo SF Symbols, viewBox 24×24.
  * Se usan en la barra de pestañas, el menú lateral y los tiles de color.
@@ -14,12 +15,9 @@ function Svg({ size = 24, className, children }: P & { children: React.ReactNode
   );
 }
 
-/** Cabeza de caballo de HandicApp (propia, rellena). Path de caballo-icono.txt. */
-const CABALLO_PATH =
-  'M13.8 1.4 15.2 3.9 16.8 2.1 17.2 5C19.5 6.7 20.7 9.7 20.9 13.6L21 22H13.6C13.5 18.6 12.6 16.4 11.4 14.6 10.6 15.6 9.4 16.3 8 16.6L5.4 17.8C3.8 18.4 2.4 17.2 2.6 15.6 2.7 14.8 3.1 14.2 3.6 13.6L7.4 8.6C8.8 6.8 10.5 5.2 12.5 4.5Z M10.9 8.3a.95.95 0 1 0 0 .01Z M4.5 15.7a.6.6 0 1 0 0 .01Z';
-
+/** Caballo de HandicApp ("crin al viento"), el mismo de la pestaña del móvil. */
 export function IconCaballo(p: P) {
-  return <Svg {...p}><path fillRule="evenodd" clipRule="evenodd" d={CABALLO_PATH} /></Svg>;
+  return <Svg {...p}><TrazosCaballo /></Svg>;
 }
 
 /** sun.max.fill */
