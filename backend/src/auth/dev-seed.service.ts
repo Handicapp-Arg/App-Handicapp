@@ -11,6 +11,7 @@ import {
 import { Horse } from '../horses/horse.entity';
 import { HorseUser } from '../horses/horse-user.entity';
 import { generateUniqueJoinCode } from '../organizations/join-code.util';
+import { sembrarHarasDemo } from '../reproduccion/haras-demo.seed';
 
 interface SeedUser {
   email: string;
@@ -70,6 +71,8 @@ export class DevSeedService implements OnModuleInit {
     try {
       await this.seed();
       await this.seedOperationalData();
+      // Haras demo con su ciclo reproductivo (docs/HARAS.md).
+      await sembrarHarasDemo(this.userRepo.manager, this.logger, DEV_PASSWORD);
     } catch (err) {
       this.logger.error('Dev seed falló', err as Error);
     }
