@@ -24,6 +24,7 @@ import { useAccesoReproduccion } from '@/hooks/use-reproduccion';
 import { PLAN_LABELS } from '@/hooks/use-organizations';
 import { seccionesParaRol, tabsParaRol, type NavItem } from '@/lib/navegacion';
 import { cn } from '@/lib/cn';
+import { validarCuit, formatearCuit, normalizarCuit } from '../../../../../packages/shared/src/cuit';
 
 /* ─── Textos y mapas ─── */
 
@@ -601,6 +602,63 @@ function MatriculaVet() {
   );
 }
 
+/* ─── CUIT (veterinario firmante o titular) ─── */
+
+/** Roles que cargan CUIT: sale en la libreta sanitaria que se entrega a SENASA. */
+const ROLES_CON_CUIT = ['veterinario', 'propietario', 'establecimiento'];
+
+function CuitTitular() {
+  const { user, refreshUser } = useAuth();
+  const actual = user?.cuit ?? null;
+  const [cuit, setCuit] = useState(actual ? formatearCuit(actual) : '');
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg(''); setError('');
+    const vacio = !normalizarCuit(cuit);
+    const v = vacio ? null : validarCuit(cuit);
+    if (v && !v.ok) { setError(v.error); return; }
+    const nuevo = v && v.ok ? v.cuit : null;
+    if (nuevo === actual) return;
+    setSaving(true);
+    try {
+      await api.patch('/auth/profile', { cuit: nuevo });
+      await refreshUser();
+      setCuit(nuevo ? formatearCuit(nuevo) : '');
+      setMsg(nuevo ? 'CUIT actualizado.' : 'CUIT borrado.');
+    } catch (err: unknown) {
+      setError(errMessage(err, 'No se pudo guardar el CUIT'));
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <FormGroup header="CUIT" footer="Sale en la libreta sanitaria que se entrega a SENASA.">
+        <FormRow label="CUIT" htmlFor="perfil-cuit">
+          <input
+            id="perfil-cuit"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={13}
+            value={cuit}
+            onChange={(e) => setCuit(e.target.value)}
+            onBlur={() => { if (validarCuit(cuit).ok) setCuit(formatearCuit(cuit)); }}
+            className="field-input"
+            placeholder="XX-XXXXXXXX-X"
+          />
+        </FormRow>
+      </FormGroup>
+      <PieForm ok={msg} error={error}>
+        <Button type="submit" variant="secondary" loading={saving} className="w-full sm:w-auto">{saving ? 'Guardando…' : 'Guardar CUIT'}</Button>
+      </PieForm>
+    </form>
+  );
+}
+
 /* ─── Contacto ─── */
 
 function Contacto() {
@@ -896,6 +954,7 @@ function PerfilPage() {
             {/* Columna 2: matrícula, seguridad, cuenta */}
             <div className="space-y-7">
               {user?.role === 'veterinario' && <MatriculaVet />}
+              {!!user && ROLES_CON_CUIT.includes(user.role) && <CuitTitular />}
 
               <form onSubmit={handlePasswordSubmit}>
                 <FormGroup header="Contraseña" footer="Mínimo 6 caracteres.">

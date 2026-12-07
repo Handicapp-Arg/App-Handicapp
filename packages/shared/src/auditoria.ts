@@ -75,8 +75,12 @@ const ETIQUETAS: Record<string, string> = {
   type: 'Tipo',
   date: 'Fecha',
   next_due: 'Vencimiento',
-  brand: 'Laboratorio o marca',
-  batch: 'Lote o protocolo',
+  brand: 'Marca',
+  batch: 'Lote',
+  laboratory: 'Laboratorio',
+  protocol_number: 'N.º de protocolo',
+  result: 'Resultado',
+  cuit: 'CUIT',
   notes: 'Notas',
   void_reason: 'Motivo',
   formato: 'Formato',
@@ -91,6 +95,7 @@ const VALORES: Record<string, string> = {
   macho: 'Macho', hembra: 'Hembra', castrado: 'Castrado',
   vacuna: 'Vacuna', desparasitacion: 'Desparasitación', analisis: 'Análisis', tratamiento: 'Tratamiento', sanidad: 'Sanidad',
   pending: 'En revisión', approved: 'Aprobada', rejected: 'Rechazada', none: 'Sin cargar',
+  negativo: 'Negativo', positivo: 'Positivo', pendiente: 'Pendiente',
   json: 'JSON', csv: 'CSV', pdf: 'PDF',
 };
 

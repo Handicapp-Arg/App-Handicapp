@@ -5,8 +5,9 @@ import Constants from 'expo-constants';
 import {
   User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, Shield, FileText,
   ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BadgeCheck, Sprout,
-  ChevronRight, type LucideIcon,
+  ChevronRight, IdCard, type LucideIcon,
 } from 'lucide-react-native';
+import { formatearCuit } from '../../../../packages/shared/src/cuit';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
@@ -208,6 +209,7 @@ export default function PerfilScreen() {
           <Row title="Número" value={user.vet_license_number || 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} />
           <Row title="Provincia" value={user.vet_province || 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} />
           <Row title="Foto del carnet" value={user.vet_license_url ? 'Cargada' : 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} />
+          <Row title="CUIT" value={user.cuit ? formatearCuit(user.cuit) : 'Sin cargar'} chevron onPress={() => irPerfil('cuit')} />
         </Section>
       ) : null}
 
@@ -222,6 +224,15 @@ export default function PerfilScreen() {
           chevron
           onPress={() => irPerfil('contacto')}
         />
+        {role === 'propietario' || role === 'establecimiento' ? (
+          <Row
+            title="CUIT"
+            left={<Tile Icon={IdCard} color={c.sys.indigo} />}
+            value={user.cuit ? formatearCuit(user.cuit) : 'Sin cargar'}
+            chevron
+            onPress={() => irPerfil('cuit')}
+          />
+        ) : null}
         {ve('miPlan') ? (
           <Row title="Mi plan" left={<Tile Icon={Crown} color={c.brand} />} value={planValor} chevron onPress={() => ir(Routes.miPlan)} />
         ) : null}

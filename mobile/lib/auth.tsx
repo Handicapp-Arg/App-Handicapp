@@ -15,7 +15,7 @@ interface AuthContextType {
   register: (email: string, password: string, name: string, role: string, invitationToken?: string, orgType?: 'caballeriza' | 'haras') => Promise<void>;
   logout: () => Promise<void>;
   /** Cambiar el email pide `currentPassword` (el backend responde 403 sin ella). */
-  updateProfile: (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null }) => Promise<void>;
+  updateProfile: (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null; cuit?: string | null }) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -101,7 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return user.permissions.includes(`${resource}:${action}`);
   }, [user]);
 
-  const updateProfile = async (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null }) => {
+  const updateProfile = async (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null; cuit?: string | null }) => {
     const { data: updated } = await api.patch('/auth/profile', data);
     setUser(updated);
     // Si cambió el email y había Face ID, se guarda el nuevo con la contraseña recién verificada.

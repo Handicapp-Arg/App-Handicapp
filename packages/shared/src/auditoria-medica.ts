@@ -26,7 +26,9 @@ export interface AuditoriaMedica {
 }
 
 /** Campos que se pueden corregir (los mismos que audita el backend). */
-export const CAMPOS_CORREGIBLES = ['type', 'name', 'date', 'next_due', 'brand', 'batch', 'notes'] as const;
+export const CAMPOS_CORREGIBLES = [
+  'type', 'name', 'date', 'next_due', 'brand', 'batch', 'laboratory', 'protocol_number', 'result', 'notes',
+] as const;
 export type CampoCorregible = (typeof CAMPOS_CORREGIBLES)[number];
 
 export const ETIQUETA_CAMPO_MEDICO: Record<string, string> = {
@@ -36,6 +38,9 @@ export const ETIQUETA_CAMPO_MEDICO: Record<string, string> = {
   next_due: 'Próxima dosis',
   brand: 'Marca',
   batch: 'Lote',
+  laboratory: 'Laboratorio',
+  protocol_number: 'N.º de protocolo',
+  result: 'Resultado',
   notes: 'Notas',
   void_reason: 'Motivo',
 };
@@ -47,6 +52,26 @@ const ETIQUETA_TIPO: Record<string, string> = {
   tratamiento: 'Tratamiento',
   sanidad: 'Sanidad',
 };
+
+/** Resultado de un análisis (AIE, por ejemplo). Solo aplica al tipo `analisis`. */
+export const RESULTADOS_ANALISIS = ['negativo', 'positivo', 'pendiente'] as const;
+export type ResultadoAnalisis = (typeof RESULTADOS_ANALISIS)[number];
+
+export const ETIQUETA_RESULTADO: Record<ResultadoAnalisis, string> = {
+  negativo: 'Negativo',
+  positivo: 'Positivo',
+  pendiente: 'Pendiente',
+};
+
+/**
+ * Resultado, laboratorio y protocolo son del análisis: en otro tipo no se
+ * mandan (y al corregir un análisis a otro tipo, el resultado y el protocolo
+ * se borran). La marca y el lote se conservan tal cual.
+ */
+export function soloCamposDelTipo<F extends { type: string; result?: unknown; protocol_number?: unknown }>(form: F): F {
+  if (form.type === 'analisis') return form;
+  return { ...form, result: undefined, protocol_number: undefined };
+}
 
 export const TITULO_ACCION_MEDICA: Record<AccionAuditoriaMedica, string> = {
   alta: 'Cargó el registro',
@@ -94,6 +119,7 @@ function valorLegible(campo: string, v: unknown, formatoFecha: (iso: string) => 
   const s = normalizar(v);
   if (s === null) return null;
   if (campo === 'type') return ETIQUETA_TIPO[s] ?? s;
+  if (campo === 'result') return ETIQUETA_RESULTADO[s as ResultadoAnalisis] ?? s;
   if (CAMPOS_FECHA.has(campo)) return formatoFecha(s) || s;
   return s;
 }

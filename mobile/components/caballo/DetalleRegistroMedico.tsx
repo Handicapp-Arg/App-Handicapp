@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 
 import {
   useAuditoriaMedica, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA,
-  MEDICAL_TYPE_LABELS, type MedicalRecord,
+  MEDICAL_TYPE_LABELS, ETIQUETA_RESULTADO, type MedicalRecord,
 } from '../../hooks/use-medical';
 import { useTheme } from '../../lib/theme';
 import { FormSheet } from '../FormSheet';
@@ -37,11 +37,16 @@ export function DetalleRegistroMedico({
     ['Tipo', MEDICAL_TYPE_LABELS[rec.type] ?? rec.type],
     ['Fecha', fechaCorta(rec.date)],
     ['Próxima dosis', rec.next_due && !anulado ? fechaCorta(rec.next_due) : null],
+    ['Laboratorio', rec.laboratory],
+    ['N.º de protocolo', rec.protocol_number],
     ['Marca', rec.brand],
     ['Lote', rec.batch],
     ['Cargó', rec.recorder?.name],
   ] : [];
   const tachado = anulado ? { textDecorationLine: 'line-through' as const } : null;
+  const resultado = rec?.type === 'analisis' ? rec.result ?? null : null;
+  // Positivo en rojo, negativo en verde, pendiente en naranja (colores del sistema).
+  const colorResultado = resultado === 'positivo' ? c.danger : resultado === 'negativo' ? c.success : c.warning;
 
   return (
     <FormSheet visible={!!abierto} onClose={onClose} title={rec?.name ?? ''}>
@@ -61,6 +66,9 @@ export function DetalleRegistroMedico({
           ) : null}
 
           <Section style={st.grupo}>
+            {resultado ? (
+              <Row title="Resultado" value={ETIQUETA_RESULTADO[resultado]} valueStyle={[{ color: colorResultado, fontWeight: '600' }, tachado]} />
+            ) : null}
             {datos.filter(([, v]) => !!v).map(([label, v]) => (
               <Row key={label} title={label} value={v ?? undefined} valueStyle={tachado} />
             ))}

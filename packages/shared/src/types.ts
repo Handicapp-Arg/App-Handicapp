@@ -11,6 +11,8 @@ export interface User {
   vet_province?: string | null;
   vet_license_url?: string | null;
   vet_license_status?: string;
+  /** CUIT/CUIL, 11 dígitos sin guiones (veterinario, propietario o establecimiento). */
+  cuit?: string | null;
   created_at: string;
 }
 

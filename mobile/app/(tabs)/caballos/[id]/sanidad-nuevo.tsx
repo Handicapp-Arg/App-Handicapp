@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef } from 'react';
-import { Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
+import { Text, View, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, Check, type LucideIcon } from 'lucide-react-native';
 
 import {
   useAddMedicalRecord, useCorregirMedicalRecord, useMedicalRecords, formDesdeRegistro,
-  MEDICAL_TYPE_LABELS, type CreateMedicalRecordDto,
+  MEDICAL_TYPE_LABELS, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO, type CreateMedicalRecordDto,
 } from '../../../../hooks/use-medical';
-import { parcheDeCorreccion } from '../../../../../packages/shared/src/auditoria-medica';
+import { parcheDeCorreccion, soloCamposDelTipo } from '../../../../../packages/shared/src/auditoria-medica';
+import { SegmentoOpcional } from '../../../../components/caballo/Campos';
 import { conVencimientoAutomatico } from '../../../../../packages/shared/src/sanidad';
 import { useHorse } from '../../../../hooks/use-horses';
 import { todayISO } from '../../../../hooks/use-routines';
@@ -71,8 +72,9 @@ export default function SanidadNuevoScreen() {
   const guardado = useRef(false);
 
   const isDirty = original
-    ? Object.keys(parcheDeCorreccion(original, { ...form })).length > 0
-    : form.name !== initialName || !!form.brand || !!form.notes || !!form.next_due;
+    ? Object.keys(parcheDeCorreccion(original, soloCamposDelTipo({ ...form }))).length > 0
+    : form.name !== initialName || !!form.brand || !!form.batch || !!form.notes || !!form.next_due
+      || !!form.laboratory || !!form.protocol_number || !!form.result;
   const canSubmit = !!form.name.trim() && !guardando && (!editarId || (!!original && isDirty));
 
   useEffect(() => {
@@ -150,8 +152,30 @@ export default function SanidadNuevoScreen() {
 
       <Section header="Qué se aplicó">
         {campo(form.name, (v) => setForm((p) => conVencimientoAutomatico(p, { name: v })), 'Ej: Influenza equina')}
-        {campo(form.brand ?? '', (v) => setForm((p) => ({ ...p, brand: v || undefined })), 'Marca o laboratorio (opcional)')}
+        {form.type === 'analisis' ? (
+          <>
+            {campo(form.laboratory ?? '', (v) => setForm((p) => ({ ...p, laboratory: v || undefined })), 'Laboratorio (opcional)')}
+            {campo(form.protocol_number ?? '', (v) => setForm((p) => ({ ...p, protocol_number: v || undefined })), 'N.º de protocolo (opcional)')}
+          </>
+        ) : (
+          <>
+            {campo(form.brand ?? '', (v) => setForm((p) => ({ ...p, brand: v || undefined })), 'Marca (opcional)')}
+            {campo(form.batch ?? '', (v) => setForm((p) => ({ ...p, batch: v || undefined })), 'Lote (opcional)')}
+          </>
+        )}
       </Section>
+
+      {form.type === 'analisis' ? (
+        <Section header="Resultado">
+          <View style={st.segmento}>
+            <SegmentoOpcional
+              opciones={RESULTADOS_ANALISIS.map((r) => ({ value: r, label: ETIQUETA_RESULTADO[r] }))}
+              valor={form.result ?? ''}
+              onChange={(v) => setForm((p) => ({ ...p, result: v }))}
+            />
+          </View>
+        </Section>
+      ) : null}
 
       <Section header="Fechas">
         <DatePicker label="Cuándo" value={form.date} onChange={(v) => setForm((p) => conVencimientoAutomatico(p, { date: v }))} maxDate={new Date()} />
@@ -177,6 +201,7 @@ export default function SanidadNuevoScreen() {
 }
 
 const st = StyleSheet.create({
+  segmento: { padding: 12 },
   campo: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 14 },
   multilinea: { minHeight: 110, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14, textAlignVertical: 'top' },
 });
