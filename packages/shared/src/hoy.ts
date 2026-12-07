@@ -7,7 +7,7 @@
  * muestren exactamente lo mismo.
  */
 
-export type HoyRol = 'admin' | 'propietario' | 'establecimiento' | 'veterinario' | 'encargado';
+export type HoyRol = 'admin' | 'propietario' | 'establecimiento' | 'veterinario' | 'encargado' | 'jinete' | 'peon';
 
 /** Una fila de Atención: algo que está mal y tiene nombre. */
 export interface HoyAtencionFila {
@@ -85,7 +85,28 @@ export interface HoyBloqueVencimientos {
   }[];
 }
 
-export type HoyBloque = HoyBloqueSupervision | HoyBloqueVencimientos | null;
+/**
+ * Campo: jinete y peón. Lo mismo que ven en la app (modo de campo): sus
+ * caballos asignados, cómo va la rutina de hoy y, el jinete, qué entrenó.
+ */
+export interface HoyBloqueCampo {
+  tipo: 'campo';
+  caballos_asignados: number;
+  /** Tareas de la rutina de hoy en sus caballos: hechas de cuántas. */
+  rutina: { hechas: number; total: number };
+  /** Entrenamientos cargados hoy en sus caballos. */
+  entrenamientos_hoy: number;
+  caballos: {
+    horse_id: string;
+    horse_name: string;
+    photo_url: string | null;
+    tareas_hechas: number;
+    tareas_total: number;
+    entrenado_hoy: boolean;
+  }[];
+}
+
+export type HoyBloque = HoyBloqueSupervision | HoyBloqueVencimientos | HoyBloqueCampo | null;
 
 export interface Hoy {
   role: HoyRol;

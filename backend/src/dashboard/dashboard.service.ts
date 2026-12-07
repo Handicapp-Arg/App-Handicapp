@@ -12,12 +12,13 @@ import { diaEnZona, sumarDiasISO, ZONA_AR } from '../common/fechas';
 import { ServiceAppointment } from '../agenda/service-appointment.entity';
 import { Bill, BillStatus } from '../billing/bill.entity';
 import { HorsesService } from '../horses/horses.service';
+import { TAREAS_RUTINA } from '../routines/rutina-tareas';
 
 // ─── Hoy: la primera pantalla de la familia de gestión (docs/adr/0001) ───────
 // Los tipos espejan `packages/shared/src/hoy.ts` (el build del backend no ve
 // `packages/`). Si cambia uno, cambia el otro.
 
-type HoyRol = 'admin' | 'propietario' | 'establecimiento' | 'veterinario' | 'encargado';
+type HoyRol = 'admin' | 'propietario' | 'establecimiento' | 'veterinario' | 'encargado' | 'jinete' | 'peon';
 
 interface HoyAtencionFila {
   kind: 'vacuna' | 'factura';
@@ -63,8 +64,23 @@ interface Supervision {
   feed: FeedItem[];
 }
 
+interface Campo {
+  caballos_asignados: number;
+  rutina: { hechas: number; total: number };
+  entrenamientos_hoy: number;
+  caballos: {
+    horse_id: string;
+    horse_name: string;
+    photo_url: string | null;
+    tareas_hechas: number;
+    tareas_total: number;
+    entrenado_hoy: boolean;
+  }[];
+}
+
 type HoyBloque =
   | ({ tipo: 'supervision' } & Supervision)
+  | ({ tipo: 'campo' } & Campo)
   | { tipo: 'vencimientos'; items: { horse_id: string; horse_name: string; photo_url: string | null; name: string; next_due: string }[] }
   | null;
 
@@ -75,6 +91,8 @@ export interface Hoy {
   agenda_hoy: HoyTurno[];
   bloque: HoyBloque;
 }
+
+const ROLES_HOY: readonly HoyRol[] = ['admin', 'propietario', 'establecimiento', 'veterinario', 'encargado', 'jinete', 'peon'];
 
 /** Cuántas filas de Atención llevan nombre; el resto se cuenta. */
 const FILAS_CON_NOMBRE = 3;
@@ -123,14 +141,17 @@ export class DashboardService {
    *     resto contado; al final, los caballos con vacunas sin cargar (gris).
    *  2. Hoy en agenda: TODOS los turnos del día, por hora, con quién atiende.
    *  3. Bloque del rol: supervisión (encargado y establecimiento), vencimientos
-   *     próximos (veterinario), nada (propietario y admin).
+   *     próximos (veterinario), campo (jinete y peón: sus caballos asignados,
+   *     la rutina de hoy y los entrenamientos), nada (propietario y admin).
+   *
+   * Jinete y peón no ven la libreta ni la plata: su Atención va vacía.
    *
    * Los caballos y su semáforo salen de `HorsesService.findAll`, o sea del
    * MISMO cálculo que el listado y la libreta: Hoy no puede contradecirlos.
    */
   async getHoy(user: User): Promise<Hoy> {
-    const role = (['admin', 'propietario', 'establecimiento', 'veterinario', 'encargado'] as const)
-      .find((r) => r === user.role) ?? 'propietario';
+    const role = ROLES_HOY.find((r) => r === user.role) ?? 'propietario';
+    const esCampo = role === 'jinete' || role === 'peon';
     const ahora = new Date();
     const dia = diaEnZona(ahora);
 
@@ -140,7 +161,7 @@ export class DashboardService {
 
     // ── Atención ──
     const vencidas: HoyAtencionFila[] = horses
-      .filter((h) => h.health?.status === 'rojo')
+      .filter((h) => !esCampo && h.health?.status === 'rojo')
       .sort((a, b) => (a.health!.next_due ?? '').localeCompare(b.health!.next_due ?? ''))
       .map((h) => ({
         kind: 'vacuna',
@@ -182,7 +203,7 @@ export class DashboardService {
     const atencion = {
       filas: todas.slice(0, FILAS_CON_NOMBRE),
       mas: Math.max(0, todas.length - FILAS_CON_NOMBRE),
-      sin_cargar_caballos: horses.filter((h) => (h.health?.faltan ?? 0) > 0).length,
+      sin_cargar_caballos: esCampo ? 0 : horses.filter((h) => (h.health?.faltan ?? 0) > 0).length,
     };
 
     // ── Hoy en agenda ──
@@ -232,6 +253,8 @@ export class DashboardService {
     if (role === 'encargado' || role === 'establecimiento') {
       const orgIds = await this.orgIdsDe(user);
       bloque = { tipo: 'supervision', ...(await this.buildSupervision(orgIds)) };
+    } else if (esCampo) {
+      bloque = { tipo: 'campo', ...(await this.buildCampo(horses, dia)) };
     } else if (role === 'veterinario') {
       bloque = {
         tipo: 'vencimientos',
@@ -246,6 +269,63 @@ export class DashboardService {
     }
 
     return { role, dia, atencion, agenda_hoy, bloque };
+  }
+
+  /**
+   * Campo (jinete y peón): sus caballos asignados (los mismos que les muestra
+   * `HorsesService.findAll`), la rutina de hoy tarea por tarea y los
+   * entrenamientos cargados hoy. Es lo que ven en la pestaña Caballos.
+   */
+  private async buildCampo(
+    horses: { id: string; name: string; image_url?: string | null }[],
+    dia: string,
+  ): Promise<Campo> {
+    const ids = horses.map((h) => h.id);
+    const tareasPorCaballo = TAREAS_RUTINA.length;
+    if (!ids.length) {
+      return { caballos_asignados: 0, rutina: { hechas: 0, total: 0 }, entrenamientos_hoy: 0, caballos: [] };
+    }
+    const [rutinas, entrenamientos] = await Promise.all([
+      this.routineRepository
+        .createQueryBuilder('r')
+        .where('r.horse_id IN (:...ids)', { ids })
+        .andWhere('r.date = :dia', { dia })
+        .getMany(),
+      this.eventRepository
+        .createQueryBuilder('e')
+        .select('e.horse_id', 'horse_id')
+        .addSelect('COUNT(*)', 'n')
+        .where('e.horse_id IN (:...ids)', { ids })
+        .andWhere('e.type = :type', { type: 'entrenamiento' })
+        .andWhere('e.deleted_at IS NULL')
+        .andWhere('e.date = :dia', { dia })
+        .groupBy('e.horse_id')
+        .getRawMany<{ horse_id: string; n: string }>(),
+    ]);
+    const rutinaDe = new Map(rutinas.map((r) => [r.horse_id, r]));
+    const entrenosDe = new Map(entrenamientos.map((e) => [e.horse_id, Number(e.n) || 0]));
+
+    const caballos = horses.map((h) => {
+      const r = rutinaDe.get(h.id);
+      const hechas = r ? TAREAS_RUTINA.filter((t) => r[t] === true).length : 0;
+      return {
+        horse_id: h.id,
+        horse_name: h.name,
+        photo_url: h.image_url ?? null,
+        tareas_hechas: hechas,
+        tareas_total: tareasPorCaballo,
+        entrenado_hoy: (entrenosDe.get(h.id) ?? 0) > 0,
+      };
+    });
+    return {
+      caballos_asignados: horses.length,
+      rutina: {
+        hechas: caballos.reduce((acc, c) => acc + c.tareas_hechas, 0),
+        total: caballos.length * tareasPorCaballo,
+      },
+      entrenamientos_hoy: [...entrenosDe.values()].reduce((a, b) => a + b, 0),
+      caballos,
+    };
   }
 
   /** Caballerizas del usuario: las que administra como dueño y las que integra. */

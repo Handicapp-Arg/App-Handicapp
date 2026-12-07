@@ -195,6 +195,9 @@ export function BloqueDelRol({ bloque }: { bloque: NonNullable<HoyBloque> }) {
     );
   }
 
+  // Jinete y peón (bloque de campo) no tienen Hoy en la web: su inicio es Caballos.
+  if (bloque.tipo !== 'vencimientos') return null;
+
   return (
     <GroupedList header="Vencimientos próximos" footer={bloque.items.length ? undefined : 'Nada vence en los próximos 15 días.'}>
       {bloque.items.length === 0 ? (
