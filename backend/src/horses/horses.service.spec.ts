@@ -96,6 +96,64 @@ describe('HorsesService: acciones reservadas al dueño', () => {
   });
 });
 
+describe('HorsesService.update · radicación', () => {
+  const dueno = { id: 'dueno', role: 'propietario' } as User;
+
+  function conOrg(orgDelNuevo: string | null) {
+    const ctx = servicio();
+    (ctx.horseUserRepository as unknown as { find: jest.Mock }).find = jest.fn(() => Promise.resolve([]));
+    ctx.horseRepository.query.mockImplementation((sql: string) =>
+      Promise.resolve(sql.includes('FROM organizations WHERE owner_id') && orgDelNuevo ? [{ id: orgDelNuevo }] : []),
+    );
+    return ctx;
+  }
+
+  it('mudar de establecimiento cambia la caballeriza (y el RENSPA efectivo) y lo audita', async () => {
+    const { svc, horseRepository, auditoria } = conOrg('org2');
+    const saved = await svc.update('h1', { establishment_id: 'haras-2' }, dueno);
+
+    expect(saved.organization_id).toBe('org2');
+    expect(horseRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ establishment_id: 'haras-2', organization_id: 'org2' }),
+    );
+    expect(auditoria.registrar).toHaveBeenCalledWith(dueno, expect.objectContaining({
+      entidad: 'caballo',
+      accion: 'radicacion',
+      organizationId: 'org2',
+      cambios: {
+        establishment_id: { antes: 'haras', despues: 'haras-2' },
+        organization_id: { antes: 'org1', despues: 'org2' },
+      },
+    }));
+  });
+
+  it('un establecimiento sin caballeriza deja al caballo sin organización (no la del anterior)', async () => {
+    const { svc } = conOrg(null);
+    const saved = await svc.update('h1', { establishment_id: 'haras-sin-org' }, dueno);
+    expect(saved.organization_id).toBeNull();
+  });
+
+  it('sacarlo del establecimiento lo saca de la caballeriza', async () => {
+    const { svc, auditoria } = conOrg('org-que-no-aplica');
+    const saved = await svc.update('h1', { establishment_id: null }, dueno);
+    expect(saved.organization_id).toBeNull();
+    expect(auditoria.registrar).toHaveBeenCalledWith(dueno, expect.objectContaining({
+      accion: 'radicacion',
+      cambios: {
+        establishment_id: { antes: 'haras', despues: null },
+        organization_id: { antes: 'org1', despues: null },
+      },
+    }));
+  });
+
+  it('mandar el mismo establecimiento no toca la organización', async () => {
+    const { svc, horseRepository } = conOrg('org2');
+    const saved = await svc.update('h1', { establishment_id: 'haras', height_cm: 150 }, dueno);
+    expect(saved.organization_id).toBe('org1');
+    expect(horseRepository.query).not.toHaveBeenCalledWith(expect.stringContaining('FROM organizations'), expect.anything());
+  });
+});
+
 describe('HorsesService.assignMember', () => {
   it('no deja asignar a alguien como copropietario por la puerta de "equipo"', async () => {
     const { svc } = servicio();

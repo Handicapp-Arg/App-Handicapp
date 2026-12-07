@@ -31,6 +31,7 @@ import { assertAccesoCaballo, ROLES_ORG_GESTION, puedeVerFinanzas } from '../com
 import { diaEnZona } from '../common/fechas';
 import { AuditoriaService, diferencias } from '../auditoria/auditoria.service';
 import type { CambiosAuditoria } from '../auditoria/audit-event.entity';
+import { organizacionDeEstablecimiento } from './radicacion';
 
 /** Campos de identificación del caballo que se auditan (Res. SENASA 831/2026). */
 const CAMPOS_IDENTIFICACION = [
@@ -653,11 +654,18 @@ export class HorsesService implements OnModuleInit {
       await this.assertMicrochipLibre(dto.microchip, horse.id);
     }
 
+    // Cambiar de establecimiento cambia la caballeriza (y con ella el RENSPA
+    // efectivo): la organización se recalcula, nunca queda la del anterior.
+    const cambia: Partial<Horse> = { ...(dto as Partial<Horse>) };
+    if (dto.establishment_id !== undefined && (dto.establishment_id ?? null) !== (horse.establishment_id ?? null)) {
+      cambia.organization_id = await organizacionDeEstablecimiento(this.horseRepository, dto.establishment_id);
+    }
+
     // Lo que cambia de la identificación y de la radicación, antes de pisarlo.
     const identificacion = diferencias(horse, dto as Partial<Horse>, CAMPOS_IDENTIFICACION);
-    const radicacion = diferencias(horse, dto as Partial<Horse>, ['establishment_id']);
+    const radicacion = diferencias(horse, cambia, ['establishment_id', 'organization_id']);
 
-    Object.assign(horse, dto);
+    Object.assign(horse, cambia);
     let saved: Horse;
     try {
       saved = await this.horseRepository.save(horse);
