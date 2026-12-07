@@ -90,3 +90,16 @@ describe('HorsesService.assignMember', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('HorsesService.syncHorseUsers (alta)', () => {
+  it('un establecimiento dueño de su propio caballo queda con UNA fila (owner), sin la de acceso', async () => {
+    const { svc, horseUserRepository } = servicio();
+    (horseUserRepository as unknown as { find: jest.Mock }).find = jest.fn(() => Promise.resolve([]));
+    (horseUserRepository as unknown as { remove: jest.Mock }).remove = jest.fn();
+    await (svc as unknown as { syncHorseUsers: (h: unknown) => Promise<void> }).syncHorseUsers({
+      id: 'h9', owner_id: 'haras', establishment_id: 'haras',
+    });
+    const filas = horseUserRepository.save.mock.calls.map((c) => c[0] as { user_id: string; role: string });
+    expect(filas).toEqual([expect.objectContaining({ user_id: 'haras', role: 'owner' })]);
+  });
+});
