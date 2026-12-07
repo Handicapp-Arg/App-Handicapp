@@ -18,8 +18,10 @@ export type EntidadAuditada =
   | 'libreta'
   /** El RENSPA de una caballeriza (vale para sus caballos sin RENSPA propio). */
   | 'caballeriza'
-  /** La aprobación o el rechazo de la matrícula de un veterinario. */
-  | 'veterinario';
+  /** La aprobación o el rechazo de la matrícula de un veterinario, o su CUIT. */
+  | 'veterinario'
+  /** La exportación de la auditoría completa (para entregar a SENASA). */
+  | 'auditoria';
 
 /**
  * Acciones por entidad:
@@ -29,7 +31,8 @@ export type EntidadAuditada =
  *  - certificado: emision
  *  - libreta: exportacion
  *  - caballeriza: renspa
- *  - veterinario: matricula
+ *  - veterinario: matricula · cuit
+ *  - auditoria: exportacion
  */
 export type AccionAuditada = string;
 
@@ -56,10 +59,20 @@ export type PlataformaAuditada = 'ios' | 'android' | 'web' | 'api' | 'sistema' |
  * después el veterinario borra su cuenta, el registro sigue diciendo quién
  * firmó y con qué matrícula.
  *
+ * Encadenado (migración `1764870000000-AuditoriaEncadenada`): cada fila lleva
+ * `secuencia` (orden de inserción, 1, 2, 3…), `hash_anterior` y `hash` =
+ * SHA-256 de sus campos canónicos más el hash anterior. Los calcula un
+ * trigger de la base en cada INSERT, bajo un lock, así la cadena no se
+ * bifurca aunque inserten dos procesos a la vez, y ningún camino de código
+ * puede insertar sin encadenar. Alterar, borrar o intercalar una fila rompe
+ * la cadena desde ahí: lo detecta `GET /auditoria/verificar` (ver
+ * `cadena.ts`, que reimplementa la fórmula sin usar la de la base).
+ *
  * Los nombres de constraints e índices son fijos porque la migración crea la
  * tabla antes de `synchronize`, y los dos tienen que coincidir.
  */
 @Entity('audit_events')
+@Index('UQ_audit_events_secuencia', ['secuencia'], { unique: true })
 @Index('IDX_audit_events_horse', ['horse_id', 'created_at'])
 @Index('IDX_audit_events_entity', ['entity_type', 'entity_id', 'created_at'])
 @Index('IDX_audit_events_created', ['created_at'])
@@ -107,6 +120,10 @@ export class AuditEvent {
   @Column({ type: 'varchar', length: 20, nullable: true })
   actor_vet_status: string | null;
 
+  /** CUIT del veterinario al momento del cambio (11 dígitos, solo veterinarios). */
+  @Column({ type: 'varchar', length: 11, nullable: true })
+  actor_cuit: string | null;
+
   // ─── Desde dónde ───
 
   @Column({ type: 'varchar', length: 45, nullable: true })
@@ -126,4 +143,18 @@ export class AuditEvent {
   /** Texto libre: motivo de una anulación, descripción de un movimiento. */
   @Column({ type: 'text', nullable: true })
   detail: string | null;
+
+  // ─── Encadenado (lo completa el trigger: lo que mande el código se ignora) ───
+
+  /** Orden de inserción, sin huecos. bigint: llega como texto. */
+  @Column({ type: 'bigint', nullable: true })
+  secuencia: string | null;
+
+  /** `hash` de la fila anterior en la secuencia (null en la primera). */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  hash_anterior: string | null;
+
+  /** SHA-256 (hex) de los campos canónicos de esta fila y `hash_anterior`. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  hash: string | null;
 }
