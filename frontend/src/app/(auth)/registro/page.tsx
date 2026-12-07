@@ -34,6 +34,8 @@ function RegistroForm() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('');
+  // Establecimiento: caballeriza (pensión, club) o haras (cría). docs/HARAS.md
+  const [orgType, setOrgType] = useState<'caballeriza' | 'haras'>('caballeriza');
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -61,7 +63,8 @@ function RegistroForm() {
     try {
       // Con invitación el backend ignora el rol enviado y usa el de la invitación,
       // pero el DTO exige un rol no vacío.
-      await register(email, password, name, invitationToken ? 'propietario' : role, invitationToken || undefined);
+      await register(email, password, name, invitationToken ? 'propietario' : role, invitationToken || undefined,
+        !invitationToken && role === 'establecimiento' ? orgType : undefined);
     } catch {
       setError('Error al registrar. El email puede estar en uso o no coincidir con la invitación.');
     } finally {
@@ -139,6 +142,32 @@ function RegistroForm() {
                       <span className="min-w-0 flex-1">
                         <span className="block text-[17px] leading-[22px] text-label">{info?.titulo ?? r.name}</span>
                         {info?.desc && <span className="block text-[15px] leading-5 text-label-2">{info.desc}</span>}
+                      </span>
+                      {active && <Check className="h-5 w-5 shrink-0 text-tint" aria-hidden />}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
+        {!invitationToken && role === 'establecimiento' && (
+          <fieldset>
+            <legend className="mb-2 pl-5 text-[15px] font-semibold text-label">Tu establecimiento</legend>
+            <div className="overflow-hidden rounded-[26px] bg-surface">
+              {([
+                { value: 'caballeriza', titulo: 'Caballeriza', desc: 'Pensión, club o escuela' },
+                { value: 'haras', titulo: 'Soy un haras', desc: 'Cría: servicios, preñeces y partos' },
+              ] as const).map((o) => {
+                const active = orgType === o.value;
+                return (
+                  <label key={o.value} className="group/row flex min-h-[52px] cursor-pointer items-center gap-3 pl-4 transition hover:bg-[rgba(118,118,128,0.06)]">
+                    <input type="radio" name="org_type" value={o.value} checked={active} onChange={() => setOrgType(o.value)} className="sr-only" />
+                    <span className="flex min-w-0 flex-1 items-center gap-3 self-stretch border-b border-separator py-[11px] pr-4 group-last/row:border-b-0">
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[17px] leading-[22px] text-label">{o.titulo}</span>
+                        <span className="block text-[15px] leading-5 text-label-2">{o.desc}</span>
                       </span>
                       {active && <Check className="h-5 w-5 shrink-0 text-tint" aria-hidden />}
                     </span>

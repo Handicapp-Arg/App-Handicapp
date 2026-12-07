@@ -2,7 +2,7 @@
 
 import { use, useState, useRef } from 'react';
 import { FilasIdentificacion } from '@/components/identificacion';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useHorse, useHorseOwnership, useDeleteHorse, useTransferHorse, usePropietarios, useHorseVets, useAssignVet, useRemoveVet, useVeterinarios, useHorseAssignees, useHorseOrgMembers, useAssignMember, useRemoveMember, useHorseDocuments, useUploadDocument, useDeleteDocument, useWeightRecords, useAddWeightRecord, useDeleteWeightRecord, useHorseMovements, type HorseMovement } from '@/hooks/use-horses';
 import { useEventsByHorse, useCreateEvent, useUpdateEvent, useDeleteEvent } from '@/hooks/use-events';
@@ -17,6 +17,8 @@ import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/h
 import QRCode from 'react-qr-code';
 import { TrainingMetricsPanel } from '@/components/training-metrics-panel';
 import PedigreeSection from '@/components/pedigree/PedigreeSection';
+import { useFichaReproduccion } from '@/hooks/use-reproduccion';
+import { FichaReproduccionTab } from '@/components/reproduccion/ficha';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/lib/toast-context';
@@ -998,7 +1000,7 @@ function FinancialDashboard({
   );
 }
 
-const CONTENT_TABS = ['ficha', 'historial', 'medico', 'rutina', 'finanzas', 'fotos', 'galeria'] as const;
+const CONTENT_TABS = ['ficha', 'historial', 'medico', 'reproduccion', 'rutina', 'finanzas', 'fotos', 'galeria'] as const;
 type ContentTab = (typeof CONTENT_TABS)[number];
 
 export default function HorseDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -1030,6 +1032,8 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const { data: movements } = useHorseMovements(id);
   const deleteActivityPhoto = useDeleteActivityPhoto(id);
   const { data: medicalRecords } = useMedicalRecords(id);
+  // Jinete y peón nunca ven reproducción; para el resto, un 403 devuelve null y no hay pestaña.
+  const { data: fichaRepro, isLoading: cargandoRepro } = useFichaReproduccion(id, user?.role !== 'jinete' && user?.role !== 'peon');
   const addMedical = useAddMedicalRecord(id);
   const anularMedical = useAnularMedicalRecord(id);
   const corregirMedical = useCorregirMedicalRecord(id);
@@ -1059,12 +1063,16 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const [newWeightNotes, setNewWeightNotes] = useState('');
   const [showQR, setShowQR] = useState(false);
   const [showMas, setShowMas] = useState(false);
-  // Desde Hoy se llega con ?tab=medico para caer directo en la libreta. Leerlo en el
-  // initializer es seguro: las pestañas se pintan recién cuando llega el caballo (cliente).
-  const [contentTab, setContentTab] = useState<ContentTab>(() => {
-    const tab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
-    return CONTENT_TABS.includes(tab as ContentTab) ? (tab as ContentTab) : 'ficha';
-  });
+  // Desde Hoy (?tab=medico) o un aviso (?tab=reproduccion) se cae directo en la pestaña.
+  // El ?tab= manda cada vez que cambia (ajuste de estado en el render, sin efecto).
+  const tabParam = useSearchParams().get('tab');
+  const [contentTab, setContentTab] = useState<ContentTab>(() =>
+    CONTENT_TABS.includes(tabParam as ContentTab) ? (tabParam as ContentTab) : 'ficha');
+  const [tabParamVisto, setTabParamVisto] = useState(tabParam);
+  if (tabParam !== tabParamVisto) {
+    setTabParamVisto(tabParam);
+    if (CONTENT_TABS.includes(tabParam as ContentTab)) setContentTab(tabParam as ContentTab);
+  }
   const [showAddMedical, setShowAddMedical] = useState(false);
   const [medicalEditando, setMedicalEditando] = useState<MedicalRecord | null>(null);
   const [medicalForm, setMedicalForm] = useState<CreateMedicalRecordDto>({
@@ -1150,7 +1158,10 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const chip = chipSanitario(horse.health);
   const dato = datoCaballo(horse);
   const verFinanzas = !isJineteOrPeon;
-  const tabActiva: ContentTab = contentTab === 'finanzas' && !verFinanzas ? 'ficha' : contentTab;
+  // Pestaña Reproducción: si está en el plantel o tiene servicios (como yegua o como padrillo).
+  const verRepro = !!fichaRepro && (!!fichaRepro.perfil || fichaRepro.ciclos.length > 0 || fichaRepro.servicios_padrillo.length > 0);
+  const tabActiva: ContentTab =
+    (contentTab === 'finanzas' && !verFinanzas) || (contentTab === 'reproduccion' && !verRepro && !cargandoRepro) ? 'ficha' : contentTab;
   const enFotos = tabActiva === 'fotos' || tabActiva === 'galeria';
   const puedeVerVets = isOwner || user?.role === 'admin';
   const cerrarMas = () => setShowMas(false);
@@ -1455,6 +1466,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             { value: 'ficha', label: 'Ficha' },
             { value: 'historial', label: 'Historial' },
             { value: 'medico', label: 'Sanidad' },
+            ...(verRepro ? [{ value: 'reproduccion' as const, label: 'Reproducción' }] : []),
             { value: 'rutina', label: 'Rutina' },
             ...(verFinanzas ? [{ value: 'finanzas' as const, label: 'Finanzas' }] : []),
             ...(enFotos ? [{ value: 'fotos' as const, label: 'Fotos' }] : []),
@@ -1677,6 +1689,11 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             horseName={horse.name}
           />
         )}
+
+        {/* ─── Reproducción (haras): ciclo de la yegua o servicios del padrillo ─── */}
+        {tabActiva === 'reproduccion' && (verRepro && fichaRepro
+          ? <FichaReproduccionTab ficha={fichaRepro} />
+          : <div className="flex justify-center py-12"><div className="h-6 w-6 animate-spin rounded-full border-[3px] border-fill border-t-tint" /></div>)}
 
         {/* ─── Rutina (toda la lógica en useRoutine) ─── */}
         {tabActiva === 'rutina' && (

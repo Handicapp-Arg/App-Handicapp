@@ -13,6 +13,7 @@ import { SkeletonStat } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { Atencion, AgendaDeHoy, BloqueDelRol } from '@/components/hoy-section';
+import { ReproduccionHoy } from '@/components/reproduccion/hoy';
 import { ListRow } from '@/components/nativo/list';
 import { TarjetaCaballo, TileCategoria, categoriaEvento, fechaCorta, hoyLargo } from '@/components/nativo/caballo';
 import { formatMoney } from '@/lib/currency';
@@ -213,6 +214,9 @@ export default function PanelPage() {
             <AgendaDeHoy turnos={hoy.agenda_hoy} esVeterinario={esVet} />
           </div>
         </div>
+
+        {/* Haras: servicios, controles, partos y la temporada. Vet/propietario: solo si hay algo. */}
+        <ReproduccionHoy />
 
         <TusCaballos titulo={esVet ? 'Tus pacientes' : hoy.role === 'establecimiento' ? 'En la caballeriza' : 'Tus caballos'} />
 

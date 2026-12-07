@@ -12,6 +12,7 @@ import { useShortcut } from './use-shortcut';
 import { useAuth } from './auth-context';
 import { cn } from './cn';
 import { itemsParaRol, type NavIcon } from './navegacion';
+import { useAccesoReproduccion } from '@/hooks/use-reproduccion';
 import { Sheet } from '@/components/nativo/sheet';
 
 export interface CommandEntry {
@@ -89,7 +90,9 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   }, { allowInInputs: true });
 
   // Atajos de navegación: salen del módulo de navegación y solo llevan a lo que el rol ve.
-  const navItems = useMemo(() => itemsParaRol(user?.role), [user?.role]);
+  const { data: acceso } = useAccesoReproduccion(!!user && user.role !== 'jinete' && user.role !== 'peon');
+  const verReproduccion = acceso?.ve;
+  const navItems = useMemo(() => itemsParaRol(user?.role, { reproduccion: verReproduccion }), [user?.role, verReproduccion]);
   const irPorAtajo = (atajo: string) => {
     const item = navItems.find((i) => i.atajo === atajo);
     if (item) router.push(item.href);

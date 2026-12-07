@@ -2,7 +2,7 @@
 
 import { getErrorMessage } from '@/lib/errors';
 import { useState } from 'react';
-import { Copy, KeyRound, Mail, MessageCircle, Plus, UserPlus, X } from 'lucide-react';
+import { Check, Copy, KeyRound, Mail, MessageCircle, Plus, UserPlus, X } from 'lucide-react';
 import { OrganizationIllustration } from '@/components/illustrations';
 import {
   useMyOrganizations, useOrganization, useOrgInvitations,
@@ -26,8 +26,44 @@ import {
   BotonConsultarSenasa, errorRenspa, limpiarRenspa, renspaParaGuardar,
 } from '@/components/identificacion';
 
+const TIPO_ORG = {
+  caballeriza: { titulo: 'Caballeriza', desc: 'Pensión, club o escuela' },
+  haras: { titulo: 'Haras', desc: 'Cría: servicios, preñeces y partos' },
+} as const;
+type TipoOrg = keyof typeof TIPO_ORG;
+
+/** Tipo del establecimiento: el haras suma Reproducción. Cambiarlo no borra nada (docs/HARAS.md). */
+function TipoOrgRow({ orgId, tipo, editable }: { orgId: string; tipo: TipoOrg; editable: boolean }) {
+  const update = useUpdateOrganization(orgId);
+  const toast = useToast();
+  const [abierto, setAbierto] = useState(false);
+  const elegir = async (t: TipoOrg) => {
+    if (t === tipo) { setAbierto(false); return; }
+    try {
+      await update.mutateAsync({ org_type: t });
+      toast.success(t === 'haras' ? 'Ahora es un haras: tenés Reproducción en el menú' : 'Ahora es una caballeriza');
+      setAbierto(false);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'No se pudo cambiar el tipo'));
+    }
+  };
+  return (
+    <>
+      <ListRow title="Tipo" value={TIPO_ORG[tipo].titulo} onClick={editable ? () => setAbierto(true) : undefined} chevron={editable} />
+      <Sheet open={abierto} onClose={() => setAbierto(false)} title="Tipo de establecimiento" size="sm" bodyClassName="px-4 pb-6 pt-2">
+        <GroupedList footer="Cambiar el tipo no borra nada.">
+          {(Object.keys(TIPO_ORG) as TipoOrg[]).map((t) => (
+            <ListRow key={t} title={TIPO_ORG[t].titulo} subtitle={TIPO_ORG[t].desc} onClick={() => elegir(t)} disabled={update.isPending} chevron={false}
+              trailing={t === tipo ? <Check className="h-5 w-5 shrink-0 text-tint" aria-hidden /> : undefined} />
+          ))}
+        </GroupedList>
+      </Sheet>
+    </>
+  );
+}
+
 /** RENSPA de la caballeriza: lo ven todos los miembros, lo edita el admin. */
-function RenspaGroup({ orgId, renspa, editable }: { orgId: string; renspa: string | null; editable: boolean }) {
+function RenspaGroup({ orgId, renspa, editable, tipo }: { orgId: string; renspa: string | null; editable: boolean; tipo: TipoOrg }) {
   const update = useUpdateOrganization(orgId);
   const toast = useToast();
   const [abierto, setAbierto] = useState(false);
@@ -40,11 +76,12 @@ function RenspaGroup({ orgId, renspa, editable }: { orgId: string; renspa: strin
         header="Establecimiento"
         headerAction={editable ? (
           <button type="button" onClick={() => { setValor(renspa ?? ''); setAbierto(true); }} className="text-[15px] text-tint">
-            {renspa ? 'Editar' : 'Agregar'}
+            {renspa ? 'Editar RENSPA' : 'Agregar RENSPA'}
           </button>
         ) : undefined}
         footer="Vale para los caballos sin RENSPA propio."
       >
+        <TipoOrgRow orgId={orgId} tipo={tipo} editable={editable} />
         <ListRow
           title="RENSPA"
           subtitle={renspa ? <span className="font-mono">{renspa}</span> : 'Sin cargar'}
@@ -600,7 +637,7 @@ export default function OrganizacionPage() {
     <div>
       <PageHeader
         title={org.name}
-        subtitle={`Caballeriza · ${org.members.length} miembro${org.members.length === 1 ? '' : 's'}`}
+        subtitle={`${TIPO_ORG[org.org_type ?? 'caballeriza'].titulo} · ${org.members.length} miembro${org.members.length === 1 ? '' : 's'}`}
         action={canInvite ? (
           <span className="hidden sm:block">
             <Button size="sm" onClick={() => setShowInvite(true)} iconLeft={<UserPlus className="h-4 w-4" />}>
@@ -621,7 +658,7 @@ export default function OrganizacionPage() {
           )}
 
           <div className="order-2 lg:order-none">
-            <RenspaGroup orgId={org.id} renspa={org.renspa ?? null} editable={isAdmin || isOwner} />
+            <RenspaGroup orgId={org.id} renspa={org.renspa ?? null} editable={isAdmin || isOwner} tipo={org.org_type ?? 'caballeriza'} />
           </div>
 
           {invitations && invitations.length > 0 && (
