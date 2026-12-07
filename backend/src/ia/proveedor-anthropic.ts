@@ -3,7 +3,7 @@ import {
   type PedidoVision, type ProveedorVision,
 } from './proveedor-ia';
 
-export const MODELO_ANTHROPIC_POR_DEFECTO = 'claude-sonnet-5-5';
+export const MODELO_ANTHROPIC_POR_DEFECTO = 'claude-opus-5-5';
 
 interface RespuestaAnthropic {
   stop_reason?: string | null;

@@ -172,7 +172,7 @@ describe('ProveedorAnthropic (sin red)', () => {
     expect(headers['x-api-key']).toBe('sk-test');
     expect(headers['anthropic-version']).toBe('2023-06-01');
     const body = JSON.parse(String(init.body));
-    expect(body.model).toBe('claude-sonnet-5-5');
+    expect(body.model).toBe('claude-opus-5-5');
     expect(body.output_config.format).toEqual({ type: 'json_schema', schema: { type: 'object' } });
     expect(body.messages[0].content[0]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } });
   });

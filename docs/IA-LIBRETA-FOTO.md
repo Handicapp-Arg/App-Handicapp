@@ -37,7 +37,7 @@ Marca y laboratorio van a "Marca", serie/lote (o el protocolo si no hay serie) a
 | `ANTHROPIC_API_KEY` | clave de la API de Anthropic | Proveedor por defecto. |
 | `OPENAI_API_KEY` | clave de OpenAI | Alternativa. |
 | `IA_PROVEEDOR` | `anthropic` · `openai` · `ninguno` | Opcional. Sin definir: Anthropic si está su clave, si no OpenAI. `ninguno` apaga la función. Si se pide un proveedor sin su clave, queda apagada. |
-| `IA_MODELO` | p. ej. `claude-sonnet-5-5`, `gpt-5-mini` | Opcional: cambia el modelo del proveedor elegido. Por defecto `claude-sonnet-5-5` (Anthropic) y `gpt-5-mini` (OpenAI). |
+| `IA_MODELO` | p. ej. `claude-sonnet-5-5`, `gpt-5-mini` | Opcional: cambia el modelo del proveedor elegido. Por defecto `claude-opus-5-5` (Anthropic; `claude-sonnet-5-5` cuesta la mitad) y `gpt-5-mini` (OpenAI). |
 | `IA_LIMITE_DIARIO` | número | Fotos por usuario por día (hora argentina). Por defecto 20. |
 
 Sin ninguna clave, la función no aparece. No hace falta nada en la web ni en el móvil.
@@ -59,11 +59,11 @@ En los tests el proveedor es un doble y los dos clientes HTTP reciben un `fetch`
 
 ## Costos estimados por foto
 
-Con `claude-sonnet-5-5` (US$ 2 por millón de tokens de entrada, US$ 10 por millón de salida, precios a dic-2026):
+Con `claude-opus-5-5`, el modelo por defecto (US$ 4 por millón de tokens de entrada, US$ 20 por millón de salida, precios a dic-2026):
 
-- Entrada: la imagen (~1.600 tokens a 1.600 px; el proveedor achica las más grandes) + instrucciones y esquema (~1.000) ≈ 2.500–5.000 tokens → US$ 0,005–0,010.
-- Salida: el JSON (~150 tokens por registro) + razonamiento breve con esfuerzo bajo ≈ 500–2.000 tokens → US$ 0,005–0,020.
-- **Total: ~US$ 0,01 a 0,03 por foto.** Con el límite de 20 fotos por día, el peor caso es ~US$ 0,60 por usuario por día. Una lectura rechazada y reintentada por el respaldo puede costar algo más.
+- Entrada: la imagen (~1.600 tokens a 1.600 px; el proveedor achica las más grandes) + instrucciones y esquema (~1.000) ≈ 2.500–5.000 tokens → US$ 0,01–0,02.
+- Salida: el JSON (~150 tokens por registro) + razonamiento breve con esfuerzo bajo ≈ 500–2.000 tokens → US$ 0,01–0,04.
+- **Total: ~US$ 0,02 a 0,06 por foto.** Con el límite de 20 fotos por día, el peor caso es ~US$ 1,20 por usuario por día. Con `IA_MODELO=claude-sonnet-5-5` (US$ 2 / US$ 10) cuesta la mitad. Una lectura rechazada y reintentada por el respaldo puede costar algo más.
 - OpenAI `gpt-5-mini` es más barato (menos de US$ 0,01 por foto); conviene verificar los precios vigentes.
 
 El uso queda en la tabla `ia_usos` (usuario, caballo, proveedor, si salió bien y cuándo) para medirlo. No guarda la imagen ni lo leído.
