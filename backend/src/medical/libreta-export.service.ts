@@ -6,6 +6,7 @@ import { HorseUser } from '../horses/horse-user.entity';
 import { MedicalRecord } from './medical-record.entity';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { assertAccesoCaballo } from '../common/acceso-caballo';
+import { rolExportaLibreta } from '../common/permisos';
 import type { User } from '../auth/user.entity';
 import {
   libretaCsv,
@@ -38,7 +39,7 @@ export class LibretaExportService {
    * trabajan con el caballo pero no ven la ficha ni datos de los titulares.
    */
   async deCaballo(horseId: string, user: User, formato: FormatoExport) {
-    if (user.role === 'jinete' || user.role === 'peon') {
+    if (!rolExportaLibreta(user.role)) {
       throw new ForbiddenException('No podés exportar la libreta sanitaria');
     }
     const horse = await this.horses.findOne({

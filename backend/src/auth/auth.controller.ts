@@ -33,15 +33,12 @@ import { VetLicenseDto } from './dto/vet-license.dto';
 import { imagenesYPdf, soloImagenes } from '../common/archivos';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from './user.entity';
-import { PermissionsService } from '../permissions/permissions.service';
+import { permisosBaseDe } from '../common/permisos';
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-    private readonly permissionsService: PermissionsService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
   @Get('directorio')
   getDirectorio(@Query(new ValidationPipe({ transform: true })) query: EstablishmentQueryDto) {
@@ -102,7 +99,6 @@ export class AuthController {
 
   /** Shape único del usuario autenticado (lo consumen /me y PATCH /profile). */
   private async buildUserResponse(user: User) {
-    const perms = await this.permissionsService.findByRole(user.role);
     return {
       id: user.id,
       email: user.email,
@@ -119,7 +115,7 @@ export class AuthController {
       vet_province: user.vet_province ?? null,
       vet_license_url: user.vet_license_url ?? null,
       vet_license_status: user.vet_license_status ?? 'none',
-      permissions: perms.map((p) => `${p.resource}:${p.action}`),
+      permissions: permisosBaseDe(user.role),
     };
   }
 

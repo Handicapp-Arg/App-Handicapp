@@ -134,52 +134,35 @@ export function useUpdatePlanCatalog() {
   });
 }
 
-/* ───────────── Roles y permisos (mismos endpoints que la web) ───────────── */
+/* ───────────── Usuarios: listado y cambio de rol (mismos endpoints que la web) ───────────── */
 
-export interface RolePermission { id?: string; role: string; resource: string; action: string }
-export interface AppRole { id: string; name: string }
+export interface UsuarioAdmin {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  created_at: string;
+  vet_license_status: string;
+  /** Caballerizas donde es dueño o miembro, con su rol adentro. */
+  organizaciones: { id: string; name: string; org_type: string; rol_en_org: string }[];
+}
 
-export function useAdminPermissions(enabled = true) {
-  return useQuery<RolePermission[]>({
-    queryKey: ['permissions'],
-    queryFn: async () => (await api.get('/permissions')).data,
+export function useSuperAdminUsers(params: { search?: string; role?: string }, enabled = true) {
+  return useQuery<{ total: number; usuarios: UsuarioAdmin[] }>({
+    queryKey: ['superadmin', 'users', params],
+    queryFn: async () => (await api.get('/superadmin/users', { params })).data,
+    placeholderData: (prev) => prev,
     enabled,
   });
 }
 
-export function useUpdateRolePermissions() {
+/** Cambia el rol de plataforma (queda en la auditoría y le cierra las sesiones). */
+export function useSetUserRole() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dto: { role: string; permissions: { resource: string; action: string }[] }) =>
-      (await api.put('/permissions', dto)).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['permissions'] }),
-  });
-}
-
-export function useAdminRoles(enabled = true) {
-  return useQuery<AppRole[]>({
-    queryKey: ['roles'],
-    queryFn: async () => (await api.get('/roles')).data,
-    enabled,
-  });
-}
-
-export function useCreateRole() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (name: string) => (await api.post('/roles', { name })).data,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['roles'] }),
-  });
-}
-
-export function useDeleteRole() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => { await api.delete(`/roles/${id}`); },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['roles'] });
-      qc.invalidateQueries({ queryKey: ['permissions'] });
-    },
+    mutationFn: async ({ userId, role }: { userId: string; role: string }) =>
+      (await api.patch<UsuarioAdmin>(`/superadmin/users/${userId}/role`, { role })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['superadmin'] }),
   });
 }
 

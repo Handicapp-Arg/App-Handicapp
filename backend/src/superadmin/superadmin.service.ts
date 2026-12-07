@@ -2,7 +2,7 @@ import {
   Injectable, NotFoundException, ForbiddenException, BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Organization, OrganizationPlan, OrganizationStatus } from '../organizations/organization.entity';
 import { OrganizationMember } from '../organizations/organization-member.entity';
 import { User } from '../auth/user.entity';
@@ -11,6 +11,23 @@ import { PLAN_LIMITS } from '../plans/plans.service';
 import { SenasaService } from '../senasa/senasa.service';
 import { generateUniqueJoinCode } from '../organizations/join-code.util';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { RefreshToken } from '../auth/refresh-token.entity';
+import { esRolPlataforma, type RolPlataforma } from '../common/permisos';
+
+/** Cuentas borradas por su dueño: quedan anonimizadas con este dominio. */
+const DOMINIO_CUENTA_ELIMINADA = '@handicapp.invalid';
+const MAX_USUARIOS = 200;
+
+export interface UsuarioAdmin {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  created_at: Date;
+  vet_license_status: string;
+  /** Caballerizas donde es dueño o miembro, con su rol adentro. */
+  organizaciones: { id: string; name: string; org_type: string; rol_en_org: string }[];
+}
 
 const PLAN_PRICES_ARS: Record<OrganizationPlan, number> = {
   free:       0,
@@ -32,6 +49,8 @@ export class SuperAdminService {
     private readonly horseRepo: Repository<Horse>,
     private readonly senasaService: SenasaService,
     private readonly auditoria: AuditoriaService,
+    @InjectRepository(RefreshToken)
+    private readonly refreshRepo: Repository<RefreshToken>,
   ) {}
 
   private assertSuperAdmin(user: User): void {
@@ -261,6 +280,86 @@ export class SuperAdminService {
       detalle: `${status === 'approved' ? 'Matrícula aprobada' : 'Matrícula rechazada'}: ${target.name}`,
     });
     return { id: target.id, vet_license_status: target.vet_license_status };
+  }
+
+  // ─── Usuarios: listado y cambio de rol ───
+
+  /** Usuarios con su rol y sus caballerizas. Busca por nombre o correo. */
+  async listUsers(user: User, query: { search?: string; role?: string }): Promise<{ total: number; usuarios: UsuarioAdmin[] }> {
+    this.assertSuperAdmin(user);
+    const qb = this.userRepo.createQueryBuilder('u')
+      .where('u.email NOT LIKE :borrada', { borrada: `%${DOMINIO_CUENTA_ELIMINADA}` })
+      .orderBy('u.created_at', 'DESC')
+      .take(MAX_USUARIOS);
+    const s = query.search?.trim();
+    if (s) qb.andWhere('(u.name ILIKE :s OR u.email ILIKE :s)', { s: `%${s}%` });
+    if (query.role) qb.andWhere('u.role = :role', { role: query.role });
+    const [users, total] = await qb.getManyAndCount();
+    const orgs = await this.organizacionesDe(users.map((u) => u.id));
+    return { total, usuarios: users.map((u) => this.usuarioAdmin(u, orgs.get(u.id) ?? [])) };
+  }
+
+  /**
+   * Cambia el rol de plataforma de un usuario. Lo audita en la misma
+   * transacción y cierra sus sesiones: así la app vuelve a entrar con el rol
+   * nuevo (la barra, Hoy y los permisos dependen del rol). No toca su rol
+   * dentro de las caballerizas (`organization_members.role_in_org`).
+   */
+  async setUserRole(user: User, userId: string, role: string): Promise<UsuarioAdmin> {
+    this.assertSuperAdmin(user);
+    if (!esRolPlataforma(role)) throw new BadRequestException('Ese rol no existe');
+    if (userId === user.id) {
+      throw new BadRequestException('No podés cambiar tu propio rol');
+    }
+    const target = await this.userRepo.findOne({ where: { id: userId } });
+    if (!target || target.email.endsWith(DOMINIO_CUENTA_ELIMINADA)) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+    const antes = target.role;
+    if (antes !== role) {
+      await this.userRepo.manager.transaction(async (m) => {
+        await m.update(User, target.id, { role, tokens_valid_after: new Date() });
+        await m.delete(RefreshToken, { user_id: target.id });
+        await this.auditoria.registrar(user, {
+          entidad: 'usuario',
+          accion: 'rol',
+          entidadId: target.id,
+          cambios: { role: { antes, despues: role } },
+          detalle: `${target.name} (${target.email})`,
+        }, m);
+      });
+      target.role = role as RolPlataforma;
+    }
+    const orgs = await this.organizacionesDe([target.id]);
+    return this.usuarioAdmin(target, orgs.get(target.id) ?? []);
+  }
+
+  private usuarioAdmin(u: User, organizaciones: UsuarioAdmin['organizaciones']): UsuarioAdmin {
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      created_at: u.created_at,
+      vet_license_status: u.vet_license_status,
+      organizaciones,
+    };
+  }
+
+  /** Por usuario: las caballerizas que tiene (dueño = admin) y en las que es miembro. */
+  private async organizacionesDe(userIds: string[]): Promise<Map<string, UsuarioAdmin['organizaciones']>> {
+    const res = new Map<string, UsuarioAdmin['organizaciones']>();
+    if (userIds.length === 0) return res;
+    const agregar = (uid: string, o: { id: string; name: string; org_type: string }, rol: string) => {
+      const lista = res.get(uid) ?? [];
+      if (!lista.some((x) => x.id === o.id)) lista.push({ id: o.id, name: o.name, org_type: o.org_type, rol_en_org: rol });
+      res.set(uid, lista);
+    };
+    const propias = await this.orgRepo.find({ where: { owner_id: In(userIds) } });
+    for (const o of propias) agregar(o.owner_id, o, 'admin');
+    const miembros = await this.memberRepo.find({ where: { user_id: In(userIds) }, relations: ['organization'] });
+    for (const mb of miembros) if (mb.organization) agregar(mb.user_id, mb.organization, mb.role_in_org);
+    return res;
   }
 
   async deleteOrganization(user: User, orgId: string): Promise<void> {

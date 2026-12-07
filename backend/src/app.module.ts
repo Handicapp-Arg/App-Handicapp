@@ -10,7 +10,6 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
 import { AuthModule } from './auth/auth.module';
 import { HorsesModule } from './horses/horses.module';
 import { EventsModule } from './events/events.module';
-import { PermissionsModule } from './permissions/permissions.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { CatalogItemsModule } from './catalog-items/catalog-items.module';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -46,7 +45,6 @@ import { HealthController } from './common/health.controller';
     RolesModule,
     CloudinaryModule,
     AuditoriaModule,
-    PermissionsModule,
     AuthModule,
     HorsesModule,
     EventsModule,

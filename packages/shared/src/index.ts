@@ -16,3 +16,4 @@ export * from './auditoria-medica';
 export * from './auditoria';
 export * from './reproduccion';
 export * from './libreta-foto';
+export * from './permisos';

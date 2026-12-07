@@ -20,7 +20,6 @@ import { MedicalRecordAudit } from '../medical/medical-record-audit.entity';
 import { AuditEvent } from '../auditoria/audit-event.entity';
 import { Event } from '../events/event.entity';
 import { EventPhoto } from '../events/event-photo.entity';
-import { Permission } from '../permissions/permission.entity';
 import { Role } from '../roles/role.entity';
 import { Notification } from '../notifications/notification.entity';
 import { NotificationSetting } from '../notifications/notification-setting.entity';
@@ -65,7 +64,7 @@ export const typeOrmConfig = (): TypeOrmModuleOptions => ({
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
   database: process.env.DB_NAME || 'handicapp',
-  entities: [User, RefreshToken, Horse, HorseUser, HorseDocument, HorseMovement, WeightRecord, ServiceAppointment, DailyRoutine, ActivityPhoto, Bill, TrainingMetrics, EventComment, Contract, ShareToken, MedicalRecord, MedicalRecordAudit, AuditEvent, Event, EventPhoto, Permission, Role, Notification, NotificationSetting, CatalogItem, BoardingRequest, Organization, OrganizationMember, OrganizationInvitation, OrganizationJoinRequest, Pedigree, PedigreeValidation, PedigreeDocument, HorseRecord, HorseOwnershipClaim, Auction, AuctionBid, AuctionWatch, FeedPost, FeedLike, FeedComment, Plan, Subscription, ReproductiveProfile, ReproductiveService, PregnancyCheck, Foaling, BreedingSeason, IaUso],
+  entities: [User, RefreshToken, Horse, HorseUser, HorseDocument, HorseMovement, WeightRecord, ServiceAppointment, DailyRoutine, ActivityPhoto, Bill, TrainingMetrics, EventComment, Contract, ShareToken, MedicalRecord, MedicalRecordAudit, AuditEvent, Event, EventPhoto, Role, Notification, NotificationSetting, CatalogItem, BoardingRequest, Organization, OrganizationMember, OrganizationInvitation, OrganizationJoinRequest, Pedigree, PedigreeValidation, PedigreeDocument, HorseRecord, HorseOwnershipClaim, Auction, AuctionBid, AuctionWatch, FeedPost, FeedLike, FeedComment, Plan, Subscription, ReproductiveProfile, ReproductiveService, PregnancyCheck, Foaling, BreedingSeason, IaUso],
   synchronize: true,
   // Migraciones de datos (limpiezas, índices parciales). TypeORM las corre
   // ANTES de synchronize: cada una tiene que agregar sus propias columnas.

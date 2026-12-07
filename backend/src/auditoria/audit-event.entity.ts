@@ -19,7 +19,9 @@ export type EntidadAuditada =
   /** El RENSPA de una caballeriza (vale para sus caballos sin RENSPA propio). */
   | 'caballeriza'
   /** La aprobación o el rechazo de la matrícula de un veterinario. */
-  | 'veterinario';
+  | 'veterinario'
+  /** El rol de plataforma de un usuario, cambiado por el admin. */
+  | 'usuario';
 
 /**
  * Acciones por entidad:
@@ -30,6 +32,7 @@ export type EntidadAuditada =
  *  - libreta: exportacion
  *  - caballeriza: renspa
  *  - veterinario: matricula
+ *  - usuario: rol
  */
 export type AccionAuditada = string;
 

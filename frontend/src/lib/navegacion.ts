@@ -81,7 +81,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { key: 'superadmin', href: '/superadmin/panel', label: 'Superadmin', tabLabel: 'Panel', icon: IconPanel, roles: ['admin'], seccion: 'admin', tab: true, keywords: ['metricas', 'usuarios'] },
   { key: 'organizaciones', href: '/superadmin', label: 'Organizaciones', icon: IconOrganizaciones, roles: ['admin'], seccion: 'admin', tab: true },
   { key: 'planes', href: '/superadmin/planes', label: 'Planes', icon: IconPlanes, roles: ['admin'], seccion: 'admin', tab: true },
-  { key: 'permisos', href: '/permisos', label: 'Permisos', icon: IconPermisos, roles: ['admin'], seccion: 'admin', tab: true, keywords: ['roles'] },
+  { key: 'permisos', href: '/permisos', label: 'Permisos', icon: IconPermisos, roles: ['admin'], seccion: 'admin', tab: true, keywords: ['roles', 'usuarios', 'rol'] },
   { key: 'catalogo', href: '/permisos?tab=catalogos', match: '/permisos', label: 'Catálogo', icon: Library, roles: ['admin'], seccion: 'admin', keywords: ['razas', 'actividades'] },
 
   /* ─── Cuenta (solo tab/paleta) ─── */
