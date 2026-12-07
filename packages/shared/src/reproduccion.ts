@@ -314,3 +314,21 @@ function masDias(dia: string, dias: number): string {
 export function fechaProbableParto(servicio: string): string {
   return masDias(servicio, DIAS_GESTACION);
 }
+
+/** Estados de un servicio con el ciclo todavía abierto. */
+export const ESTADOS_ABIERTOS: readonly EstadoServicio[] = ['servida', 'en_control', 'preñada'];
+
+/** GET /reproduccion/servicios */
+export interface ServiciosRespuesta {
+  temporada: Temporada;
+  ciclos: Ciclo[];
+}
+
+/** Una temporada cargada por el haras (GET /reproduccion/organizaciones/:id/temporadas). */
+export interface TemporadaCargada {
+  id: string;
+  organization_id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+}
