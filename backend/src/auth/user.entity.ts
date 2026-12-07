@@ -92,6 +92,14 @@ export class User {
   @Column({ type: 'varchar', default: 'none' })
   vet_license_status: string;
 
+  /**
+   * CUIT (11 dígitos, validado con el dígito verificador). Del veterinario
+   * firmante o del titular (propietario, establecimiento). Sale en la libreta
+   * que se entrega a SENASA; no sale en ningún otro JSON (ver `toJSON`).
+   */
+  @Column({ type: 'varchar', length: 11, nullable: true })
+  cuit: string | null;
+
   @CreateDateColumn()
   created_at: Date;
 
@@ -117,6 +125,7 @@ export class User {
       vet_license_url,
       whatsapp_opt_in,
       plan_expires_at,
+      cuit,
       ...publico
     } = this;
     return publico;

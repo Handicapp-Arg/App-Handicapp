@@ -10,7 +10,7 @@ import Svg, { Path, Circle } from 'react-native-svg';
 
 import {
   useMedicalRecords, useAnularMedicalRecord, puedeAnularRegistro, useDownloadMedicalPdf, useDownloadHealthCertificate,
-  MEDICAL_TYPE_LABELS, resolverLibreta, healthStatusFromNextDue, type FilaLibreta,
+  MEDICAL_TYPE_LABELS, ETIQUETA_RESULTADO, resolverLibreta, healthStatusFromNextDue, type FilaLibreta,
 } from '../../../../hooks/use-medical';
 import { useHorse, useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
 import { useLibretaFotoDisponible } from '../../../../hooks/use-libreta-foto';
@@ -369,6 +369,11 @@ export default function SanidadScreen() {
                 diaCorto(rec.date),
               ].filter(Boolean).join(' · ');
             const anulable = puedeAnularRegistro(user, horse.owner_id, rec);
+            // Un análisis con resultado lo muestra a la derecha, en color del sistema.
+            const resultado = !anulado && rec.type === 'analisis' ? rec.result ?? null : null;
+            const colorValor = anulado ? c.textMuted
+              : resultado ? (resultado === 'positivo' ? c.danger : resultado === 'negativo' ? c.success : c.warning)
+              : dueStatus === 'rojo' ? c.danger : c.warning;
             return (
               <View key={rec.id} style={{ backgroundColor: c.surface }}>
                 <SwipeableRow
@@ -383,8 +388,8 @@ export default function SanidadScreen() {
                       subtitle={sub}
                       subtitleStyle={[ios.footnote, anulado ? { color: c.danger } : null]}
                       left={<IconTile color={anulado ? c.sys.gray : t.color}><t.Icon size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
-                      value={anulado ? 'Anulado' : rec.next_due && dueStatus !== 'verde' ? vence(rec.next_due) : undefined}
-                      valueStyle={[ios.footnote, { color: anulado ? c.textMuted : dueStatus === 'rojo' ? c.danger : c.warning }]}
+                      value={anulado ? 'Anulado' : resultado ? ETIQUETA_RESULTADO[resultado] : rec.next_due && dueStatus !== 'verde' ? vence(rec.next_due) : undefined}
+                      valueStyle={[ios.footnote, { color: colorValor }]}
                       chevron
                       onPress={() => setDetalleId(rec.id)}
                       accessibilityLabel={anulado ? `${rec.name}, anulado` : undefined}

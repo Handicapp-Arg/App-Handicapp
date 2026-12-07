@@ -17,6 +17,13 @@ export enum MedicalRecordType {
   SANIDAD = 'sanidad',
 }
 
+/**
+ * Resultado de un análisis. `positivo` pone la enfermedad en rojo; `pendiente`
+ * no certifica nada (vale el análisis anterior). Ver `resolverLibreta`.
+ */
+export const RESULTADOS_ANALISIS = ['negativo', 'positivo', 'pendiente'] as const;
+export type ResultadoAnalisis = (typeof RESULTADOS_ANALISIS)[number];
+
 @Entity('medical_records')
 export class MedicalRecord {
   @PrimaryGeneratedColumn('uuid')
@@ -51,6 +58,18 @@ export class MedicalRecord {
   // Lote / número de serie
   @Column({ type: 'varchar', nullable: true })
   batch: string | null;
+
+  /** Resultado de un análisis (AIE…): ver `RESULTADOS_ANALISIS`. null = no informado. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  result: ResultadoAnalisis | null;
+
+  /** Laboratorio del análisis, separado de la marca de la vacuna (`brand`). */
+  @Column({ type: 'varchar', nullable: true })
+  laboratory: string | null;
+
+  /** Número de protocolo del análisis, separado del lote de la vacuna (`batch`). */
+  @Column({ type: 'varchar', nullable: true })
+  protocol_number: string | null;
 
   // Dosis / notas adicionales
   @Column({ type: 'text', nullable: true })

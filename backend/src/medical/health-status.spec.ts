@@ -68,3 +68,39 @@ describe('libreta: registros anulados', () => {
     expect(influenza.next_due).toBe('2026-04-01');
   });
 });
+
+describe('libreta: resultado del análisis', () => {
+  const hoy = '2026-09-23';
+  const aie = (filas: ReturnType<typeof resolverLibreta>) => filas.find((f) => f.key === 'aie')!;
+
+  it('un AIE positivo es rojo aunque no haya vencido', () => {
+    const filas = resolverLibreta([
+      { type: 'analisis', name: 'AIE', date: '2026-09-20', next_due: '2026-11-19', result: 'positivo' },
+    ], hoy);
+    expect(aie(filas).status).toBe('rojo');
+    expect(resumenLibreta(filas).status).toBe('rojo');
+  });
+
+  it('un AIE pendiente no certifica: vale el anterior', () => {
+    const filas = resolverLibreta([
+      { type: 'analisis', name: 'AIE', date: '2026-09-20', next_due: '2026-11-19', result: 'pendiente' },
+      { type: 'analisis', name: 'AIE', date: '2026-08-01', next_due: '2026-09-30', result: 'negativo' },
+    ], hoy);
+    expect(aie(filas)).toMatchObject({ status: 'amarillo', next_due: '2026-09-30' });
+  });
+
+  it('un AIE negativo cumple por su vencimiento (y sin vencimiento, 60 días)', () => {
+    expect(aie(resolverLibreta([{ type: 'analisis', name: 'AIE', date: '2026-09-20', next_due: '2026-11-19', result: 'negativo' }], hoy)).status).toBe('verde');
+    expect(aie(resolverLibreta([{ type: 'analisis', name: 'Coggins', date: '2026-09-20', result: 'negativo' }], hoy)))
+      .toMatchObject({ status: 'verde', next_due: '2026-11-19' });
+  });
+
+  it('un análisis sin resultado (cargado antes de v1.1) no cumple, como antes', () => {
+    expect(aie(resolverLibreta([{ type: 'analisis', name: 'AIE', date: '2026-09-20', next_due: '2026-11-19' }], hoy)).status).toBe('sin_datos');
+  });
+
+  it('un análisis con resultado solo cuenta para el AIE, no para vacunas con el mismo nombre', () => {
+    const filas = resolverLibreta([{ type: 'analisis', name: 'Influenza PCR', date: '2026-09-20', result: 'negativo' }], hoy);
+    expect(filas.find((f) => f.key === 'influenza')!.status).toBe('sin_datos');
+  });
+});

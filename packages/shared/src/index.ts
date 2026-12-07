@@ -17,3 +17,4 @@ export * from './auditoria';
 export * from './reproduccion';
 export * from './libreta-foto';
 export * from './permisos';
+export * from './cuit';

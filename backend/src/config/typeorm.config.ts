@@ -48,6 +48,8 @@ import { RegistroAuditoria1764800000000 } from '../migrations/1764800000000-Regi
 import { HarasReproduccion1764850000000 } from '../migrations/1764850000000-HarasReproduccion';
 import { LibretaFoto1764900000000 } from '../migrations/1764900000000-LibretaFoto';
 import { IaUso } from '../ia/ia-uso.entity';
+import { LibretaCamposSenasa1764860000000 } from '../migrations/1764860000000-LibretaCamposSenasa';
+import { AuditoriaEncadenada1764870000000 } from '../migrations/1764870000000-AuditoriaEncadenada';
 
 // Fechas sin hora (columnas `date`, OID 1082) como texto YYYY-MM-DD, tal cual
 // están en la base. Por defecto `pg` las convierte en un Date a la medianoche
@@ -69,7 +71,7 @@ export const typeOrmConfig = (): TypeOrmModuleOptions => ({
   // Migraciones de datos (limpiezas, índices parciales). TypeORM las corre
   // ANTES de synchronize: cada una tiene que agregar sus propias columnas.
   // Se listan a mano (no por glob) para no levantar .d.ts ni .map de dist.
-  migrations: [CierreRutinaYAvisos1764770000000, TokensValidAfter1764780000000, LibretaAnulacionYAuditoria1764790000000, RegistroAuditoria1764800000000, HarasReproduccion1764850000000, LibretaFoto1764900000000],
+  migrations: [CierreRutinaYAvisos1764770000000, TokensValidAfter1764780000000, LibretaAnulacionYAuditoria1764790000000, RegistroAuditoria1764800000000, HarasReproduccion1764850000000, LibretaCamposSenasa1764860000000, AuditoriaEncadenada1764870000000, LibretaFoto1764900000000],
   migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN !== 'false',
   logging: process.env.NODE_ENV !== 'production',
   dropSchema: false,

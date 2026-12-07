@@ -194,13 +194,14 @@ const privacidad: DocLegal = {
     {
       titulo: '7. Transferencias internacionales',
       bloques: [
-        { p: 'Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry, Anthropic u OpenAI) pueden almacenar o procesar datos fuera de Argentina. En esos casos aplicamos las medidas de resguardo que exige la normativa vigente.' },
+        { p: 'Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry, Anthropic u OpenAI) pueden almacenar o procesar datos fuera de Argentina, principalmente en Estados Unidos. Por ejemplo: tus fotos y documentos se guardan en Cloudinary, los correos salen por Resend y los informes de errores van a Sentry. Es una transferencia internacional de datos: la hacemos solo con proveedores que se obligan por contrato a protegerlos y aplicamos las medidas de resguardo que exige la Ley N.º 25.326.' },
       ],
     },
     {
       titulo: '8. Conservación',
       bloques: [
         { p: 'Conservamos tus datos mientras tu cuenta esté activa y durante el plazo necesario para cumplir obligaciones legales o contractuales. Si eliminás tu cuenta, borramos o anonimizamos tus datos personales, salvo lo que debamos conservar por ley.' },
+        { p: '**Libreta sanitaria y registro de auditoría: 10 años.** Los registros sanitarios de los caballos (vacunas, análisis, certificados) y el registro de quién los cargó o cambió se conservan 10 años aunque borres tu cuenta o el caballo. Es una obligación sanitaria (Res. SENASA 831/2026, art. 21). En ese caso queda tu nombre como firmante y, si sos veterinario, tu matrícula y CUIT; el resto de tus datos se borra.' },
       ],
     },
     {
@@ -209,7 +210,7 @@ const privacidad: DocLegal = {
         { p: 'Como titular de los datos, tenés derecho a acceder, rectificar, actualizar y suprimir tus datos personales.' },
         {
           ul: [
-            '**Baja de la cuenta:** desde **Perfil > Borrar cuenta**, en la web o en la app. Se borran tus datos personales y los caballos a tu nombre y no se puede deshacer.',
+            '**Baja de la cuenta:** desde **Perfil > Borrar cuenta**, en la web o en la app. Se borran tus datos personales y los caballos a tu nombre y no se puede deshacer. La libreta sanitaria y la auditoría se conservan 10 años (ver Conservación).',
             '**Por correo:** escribinos a hola@intellix.com.ar desde el email de tu cuenta para ejercer cualquiera de estos derechos.',
           ],
         },

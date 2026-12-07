@@ -10,6 +10,8 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import type { CambiosAuditoria } from '../auditoria/audit-event.entity';
+import { organizacionDeEstablecimiento } from '../horses/radicacion';
 
 @Injectable()
 export class BoardingRequestsService {
@@ -101,20 +103,29 @@ export class BoardingRequestsService {
       throw new BadRequestException('La solicitud ya fue procesada');
     }
 
-    // Vincular el caballo al establecimiento
-    await this.horseRepo.update(request.horse_id, { establishment_id: request.establishment_id });
+    // Vincular el caballo al establecimiento y a su caballeriza (de ahí sale
+    // el RENSPA efectivo si el caballo no tiene uno propio).
+    const organizationId = await organizacionDeEstablecimiento(this.horseRepo, request.establishment_id);
+    await this.horseRepo.update(request.horse_id, {
+      establishment_id: request.establishment_id,
+      organization_id: organizationId,
+    });
+    const cambios: CambiosAuditoria = {
+      establishment_id: {
+        antes: request.horse?.establishment_id ?? null,
+        despues: request.establishment_id,
+      },
+    };
+    if ((request.horse?.organization_id ?? null) !== organizationId) {
+      cambios.organization_id = { antes: request.horse?.organization_id ?? null, despues: organizationId };
+    }
     await this.auditoria.registrar(user, {
       entidad: 'caballo',
       accion: 'radicacion',
       entidadId: request.horse_id,
       horseId: request.horse_id,
-      organizationId: request.horse?.organization_id ?? null,
-      cambios: {
-        establishment_id: {
-          antes: request.horse?.establishment_id ?? null,
-          despues: request.establishment_id,
-        },
-      },
+      organizationId,
+      cambios,
       detalle: 'Solicitud de alojamiento aceptada',
     });
 

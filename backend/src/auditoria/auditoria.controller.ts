@@ -1,9 +1,10 @@
-import { Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
-import { AuditoriaService } from './auditoria.service';
+import { AuditoriaService, type FormatoExportAuditoria } from './auditoria.service';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import type { User } from '../auth/user.entity';
 
@@ -28,7 +29,7 @@ class FiltroAuditoriaDto extends PaginaDto {
   horse_id?: string;
 
   @IsOptional()
-  @IsIn(['registro_sanitario', 'caballo', 'certificado', 'libreta', 'caballeriza', 'veterinario'])
+  @IsIn(['registro_sanitario', 'caballo', 'certificado', 'libreta', 'caballeriza', 'veterinario', 'auditoria'])
   entidad?: string;
 
   @IsOptional()
@@ -50,6 +51,18 @@ class FiltroAuditoriaDto extends PaginaDto {
   @IsOptional()
   @IsDateString()
   hasta?: string;
+}
+
+class FormatoAuditoriaDto {
+  @IsOptional()
+  @IsIn(['json', 'csv'], { message: 'El formato es json o csv' })
+  formato?: FormatoExportAuditoria;
+}
+
+function soloAdmin(user: User, que: string): void {
+  if (user.role !== 'admin') {
+    throw new ForbiddenException(`Solo el administrador de la plataforma ${que}`);
+  }
 }
 
 /**
@@ -75,12 +88,46 @@ export class AuditoriaController {
     return this.auditoria.deCaballo(horseId, user, q.limit, q.offset);
   }
 
+  /**
+   * Recorre la cadena de hashes entera y reporta la primera ruptura (una fila
+   * modificada, borrada o intercalada). Solo el admin.
+   */
+  @Get('auditoria/verificar')
+  verificar(@GetUser() user: User) {
+    soloAdmin(user, 'verifica la auditoría');
+    return this.auditoria.verificar();
+  }
+
+  /**
+   * Exportación de la auditoría completa (JSON o CSV) para entregar a SENASA.
+   * Sale de a pedazos (no arma todo en memoria) y el JSON cierra con la
+   * verificación de la cadena. Solo el admin; queda auditada.
+   */
+  @Get('auditoria/exportacion')
+  async exportar(@Query() q: FormatoAuditoriaDto, @GetUser() user: User, @Res() res: Response) {
+    soloAdmin(user, 'exporta la auditoría');
+    const formato = q.formato ?? 'json';
+    const dia = new Date().toISOString().slice(0, 10);
+    res.set({
+      'Content-Type': formato === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
+      'Content-Disposition': `attachment; filename="auditoria-handicapp-${dia}.${formato}"`,
+      'Cache-Control': 'no-store',
+    });
+    try {
+      await this.auditoria.exportar(formato, user, (pedazo) => res.write(pedazo));
+      res.end();
+    } catch (err) {
+      // Si ya salió algo, no se puede cambiar el status: se corta la respuesta
+      // y el archivo queda incompleto (JSON inválido), nunca uno "válido" a medias.
+      if (res.headersSent) res.destroy(err as Error);
+      else throw err;
+    }
+  }
+
   /** Consulta general con filtros: solo el admin de la plataforma. */
   @Get('auditoria')
   buscar(@Query() q: FiltroAuditoriaDto, @GetUser() user: User) {
-    if (user.role !== 'admin') {
-      throw new ForbiddenException('Solo el administrador de la plataforma consulta la auditoría completa');
-    }
+    soloAdmin(user, 'consulta la auditoría completa');
     return this.auditoria.buscar(
       {
         horseId: q.horse_id,

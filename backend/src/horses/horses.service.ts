@@ -24,13 +24,14 @@ import { WeightRecord } from './weight-record.entity';
 import { ShareToken } from './share-token.entity';
 import { CreateWeightRecordDto } from './dto/create-weight-record.dto';
 import { User } from '../auth/user.entity';
-import { resolverLibreta, resumenLibreta, TIPOS_LIBRETA } from '../medical/health-status';
+import { resolverLibreta, resumenLibreta, TIPOS_CONSULTA_LIBRETA } from '../medical/health-status';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PlansService } from '../plans/plans.service';
 import { assertAccesoCaballo, ROLES_ORG_GESTION, puedeVerFinanzas } from '../common/acceso-caballo';
 import { diaEnZona } from '../common/fechas';
 import { AuditoriaService, diferencias } from '../auditoria/auditoria.service';
 import type { CambiosAuditoria } from '../auditoria/audit-event.entity';
+import { organizacionDeEstablecimiento } from './radicacion';
 
 /** Campos de identificación del caballo que se auditan (Res. SENASA 831/2026). */
 const CAMPOS_IDENTIFICACION = [
@@ -315,18 +316,18 @@ export class HorsesService implements OnModuleInit {
     // No se filtra por `next_due IS NOT NULL`: un registro viejo sin vencimiento
     // igual cuenta (el módulo lo deriva de la fecha más la vigencia), si no la
     // lista decía "falta cargar" y la libreta "vencida" del mismo registro.
-    const filas: { horse_id: string; type: string; name: string; date: string; next_due: string | null }[] =
+    const filas: { horse_id: string; type: string; name: string; date: string; next_due: string | null; result: string | null }[] =
       await this.horseRepository.query(
         // `::text` devuelve las fechas peladas (YYYY-MM-DD). Sin eso el driver
         // las convierte en Date, llegan con hora y zona, y así fue como el
         // semáforo terminó diciendo "verde" a vacunas vencidas.
-        `SELECT horse_id, type, name, date::text AS date, next_due::text AS next_due
+        `SELECT horse_id, type, name, date::text AS date, next_due::text AS next_due, result
            FROM medical_records
           WHERE horse_id = ANY($1::uuid[])
             AND type = ANY($2::text[])
             AND voided_at IS NULL
           ORDER BY horse_id, date DESC`,
-        [horses.map((h) => h.id), [...TIPOS_LIBRETA]],
+        [horses.map((h) => h.id), [...TIPOS_CONSULTA_LIBRETA]],
       );
 
     const porCaballo = new Map<string, typeof filas>();
@@ -653,11 +654,18 @@ export class HorsesService implements OnModuleInit {
       await this.assertMicrochipLibre(dto.microchip, horse.id);
     }
 
+    // Cambiar de establecimiento cambia la caballeriza (y con ella el RENSPA
+    // efectivo): la organización se recalcula, nunca queda la del anterior.
+    const cambia: Partial<Horse> = { ...(dto as Partial<Horse>) };
+    if (dto.establishment_id !== undefined && (dto.establishment_id ?? null) !== (horse.establishment_id ?? null)) {
+      cambia.organization_id = await organizacionDeEstablecimiento(this.horseRepository, dto.establishment_id);
+    }
+
     // Lo que cambia de la identificación y de la radicación, antes de pisarlo.
     const identificacion = diferencias(horse, dto as Partial<Horse>, CAMPOS_IDENTIFICACION);
-    const radicacion = diferencias(horse, dto as Partial<Horse>, ['establishment_id']);
+    const radicacion = diferencias(horse, cambia, ['establishment_id', 'organization_id']);
 
-    Object.assign(horse, dto);
+    Object.assign(horse, cambia);
     let saved: Horse;
     try {
       saved = await this.horseRepository.save(horse);

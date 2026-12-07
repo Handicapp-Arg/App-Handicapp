@@ -1,6 +1,6 @@
 # Esquema de exportación de la libreta sanitaria
 
-`handicapp/libreta-sanitaria-equina`, versión **1.0.0**.
+`handicapp/libreta-sanitaria-equina`, versión **1.1.0**.
 
 Formato de intercambio de la libreta sanitaria de uno o varios equinos, pensado para entregar a SENASA o a otro sistema. Lo genera el backend (`backend/src/medical/libreta-export.ts`); los tests están en `libreta-export.spec.ts`.
 
@@ -22,6 +22,11 @@ Formato de intercambio de la libreta sanitaria de uno o varios equinos, pensado 
 - **minor** (1.1.0): se agrega un campo. Un lector de 1.0.0 lo puede ignorar.
 - **major** (2.0.0): se quita, se renombra o cambia el significado de un campo.
 
+### Cambios
+
+- **1.1.0** (dic-2026): `resultado` deja de ir siempre null; campos nuevos `laboratorio`, `marca`, `protocolo`, `lote` y `cargado_por.cuit` en cada registro; `propietario.cuit` y `radicacion.titular_cuit` en el equino; siete columnas CSV nuevas al final. `laboratorio_o_marca` y `lote_o_protocolo` se mantienen para lectores de 1.0.0.
+- **1.0.0** (dic-2026): primera versión.
+
 Las fechas sin hora son `YYYY-MM-DD`. Las fechas con hora son ISO 8601 en UTC (`2026-12-07T13:19:29.325Z`). Los campos sin dato van como `null`, nunca se omiten.
 
 ## JSON
@@ -29,7 +34,7 @@ Las fechas sin hora son `YYYY-MM-DD`. Las fechas con hora son ISO 8601 en UTC (`
 ```jsonc
 {
   "esquema": "handicapp/libreta-sanitaria-equina",
-  "version_esquema": "1.0.0",
+  "version_esquema": "1.1.0",
   "generado_en": "2026-12-07T13:19:29.325Z",
   "generado_por": { "usuario_id": "uuid", "nombre": "texto", "rol": "propietario" },
   "sistema": {
@@ -56,8 +61,9 @@ Las fechas sin hora son `YYYY-MM-DD`. Las fechas con hora son ISO 8601 en UTC (`
 | `radicacion.renspa` | texto · null | RENSPA que vale para el caballo, formato `NN.NNN.N.NNNNN/NN`. |
 | `radicacion.renspa_origen` | `caballo` · `caballeriza` · null | `caballeriza` si el caballo no tiene RENSPA propio y vale el de su caballeriza. |
 | `radicacion.establecimiento` | `{ id, nombre }` · null | Establecimiento donde está alojado. |
-| `radicacion.caballeriza` | `{ id, nombre }` · null | Caballeriza (organización) que lo gestiona. |
-| `propietario` | `{ id, nombre }` · null | Propietario principal. |
+| `radicacion.caballeriza` | `{ id, nombre }` · null | Caballeriza (organización) que lo gestiona. Sale del establecimiento: si el caballo cambia de establecimiento, cambia también la caballeriza. |
+| `radicacion.titular_cuit` | texto · null | **1.1.0.** CUIT (11 dígitos) del titular del RENSPA: el propietario si el RENSPA es del caballo; el dueño de la caballeriza si es de ella. null si no lo cargó. |
+| `propietario` | `{ id, nombre, cuit }` · null | Propietario principal. `cuit` (11 dígitos · null) desde 1.1.0. |
 | `copropietarios` | `[{ id, nombre, porcentaje }]` | Tenencia; vacío si no se cargó. |
 | `tenedor` | `{ id, nombre }` · null | Quien lo tiene a cargo (el establecimiento), si no es el propietario. |
 | `estado_sanitario` | `[EstadoEnfermedad]` | Una fila por enfermedad de la libreta. |
@@ -75,6 +81,8 @@ Las fechas sin hora son `YYYY-MM-DD`. Las fechas con hora son ISO 8601 en UTC (`
 
 Vigencias usadas para calcular el vencimiento cuando no se informa: AIE 60 días, influenza 90, encefalomielitis 365, tétanos 365, desparasitación 180. Los registros anulados no cuentan.
 
+Desde 1.1.0 (también en el semáforo de la app): un análisis de AIE con resultado `negativo` o `positivo` cumple la fila de AIE; con `positivo` el estado es `rojo` aunque no haya vencido; con `pendiente` no cuenta (vale el anterior). Un análisis sin resultado no cuenta, como en 1.0.0.
+
 ### Registro
 
 | Campo | Tipo | Descripción |
@@ -85,9 +93,13 @@ Vigencias usadas para calcular el vencimiento cuando no se informa: AIE 60 días
 | `nombre` | texto | Como lo cargó el usuario. |
 | `fecha` | fecha | Fecha de aplicación o de extracción. |
 | `vencimiento` | fecha · null | Próxima dosis o vencimiento del análisis. |
-| `resultado` | texto · null | **Siempre null en 1.0.0**: HandicApp todavía no guarda el resultado del análisis en un campo propio. |
-| `laboratorio_o_marca` | texto · null | Laboratorio del análisis o marca de la vacuna (mismo campo en HandicApp). |
-| `lote_o_protocolo` | texto · null | Lote de la vacuna o número de protocolo del análisis. |
+| `resultado` | `negativo` · `positivo` · `pendiente` · null | Resultado del análisis (AIE…). null si no se informó (siempre null en 1.0.0). |
+| `laboratorio` | texto · null | **1.1.0.** Laboratorio del análisis. |
+| `marca` | texto · null | **1.1.0.** Marca de la vacuna o del producto. |
+| `protocolo` | texto · null | **1.1.0.** Número de protocolo del análisis. |
+| `lote` | texto · null | **1.1.0.** Lote de la vacuna o del producto. |
+| `laboratorio_o_marca` | texto · null | Compatibilidad con 1.0.0. En un análisis, `laboratorio` (o `marca` si no hay); en el resto, `marca` (o `laboratorio`). |
+| `lote_o_protocolo` | texto · null | Compatibilidad con 1.0.0. En un análisis, `protocolo` (o `lote`); en el resto, `lote` (o `protocolo`). |
 | `observaciones` | texto · null | |
 | `cargado_por` | Firmante | Quién lo cargó. |
 | `cargado_en` | fecha y hora | |
@@ -104,6 +116,7 @@ Vigencias usadas para calcular el vencimiento cuando no se informa: AIE 60 días
 | `matricula` | texto · null | Solo para veterinarios. Es la matrícula que tenía **al firmar** (sale del registro de auditoría), aunque después la cambie o borre su cuenta. |
 | `provincia_matricula` | texto · null | |
 | `matricula_verificada` | booleano | `true` si la matrícula estaba aprobada por HandicApp al firmar. No es una validación oficial de SENASA. |
+| `cuit` | texto · null | **1.1.0.** CUIT del veterinario (11 dígitos, dígito verificador validado) al firmar, de la auditoría. null para otros roles o si no lo había cargado. |
 
 ## CSV
 
@@ -119,13 +132,36 @@ propietario, tenedor, caballeriza,
 registro_id, tipo, enfermedades, nombre, fecha, vencimiento, resultado,
 laboratorio_o_marca, lote_o_protocolo, observaciones,
 cargado_por, rol, matricula, provincia_matricula, matricula_verificada, cargado_en,
-estado, anulado_en, motivo_anulacion
+estado, anulado_en, motivo_anulacion,
+laboratorio, marca, protocolo, lote, cuit_firmante, propietario_cuit, titular_renspa_cuit
 ```
+
+La última fila es de 1.1.0: va al final para que un lector de 1.0.0 que lee por posición no se corra.
+
+## Registro de auditoría (exportación e integridad)
+
+Aparte de la libreta, el admin de la plataforma exporta el registro de auditoría completo:
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /api/auditoria/verificar` | Recorre la cadena de hashes y responde `{ ok, version, total, verificadas, ultimo_hash, ruptura, verificado_en }`. `ruptura` es la primera fila modificada, borrada o intercalada (`{ secuencia, id, motivo }`), o null. |
+| `GET /api/auditoria/exportacion?formato=json\|csv` | Toda la auditoría (esquema `handicapp/registro-auditoria` 1.0.0), en orden de `secuencia`. El JSON trae la fórmula del hash y termina con la verificación. La exportación queda auditada. |
+
+Cada evento lleva `secuencia` (1, 2, 3…), `hash_anterior` y `hash`. Fórmula (versión `v1`):
+
+```
+hash = hex(sha256(utf8("v1|" + campos.join("|"))))
+campo = null ? "~" : largo_en_caracteres + ":" + valor
+campos = secuencia, id, created_at, entity_type, entity_id, horse_id, organization_id,
+         action, actor_id, actor_name, actor_role, actor_vet_license, actor_vet_province,
+         actor_vet_status, actor_cuit, ip, platform, user_agent, changes, detail, hash_anterior
+```
+
+`created_at` va en UTC con microsegundos (`2026-12-07T13:19:29.325123Z`) y `changes` es el texto exacto de jsonb (en el JSON, `changes_texto`). Para recalcular la cadena por fuera usar el JSON: en el CSV una celda vacía no distingue null de texto vacío.
 
 ## A implementar (versiones futuras)
 
-- `resultado` del análisis (AIE: negativo/positivo) y laboratorio en campos separados de la marca de vacuna.
 - Número de LSE en papel, LSED o Pasaporte Equino Digitalizado del caballo.
-- CUIT del veterinario firmante y del titular del RENSPA.
-- Firma digital del documento exportado (hoy la integridad se respalda en el registro de auditoría).
+- CUIT del titular del RENSPA de una caballeriza cargado aparte (hoy es el CUIT de su dueño en HandicApp).
+- Firma digital del documento exportado (hoy la integridad se respalda en el registro de auditoría encadenado).
 - El formato definitivo lo fija SENASA en los lineamientos de homologación (Res. 831/2026, art. 19): este esquema se adaptará a ese formato.

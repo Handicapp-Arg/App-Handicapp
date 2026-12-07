@@ -12,7 +12,7 @@ import { avisoMicrochip, renspaEfectivo, validarMicrochip } from '../common/iden
  */
 
 export const ESQUEMA_LIBRETA = 'handicapp/libreta-sanitaria-equina';
-export const VERSION_ESQUEMA = '1.0.0';
+export const VERSION_ESQUEMA = '1.1.0';
 
 export const ADVERTENCIA_EXPORT =
   'Registro de apoyo generado con HandicApp. No reemplaza la Libreta Sanitaria Equina ni la LSED de SENASA mientras la aplicación no esté homologada (Res. SENASA 831/2026).';
@@ -36,6 +36,7 @@ interface PersonaEntrada {
   vet_license_number?: string | null;
   vet_province?: string | null;
   vet_license_status?: string | null;
+  cuit?: string | null;
 }
 
 export interface RegistroEntrada {
@@ -46,6 +47,9 @@ export interface RegistroEntrada {
   next_due: string | null;
   brand: string | null;
   batch: string | null;
+  result?: string | null;
+  laboratory?: string | null;
+  protocol_number?: string | null;
   notes: string | null;
   recorded_by: string | null;
   recorder?: PersonaEntrada | null;
@@ -62,6 +66,7 @@ export interface FotoAlta {
   actor_vet_license: string | null;
   actor_vet_province: string | null;
   actor_vet_status: string | null;
+  actor_cuit?: string | null;
 }
 
 export interface EquinoEntrada {
@@ -76,16 +81,17 @@ export interface EquinoEntrada {
     registration_number: string | null;
     registration_source: string | null;
     breed?: { name: string } | null;
-    owner?: { id: string; name: string } | null;
+    owner?: { id: string; name: string; cuit?: string | null } | null;
     establishment?: { id: string; name: string } | null;
   };
-  caballeriza: { id: string; name: string; renspa: string | null } | null;
+  /** `titular_cuit`: CUIT del dueño de la caballeriza (titular de su RENSPA). */
+  caballeriza: { id: string; name: string; renspa: string | null; titular_cuit?: string | null } | null;
   copropietarios: { id: string; nombre: string; porcentaje: number | null }[];
   registros: RegistroEntrada[];
   altas: Map<string, FotoAlta>;
 }
 
-// ─── Salida (esquema 1.0.0) ───
+// ─── Salida (esquema 1.1.0) ───
 
 export interface FirmanteExport {
   usuario_id: string | null;
@@ -95,6 +101,8 @@ export interface FirmanteExport {
   provincia_matricula: string | null;
   /** La matrícula estaba aprobada por HandicApp al cargar el registro. */
   matricula_verificada: boolean;
+  /** 1.1.0. CUIT del veterinario al firmar (foto de la auditoría). Solo veterinarios. */
+  cuit: string | null;
 }
 
 export interface RegistroExport {
@@ -105,10 +113,20 @@ export interface RegistroExport {
   nombre: string;
   fecha: string;
   vencimiento: string | null;
-  /** Resultado del análisis. HandicApp todavía no lo guarda aparte: siempre null en 1.0.0. */
+  /** Resultado del análisis: negativo · positivo · pendiente · null (no informado). */
   resultado: string | null;
+  /** Compatibilidad 1.0.0: en un análisis, laboratorio (o marca); si no, marca (o laboratorio). */
   laboratorio_o_marca: string | null;
+  /** Compatibilidad 1.0.0: en un análisis, protocolo (o lote); si no, lote (o protocolo). */
   lote_o_protocolo: string | null;
+  /** 1.1.0 */
+  laboratorio: string | null;
+  /** 1.1.0 */
+  marca: string | null;
+  /** 1.1.0. Número de protocolo del análisis. */
+  protocolo: string | null;
+  /** 1.1.0. Lote de la vacuna o del producto. */
+  lote: string | null;
   observaciones: string | null;
   cargado_por: FirmanteExport;
   cargado_en: string;
@@ -133,8 +151,11 @@ export interface EquinoExport {
     renspa_origen: 'caballo' | 'caballeriza' | null;
     establecimiento: { id: string; nombre: string } | null;
     caballeriza: { id: string; nombre: string } | null;
+    /** 1.1.0. CUIT del titular del RENSPA: el propietario si el RENSPA es del caballo, el dueño de la caballeriza si es de ella. */
+    titular_cuit: string | null;
   };
-  propietario: { id: string; nombre: string } | null;
+  /** `cuit` desde 1.1.0. */
+  propietario: { id: string; nombre: string; cuit: string | null } | null;
   copropietarios: { id: string; nombre: string; porcentaje: number | null }[];
   /** Quien tiene el caballo a cargo (el establecimiento), si no es el propietario. */
   tenedor: { id: string; nombre: string } | null;
@@ -172,6 +193,7 @@ function firmante(r: RegistroEntrada, foto: FotoAlta | undefined): FirmanteExpor
     matricula,
     provincia_matricula: esVet ? foto?.actor_vet_province ?? r.recorder?.vet_province ?? null : null,
     matricula_verificada: esVet && estado === 'approved',
+    cuit: esVet ? foto?.actor_cuit ?? r.recorder?.cuit ?? null : null,
   };
 }
 
@@ -208,8 +230,14 @@ export function equinoExport(e: EquinoEntrada, hoy: string = hoyISO()): EquinoEx
       renspa_origen: renspa?.origen ?? null,
       establecimiento: h.establishment ? { id: h.establishment.id, nombre: h.establishment.name } : null,
       caballeriza: e.caballeriza ? { id: e.caballeriza.id, nombre: e.caballeriza.name } : null,
+      titular_cuit:
+        renspa?.origen === 'caballo'
+          ? h.owner?.cuit ?? null
+          : renspa?.origen === 'caballeriza'
+            ? e.caballeriza?.titular_cuit ?? null
+            : null,
     },
-    propietario: h.owner ? { id: h.owner.id, nombre: h.owner.name } : null,
+    propietario: h.owner ? { id: h.owner.id, nombre: h.owner.name, cuit: h.owner.cuit ?? null } : null,
     copropietarios: e.copropietarios,
     tenedor: h.establishment && h.establishment.id !== h.owner?.id
       ? { id: h.establishment.id, nombre: h.establishment.name }
@@ -223,16 +251,24 @@ export function equinoExport(e: EquinoEntrada, hoy: string = hoyISO()): EquinoEx
     })),
     registros: [...e.registros]
       .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
-      .map((r) => ({
+      .map((r) => {
+        const esAnalisis = r.type === 'analisis';
+        const laboratorio = r.laboratory ?? null;
+        const protocolo = r.protocol_number ?? null;
+        return {
         id: r.id,
         tipo: r.type,
         enfermedades: enfermedadesDe(r.name),
         nombre: r.name,
         fecha: r.date,
         vencimiento: r.next_due,
-        resultado: null,
-        laboratorio_o_marca: r.brand,
-        lote_o_protocolo: r.batch,
+        resultado: r.result ?? null,
+        laboratorio_o_marca: esAnalisis ? laboratorio ?? r.brand : r.brand ?? laboratorio,
+        lote_o_protocolo: esAnalisis ? protocolo ?? r.batch : r.batch ?? protocolo,
+        laboratorio,
+        marca: r.brand,
+        protocolo,
+        lote: r.batch,
         observaciones: r.notes,
         cargado_por: firmante(r, e.altas.get(r.id)),
         cargado_en: isoFecha(r.created_at) ?? '',
@@ -240,7 +276,8 @@ export function equinoExport(e: EquinoEntrada, hoy: string = hoyISO()): EquinoEx
         anulacion: r.voided_at
           ? { fecha: isoFecha(r.voided_at) ?? '', por: r.voider?.name ?? null, motivo: r.void_reason }
           : null,
-      })),
+        } satisfies RegistroExport;
+      }),
   };
 }
 
@@ -270,6 +307,8 @@ export const COLUMNAS_CSV = [
   'laboratorio_o_marca', 'lote_o_protocolo', 'observaciones',
   'cargado_por', 'rol', 'matricula', 'provincia_matricula', 'matricula_verificada', 'cargado_en',
   'estado', 'anulado_en', 'motivo_anulacion',
+  // 1.1.0: al final, para no correr las columnas de 1.0.0.
+  'laboratorio', 'marca', 'protocolo', 'lote', 'cuit_firmante', 'propietario_cuit', 'titular_renspa_cuit',
 ] as const;
 
 /** RFC 4180: todo entre comillas, comillas internas duplicadas. */
@@ -293,8 +332,13 @@ export function libretaCsv(doc: LibretaExport): string {
             r.cargado_por.nombre, r.cargado_por.rol, r.cargado_por.matricula, r.cargado_por.provincia_matricula,
             r.cargado_por.matricula_verificada ? 'si' : 'no', r.cargado_en,
             r.estado, r.anulacion?.fecha, r.anulacion?.motivo,
+            r.laboratorio, r.marca, r.protocolo, r.lote, r.cargado_por.cuit,
+            e.propietario?.cuit, e.radicacion.titular_cuit,
           ]
-        : new Array(COLUMNAS_CSV.length - base.length).fill('');
+        : [
+            ...new Array(COLUMNAS_CSV.length - base.length - 2).fill(''),
+            e.propietario?.cuit, e.radicacion.titular_cuit,
+          ];
       filas.push([...base, ...resto].map(celda).join(','));
     }
   }

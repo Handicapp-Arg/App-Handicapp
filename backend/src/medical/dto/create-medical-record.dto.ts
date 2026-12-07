@@ -1,6 +1,6 @@
-import { IsEnum, IsDateString, IsString, IsOptional, IsNotEmpty } from 'class-validator';
+import { IsEnum, IsDateString, IsIn, IsString, IsOptional, IsNotEmpty, MaxLength } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { MedicalRecordType } from '../medical-record.entity';
+import { MedicalRecordType, RESULTADOS_ANALISIS, type ResultadoAnalisis } from '../medical-record.entity';
 
 export class CreateMedicalRecordDto {
   @IsEnum(MedicalRecordType)
@@ -25,6 +25,21 @@ export class CreateMedicalRecordDto {
   @IsOptional()
   @IsString()
   batch?: string;
+
+  /** Resultado del análisis (AIE…). */
+  @IsOptional()
+  @IsIn(RESULTADOS_ANALISIS, { message: 'El resultado es negativo, positivo o pendiente' })
+  result?: ResultadoAnalisis;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  laboratory?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  protocol_number?: string;
 
   @IsOptional()
   @IsString()

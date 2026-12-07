@@ -73,7 +73,7 @@ function entrada(over: Partial<EquinoEntrada> = {}): EquinoEntrada {
   };
 }
 
-describe('exportación de la libreta (esquema 1.0.0)', () => {
+describe('exportación de la libreta (esquema 1.1.0)', () => {
   it('lleva esquema, versión y la advertencia de registro de apoyo', () => {
     const doc = libretaExport([entrada()], { id: 'd1', name: 'Ana', role: 'propietario' });
     expect(doc.esquema).toBe(ESQUEMA_LIBRETA);
@@ -111,6 +111,8 @@ describe('exportación de la libreta (esquema 1.0.0)', () => {
       laboratorio_o_marca: 'Laboratorio Sur',
       lote_o_protocolo: 'Protocolo 4521',
       resultado: null,
+      laboratorio: null,
+      marca: 'Laboratorio Sur',
       estado: 'vigente',
       cargado_por: { rol: 'veterinario', matricula: 'MP 9999', provincia_matricula: 'Córdoba', matricula_verificada: true },
     });
@@ -157,5 +159,59 @@ describe('exportación de la libreta (esquema 1.0.0)', () => {
     const lineas = csv.slice(1).trimEnd().split('\r\n');
     expect(lineas).toHaveLength(2);
     expect(lineas[1].split('","')).toHaveLength(COLUMNAS_CSV.length);
+  });
+
+  it('1.1.0: resultado, laboratorio y protocolo propios, CUIT del firmante y del titular', () => {
+    const base = entrada();
+    const e = equinoExport(
+      {
+        ...base,
+        horse: { ...base.horse, owner: { id: 'd1', name: 'Ana Pérez', cuit: '27123456780' } },
+        caballeriza: { ...base.caballeriza!, titular_cuit: '30719638941' },
+        registros: [{
+          ...base.registros[0], brand: null, batch: null,
+          result: 'negativo', laboratory: 'Lab. Central', protocol_number: 'P-77',
+        }],
+        altas: new Map([['r1', {
+          actor_name: 'Dra. Gómez', actor_role: 'veterinario', actor_vet_license: 'MP 9999',
+          actor_vet_province: 'Córdoba', actor_vet_status: 'approved', actor_cuit: '20123456786',
+        }]]),
+      },
+      '2026-12-07',
+    );
+    expect(e.registros[0]).toMatchObject({
+      resultado: 'negativo',
+      laboratorio: 'Lab. Central',
+      protocolo: 'P-77',
+      marca: null,
+      lote: null,
+      // Lectores de 1.0.0: el campo combinado trae el laboratorio y el protocolo.
+      laboratorio_o_marca: 'Lab. Central',
+      lote_o_protocolo: 'P-77',
+      cargado_por: { cuit: '20123456786' },
+    });
+    expect(e.propietario).toEqual({ id: 'd1', nombre: 'Ana Pérez', cuit: '27123456780' });
+    // El RENSPA es de la caballeriza: el titular es su dueño.
+    expect(e.radicacion.titular_cuit).toBe('30719638941');
+    const conRenspaPropio = equinoExport(
+      { ...base, horse: { ...base.horse, renspa: '01.001.0.00001/00', owner: { id: 'd1', name: 'Ana', cuit: '27123456780' } } },
+      '2026-12-07',
+    );
+    expect(conRenspaPropio.radicacion.titular_cuit).toBe('27123456780');
+    expect(VERSION_ESQUEMA).toBe('1.1.0');
+  });
+
+  it('CSV 1.1.0: las columnas nuevas van al final, las de 1.0.0 no se corren', () => {
+    expect(COLUMNAS_CSV.slice(0, 28)).toEqual([
+      'version_esquema', 'equino_id', 'equino_nombre', 'microchip', 'renspa', 'renspa_origen',
+      'propietario', 'tenedor', 'caballeriza',
+      'registro_id', 'tipo', 'enfermedades', 'nombre', 'fecha', 'vencimiento', 'resultado',
+      'laboratorio_o_marca', 'lote_o_protocolo', 'observaciones',
+      'cargado_por', 'rol', 'matricula', 'provincia_matricula', 'matricula_verificada', 'cargado_en',
+      'estado', 'anulado_en', 'motivo_anulacion',
+    ]);
+    expect(COLUMNAS_CSV.slice(28)).toEqual([
+      'laboratorio', 'marca', 'protocolo', 'lote', 'cuit_firmante', 'propietario_cuit', 'titular_renspa_cuit',
+    ]);
   });
 });

@@ -13,7 +13,7 @@ import { ROLES_RUTINA } from '@/hooks/use-routines';
 import { RutinaDeHoy } from '@/components/rutina';
 import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTIVITY_TYPES } from '@/hooks/use-activity-photos';
 import { conVencimientoAutomatico, hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
-import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
+import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO, type MedicalRecord, type CreateMedicalRecordDto, type ResultadoAnalisis } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useLibretaFotoDisponible } from '@/hooks/use-libreta-foto';
 import { LibretaFotoSheet } from '@/components/libreta-foto';
@@ -550,6 +550,13 @@ const HEALTH_STATUS_STYLE: Record<HealthStatus, { color: string; tono: 'ok' | 'a
   sin_datos: { color: 'var(--sys-gray)', tono: 'neutro', label: 'Sin cargar', Icon: CircleDashed },
 };
 
+/** Resultado de un análisis: positivo en rojo, negativo en verde, pendiente en naranja. */
+const RESULTADO_CLASE: Record<ResultadoAnalisis, string> = {
+  positivo: 'text-sys-red-text',
+  negativo: 'text-sys-green-text',
+  pendiente: 'text-sys-orange-text',
+};
+
 function HealthBook({ records, canEdit, onCertify }: {
   records: MedicalRecord[];
   canEdit: boolean;
@@ -708,9 +715,31 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
             <FormRow label="Próxima dosis" htmlFor="med-proxima">
               <input id="med-proxima" type="date" value={form.next_due ?? ''} onChange={(e) => onFormChange({ next_due: e.target.value || undefined })} className="field-input text-right" />
             </FormRow>
-            <FormRow label="Marca o lote" htmlFor="med-marca">
-              <input id="med-marca" type="text" value={form.brand ?? ''} onChange={(e) => onFormChange({ brand: e.target.value || undefined })} className="field-input text-right" placeholder="Opcional" />
-            </FormRow>
+            {form.type === 'analisis' ? (
+              <>
+                <FormRow label="Resultado" htmlFor="med-resultado">
+                  <select id="med-resultado" value={form.result ?? ''} onChange={(e) => onFormChange({ result: (e.target.value || undefined) as CreateMedicalRecordDto['result'] })} className="field-input text-right">
+                    <option value="">Sin cargar</option>
+                    {RESULTADOS_ANALISIS.map((r) => <option key={r} value={r}>{ETIQUETA_RESULTADO[r]}</option>)}
+                  </select>
+                </FormRow>
+                <FormRow label="Laboratorio" htmlFor="med-laboratorio">
+                  <input id="med-laboratorio" type="text" value={form.laboratory ?? ''} onChange={(e) => onFormChange({ laboratory: e.target.value || undefined })} className="field-input text-right" placeholder="Opcional" />
+                </FormRow>
+                <FormRow label="N.º de protocolo" htmlFor="med-protocolo">
+                  <input id="med-protocolo" type="text" value={form.protocol_number ?? ''} onChange={(e) => onFormChange({ protocol_number: e.target.value || undefined })} className="field-input text-right" placeholder="Opcional" />
+                </FormRow>
+              </>
+            ) : (
+              <>
+                <FormRow label="Marca" htmlFor="med-marca">
+                  <input id="med-marca" type="text" value={form.brand ?? ''} onChange={(e) => onFormChange({ brand: e.target.value || undefined })} className="field-input text-right" placeholder="Opcional" />
+                </FormRow>
+                <FormRow label="Lote" htmlFor="med-lote">
+                  <input id="med-lote" type="text" value={form.batch ?? ''} onChange={(e) => onFormChange({ batch: e.target.value || undefined })} className="field-input text-right" placeholder="Opcional" />
+                </FormRow>
+              </>
+            )}
             <FormRow label="Notas" htmlFor="med-notas" stacked>
               <textarea id="med-notas" rows={2} value={form.notes ?? ''} onChange={(e) => onFormChange({ notes: e.target.value || undefined })} className="field-input !min-h-0 resize-none" placeholder="Opcional" />
             </FormRow>
@@ -731,9 +760,13 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
           const anulado = !!rec.voided_at;
           const extra = [
             rec.next_due && !anulado ? `Próxima ${fechaCorta(rec.next_due)}` : null,
+            rec.type === 'analisis'
+              ? [rec.laboratory, rec.protocol_number ? `Prot. ${rec.protocol_number}` : null].filter(Boolean).join(' · ') || null
+              : null,
             rec.brand ? `${rec.brand}${rec.batch ? ` · ${rec.batch}` : ''}` : null,
             rec.recorder?.name ?? null,
           ].filter(Boolean).join(' · ');
+          const resultado = rec.type === 'analisis' && rec.result && !anulado ? rec.result : null;
           return (
             <ListRow
               key={rec.id}
@@ -744,6 +777,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
               subtitle={
                 <>
                   <span className={anulado ? 'line-through' : undefined}>
+                    {resultado && <span className={`font-medium ${RESULTADO_CLASE[resultado]}`}>{ETIQUETA_RESULTADO[resultado]} · </span>}
                     {[medicalTypeLabel[rec.type] ?? rec.type, extra].filter(Boolean).join(' · ')}
                   </span>
                   {anulado ? (
@@ -840,11 +874,14 @@ function DetalleRegistroMedico({ rec, horseId, puedeModificar, onClose, onCorreg
     ['Tipo', medicalTypeLabel[rec.type] ?? rec.type],
     ['Fecha', fechaLarga(rec.date)],
     ['Próxima dosis', rec.next_due && !anulado ? fechaLarga(rec.next_due) : null],
+    ['Laboratorio', rec.laboratory],
+    ['N.º de protocolo', rec.protocol_number],
     ['Marca', rec.brand],
     ['Lote', rec.batch],
     ['Cargó', rec.recorder?.name],
     ['Origen', rec.source === 'foto' ? 'Leído de una foto' : null],
   ];
+  const resultado = rec.type === 'analisis' ? rec.result ?? null : null;
   return (
     <Sheet open onClose={onClose} title={rec.name} description={anulado ? 'Anulado' : undefined} size="md" bodyClassName="space-y-6 px-4 pb-6 pt-2">
       {anulado && (
@@ -858,6 +895,9 @@ function DetalleRegistroMedico({ rec, horseId, puedeModificar, onClose, onCorreg
       )}
 
       <GroupedList>
+        {resultado && (
+          <ListRow title="Resultado" value={<span className={`font-medium ${RESULTADO_CLASE[resultado]} ${anulado ? 'line-through' : ''}`}>{ETIQUETA_RESULTADO[resultado]}</span>} chevron={false} />
+        )}
         {datos.filter(([, v]) => v).map(([label, v]) => (
           <ListRow key={label} title={label} value={<span className={anulado ? 'line-through' : undefined}>{v}</span>} chevron={false} />
         ))}

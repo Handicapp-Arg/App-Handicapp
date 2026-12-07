@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { Horse } from '../horses/horse.entity';
 import { User } from '../auth/user.entity';
 import { PlansService } from '../plans/plans.service';
-import { resolverLibreta, resumenLibreta, TIPOS_LIBRETA } from '../medical/health-status';
+import { resolverLibreta, resumenLibreta, TIPOS_CONSULTA_LIBRETA } from '../medical/health-status';
 
 export interface ReportSummary {
   horses: { total: number };
@@ -93,14 +93,14 @@ export class ReportsService {
     if (horseIds.length === 0) return { total: 0, rojo: 0, amarillo: 0, sin_datos: 0 };
 
     // `::text` para que las fechas lleguen peladas y no como Date con zona.
-    const records: { horse_id: string; type: string; name: string; date: string; next_due: string | null }[] =
+    const records: { horse_id: string; type: string; name: string; date: string; next_due: string | null; result: string | null }[] =
       await this.horseRepo.query(
-        `SELECT horse_id, type, name, date::text AS date, next_due::text AS next_due
+        `SELECT horse_id, type, name, date::text AS date, next_due::text AS next_due, result
            FROM medical_records
           WHERE horse_id = ANY($1::uuid[]) AND type = ANY($2::text[])
             AND voided_at IS NULL
           ORDER BY date DESC`,
-        [horseIds, [...TIPOS_LIBRETA]],
+        [horseIds, [...TIPOS_CONSULTA_LIBRETA]],
       );
 
     const byHorse = new Map<string, typeof records>();

@@ -3,9 +3,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import api, { getToken } from '../lib/api';
-import { parcheDeCorreccion, type AuditoriaMedica } from '../../packages/shared/src/auditoria-medica';
+import { parcheDeCorreccion, soloCamposDelTipo, type AuditoriaMedica, type ResultadoAnalisis } from '../../packages/shared/src/auditoria-medica';
 
-export { lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, type AuditoriaMedica } from '../../packages/shared/src/auditoria-medica';
+export {
+  lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO,
+  type AuditoriaMedica, type ResultadoAnalisis,
+} from '../../packages/shared/src/auditoria-medica';
 
 export interface MedicalRecord {
   id: string;
@@ -16,6 +19,10 @@ export interface MedicalRecord {
   next_due: string | null;
   brand: string | null;
   batch: string | null;
+  /** Solo análisis. Registros viejos vienen sin estos campos. */
+  laboratory?: string | null;
+  protocol_number?: string | null;
+  result?: ResultadoAnalisis | null;
   notes: string | null;
   recorded_by: string | null;
   recorder?: { id: string; name: string; role: string; vet_license_number?: string | null } | null;
@@ -52,6 +59,9 @@ export interface CreateMedicalRecordDto {
   next_due?: string;
   brand?: string;
   batch?: string;
+  laboratory?: string;
+  protocol_number?: string;
+  result?: ResultadoAnalisis;
   notes?: string;
 }
 
@@ -64,6 +74,9 @@ export function formDesdeRegistro(rec: MedicalRecord): CreateMedicalRecordDto {
     next_due: rec.next_due?.slice(0, 10) ?? undefined,
     brand: rec.brand ?? undefined,
     batch: rec.batch ?? undefined,
+    laboratory: rec.laboratory ?? undefined,
+    protocol_number: rec.protocol_number ?? undefined,
+    result: rec.result ?? undefined,
     notes: rec.notes ?? undefined,
   };
 }
@@ -98,7 +111,7 @@ export function useAddMedicalRecord(horseId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (dto: CreateMedicalRecordDto) =>
-      (await api.post(`/horses/${horseId}/medical`, dto)).data as MedicalRecord,
+      (await api.post(`/horses/${horseId}/medical`, soloCamposDelTipo(dto))).data as MedicalRecord,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['medical', horseId] }),
   });
 }
@@ -125,7 +138,7 @@ export function useCorregirMedicalRecord(horseId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ original, form }: { original: MedicalRecord; form: CreateMedicalRecordDto }) => {
-      const parche = parcheDeCorreccion(original, { ...form });
+      const parche = parcheDeCorreccion(original, soloCamposDelTipo({ ...form }));
       if (Object.keys(parche).length === 0) return original;
       return (await api.patch(`/horses/${horseId}/medical/${original.id}`, parche)).data as MedicalRecord;
     },
