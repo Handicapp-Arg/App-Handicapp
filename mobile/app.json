@@ -14,7 +14,7 @@
       "backgroundColor": "#0f6b4a"
     },
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.handicapp.app",
       "associatedDomains": [
         "applinks:app.handicapp.com.ar"
