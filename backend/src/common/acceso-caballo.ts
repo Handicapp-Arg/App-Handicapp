@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { ROLES_ORG_GESTION, ROLES_SOLO_ASIGNADOS, rolVeFinanzas } from './permisos';
 
 /**
  * LA regla de quién puede ver y operar un caballo. Vive en un solo lugar porque
@@ -22,11 +23,9 @@ import type { EntityManager } from 'typeorm';
  *    que les asignaron, nunca la caballeriza entera.
  */
 
-/** Roles dentro de la organización que ven todos los caballos de la caballeriza. */
-export const ROLES_ORG_GESTION = ['admin', 'staff', 'encargado'] as const;
-
-/** Roles de plataforma que solo ven caballos asignados explícitamente. */
-const ROLES_SOLO_ASIGNADOS = ['jinete', 'peon', 'veterinario'] as const;
+// Las listas de roles viven en `./permisos` (espejo de packages/shared): la
+// pantalla de Permisos muestra lo mismo que se aplica acá.
+export { ROLES_ORG_GESTION };
 
 interface UsuarioAcceso {
   id: string;
@@ -53,7 +52,7 @@ export function accedePorOrganizacion(
 
 /** Jinete y peón trabajan con los caballos pero no ven la plata (decisión de roles, jul-2026). */
 export function puedeVerFinanzas(user: Pick<UsuarioAcceso, 'role'>): boolean {
-  return user.role !== 'jinete' && user.role !== 'peon';
+  return rolVeFinanzas(user.role);
 }
 
 async function assertOrgActiva(

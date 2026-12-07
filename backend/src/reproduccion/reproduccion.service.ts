@@ -19,6 +19,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { condicionAccesoCaballo } from '../common/acceso-caballo';
+import { puedeFirmar } from '../common/permisos';
 import { diaEnZona, diasEntre, sumarDiasISO } from '../common/fechas';
 import {
   BreedingSeason,
@@ -1238,7 +1239,7 @@ export class ReproduccionService {
   // ─── Certificar ────────────────────────────────────────────────────────────
 
   async certificar(tipo: 'servicio' | 'control' | 'parto', id: string, user: User): Promise<CicloVista> {
-    if (user.role !== 'veterinario' || user.vet_license_status !== 'approved') {
+    if (!puedeFirmar(user)) {
       throw new ForbiddenException('Solo un veterinario con matrícula aprobada certifica');
     }
     const repo = tipo === 'servicio' ? this.servicioRepo : tipo === 'control' ? this.controlRepo : this.partoRepo;

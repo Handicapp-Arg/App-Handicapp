@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { assertAccesoCaballo, ROLES_ORG_GESTION } from '../common/acceso-caballo';
+import { ROLES_EQUIPO_CAMPO, rolVeReproduccion } from '../common/permisos';
 
 /**
  * Quién ve y quién carga la reproducción de un caballo (docs/HARAS.md).
@@ -20,7 +21,7 @@ import { assertAccesoCaballo, ROLES_ORG_GESTION } from '../common/acceso-caballo
  */
 export type NivelReproduccion = 'gestion' | 'carga' | 'lectura';
 
-export const ROLES_SIN_REPRODUCCION = ['jinete', 'peon'] as const;
+export const ROLES_SIN_REPRODUCCION = ROLES_EQUIPO_CAMPO;
 
 interface UsuarioMin {
   id: string;
@@ -35,7 +36,7 @@ interface CaballoMin {
 }
 
 export function assertRolVeReproduccion(user: UsuarioMin): void {
-  if ((ROLES_SIN_REPRODUCCION as readonly string[]).includes(user.role)) {
+  if (!rolVeReproduccion(user.role)) {
     throw new ForbiddenException('Tu rol no tiene acceso a la reproducción');
   }
 }

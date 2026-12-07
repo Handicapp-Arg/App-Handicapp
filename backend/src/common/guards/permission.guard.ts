@@ -5,18 +5,20 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PermissionsService } from '../../permissions/permissions.service';
 import {
   PERMISSION_KEY,
   PermissionMeta,
 } from '../decorators/require-permission.decorator';
+import { tienePermisoBase } from '../permisos';
 
+/**
+ * Primer filtro de los endpoints de caballos y eventos: el permiso base del
+ * rol (`PERMISOS_BASE` en `common/permisos.ts`, espejo de packages/shared).
+ * Es grueso a propósito: después cada servicio aplica la regla del caballo.
+ */
 @Injectable()
 export class PermissionGuard implements CanActivate {
-  constructor(
-    private readonly reflector: Reflector,
-    private readonly permissionsService: PermissionsService,
-  ) {}
+  constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
     const meta = this.reflector.getAllAndOverride<PermissionMeta>(
@@ -29,13 +31,7 @@ export class PermissionGuard implements CanActivate {
     const { user } = context.switchToHttp().getRequest();
     if (!user) throw new ForbiddenException();
 
-    const allowed = this.permissionsService.hasPermission(
-      user.role,
-      meta.resource,
-      meta.action,
-    );
-
-    if (!allowed) {
+    if (!tienePermisoBase(user.role, meta.resource, meta.action)) {
       throw new ForbiddenException(
         `No tenés permiso para ${meta.action} en ${meta.resource}`,
       );

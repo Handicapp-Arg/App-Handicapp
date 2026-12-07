@@ -17,6 +17,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { diaEnZona, sumarDiasISO } from '../common/fechas';
+import { ROLES_RUTINA, ROLES_SUPERVISION } from '../common/permisos';
 import {
   CATEGORIAS_RUTINA,
   TAREA_INFO,
@@ -28,24 +29,6 @@ import {
   type TareaRutina,
   type TildeRutina,
 } from './rutina-tareas';
-
-/** Roles que tildan la rutina. El veterinario no: atiende, no cuida. */
-const ROLES_RUTINA = [
-  'peon',
-  'jinete',
-  'encargado',
-  'establecimiento',
-  'propietario',
-  'admin',
-];
-
-/** Roles que ven la supervisión del día. */
-const ROLES_SUPERVISION = [
-  'encargado',
-  'establecimiento',
-  'propietario',
-  'admin',
-];
 
 /** Hasta cuántos días atrás se acepta tildar (la cola offline del celular). */
 const DIAS_ATRAS_MAX = 30;

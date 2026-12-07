@@ -29,6 +29,7 @@ import {
   SANITARY_DISEASES, TIPOS_LIBRETA, type FilaLibreta,
 } from './health-status';
 import { assertAccesoCaballo } from '../common/acceso-caballo';
+import { puedeFirmar, rolCorrigeLibreta } from '../common/permisos';
 
 /** Los mismos tipos, como enum de TypeORM para las consultas `In(...)`. */
 const TIPOS_LIBRETA_ENUM = TIPOS_LIBRETA.map((t) => t as MedicalRecordType);
@@ -65,7 +66,7 @@ export function puedeModificarRegistro(
   horse: Pick<Horse, 'owner_id'>,
   record: Pick<MedicalRecord, 'recorded_by'>,
 ): boolean {
-  if (user.role === 'jinete' || user.role === 'peon') return false;
+  if (!rolCorrigeLibreta(user.role)) return false;
   return user.role === 'admin' || horse.owner_id === user.id || record.recorded_by === user.id;
 }
 
@@ -379,7 +380,7 @@ export class MedicalService {
     await this.assertAccess(horse, user);
 
     // Doble condición de gating: vet con matrícula aprobada + feature del plan.
-    const isApprovedVet = user.role === 'veterinario' && user.vet_license_status === 'approved';
+    const isApprovedVet = puedeFirmar(user);
     const hasFeature = await this.plansService.hasFeature('libreta_digital', { user });
     if (!isApprovedVet || !hasFeature) {
       throw new ForbiddenException(

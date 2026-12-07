@@ -1,8 +1,7 @@
 import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { IsStrongPassword } from './password.decorator';
-
-const ROLES_DE_REGISTRO_PUBLICO = ['propietario', 'establecimiento', 'veterinario'];
+import { ROLES_DE_REGISTRO_PUBLICO } from '../../common/permisos';
 
 export class RegisterDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.toLowerCase().trim() : value))
@@ -20,7 +19,7 @@ export class RegisterDto {
    * roles operativos (encargado, jinete, peón) llegan únicamente por invitación:
    * en ese caso el rol sale de la invitación y este campo se ignora.
    */
-  @IsIn(ROLES_DE_REGISTRO_PUBLICO, { message: 'Elegí propietario, establecimiento o veterinario' })
+  @IsIn([...ROLES_DE_REGISTRO_PUBLICO], { message: 'Elegí propietario, establecimiento o veterinario' })
   role: string;
 
   /**
