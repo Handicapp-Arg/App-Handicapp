@@ -17,6 +17,7 @@ import {
   AgendaVacia, FilaEvento,
 } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
+import { BloqueReproduccion } from './BloqueReproduccion';
 import { mesCortoActual } from './formato';
 import type { Hoy } from '../../../packages/shared/src';
 
@@ -81,6 +82,9 @@ export function HoyPropietario({ data }: { data: Hoy }) {
           <CarruselCaballos horses={horses} />
         </>
       ) : null}
+
+      {/* ─── Reproducción: su yegua en servicio (solo si hay algo cerca) ─── */}
+      <BloqueReproduccion />
 
       {/* ─── Contadores ─── */}
       <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 16 }}>

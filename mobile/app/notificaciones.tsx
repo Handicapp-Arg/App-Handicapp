@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Home, Trophy,
   Award, Lock, Bell, Stethoscope, UserPlus, CalendarDays, Camera, ListChecks,
-  Users, ArrowUp, Check, Activity, Trash2, type LucideIcon, Inbox } from 'lucide-react-native';
+  Users, ArrowUp, Check, Activity, Trash2, Sprout, type LucideIcon, Inbox } from 'lucide-react-native';
 import { Skeleton } from '../components/Skeleton';
 import { useNotifications, type NotificationItem } from '../lib/notifications';
 import { hora, rotuloDia } from '../lib/fechas';
@@ -54,6 +54,7 @@ const TIPO: Record<string, { icon: LucideIcon; color: ColorKey }> = {
   join_rejected:       { icon: XCircle,      color: 'red' },
   activity_photo:      { icon: Camera,       color: 'indigo' },
   routine_filled:      { icon: ListChecks,   color: 'orange' },
+  reproduccion:        { icon: Sprout,       color: 'green' },
   bid_placed:          { icon: Trophy,       color: 'purple' },
   auction_won:         { icon: Award,        color: 'purple' },
   auction_closed:      { icon: Lock,         color: 'gray' },
@@ -269,6 +270,9 @@ export default function NotificacionesScreen() {
     // no llevan a ninguna parte (se quedan marcados como leídos).
     if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid', 'boarding_request'].includes(n.type)) {
       return;
+    } else if (n.type === 'reproduccion' && n.horse_id) {
+      // Servicio, control, parto o recordatorio del ciclo: la ficha reproductiva de la yegua.
+      nav.push(router, Routes.reproduccionCaballo(n.horse_id));
     } else if (n.type === 'appointment_reminder' && n.ref_id) {
       nav.push(router, Routes.agendaEditar(n.ref_id));
     } else if (['join_request', 'join_approved', 'join_rejected', 'invitation_accepted'].includes(n.type)) {

@@ -21,7 +21,7 @@ import { FormSheet } from '../components/FormSheet';
 import { SwipeableRow } from '../components/SwipeableRow';
 import { ActionSheet } from '../components/ActionSheet';
 import { Avatar } from '../components/Avatar';
-import { Section, Row, Separator, Button, IconTile, Pill, ProgressBar, HorseGlyph, ios, ui } from '../components/ui';
+import { Section, Row, Separator, Button, IconTile, Pill, ProgressBar, HorseGlyph, Segmented, ios, ui } from '../components/ui';
 import { CampoFila, OpcionFila, Grupo } from '../components/gestion/Campos';
 import { fechaCorta } from '../components/gestion/fechas';
 import { haptic } from '../lib/haptics';
@@ -33,6 +33,44 @@ import {
 import { mensajeDelServidor } from '../lib/errores';
 import { usePlanStatus, cobrosActivos } from '../hooks/use-plan';
 import { SoloParaRol } from '../components/SoloParaRol';
+
+/**
+ * Tipo de establecimiento (docs/HARAS.md): caballeriza o haras. Un haras suma
+ * Reproducción. Lo cambia el admin; cambiarlo no borra nada.
+ */
+function TipoSection({ orgId, tipo, editable }: { orgId: string; tipo: 'caballeriza' | 'haras'; editable: boolean }) {
+  const toast = useToast();
+  const update = useUpdateOrganization(orgId);
+  const cambiar = (v: 'caballeriza' | 'haras') => {
+    update.mutate({ org_type: v }, {
+      onSuccess: () => { haptic.success(); toast.success(v === 'haras' ? 'Ahora es un haras' : 'Ahora es una caballeriza'); },
+      onError: (err) => { haptic.error(); toast.error(mensajeDelServidor(err, 'No se pudo cambiar el tipo.')); },
+    });
+  };
+  if (!editable) {
+    return (
+      <Section header="Tipo">
+        <Row title={tipo === 'haras' ? 'Haras' : 'Caballeriza'} />
+      </Section>
+    );
+  }
+  return (
+    <Section
+      header="Tipo"
+      footer={tipo === 'haras'
+        ? 'Como haras tenés Reproducción: plantel, servicios, controles y partos.'
+        : 'Si criás caballos, pasá a haras para sumar Reproducción. No se borra nada.'}
+    >
+      <View style={{ padding: 12 }}>
+        <Segmented
+          options={[{ value: 'caballeriza', label: 'Caballeriza' }, { value: 'haras', label: 'Haras' }] as const}
+          value={tipo}
+          onChange={(v) => cambiar(v as 'caballeriza' | 'haras')}
+        />
+      </View>
+    </Section>
+  );
+}
 
 /** RENSPA de la caballeriza: lo ven todos, lo edita el admin. */
 function RenspaSection({ orgId, renspa, editable }: { orgId: string; renspa: string | null; editable: boolean }) {
@@ -271,7 +309,7 @@ function OrganizacionPantalla() {
 
   const header = (
     <ScreenHeader
-      title="Caballeriza"
+      title={org?.org_type === 'haras' ? 'Haras' : 'Caballeriza'}
       backTo={Routes.mas}
       right={isAdmin ? (
         <Pressable onPress={abrirInvitar} hitSlop={10} accessibilityRole="button" accessibilityLabel="Invitar miembro">
@@ -512,6 +550,8 @@ function OrganizacionPantalla() {
             ))}
           </Section>
         ) : null}
+
+        <TipoSection orgId={org.id} tipo={org.org_type ?? 'caballeriza'} editable={!!isAdmin} />
 
         <RenspaSection orgId={org.id} renspa={org.renspa ?? null} editable={!!isAdmin} />
 

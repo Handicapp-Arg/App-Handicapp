@@ -9,6 +9,7 @@ import { vence } from '../../lib/fechas';
 import { useDashboard } from '../../hooks/use-dashboard';
 import { filasAtencion, FilaAlDia, AgendaVacia, FilaEvento } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
+import { BloqueReproduccion } from './BloqueReproduccion';
 import type { Hoy } from '../../../packages/shared/src';
 
 const MAX_ACTIVIDAD = 5;
@@ -67,6 +68,9 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
       >
         {todas.length > 0 ? todas : <FilaAlDia texto="Nada vence en los próximos 15 días." />}
       </Section>
+
+      {/* ─── Reproducción: sus controles cerca (solo si atiende yeguas en servicio) ─── */}
+      <BloqueReproduccion />
 
       {data.agenda_hoy.length > 0 ? (
         <TurnosHoy turnos={data.agenda_hoy} titulo="Turnos de hoy" accion="Agenda" esVeterinario />

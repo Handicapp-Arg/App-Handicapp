@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { hojaDelMas, pestanaDeRegreso } from '../../lib/pestanas';
+import { useAccesoReproduccion } from '../../hooks/use-reproduccion';
 
 /**
  * Tiempo para devolver la barra a la pestaña anterior. La barra nativa elige
@@ -29,6 +30,8 @@ export default function NuevoTab() {
   const navigation = useNavigation();
   const { user } = useAuth();
   const { c } = useTheme();
+  const { acceso } = useAccesoReproduccion();
+  const cargaReproduccion = !!acceso?.carga;
   // Mientras la hoja sube y la barra vuelve, un nuevo foco (cerrar la hoja
   // muy rápido) no la abre otra vez.
   const abriendo = useRef(false);
@@ -41,14 +44,14 @@ export default function NuevoTab() {
       if (abriendo.current) return;
       abriendo.current = true;
       haptic.light();
-      router.push(hojaDelMas(user?.role) as never);
+      router.push(hojaDelMas(user?.role, { reproduccion: cargaReproduccion }) as never);
       // `jumpTo` sobre la barra de pestañas: cambia de pestaña sin cerrar la hoja
       // (un `navigate` enfocaría las pestañas y la bajaría).
       timer.current = setTimeout(() => {
         navigation.dispatch(TabActions.jumpTo(pestanaDeRegreso(user?.role)));
         abriendo.current = false;
       }, REGRESO_MS);
-    }, [router, navigation, user?.role]),
+    }, [router, navigation, user?.role, cargaReproduccion]),
   );
 
   return <View style={{ flex: 1, backgroundColor: c.bg }} />;

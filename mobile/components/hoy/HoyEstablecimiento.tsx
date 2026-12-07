@@ -16,6 +16,7 @@ import {
 import { FilasFeed } from './FilasFeed';
 import { EmptyState } from '../EmptyState';
 import { TurnosHoy } from './TurnosHoy';
+import { BloqueReproduccion } from './BloqueReproduccion';
 import { mesLargoActual } from './formato';
 import type { Hoy } from '../../../packages/shared/src';
 
@@ -70,6 +71,9 @@ export function HoyEstablecimiento({ data }: { data: Hoy }) {
       {filas.length > 0 ? (
         <Section header="Requiere atención" separatorIndent={72}>{filas}</Section>
       ) : null}
+
+      {/* ─── Haras (solo si administra un haras) ─── */}
+      <BloqueReproduccion />
 
       {/* ─── Supervisión ─── */}
       {puedeVer(user?.role, 'supervision') ? (

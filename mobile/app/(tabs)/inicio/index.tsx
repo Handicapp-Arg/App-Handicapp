@@ -73,6 +73,7 @@ export default function HoyTab() {
     void qc.invalidateQueries({ queryKey: ['dashboard'], exact: true });
     void qc.invalidateQueries({ queryKey: ['plan-status'] });
     void qc.invalidateQueries({ queryKey: ['routines'] });
+    void qc.invalidateQueries({ queryKey: ['reproduccion'] });
   }, [hoy.refetch, qc]);
 
   const data = hoy.data;

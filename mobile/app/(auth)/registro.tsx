@@ -5,13 +5,13 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { Check, Eye, EyeOff, Home, Stethoscope } from 'lucide-react-native';
+import { Check, Eye, EyeOff, Home, Sprout, Stethoscope } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
 import { AuthBackground, AuthBackBar, PieLegal } from '../../components/auth-dark';
-import { Button, Separator, HorseGlyph, ios, ui } from '../../components/ui';
+import { Button, Separator, HorseGlyph, Toggle, ios, ui } from '../../components/ui';
 import { CampoFila, Grupo } from '../../components/gestion/Campos';
 import { useInvitationByToken, ROLE_LABELS } from '../../hooks/use-organizations';
 import api from '../../lib/api';
@@ -49,6 +49,7 @@ export default function RegistroScreen() {
   const [password, setPassword] = useState('');
   const [verPassword, setVerPassword] = useState(false);
   const [role, setRole] = useState('propietario');
+  const [esHaras, setEsHaras] = useState(false);
   const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -91,7 +92,10 @@ export default function RegistroScreen() {
     setLoading(true);
     try {
       // Con invitación el backend deriva el rol de la invitación; role va como fallback.
-      await register(email.trim().toLowerCase(), password, nombreCompleto, role, invitationToken || undefined);
+      await register(
+        email.trim().toLowerCase(), password, nombreCompleto, role, invitationToken || undefined,
+        role === 'establecimiento' && esHaras && !invitationToken ? 'haras' : undefined,
+      );
       haptic.success();
     } catch {
       setError('No se pudo crear la cuenta. El email puede estar en uso o no coincidir con la invitación.');
@@ -246,6 +250,18 @@ export default function RegistroScreen() {
                   );
                 })}
               </View>
+              {role === 'establecimiento' ? (
+                <View style={[s.haras, { backgroundColor: c.surface }]}>
+                  <View style={[s.tarjetaIcono, { backgroundColor: esHaras ? c.brandSoft : c.surfaceAlt }]}>
+                    <Sprout size={22} color={esHaras ? c.brand : c.textMuted} strokeWidth={2.2} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[ios.headline, { color: c.text }]}>Soy un haras</Text>
+                    <Text style={[ios.subhead, { color: c.textMuted }]}>Me dedico a la cría</Text>
+                  </View>
+                  <Toggle value={esHaras} onValueChange={setEsHaras} />
+                </View>
+              ) : null}
               <Text style={[ios.footnote, s.footer, { color: c.textMuted }]}>Con esto armamos tu pantalla de inicio.</Text>
             </>
           ) : null}
@@ -293,6 +309,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 14,
     borderRadius: 22, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 2,
   },
+  haras: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 14, marginHorizontal: ui.inset, marginTop: 12 },
   tarjetaIcono: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   acciones: { marginHorizontal: ui.inset, marginTop: 28, gap: 16 },

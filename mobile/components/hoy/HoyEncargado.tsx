@@ -11,6 +11,7 @@ import { puedeVer } from '../../lib/menu-rol';
 import { useHorses } from '../../hooks/use-horses';
 import { filasAtencion, FilaAlDia, useResumenRutinas, TarjetaRutinas } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
+import { BloqueReproduccion } from './BloqueReproduccion';
 import type { Hoy } from '../../../packages/shared/src';
 
 /** Tareas pendientes que se nombran en la bajada de cada caballo. */
@@ -95,6 +96,9 @@ export function HoyEncargado({ data }: { data: Hoy }) {
       </Section>
 
       {turnos.length > 0 ? <TurnosHoy turnos={turnos} titulo="Turnos de hoy" /> : null}
+
+      {/* ─── Haras (si el encargado administra un haras) ─── */}
+      <BloqueReproduccion />
 
       {/* ─── Caballeriza ─── */}
       <Section header="Caballeriza" separatorIndent={58} style={{ marginTop: 28 }}>

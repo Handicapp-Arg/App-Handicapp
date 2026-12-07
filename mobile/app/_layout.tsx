@@ -104,6 +104,11 @@ function InnerLayout() {
           <Stack.Screen name="nuevo-entrenamiento" options={sheetOptions(c, [0.85, 1])} />
           <Stack.Screen name="certificar" options={sheetOptions(c, [1])} />
           <Stack.Screen name="agregar-caballo" options={sheetOptions(c, [1])} />
+          {/* Reproducción (docs/HARAS.md): elegir qué cargar y las tres altas. */}
+          <Stack.Screen name="nuevo-registro" options={sheetOptions(c, [0.6, 1])} />
+          <Stack.Screen name="servicio-nuevo" options={sheetOptions(c, [1])} />
+          <Stack.Screen name="control-nuevo" options={sheetOptions(c, [1])} />
+          <Stack.Screen name="parto-nuevo" options={sheetOptions(c, [1])} />
         </Stack>
       </NotificationsProvider>
     </ToastProvider>
