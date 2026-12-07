@@ -15,6 +15,8 @@ import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTI
 import { conVencimientoAutomatico, hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
 import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, type MedicalRecord, type CreateMedicalRecordDto } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
+import { useLibretaFotoDisponible } from '@/hooks/use-libreta-foto';
+import { LibretaFotoSheet } from '@/components/libreta-foto';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/hooks/use-event-comments';
 import QRCode from 'react-qr-code';
 import { TrainingMetricsPanel } from '@/components/training-metrics-panel';
@@ -28,7 +30,7 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import ImagePicker from '@/components/image-picker';
 import { cldTransform } from '@/lib/cloudinary';
 import { formatMoney } from '@/lib/currency';
-import { X, Trash2, Syringe, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, Share2, AlertTriangle, XCircle, CircleDashed, Lock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
+import { X, Trash2, Syringe, ScanText, Home, DoorOpen, RefreshCw, ClipboardList, ShieldCheck, Share2, AlertTriangle, XCircle, CircleDashed, Lock, Wheat, Hammer, Activity, Wrench, Truck, Package, Banknote } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { HorseHead } from '@/components/icons/equine';
 import { Avatar } from '@/components/ui/avatar';
@@ -623,10 +625,24 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
   const hasLibretaFeature = planStatus?.cobros_activos === false
     || (planStatus?.features?.includes('libreta_digital') ?? false);
   const canCertify = isApprovedVet && hasLibretaFeature;
+  const fotoDisponible = useLibretaFotoDisponible() && canEdit;
+  const [fotoAbierta, setFotoAbierta] = useState(false);
 
   return (
     <div className="space-y-6">
       <HealthBook records={records} canEdit={canEdit} onCertify={onCertify} />
+
+      {fotoDisponible && (
+        <GroupedList footer="Sacale una foto a la libreta en papel o a un certificado: la app propone los registros y vos los revisás.">
+          <ListRow
+            leading={<IconTile color="var(--sys-blue)" size={30}><ScanText className="h-4 w-4" /></IconTile>}
+            title="Cargar desde foto"
+            onClick={() => setFotoAbierta(true)}
+            tint
+          />
+        </GroupedList>
+      )}
+      <LibretaFotoSheet open={fotoAbierta} onClose={() => setFotoAbierta(false)} horseId={horseId} horseName={horseName} />
 
       <GroupedList footer={isApprovedVet && !canCertify ? 'El certificado oficial necesita un plan con libreta digital y la matrícula aprobada.' : undefined}>
         {isApprovedVet && (
@@ -662,6 +678,17 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
         bodyClassName="px-4 pb-6 pt-2"
       >
         <form id="form-registro-sanitario" onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className="space-y-4">
+          {fotoDisponible && !editando && (
+            <GroupedList>
+              <ListRow
+                leading={<IconTile color="var(--sys-blue)" size={30}><ScanText className="h-4 w-4" /></IconTile>}
+                title="Cargar desde foto"
+                subtitle="Libreta, certificado o análisis de AIE"
+                onClick={() => { onCloseForm(); setFotoAbierta(true); }}
+                tint
+              />
+            </GroupedList>
+          )}
           <FormGroup footer={editando ? 'La corrección queda en el historial.' : undefined}>
             <FormRow label="Tipo" htmlFor="med-tipo">
               <select id="med-tipo" value={form.type} onChange={(e) => onFormChange({ type: e.target.value as MedicalRecord['type'] })} className="field-input text-right">
@@ -816,6 +843,7 @@ function DetalleRegistroMedico({ rec, horseId, puedeModificar, onClose, onCorreg
     ['Marca', rec.brand],
     ['Lote', rec.batch],
     ['Cargó', rec.recorder?.name],
+    ['Origen', rec.source === 'foto' ? 'Leído de una foto' : null],
   ];
   return (
     <Sheet open onClose={onClose} title={rec.name} description={anulado ? 'Anulado' : undefined} size="md" bodyClassName="space-y-6 px-4 pb-6 pt-2">
@@ -833,6 +861,9 @@ function DetalleRegistroMedico({ rec, horseId, puedeModificar, onClose, onCorreg
         {datos.filter(([, v]) => v).map(([label, v]) => (
           <ListRow key={label} title={label} value={<span className={anulado ? 'line-through' : undefined}>{v}</span>} chevron={false} />
         ))}
+        {rec.document?.url && (
+          <ListRow title="Ver foto del documento" onClick={() => window.open(rec.document!.url, '_blank', 'noopener,noreferrer')} tint />
+        )}
         {rec.notes && (
           <ListRow title="Notas" subtitle={<span className="whitespace-normal">{rec.notes}</span>} chevron={false} />
         )}
