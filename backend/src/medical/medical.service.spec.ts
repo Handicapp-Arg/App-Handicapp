@@ -74,6 +74,8 @@ function servicio(
     horseRepository as never,
     {} as never,
     {} as never,
+    {} as never,
+    {} as never,
   );
   const auditorias = () =>
     guardados

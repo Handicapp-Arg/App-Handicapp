@@ -30,7 +30,7 @@ export class CloudinaryService {
   async upload(
     file: Express.Multer.File,
     folder = 'handicapp/horses',
-    opts: { isPdf?: boolean } = {},
+    opts: { isPdf?: boolean; maxLado?: number } = {},
   ): Promise<UploadApiResponse> {
     if (!this.configurado) {
       throw new ServiceUnavailableException(
@@ -45,7 +45,7 @@ export class CloudinaryService {
         uploadOpts.resource_type = 'raw';
       } else {
         uploadOpts.transformation = [
-          { width: 800, height: 800, crop: 'limit', quality: 'auto' },
+          { width: opts.maxLado ?? 800, height: opts.maxLado ?? 800, crop: 'limit', quality: 'auto' },
         ];
       }
 

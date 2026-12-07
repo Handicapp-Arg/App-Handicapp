@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { MedicalRecord, MedicalRecordType } from './medical-record.entity';
@@ -13,6 +13,11 @@ import { Horse } from '../horses/horse.entity';
 import { HorseUser } from '../horses/horse-user.entity';
 import { PlansService } from '../plans/plans.service';
 import { PdfLibreta, fechaPdf, quienCargo } from './libreta-pdf';
+import { HorseDocument } from '../horses/horse-document.entity';
+import { CloudinaryService } from '../cloudinary/cloudinary.service';
+
+/** Quién puede cargar la libreta desde una foto (packages/shared/src/libreta-foto.ts). */
+export const ROLES_LIBRETA_FOTO = ['propietario', 'establecimiento', 'veterinario', 'encargado', 'admin'] as const;
 
 const TYPE_LABELS: Record<string, string> = {
   vacuna: 'Vacunas',
@@ -102,7 +107,12 @@ export class MedicalService {
     @InjectRepository(HorseUser)
     private readonly horseUserRepository: Repository<HorseUser>,
     private readonly plansService: PlansService,
+    @InjectRepository(HorseDocument)
+    private readonly documentRepository: Repository<HorseDocument>,
+    private readonly cloudinary: CloudinaryService,
   ) {}
+
+  private readonly logger = new Logger(MedicalService.name);
 
   async findByHorse(horseId: string, user: User): Promise<MedicalRecord[]> {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
@@ -129,9 +139,23 @@ export class MedicalService {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
+    return this.recordRepository.manager.transaction((m) => this.darDeAlta(m, horse, dto, user));
+  }
 
+  /**
+   * El alta de un registro y su auditoría, dentro de la transacción `m`. Es
+   * el mismo camino para la carga a mano y la carga por foto: lo único que
+   * cambia es el origen, que queda en el registro y en la auditoría.
+   */
+  private async darDeAlta(
+    m: EntityManager,
+    horse: Horse,
+    dto: CreateMedicalRecordDto,
+    user: User,
+    foto?: { documentId: string | null },
+  ): Promise<MedicalRecord> {
     const record = this.recordRepository.create({
-      horse_id: horseId,
+      horse_id: horse.id,
       type: dto.type,
       name: dto.name,
       date: dto.date,
@@ -140,17 +164,78 @@ export class MedicalService {
       batch: dto.batch ?? null,
       notes: dto.notes ?? null,
       recorded_by: user.id,
+      ...(foto ? { source: 'foto' as const, document_id: foto.documentId } : {}),
     });
+    const saved = await m.save(MedicalRecord, record);
+    const cambios: CambiosAuditoria = {};
+    for (const campo of CAMPOS_AUDITADOS) {
+      if (saved[campo] != null) cambios[campo] = { antes: null, despues: saved[campo] };
+    }
+    if (foto) {
+      cambios.origen = { antes: null, despues: 'foto' };
+      if (foto.documentId) cambios.documento = { antes: null, despues: foto.documentId };
+    }
+    await this.auditar(
+      m, saved, horse, 'alta', user, cambios,
+      foto ? 'Cargado desde una foto: lo leyó la app y lo revisó y confirmó quien lo cargó' : undefined,
+    );
+    return saved;
+  }
 
-    return this.recordRepository.manager.transaction(async (m) => {
-      const saved = await m.save(MedicalRecord, record);
-      const cambios: CambiosAuditoria = {};
-      for (const campo of CAMPOS_AUDITADOS) {
-        if (saved[campo] != null) cambios[campo] = { antes: null, despues: saved[campo] };
+  /**
+   * Libreta por foto: crea los registros que la persona revisó y confirmó,
+   * todos en una transacción, con la foto como documento del caballo.
+   *
+   * Las reglas de firma no cambian: `recorded_by` es quien confirma, así que
+   * solo cuenta como firmado por veterinario si lo confirma un veterinario con
+   * la matrícula aprobada (la auditoría guarda la foto de su matrícula). El
+   * veterinario que figure en el papel queda en las notas, no como firmante.
+   */
+  async crearDesdeFoto(
+    horseId: string,
+    dtos: CreateMedicalRecordDto[],
+    user: User,
+    archivo?: Express.Multer.File,
+  ): Promise<{ registros: MedicalRecord[]; foto_guardada: boolean }> {
+    const horse = await this.assertPuedeCargarPorFoto(horseId, user);
+    if (dtos.length === 0) throw new BadRequestException('Confirmá al menos un registro.');
+
+    // La foto se guarda primero (la necesita la clave del registro). Si el
+    // servicio de imágenes falla, los registros se cargan igual.
+    let documentId: string | null = null;
+    if (archivo?.buffer?.length) {
+      try {
+        const subida = await this.cloudinary.upload(archivo, 'handicapp/documents', { maxLado: 2000 });
+        const doc = await this.documentRepository.save(this.documentRepository.create({
+          horse_id: horse.id,
+          name: `Libreta sanitaria (foto del ${fechaPdf(hoyISO())})`,
+          url: subida.secure_url,
+          public_id: subida.public_id,
+          file_type: 'image',
+        }));
+        documentId = doc.id;
+      } catch {
+        this.logger.warn('No se pudo guardar la foto de la libreta; los registros se cargan sin adjunto');
       }
-      await this.auditar(m, saved, horse, 'alta', user, cambios);
-      return saved;
+    }
+
+    const registros = await this.recordRepository.manager.transaction(async (m) => {
+      const out: MedicalRecord[] = [];
+      for (const dto of dtos) out.push(await this.darDeAlta(m, horse, dto, user, { documentId }));
+      return out;
     });
+    return { registros, foto_guardada: documentId != null };
+  }
+
+  /** El caballo, si este usuario puede usar la carga por foto en él. */
+  async assertPuedeCargarPorFoto(horseId: string, user: User): Promise<Horse> {
+    if (!(ROLES_LIBRETA_FOTO as readonly string[]).includes(user.role)) {
+      throw new ForbiddenException('Tu rol no puede cargar la libreta desde una foto.');
+    }
+    const horse = await this.horseRepository.findOne({ where: { id: horseId } });
+    if (!horse) throw new NotFoundException('Caballo no encontrado');
+    await this.assertAccess(horse, user);
+    return horse;
   }
 
   /**

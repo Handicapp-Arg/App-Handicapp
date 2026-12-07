@@ -4,6 +4,10 @@ import {
 } from 'typeorm';
 import { Horse } from '../horses/horse.entity';
 import { User } from '../auth/user.entity';
+import { HorseDocument } from '../horses/horse-document.entity';
+
+/** De dónde salió el registro: cargado a mano o leído de una foto y confirmado. */
+export type OrigenRegistro = 'manual' | 'foto';
 
 export enum MedicalRecordType {
   VACCINE = 'vacuna',
@@ -61,6 +65,20 @@ export class MedicalRecord {
 
   @CreateDateColumn()
   created_at: Date;
+
+  // ─── Origen (libreta por foto, docs/IA-LIBRETA-FOTO.md) ───
+
+  /** 'foto': lo propuso la lectura de una foto y lo confirmó `recorded_by`. */
+  @Column({ type: 'varchar', length: 20, default: 'manual' })
+  source: OrigenRegistro;
+
+  /** La foto del documento de donde salió (en los documentos del caballo). */
+  @Column('uuid', { nullable: true })
+  document_id: string | null;
+
+  @ManyToOne(() => HorseDocument, { onDelete: 'SET NULL', nullable: true, eager: true })
+  @JoinColumn({ name: 'document_id' })
+  document: HorseDocument | null;
 
   // ─── Anulación ───
   // La libreta es un documento sanitario: un registro no se borra, se ANULA.

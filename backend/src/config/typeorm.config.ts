@@ -47,6 +47,8 @@ import { TokensValidAfter1764780000000 } from '../migrations/1764780000000-Token
 import { LibretaAnulacionYAuditoria1764790000000 } from '../migrations/1764790000000-LibretaAnulacionYAuditoria';
 import { RegistroAuditoria1764800000000 } from '../migrations/1764800000000-RegistroAuditoria';
 import { HarasReproduccion1764850000000 } from '../migrations/1764850000000-HarasReproduccion';
+import { LibretaFoto1764900000000 } from '../migrations/1764900000000-LibretaFoto';
+import { IaUso } from '../ia/ia-uso.entity';
 
 // Fechas sin hora (columnas `date`, OID 1082) como texto YYYY-MM-DD, tal cual
 // están en la base. Por defecto `pg` las convierte en un Date a la medianoche
@@ -63,12 +65,12 @@ export const typeOrmConfig = (): TypeOrmModuleOptions => ({
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
   database: process.env.DB_NAME || 'handicapp',
-  entities: [User, RefreshToken, Horse, HorseUser, HorseDocument, HorseMovement, WeightRecord, ServiceAppointment, DailyRoutine, ActivityPhoto, Bill, TrainingMetrics, EventComment, Contract, ShareToken, MedicalRecord, MedicalRecordAudit, AuditEvent, Event, EventPhoto, Permission, Role, Notification, NotificationSetting, CatalogItem, BoardingRequest, Organization, OrganizationMember, OrganizationInvitation, OrganizationJoinRequest, Pedigree, PedigreeValidation, PedigreeDocument, HorseRecord, HorseOwnershipClaim, Auction, AuctionBid, AuctionWatch, FeedPost, FeedLike, FeedComment, Plan, Subscription, ReproductiveProfile, ReproductiveService, PregnancyCheck, Foaling, BreedingSeason],
+  entities: [User, RefreshToken, Horse, HorseUser, HorseDocument, HorseMovement, WeightRecord, ServiceAppointment, DailyRoutine, ActivityPhoto, Bill, TrainingMetrics, EventComment, Contract, ShareToken, MedicalRecord, MedicalRecordAudit, AuditEvent, Event, EventPhoto, Permission, Role, Notification, NotificationSetting, CatalogItem, BoardingRequest, Organization, OrganizationMember, OrganizationInvitation, OrganizationJoinRequest, Pedigree, PedigreeValidation, PedigreeDocument, HorseRecord, HorseOwnershipClaim, Auction, AuctionBid, AuctionWatch, FeedPost, FeedLike, FeedComment, Plan, Subscription, ReproductiveProfile, ReproductiveService, PregnancyCheck, Foaling, BreedingSeason, IaUso],
   synchronize: true,
   // Migraciones de datos (limpiezas, índices parciales). TypeORM las corre
   // ANTES de synchronize: cada una tiene que agregar sus propias columnas.
   // Se listan a mano (no por glob) para no levantar .d.ts ni .map de dist.
-  migrations: [CierreRutinaYAvisos1764770000000, TokensValidAfter1764780000000, LibretaAnulacionYAuditoria1764790000000, RegistroAuditoria1764800000000, HarasReproduccion1764850000000],
+  migrations: [CierreRutinaYAvisos1764770000000, TokensValidAfter1764780000000, LibretaAnulacionYAuditoria1764790000000, RegistroAuditoria1764800000000, HarasReproduccion1764850000000, LibretaFoto1764900000000],
   migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN !== 'false',
   logging: process.env.NODE_ENV !== 'production',
   dropSchema: false,
