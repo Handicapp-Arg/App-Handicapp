@@ -1,24 +1,27 @@
-import { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, RefreshControl, Platform } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert, Platform, Pressable, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
-import {
-  ChevronDown, ChevronRight, Plus, ShieldCheck, User, Building2, Users, Stethoscope, Activity, ClipboardList, KeyRound,
-  CalendarDays, type LucideIcon, Lock } from 'lucide-react-native';
+import { Lock, Search, XCircle } from 'lucide-react-native';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
 import { Skeleton } from '../../../components/Skeleton';
+import { Avatar } from '../../../components/Avatar';
+import { ActionSheet } from '../../../components/ActionSheet';
 import { useToast } from '../../../components/Toast';
-import { Section, Row, Separator, Segmented, Toggle, IconTile, HorseGlyph, ios, ui } from '../../../components/ui';
+import { Section, Row, Segmented, ios, ui } from '../../../components/ui';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
 import { useCatalogItems } from '../../../hooks/use-catalog';
 import {
-  useAdminPermissions, useUpdateRolePermissions, useAdminRoles, useCreateRole, useDeleteRole,
-  useCreateCatalogItem, useDeleteCatalogItem, type AppRole,
+  useSuperAdminUsers, useSetUserRole, useCreateCatalogItem, useDeleteCatalogItem, type UsuarioAdmin,
 } from '../../../hooks/use-superadmin';
+import {
+  AREAS_PERMISOS, MATRIZ_PERMISOS, NOMBRE_NIVEL, NOMBRE_ROL, PERFILES_PERMISOS, ROLES_PLATAFORMA,
+  esRolPlataforma, type NivelPermiso, type PerfilPermisos, type RolPlataforma,
+} from '../../../../packages/shared/src/permisos';
 
 /**
  * Pide un texto corto. En iPhone es el Alert.prompt del sistema; en la vista
@@ -38,118 +41,217 @@ function pedirTexto(titulo: string, mensaje: string | undefined, boton: string, 
   ], 'plain-text');
 }
 
+/** Confirmación: Alert del sistema en el iPhone, confirm del navegador en la vista web. */
+function confirmar(titulo: string, mensaje: string, boton: string, onOk: () => void) {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.confirm(`${titulo}\n${mensaje}`)) onOk();
+    return;
+  }
+  Alert.alert(titulo, mensaje, [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: boton, onPress: onOk },
+  ]);
+}
 
-type Vista = 'roles' | 'notificaciones' | 'catalogos';
+type Vista = 'roles' | 'usuarios' | 'notificaciones' | 'catalogos';
 
-// Mismos recursos y acciones que la web (frontend/(dashboard)/permisos).
-const RECURSOS = ['horses', 'events'] as const;
-const ACCIONES = ['read', 'create', 'update', 'delete'] as const;
-const RECURSO_LABEL: Record<string, string> = { horses: 'Caballos', events: 'Eventos' };
-const ACCION_LABEL: Record<string, string> = { read: 'Ver', create: 'Crear', update: 'Editar', delete: 'Eliminar' };
-const TOTAL = RECURSOS.length * ACCIONES.length;
+const nombreRol = (r: string) => (esRolPlataforma(r) ? NOMBRE_ROL[r] : r);
 
-/** Presentación de los roles conocidos; los nuevos caen en gris con su nombre. */
-const ROL_META: Record<string, { label: string; desc: string; Icon: LucideIcon; color: (c: ThemeColors) => string }> = {
-  admin:           { label: 'Administrador',   desc: 'Acceso total · no se puede borrar', Icon: ShieldCheck,   color: (c) => c.sys.gray },
-  propietario:     { label: 'Propietario',     desc: 'Sus caballos y eventos',           Icon: User,          color: (c) => c.sys.blue },
-  establecimiento: { label: 'Establecimiento', desc: 'Gestiona la caballeriza',          Icon: Building2,     color: (c) => c.sys.indigo },
-  encargado:       { label: 'Encargado',       desc: 'Caballos y eventos',               Icon: Users,         color: (c) => c.sys.purple },
-  veterinario:     { label: 'Veterinario',     desc: 'Ve caballos · carga salud',        Icon: Stethoscope,   color: (c) => c.sys.pink },
-  jinete:          { label: 'Jinete',          desc: 'Asignados · entrenamientos',       Icon: Activity,      color: (c) => c.sys.green },
-  peon:            { label: 'Peón',            desc: 'Asignados · tareas',               Icon: ClipboardList, color: (c) => c.sys.orange },
-};
-const metaRol = (name: string) => ROL_META[name] ?? {
-  label: name.charAt(0).toUpperCase() + name.slice(1), desc: 'Rol personalizado', Icon: KeyRound, color: (c: ThemeColors) => c.sys.gray,
+const ROL_EN_ORG: Record<string, string> = {
+  admin: 'Administrador', staff: 'Staff', owner_role: 'Propietario', vet: 'Veterinario',
+  encargado: 'Encargado', jinete: 'Jinete', peon: 'Peón',
 };
 
-function RolExpandible({ rol, permisos, abierto, onToggle }: {
-  rol: AppRole; permisos: Set<string>; abierto: boolean; onToggle: () => void;
+/* ───────────── Matriz (misma fuente que la web y el backend) ───────────── */
+
+const colorNivel = (c: ThemeColors, n: NivelPermiso) =>
+  n === 'total' ? c.sys.indigo : n === 'gestiona' ? c.sys.green : n === 'carga' ? c.sys.blue : c.sys.gray;
+
+function NivelMarca({ nivel }: { nivel: NivelPermiso }) {
+  const { c } = useTheme();
+  if (nivel === 'no') return <Text style={[ios.body, { color: c.textFaint }]} accessibilityLabel="Sin acceso">—</Text>;
+  return (
+    <View style={s.nivel}>
+      <View style={[s.punto, { backgroundColor: colorNivel(c, nivel) }]} />
+      <Text style={[ios.subhead, { color: c.text }]}>{NOMBRE_NIVEL[nivel]}</Text>
+    </View>
+  );
+}
+
+function Pildoras<T extends string>({ opciones, valor, onChange, etiqueta }: {
+  opciones: { value: T; label: string }[]; valor: T; onChange: (v: T) => void; etiqueta: string;
 }) {
   const { c } = useTheme();
-  const toast = useToast();
-  const update = useUpdateRolePermissions();
-  const borrar = useDeleteRole();
-  const meta = metaRol(rol.name);
-  const esAdmin = rol.name === 'admin';
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.pildoras} accessibilityLabel={etiqueta}>
+      {opciones.map((o) => {
+        const activa = o.value === valor;
+        return (
+          <Pressable
+            key={o.value || 'todos'}
+            onPress={() => { haptic.selection(); onChange(o.value); }}
+            style={[s.pildora, { backgroundColor: activa ? c.text : c.surfaceAlt }]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activa }}
+          >
+            <Text style={[ios.subhead, { color: activa ? c.bg : c.text, fontWeight: activa ? '600' : '400' }]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
 
-  // Se guarda al instante: cada interruptor manda el set completo del rol.
-  const cambiar = (clave: string, v: boolean) => {
-    const next = new Set(permisos);
-    if (v) next.add(clave); else next.delete(clave);
-    update.mutate(
-      {
-        role: rol.name,
-        permissions: [...next].map((k) => { const [resource, action] = k.split(':'); return { resource, action }; }),
-      },
-      { onError: () => { haptic.error(); toast.error('No se pudo guardar el permiso'); } },
+function VistaRoles() {
+  const { c } = useTheme();
+  const [perfil, setPerfil] = useState<PerfilPermisos>('propietario');
+  const p = PERFILES_PERMISOS.find((x) => x.perfil === perfil)!;
+  return (
+    <>
+      <Pildoras
+        etiqueta="Rol"
+        opciones={PERFILES_PERMISOS.map((x) => ({ value: x.perfil, label: x.nombre }))}
+        valor={perfil}
+        onChange={setPerfil}
+      />
+      <Section
+        header={p.nombre}
+        footer="Las reglas están en el código y se aplican igual en el celular, la web y la API: acá se muestran, no se editan. Haras es un establecimiento con caballeriza de cría."
+      >
+        {AREAS_PERMISOS.map(({ area, nombre }) => {
+          const celda = MATRIZ_PERMISOS[perfil][area];
+          return (
+            <Row
+              key={area}
+              title={nombre}
+              subtitle={celda.detalle}
+              right={<NivelMarca nivel={celda.nivel} />}
+              accessibilityLabel={`${nombre}: ${NOMBRE_NIVEL[celda.nivel]}. ${celda.detalle}`}
+            />
+          );
+        })}
+      </Section>
+      <Text style={[ios.footnote, s.pie, { color: c.textMuted }]}>{p.descripcion}.</Text>
+    </>
+  );
+}
+
+/* ───────────── Usuarios ───────────── */
+
+const FILTRO_ROL: { value: '' | RolPlataforma; label: string }[] = [
+  { value: '', label: 'Todos' },
+  ...ROLES_PLATAFORMA.map((r) => ({ value: r, label: NOMBRE_ROL[r] })),
+];
+
+function resumenOrgs(u: UsuarioAdmin): string {
+  if (u.organizaciones.length === 0) return 'Sin caballeriza';
+  const [o, ...resto] = u.organizaciones;
+  return `${o.name} · ${ROL_EN_ORG[o.rol_en_org] ?? o.rol_en_org}${resto.length ? ` y ${resto.length} más` : ''}`;
+}
+
+function VistaUsuarios({ habilitado }: { habilitado: boolean }) {
+  const { c } = useTheme();
+  const toast = useToast();
+  const { user } = useAuth();
+  const [busqueda, setBusqueda] = useState('');
+  const [debounced, setDebounced] = useState('');
+  const [rol, setRol] = useState<'' | RolPlataforma>('');
+  const [elegido, setElegido] = useState<UsuarioAdmin | null>(null);
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const buscar = (v: string) => {
+    setBusqueda(v);
+    if (t.current) clearTimeout(t.current);
+    t.current = setTimeout(() => setDebounced(v.trim()), 350);
+  };
+  useEffect(() => () => { if (t.current) clearTimeout(t.current); }, []);
+
+  const { data, isLoading, isError, refetch } = useSuperAdminUsers(
+    { search: debounced || undefined, role: rol || undefined },
+    habilitado,
+  );
+  const setRole = useSetUserRole();
+  const usuarios = data?.usuarios ?? [];
+
+  const cambiar = (u: UsuarioAdmin, nuevo: RolPlataforma) => {
+    confirmar(
+      `¿Pasar a ${u.name} a ${NOMBRE_ROL[nuevo]}?`,
+      `Hoy es ${nombreRol(u.role)}. Se cierran sus sesiones y queda registrado en la auditoría. No cambia su rol dentro de las caballerizas.`,
+      'Cambiar rol',
+      () => setRole.mutate({ userId: u.id, role: nuevo }, {
+        onSuccess: () => { haptic.success(); toast.success('Rol cambiado'); },
+        onError: () => { haptic.error(); toast.error('No se pudo cambiar el rol'); },
+      }),
     );
   };
 
   return (
-    <View>
-      <Row
-        title={meta.label}
-        subtitle={meta.desc}
-        titleStyle={abierto ? { fontWeight: '600' } : undefined}
-        left={<IconTile color={meta.color(c)}><meta.Icon size={17} color="#FFFFFF" strokeWidth={2.4} /></IconTile>}
-        value={`${permisos.size} de ${TOTAL}`}
-        right={abierto
-          ? <ChevronDown size={18} color={c.brand} strokeWidth={2.6} style={{ marginLeft: 6 }} />
-          : <ChevronRight size={18} color={c.chevron} strokeWidth={2.6} style={{ marginLeft: 6 }} />}
-        onPress={onToggle}
-        accessibilityLabel={`${meta.label}, ${permisos.size} de ${TOTAL} permisos`}
-      />
-      {abierto ? (
-        <View style={s.detalle}>
-          {RECURSOS.map((r) => (
-            <View key={r}>
-              <Separator indent={58} />
-              <View style={s.recurso}>
-                {r === 'horses'
-                  ? <HorseGlyph size={14} color={c.textMuted} />
-                  : <CalendarDays size={14} color={c.textMuted} strokeWidth={2.4} />}
-                <Text style={[ios.footnote, { color: c.textMuted, fontWeight: '600' }]}>{RECURSO_LABEL[r]}</Text>
-              </View>
-              {ACCIONES.map((a, i) => {
-                const clave = `${r}:${a}`;
-                return (
-                  <View key={a}>
-                    {i > 0 ? <Separator indent={58} /> : null}
-                    <Row
-                      title={ACCION_LABEL[a]}
-                      style={{ paddingLeft: 58 }}
-                      right={<Toggle value={permisos.has(clave)} disabled={update.isPending} onValueChange={(v) => cambiar(clave, v)} />}
-                      accessibilityLabel={`${RECURSO_LABEL[r]}: ${ACCION_LABEL[a]}`}
-                    />
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-          {!esAdmin ? (
-            <>
-              <Separator indent={58} />
+    <>
+      <View style={[s.buscador, { backgroundColor: c.surfaceAlt }]}>
+        <Search size={18} color={c.textMuted} strokeWidth={2.2} />
+        <TextInput
+          style={[ios.body, { flex: 1, color: c.text, height: '100%' }]}
+          value={busqueda}
+          onChangeText={buscar}
+          placeholder="Buscar por nombre o correo"
+          placeholderTextColor={c.textFaint}
+          selectionColor={c.brand}
+          autoCapitalize="none"
+          autoCorrect={false}
+          accessibilityLabel="Buscar usuarios"
+        />
+        {busqueda ? (
+          <Pressable onPress={() => { buscar(''); haptic.selection(); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Limpiar búsqueda">
+            <XCircle size={17} color={c.textMuted} strokeWidth={2.2} />
+          </Pressable>
+        ) : null}
+      </View>
+      <Pildoras etiqueta="Filtrar por rol" opciones={FILTRO_ROL} valor={rol} onChange={setRol} />
+
+      {isLoading ? (
+        <View style={{ paddingHorizontal: ui.inset, marginTop: 12 }}><Skeleton height={360} borderRadius={ui.groupRadius} /></View>
+      ) : isError ? (
+        <ErrorState onRetry={() => refetch()} />
+      ) : usuarios.length === 0 ? (
+        <Text style={[ios.subhead, s.vacio, { color: c.textMuted }]}>Nadie coincide con la búsqueda.</Text>
+      ) : (
+        <Section
+          header={data && data.total > usuarios.length ? `${usuarios.length} de ${data.total}` : usuarios.length === 1 ? '1 usuario' : `${usuarios.length} usuarios`}
+          separatorIndent={64}
+          footer="Tocá un usuario para cambiarle el rol."
+        >
+          {usuarios.map((u) => {
+            const soyYo = u.id === user?.id;
+            return (
               <Row
-                title="Eliminar rol"
-                destructive
-                style={{ paddingLeft: 58 }}
-                onPress={() => Alert.alert(`¿Eliminar el rol ${meta.label}?`, 'Se borran también sus permisos.', [
-                  { text: 'Cancelar', style: 'cancel' },
-                  {
-                    text: 'Eliminar', style: 'destructive', onPress: () => borrar.mutate(rol.id, {
-                      onSuccess: () => { haptic.success(); toast.success('Rol eliminado'); },
-                      onError: () => { haptic.error(); toast.error('No se pudo eliminar el rol'); },
-                    }),
-                  },
-                ])}
+                key={u.id}
+                left={<Avatar name={u.name} size="sm" />}
+                title={u.name}
+                subtitle={`${u.email}\n${resumenOrgs(u)}`}
+                value={soyYo ? 'Vos' : nombreRol(u.role)}
+                chevron={!soyYo}
+                onPress={soyYo ? undefined : () => { haptic.light(); setElegido(u); }}
+                accessibilityLabel={`${u.name}, ${nombreRol(u.role)}`}
               />
-            </>
-          ) : null}
-        </View>
-      ) : null}
-    </View>
+            );
+          })}
+        </Section>
+      )}
+
+      <ActionSheet
+        visible={!!elegido}
+        onClose={() => setElegido(null)}
+        title={elegido ? `${elegido.name} · hoy es ${nombreRol(elegido.role)}` : undefined}
+        acciones={ROLES_PLATAFORMA.filter((r) => r !== elegido?.role).map((r) => ({
+          label: NOMBRE_ROL[r],
+          destructiva: r === 'admin',
+          onPress: () => { if (elegido) cambiar(elegido, r); },
+        }))}
+      />
+    </>
   );
 }
+
+/* ───────────── Catálogos ───────────── */
 
 function Catalogo({ tipo, titulo }: { tipo: 'breed' | 'activity'; titulo: string }) {
   const { c } = useTheme();
@@ -198,44 +300,15 @@ export default function AdminPermisos() {
   const { c } = useTheme();
   const router = useRouter();
   const { user } = useAuth();
-  const toast = useToast();
   const esAdmin = user?.role === 'admin';
   const [vista, setVista] = useState<Vista>('roles');
-  const [abierto, setAbierto] = useState<string | null>(null);
-
-  const roles = useAdminRoles(esAdmin);
-  const permisos = useAdminPermissions(esAdmin);
-  const crearRol = useCreateRole();
-
-  const porRol = useMemo(() => {
-    const m = new Map<string, Set<string>>();
-    for (const p of permisos.data ?? []) {
-      const set = m.get(p.role) ?? new Set<string>();
-      set.add(`${p.resource}:${p.action}`);
-      m.set(p.role, set);
-    }
-    return m;
-  }, [permisos.data]);
-
-  const nuevoRol = () => {
-    pedirTexto('Nuevo rol', 'Nombre en minúsculas, por ejemplo: herrero.', 'Crear', (v) => {
-      const name = v.trim().toLowerCase();
-      if (!name) return;
-      crearRol.mutate(name, {
-        onSuccess: () => { haptic.success(); toast.success('Rol creado'); },
-        onError: () => { haptic.error(); toast.error('No se pudo crear el rol'); },
-      });
-    });
-  };
-
-  const lista = roles.data ?? [];
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: 110 }}
-      refreshControl={<RefreshControl refreshing={roles.isRefetching} onRefresh={() => { roles.refetch(); permisos.refetch(); }} tintColor={c.brand} />}
+      keyboardShouldPersistTaps="handled"
     >
       <ScreenHeader title="Permisos" large />
 
@@ -246,7 +319,8 @@ export default function AdminPermisos() {
           <Segmented
             options={[
               { value: 'roles', label: 'Roles' },
-              { value: 'notificaciones', label: 'Notificaciones' },
+              { value: 'usuarios', label: 'Usuarios' },
+              { value: 'notificaciones', label: 'Avisos' },
               { value: 'catalogos', label: 'Catálogos' },
             ]}
             value={vista}
@@ -255,55 +329,19 @@ export default function AdminPermisos() {
           />
 
           {vista === 'roles' ? (
-            roles.isLoading || permisos.isLoading ? (
-              <View style={{ paddingHorizontal: ui.inset, marginTop: 20 }}><Skeleton height={420} borderRadius={ui.groupRadius} /></View>
-            ) : roles.isError || permisos.isError ? (
-              <ErrorState onRetry={() => { roles.refetch(); permisos.refetch(); }} />
-            ) : (
-              <>
-                <Section
-                  header={lista.length === 1 ? '1 rol' : `${lista.length} roles`}
-                  separatorIndent={58}
-                  footer="Los cambios se guardan al instante y valen para todas las organizaciones."
-                >
-                  {lista.map((r) => (
-                    <RolExpandible
-                      key={r.id}
-                      rol={r}
-                      permisos={porRol.get(r.name) ?? new Set()}
-                      abierto={abierto === r.id}
-                      onToggle={() => setAbierto((a) => (a === r.id ? null : r.id))}
-                    />
-                  ))}
-                </Section>
-                <Section>
-                  <Row
-                    title="Nuevo rol"
-                    tinted
-                    left={<View style={[s.circulo, { backgroundColor: c.brandSoft }]}><Plus size={18} color={c.brand} strokeWidth={2.6} /></View>}
-                    onPress={nuevoRol}
-                  />
-                </Section>
-              </>
-            )
+            <VistaRoles />
+          ) : vista === 'usuarios' ? (
+            <VistaUsuarios habilitado={esAdmin} />
           ) : vista === 'notificaciones' ? (
-            <Section
-              header="Qué roles reciben avisos"
-              separatorIndent={58}
-              footer="Elegí, por rol, qué tipos de evento generan una notificación."
-            >
-              {lista.map((r) => {
-                const meta = metaRol(r.name);
-                return (
-                  <Row
-                    key={r.id}
-                    title={meta.label}
-                    left={<IconTile color={meta.color(c)}><meta.Icon size={17} color="#FFFFFF" strokeWidth={2.4} /></IconTile>}
-                    chevron
-                    onPress={() => nav.push(router, Routes.notificacionesConfigRol(r.name))}
-                  />
-                );
-              })}
+            <Section header="Qué roles reciben avisos" footer="Elegí, por rol, qué tipos de evento generan una notificación.">
+              {ROLES_PLATAFORMA.map((r) => (
+                <Row
+                  key={r}
+                  title={NOMBRE_ROL[r]}
+                  chevron
+                  onPress={() => nav.push(router, Routes.notificacionesConfigRol(r))}
+                />
+              ))}
             </Section>
           ) : (
             <>
@@ -322,8 +360,15 @@ export default function AdminPermisos() {
 
 const s = StyleSheet.create({
   seg: { marginHorizontal: ui.inset, marginTop: 4 },
-  detalle: {},
-  recurso: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 58, paddingTop: 14, paddingBottom: 4 },
-  circulo: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   pie: { paddingHorizontal: 36, marginTop: 8 },
+  pildoras: { gap: 8, paddingHorizontal: ui.inset, paddingTop: 14 },
+  pildora: { height: 34, borderRadius: 999, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  nivel: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8 },
+  punto: { width: 8, height: 8, borderRadius: 4 },
+  buscador: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    height: 40, paddingHorizontal: 12, borderRadius: 999,
+    marginHorizontal: ui.inset, marginTop: 16,
+  },
+  vacio: { textAlign: 'center', marginTop: 40 },
 });
