@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
-import { ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, Check, type LucideIcon } from 'lucide-react-native';
+import { ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, Check, ScanText, type LucideIcon } from 'lucide-react-native';
 
 import {
   useAddMedicalRecord, useCorregirMedicalRecord, useMedicalRecords, formDesdeRegistro,
@@ -10,6 +10,8 @@ import {
 import { parcheDeCorreccion } from '../../../../../packages/shared/src/auditoria-medica';
 import { conVencimientoAutomatico } from '../../../../../packages/shared/src/sanidad';
 import { useHorse } from '../../../../hooks/use-horses';
+import { useLibretaFotoDisponible } from '../../../../hooks/use-libreta-foto';
+import { Routes, nav } from '../../../../lib/routes';
 import { todayISO } from '../../../../hooks/use-routines';
 import { DatePicker } from '../../../../components/DatePicker';
 import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
@@ -49,6 +51,7 @@ export default function SanidadNuevoScreen() {
   const toast = useToast();
 
   const { data: horse } = useHorse(id);
+  const fotoDisponible = useLibretaFotoDisponible();
   const addMedical = useAddMedicalRecord(id);
   const corregir = useCorregirMedicalRecord(id);
   const { data: records } = useMedicalRecords(id);
@@ -130,6 +133,18 @@ export default function SanidadNuevoScreen() {
         subtitle={horse?.name}
         right={<HeaderButton label={guardando ? 'Guardando…' : 'Guardar'} onPress={handleSubmit} disabled={!canSubmit} />}
       />
+
+      {fotoDisponible && !editarId ? (
+        <Section footer="La app lee la foto y vos revisás cada registro antes de guardarlo.">
+          <Row
+            title="Cargar desde foto"
+            tinted
+            left={<IconTile color={c.sys.blue}><ScanText size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
+            chevron
+            onPress={() => { haptic.light(); nav.replace(router, Routes.caballoSanidadFoto(id)); }}
+          />
+        </Section>
+      ) : null}
 
       <Section header="Qué le hiciste" separatorIndent={58}>
         {MEDICAL_TYPES.map((t) => {

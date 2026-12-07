@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloParaRol } from '../components/SoloParaRol';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { ChevronsUpDown, ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, type LucideIcon } from 'lucide-react-native';
+import { ChevronsUpDown, ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, ScanText, type LucideIcon } from 'lucide-react-native';
 
 import { SheetHeader, Section, Row, IconTile, HorseGlyph, ios, ui } from '../components/ui';
 import { CampoFila } from '../components/gestion/Campos';
@@ -13,6 +13,8 @@ import { Avatar } from '../components/Avatar';
 import { useToast } from '../components/Toast';
 import { useAddMedicalRecord, MEDICAL_TYPE_LABELS, type CreateMedicalRecordDto } from '../hooks/use-medical';
 import { useHorses } from '../hooks/use-horses';
+import { useLibretaFotoDisponible } from '../hooks/use-libreta-foto';
+import { Routes, nav } from '../lib/routes';
 import { todayISO } from '../hooks/use-routines';
 import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
@@ -52,6 +54,7 @@ function CertificarPantalla() {
   const toast = useToast();
   const { user } = useAuth();
   const { data: horses, isLoading: cargandoCaballos } = useHorses();
+  const fotoDisponible = useLibretaFotoDisponible();
 
   const [horseId, setHorseId] = useState<string>(horseParam ?? '');
   const addMedical = useAddMedicalRecord(horseId);
@@ -160,6 +163,25 @@ function CertificarPantalla() {
               );
             })}
           </ScrollView>
+        ) : null}
+
+        {fotoDisponible && horse ? (
+          <Section>
+            <Row
+              title="Cargar desde foto"
+              subtitle="Libreta, certificado o análisis de AIE"
+              tinted
+              left={<IconTile color={c.sys.blue}><ScanText size={17} color="#FFFFFF" strokeWidth={2.4} /></IconTile>}
+              chevron
+              onPress={() => {
+                haptic.light();
+                guardado.current = true;
+                // La hoja se cierra y la revisión se abre en la ficha del caballo.
+                router.back();
+                setTimeout(() => nav.push(router, Routes.caballoSanidadFoto(horse.id)), 350);
+              }}
+            />
+          </Section>
         ) : null}
 
         <Section header="Registro">

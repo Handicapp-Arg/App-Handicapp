@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Linking } from 'react-native';
 
 import {
   useAuditoriaMedica, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA,
@@ -40,6 +40,7 @@ export function DetalleRegistroMedico({
     ['Marca', rec.brand],
     ['Lote', rec.batch],
     ['Cargó', rec.recorder?.name],
+    ['Origen', rec.source === 'foto' ? 'Leído de una foto' : null],
   ] : [];
   const tachado = anulado ? { textDecorationLine: 'line-through' as const } : null;
 
@@ -64,6 +65,9 @@ export function DetalleRegistroMedico({
             {datos.filter(([, v]) => !!v).map(([label, v]) => (
               <Row key={label} title={label} value={v ?? undefined} valueStyle={tachado} />
             ))}
+            {rec.document?.url ? (
+              <Row title="Ver foto del documento" tinted chevron onPress={() => { Linking.openURL(rec.document!.url).catch(() => undefined); }} />
+            ) : null}
             {rec.notes ? (
               <View style={st.bloque}>
                 <Text style={[ios.body, { color: c.text }]}>Notas</Text>

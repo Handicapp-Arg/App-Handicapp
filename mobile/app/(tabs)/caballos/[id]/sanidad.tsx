@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, RefreshControl, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Shield, ShieldAlert, ShieldCheck, Lock, Syringe, FlaskConical, Pill, Stethoscope, FileText, Ban,
+  Shield, ShieldAlert, ShieldCheck, Lock, Syringe, FlaskConical, Pill, Stethoscope, FileText, Ban, ScanText,
   type LucideIcon,
 } from 'lucide-react-native';
 import { EmptyState } from '../../../../components/EmptyState';
@@ -13,6 +13,7 @@ import {
   MEDICAL_TYPE_LABELS, resolverLibreta, healthStatusFromNextDue, type FilaLibreta,
 } from '../../../../hooks/use-medical';
 import { useHorse, useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
+import { useLibretaFotoDisponible } from '../../../../hooks/use-libreta-foto';
 import { usePlanStatus, tieneFeature } from '../../../../hooks/use-plan';
 import { useAuth } from '../../../../lib/auth';
 import { haptic } from '../../../../lib/haptics';
@@ -97,6 +98,7 @@ export default function SanidadScreen() {
   const { download: downloadPdf, loading: pdfLoading } = useDownloadMedicalPdf(id, horse?.name ?? '');
   const { download: downloadCert, loading: certLoading } = useDownloadHealthCertificate(id, horse?.name ?? '');
   const { data: planStatus } = usePlanStatus();
+  const fotoDisponible = useLibretaFotoDisponible();
   const isApprovedVet = user?.role === 'veterinario' && user?.vet_license_status === 'approved';
   const canCertify = isApprovedVet && tieneFeature(planStatus, 'libreta_digital');
 
@@ -252,6 +254,18 @@ export default function SanidadScreen() {
             );
           })}
         </Section>
+
+        {fotoDisponible && puedeEditar ? (
+          <Section footer="Sacale una foto a la libreta en papel o a un certificado: la app propone los registros y vos los revisás.">
+            <Row
+              title="Cargar desde foto"
+              tinted
+              left={<IconTile color={c.sys.blue}><ScanText size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
+              chevron
+              onPress={() => { haptic.light(); nav.push(router, Routes.caballoSanidadFoto(id)); }}
+            />
+          </Section>
+        ) : null}
 
         {isApprovedVet ? (
           <Section

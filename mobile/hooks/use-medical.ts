@@ -24,6 +24,10 @@ export interface MedicalRecord {
   voided_by?: string | null;
   voider?: { id: string; name: string } | null;
   void_reason?: string | null;
+  /** 'foto': lo leyó la app de una foto y lo confirmó quien lo cargó. */
+  source?: 'manual' | 'foto';
+  /** La foto del documento de donde salió (documentos del caballo). */
+  document?: { id: string; name: string; url: string } | null;
 }
 
 /**

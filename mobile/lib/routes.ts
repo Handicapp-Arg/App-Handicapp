@@ -43,6 +43,8 @@ export const Routes = {
   caballoEditar:       (id: string) => `/(tabs)/caballos/${id}/editar`,
   caballoSanidad:      (id: string) => `/(tabs)/caballos/${id}/sanidad`,
   caballoSanidadNuevo: (id: string) => `/(tabs)/caballos/${id}/sanidad-nuevo`,
+  /** Libreta por foto: leer y revisar antes de guardar (docs/IA-LIBRETA-FOTO.md). */
+  caballoSanidadFoto:  (id: string) => `/(tabs)/caballos/${id}/sanidad-foto`,
   perfilEditar:        '/(tabs)/perfil/editar',
   perfilContrasena:    '/(tabs)/perfil/contrasena',
   supervision:         '/supervision',
