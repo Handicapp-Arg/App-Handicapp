@@ -143,11 +143,6 @@ export const makeModal = (c: ThemeColors) => StyleSheet.create({
   },
 });
 
-export const badge = StyleSheet.create({
-  base: { borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' as const },
-  text: { fontSize: text.xs, fontWeight: weight.semibold },
-});
-
 export const makeDivider = (c: ThemeColors) => StyleSheet.create({
   h: { height: 1, backgroundColor: c.border },
   hIndented: { height: 1, backgroundColor: c.border, marginHorizontal: space[3] },

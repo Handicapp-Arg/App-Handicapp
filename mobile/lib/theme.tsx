@@ -125,8 +125,6 @@ const dark: ThemeColors = {
   isDark: true,
 };
 
-export const palettes = { light, dark } as const;
-
 type ThemeContextValue = {
   c: ThemeColors;
   scheme: 'light' | 'dark';

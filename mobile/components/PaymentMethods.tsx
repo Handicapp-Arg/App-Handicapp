@@ -203,4 +203,3 @@ export function PaymentMethods({
   );
 }
 
-export default PaymentMethods;

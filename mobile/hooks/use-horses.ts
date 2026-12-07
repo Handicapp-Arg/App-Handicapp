@@ -169,14 +169,6 @@ export function useAddWeightRecord(horseId: string) {
   });
 }
 
-export function useDeleteWeightRecord(horseId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (recordId: string) => api.delete(`/horses/${horseId}/weight/${recordId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['horses', horseId, 'weight'] }),
-  });
-}
-
 /* ─── Veterinarios ─── */
 
 export function useVeterinarios() {

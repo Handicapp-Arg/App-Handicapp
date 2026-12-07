@@ -72,26 +72,13 @@ export const MEDICAL_TYPE_LABELS: Record<string, string> = {
   sanidad: 'Sanidad',
 };
 
-// Colores por tipo desde el theme (funcionan en claro y oscuro), no hex fijos.
-export const makeMedicalTypeColors = (c: {
-  successSoft: string; success: string; warningSoft: string; warning: string;
-  infoSoft: string; info: string; dangerSoft: string; danger: string;
-  surfaceAlt: string; textMuted: string;
-}): Record<string, { bg: string; text: string }> => ({
-  vacuna:          { bg: c.successSoft, text: c.success },
-  desparasitacion: { bg: c.warningSoft, text: c.warning },
-  analisis:        { bg: c.infoSoft,    text: c.info },
-  tratamiento:     { bg: c.dangerSoft,  text: c.danger },
-  sanidad:         { bg: c.surfaceAlt,  text: c.textMuted },
-});
-
 /**
  * La libreta (enfermedades, vigencias, semáforo) vive en `packages/shared` y
  * es la misma que usa el backend para el listado. Se reexporta desde acá para
  * que las pantallas sigan importando todo lo médico de un solo lugar.
  */
 export {
-  SANITARY_DISEASES, TIPOS_LIBRETA, healthStatusFromNextDue, resolverLibreta, resumenLibreta,
+  SANITARY_DISEASES, healthStatusFromNextDue, resolverLibreta, resumenLibreta,
   type HealthStatus, type FilaLibreta, type ResumenSanitario,
 } from '../../packages/shared/src/sanidad';
 
