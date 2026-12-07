@@ -9,6 +9,7 @@ import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { EmptyState } from '../../components/EmptyState';
 import { useToast } from '../../components/Toast';
 import { Button, IconTile, Section, Row, ios, ui } from '../../components/ui';
 
@@ -35,14 +36,7 @@ function Cascaron({ footer, children }: { footer?: ReactNode; children: ReactNod
 
 /** Aviso de que algo no cierra (link vencido, cuenta equivocada). */
 function Aviso({ titulo, mensaje }: { titulo: string; mensaje: string }) {
-  const { c } = useTheme();
-  return (
-    <View style={s.aviso}>
-      <TriangleAlert size={48} color={c.textFaint} strokeWidth={1.8} />
-      <Text style={[ios.title3, { color: c.text, marginTop: 14, textAlign: 'center' }]}>{titulo}</Text>
-      <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center', marginTop: 6 }]}>{mensaje}</Text>
-    </View>
-  );
+  return <EmptyState icon={TriangleAlert} title={titulo} message={mensaje} />;
 }
 
 /** Tarjeta de la invitación: caballeriza, quién invita y con qué rol. */
@@ -165,7 +159,6 @@ const s = StyleSheet.create({
   centro: { paddingVertical: 64, alignItems: 'center' },
   tarjeta: { marginHorizontal: ui.inset, marginTop: 8, borderRadius: ui.groupRadius, alignItems: 'center', paddingVertical: 24, paddingHorizontal: 20 },
   nota: { paddingHorizontal: 36, marginTop: 12 },
-  aviso: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 32 },
   footer: { paddingHorizontal: ui.inset, paddingTop: 8, gap: 4 },
   linkBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 44 },
 });

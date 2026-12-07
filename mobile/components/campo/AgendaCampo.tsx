@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable } from 'r
 import { useRouter } from 'expo-router';
 import { addDays, addWeeks, format, isSameDay, startOfWeek } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { Activity, CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Activity, CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useHorses } from '../../hooks/use-horses';
 import { useAgenda, APPOINTMENT_TYPES, type ServiceAppointment } from '../../hooks/use-agenda';
 import { useCampoEntrenamientos } from '../../hooks/use-campo-entrenamientos';
@@ -13,6 +13,7 @@ import { haptic } from '../../lib/haptics';
 import { usePieConBarra } from '../../lib/barra';
 import { diaISO, hora } from '../../lib/fechas';
 import { ErrorState } from '../ErrorState';
+import { EmptyState } from '../EmptyState';
 import { Skeleton } from '../Skeleton';
 import { Button, Card, GlassButton, IconTile, LargeTitle, Row, Section, SectionTitle, ios, ui } from '../ui';
 import { BarraCampo } from './piezas';
@@ -230,9 +231,14 @@ export function AgendaCampo() {
           {isError && !turnos ? (
             <ErrorState onRetry={refetch} />
           ) : grupos.length === 0 ? (
-            <Section style={{ marginTop: 12 }}>
-              <Row title={esEstaSemana ? 'No hay turnos lo que queda de la semana' : 'No hay turnos esa semana'} titleStyle={{ color: c.textMuted }} />
-            </Section>
+            <Card style={{ marginHorizontal: ui.inset, marginTop: 12 }}>
+              <EmptyState
+                compact
+                icon={CalendarCheck}
+                title="Sin turnos"
+                message={esEstaSemana ? 'No hay turnos en lo que queda de la semana.' : 'No hay turnos esa semana.'}
+              />
+            </Card>
           ) : (
             grupos.map((g) => (
               <Section key={g.dia} header={capitalizar(format(new Date(`${g.dia}T12:00:00`), "EEEE d 'de' MMMM", { locale: es }))} separatorIndent={88}>

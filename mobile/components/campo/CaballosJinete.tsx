@@ -13,6 +13,7 @@ import { photoScrim } from '../../styles/tokens';
 import { AppImage } from '../AppImage';
 import { PressableScale } from '../PressableScale';
 import { EmptyState } from '../EmptyState';
+import { HorseIcon } from '../icons/equine';
 import { ErrorState } from '../ErrorState';
 import { Skeleton } from '../Skeleton';
 import { HorseGlyph, LargeTitle, PhotoChip, ios, ui } from '../ui';
@@ -78,7 +79,7 @@ export function CaballosJinete() {
       ) : isError && !lista.length ? (
         <ErrorState onRetry={refetch} />
       ) : !lista.length ? (
-        <EmptyState icon="paw-outline" title="Todavía no tenés caballos" message="Cuando te asignen uno, aparece acá." />
+        <EmptyState icon={HorseIcon} title="Sin caballos asignados" message="Cuando el encargado te asigne uno, aparece acá." />
       ) : (
         <>
           <View style={[st.buscador, { backgroundColor: c.surfaceAlt }]}>
@@ -130,9 +131,11 @@ export function CaballosJinete() {
               />
             ))}
             {!visibles.length ? (
-              <Text style={[ios.subhead, { color: c.textMuted, textAlign: 'center', paddingVertical: 32 }]}>
-                {q.trim() ? 'Ningún caballo con ese nombre.' : filtro === 'pendientes' ? 'Ya entrenaste a todos hoy.' : 'Ninguno necesita atención.'}
-              </Text>
+              q.trim()
+                ? <EmptyState compact icon={Search} title="Sin resultados" message="Ningún caballo con ese nombre." />
+                : filtro === 'pendientes'
+                  ? <EmptyState compact icon={Check} title="Ya entrenaste a todos" message="No queda ningún caballo sin entrenar hoy." />
+                  : <EmptyState compact icon={Check} title="Todos están bien" message="Ningún caballo necesita atención." />
             ) : null}
           </View>
           <Text style={[ios.footnote, { color: c.textMuted, paddingHorizontal: 20, marginTop: 12 }]}>Ves los caballos que te asignaron.</Text>

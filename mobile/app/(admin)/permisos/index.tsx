@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert, RefreshControl, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   ChevronDown, ChevronRight, Plus, ShieldCheck, User, Building2, Users, Stethoscope, Activity, ClipboardList, KeyRound,
-  CalendarDays, type LucideIcon,
-} from 'lucide-react-native';
+  CalendarDays, type LucideIcon, Lock } from 'lucide-react-native';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorState } from '../../../components/ErrorState';
@@ -20,6 +19,25 @@ import {
   useAdminPermissions, useUpdateRolePermissions, useAdminRoles, useCreateRole, useDeleteRole,
   useCreateCatalogItem, useDeleteCatalogItem, type AppRole,
 } from '../../../hooks/use-superadmin';
+
+/**
+ * Pide un texto corto. En iPhone es el Alert.prompt del sistema; en la vista
+ * web (pruebas, demo) Alert.prompt no existe y tiraba la pantalla (QA I8), así
+ * que se usa el prompt del navegador.
+ */
+function pedirTexto(titulo: string, mensaje: string | undefined, boton: string, onOk: (v: string) => void) {
+  if (Platform.OS === 'web') {
+    const v = typeof window !== 'undefined' ? window.prompt(mensaje ? `${titulo}\n${mensaje}` : titulo) : null;
+    if (v != null) onOk(v);
+    return;
+  }
+  if (typeof Alert.prompt !== 'function') return;
+  Alert.prompt(titulo, mensaje, [
+    { text: 'Cancelar', style: 'cancel' },
+    { text: boton, onPress: (v?: string) => onOk(v ?? '') },
+  ], 'plain-text');
+}
+
 
 type Vista = 'roles' | 'notificaciones' | 'catalogos';
 
@@ -141,19 +159,14 @@ function Catalogo({ tipo, titulo }: { tipo: 'breed' | 'activity'; titulo: string
   const borrar = useDeleteCatalogItem();
 
   const agregar = () => {
-    Alert.prompt(`Nueva opción en ${titulo}`, undefined, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Agregar', onPress: (v?: string) => {
-          const name = (v ?? '').trim();
-          if (!name) return;
-          crear.mutate({ type: tipo, name }, {
-            onSuccess: () => haptic.success(),
-            onError: () => { haptic.error(); toast.error('No se pudo agregar'); },
-          });
-        },
-      },
-    ], 'plain-text');
+    pedirTexto(`Nueva opción en ${titulo}`, undefined, 'Agregar', (v) => {
+      const name = v.trim();
+      if (!name) return;
+      crear.mutate({ type: tipo, name }, {
+        onSuccess: () => haptic.success(),
+        onError: () => { haptic.error(); toast.error('No se pudo agregar'); },
+      });
+    });
   };
 
   return (
@@ -205,19 +218,14 @@ export default function AdminPermisos() {
   }, [permisos.data]);
 
   const nuevoRol = () => {
-    Alert.prompt('Nuevo rol', 'Nombre en minúsculas, por ejemplo: herrero.', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Crear', onPress: (v?: string) => {
-          const name = (v ?? '').trim().toLowerCase();
-          if (!name) return;
-          crearRol.mutate(name, {
-            onSuccess: () => { haptic.success(); toast.success('Rol creado'); },
-            onError: () => { haptic.error(); toast.error('No se pudo crear el rol'); },
-          });
-        },
-      },
-    ], 'plain-text');
+    pedirTexto('Nuevo rol', 'Nombre en minúsculas, por ejemplo: herrero.', 'Crear', (v) => {
+      const name = v.trim().toLowerCase();
+      if (!name) return;
+      crearRol.mutate(name, {
+        onSuccess: () => { haptic.success(); toast.success('Rol creado'); },
+        onError: () => { haptic.error(); toast.error('No se pudo crear el rol'); },
+      });
+    });
   };
 
   const lista = roles.data ?? [];
@@ -232,7 +240,7 @@ export default function AdminPermisos() {
       <ScreenHeader title="Permisos" large />
 
       {!esAdmin ? (
-        <EmptyState icon="lock-closed-outline" title="Acceso restringido" message="Solo el administrador de HandicApp." />
+        <EmptyState icon={Lock} title="Acceso restringido" message="Solo el administrador de HandicApp." />
       ) : (
         <>
           <Segmented

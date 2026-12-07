@@ -1,103 +1,70 @@
-import { useMemo } from 'react';
-import { Text, TouchableOpacity, StyleSheet } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
-import {
-  Building2, CloudOff, FileText, Lock, Receipt, Calendar, Stethoscope,
-  Newspaper, Search, SlidersHorizontal, Mail, Users, Bell, Trophy, Inbox,
-} from 'lucide-react-native';
-import { HorseIcon } from './icons/equine';
-import { useTheme, type ThemeColors } from '../lib/theme';
-import { space, text, weight, radius } from '../styles/tokens';
+import type { ComponentType, ReactNode } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { useTheme } from '../lib/theme';
+import { Button, ios } from './ui';
 
-type IconComp = React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
-const ICON_MAP: Record<string, IconComp> = {
-  'business-outline': Building2,
-  'cloud-offline-outline': CloudOff,
-  'document-text-outline': FileText,
-  'lock-closed-outline': Lock,
-  'receipt-outline': Receipt,
-  'calendar-outline': Calendar,
-  'medkit-outline': Stethoscope,
-  'newspaper-outline': Newspaper,
-  'search-outline': Search,
-  'search': Search,
-  'filter-outline': SlidersHorizontal,
-  'mail-outline': Mail,
-  'mail-unread-outline': Mail,
-  'people-outline': Users,
-  'notifications-outline': Bell,
-  'trophy-outline': Trophy,
-  'paw-outline': HorseIcon,
-  'file-tray-outline': Inbox,
-};
+/** Cualquier ícono de línea de la app (Lucide o los equinos de `icons/equine`). */
+export type IconoEstado = ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 
-interface EmptyStateProps {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+export interface EmptyStateProps {
+  /** Ícono de línea (Lucide o `HorseIcon`). Una sola familia en toda la app. */
+  icon: IconoEstado;
+  /** Corto: "Sin facturas", "Estás al día". */
   title: string;
+  /** Una línea de ayuda: qué va a aparecer acá o qué hacer. */
   message?: string;
+  /** Acción opcional. Mostrarla solo si el rol tiene permiso para hacerla. */
   actionLabel?: string;
   onAction?: () => void;
-  /** Color de acento para el ícono */
-  tint?: string;
+  /** Ícono del botón (p. ej. un "+"). */
+  actionIcon?: ReactNode;
+  /** `secondary` (tinte suave) por defecto; `gray` para acciones neutras como Reintentar. */
+  actionKind?: 'secondary' | 'gray' | 'primary';
+  /**
+   * `true` dentro de una lista o tarjeta (Agenda, Facturas, Supervisión):
+   * menos aire y sin ocupar toda la altura.
+   */
+  compact?: boolean;
 }
 
-export function EmptyState({ icon, title, message, actionLabel, onAction, tint }: EmptyStateProps) {
+/**
+ * Estado vacío único de la app (como `ContentUnavailableView` de iOS): ícono
+ * de línea gris en un círculo de relleno del sistema, título corto, una línea
+ * de ayuda y, si corresponde, un botón píldora. Lo usa también `ErrorState`,
+ * así vacío y error se ven iguales.
+ */
+export function EmptyState({
+  icon: Icono, title, message, actionLabel, onAction, actionIcon, actionKind = 'secondary', compact,
+}: EmptyStateProps) {
   const { c } = useTheme();
-  const s = useMemo(() => makeStyles(c), [c]);
-  const accent = tint ?? c.brand;
+  const lado = compact ? 56 : 72;
   return (
-    <Animated.View entering={FadeInDown.duration(350)} style={s.wrap}>
-      {(() => {
-        const L = ICON_MAP[icon];
-        return L
-          ? <L size={48} color={c.textFaint} strokeWidth={1.6} />
-          : <Ionicons name={icon} size={48} color={c.textFaint} />;
-      })()}
-      <Text style={s.title}>{title}</Text>
-      {message && <Text style={s.message}>{message}</Text>}
-      {actionLabel && onAction && (
-        <TouchableOpacity style={s.btn} onPress={onAction} activeOpacity={0.8}>
-          <Text style={[s.btnText, { color: accent }]}>{actionLabel}</Text>
-        </TouchableOpacity>
-      )}
+    <Animated.View entering={FadeIn.duration(250)} style={compact ? st.wrapCompact : st.wrap}>
+      <View style={[st.circulo, { width: lado, height: lado, borderRadius: lado / 2, backgroundColor: c.surfaceAlt }]}>
+        <Icono size={compact ? 26 : 32} color={c.textMuted} strokeWidth={1.8} />
+      </View>
+      <Text style={[ios.title3, st.titulo, { color: c.text }]} accessibilityRole="header">{title}</Text>
+      {message ? <Text style={[ios.subhead, st.mensaje, { color: c.textMuted }]}>{message}</Text> : null}
+      {actionLabel && onAction ? (
+        <Button
+          small
+          kind={actionKind}
+          title={actionLabel}
+          icon={actionIcon}
+          onPress={onAction}
+          style={st.boton}
+        />
+      ) : null}
     </Animated.View>
   );
 }
 
-const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  wrap: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: space[8],
-    gap: space[3],
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: weight.semibold,
-    color: c.text,
-    textAlign: 'center',
-  },
-  message: {
-    fontSize: 15,
-    color: c.textMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-    maxWidth: 300,
-  },
-  btn: {
-    marginTop: space[3],
-    minHeight: 34,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: radius.full,
-    paddingHorizontal: 14,
-    backgroundColor: c.brandSoft,
-  },
-  btnText: {
-    fontSize: text.base,
-    fontWeight: weight.semibold,
-    letterSpacing: -0.2,
-  },
+const st = StyleSheet.create({
+  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 48 },
+  wrapCompact: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 24 },
+  circulo: { alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  titulo: { textAlign: 'center' },
+  mensaje: { textAlign: 'center', marginTop: 4, maxWidth: 300 },
+  boton: { marginTop: 16, paddingHorizontal: 18 },
 });

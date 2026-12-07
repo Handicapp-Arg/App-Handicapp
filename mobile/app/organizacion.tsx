@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert, Share, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Copy, Crown, Home, Mail, Plus, Share as ShareIcon, UserPlus, UserMinus, X } from 'lucide-react-native';
+import { Copy, Crown, Home, Mail, Plus, Share as ShareIcon, UserPlus, UserMinus, X, Users } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 import {
   useMyOrganizations, useOrganization, useOrgInvitations, useUpdateOrganization,
@@ -306,7 +306,7 @@ function OrganizacionPantalla() {
       <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.bg }} contentContainerStyle={{ flexGrow: 1 }}>
         {header}
         <EmptyState
-          icon="business-outline"
+          icon={Users}
           title="No sos parte de una caballeriza"
           message="Si te pasaron un código, pedí el ingreso con él."
           actionLabel="Unirme con un código"

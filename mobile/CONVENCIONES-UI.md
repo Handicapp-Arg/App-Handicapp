@@ -70,7 +70,7 @@ envuelva en un `<Modal>`.
 |---|---|
 | `AppImage` | **Toda** imagen remota. Nunca el `<Image>` de react-native: no cachea ni hace transición |
 | `ErrorState` | Cuando una consulta falla. Distingue sin señal de error de servidor, y ofrece reintentar |
-| `EmptyState` | Cuando no hay datos. **No** usarlo si la consulta falló — para eso está `ErrorState` |
+| `EmptyState` | Cuando no hay datos: ícono Lucide (componente, no nombre), título corto, una línea y acción opcional solo si el rol puede. `compact` dentro de listas o tarjetas. Nunca texto suelto ni fila gris. **No** usarlo si la consulta falló — para eso está `ErrorState` (que se dibuja con él) |
 | `Skeleton` / `ListRowSkeleton` / `EventRowSkeleton` | Mientras carga. Preferir siempre al `ActivityIndicator` suelto |
 | `Avatar` | Foto o inicial de una persona |
 

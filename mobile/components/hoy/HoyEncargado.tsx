@@ -113,7 +113,7 @@ export function HoyEncargado({ data }: { data: Hoy }) {
           left={<IconTile color={c.sys.red}><CalendarDays size={18} color="#FFFFFF" strokeWidth={2.4} /></IconTile>}
           value={turnos.length === 0 ? 'Ninguno' : String(turnos.length)}
           chevron
-          onPress={() => nav.push(router, Routes.tabsAgenda)}
+          onPress={() => nav.push(router, Routes.inicioAgenda)}
         />
       </Section>
     </View>

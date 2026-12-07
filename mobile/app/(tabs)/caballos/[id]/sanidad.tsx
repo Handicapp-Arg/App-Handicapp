@@ -5,6 +5,7 @@ import {
   Shield, ShieldAlert, ShieldCheck, Lock, Syringe, FlaskConical, Pill, Stethoscope, FileText, Ban,
   type LucideIcon,
 } from 'lucide-react-native';
+import { EmptyState } from '../../../../components/EmptyState';
 import Svg, { Path, Circle } from 'react-native-svg';
 
 import {
@@ -341,7 +342,7 @@ export default function SanidadScreen() {
           footer={algunoAnulable ? 'Tocá un registro para corregirlo. Deslizalo para anularlo.' : undefined}
         >
           {(medicalRecords ?? []).length === 0 ? (
-            <Row title="Sin registros médicos" subtitle="Vacunas, desparasitaciones y tratamientos." />
+            <EmptyState compact icon={Syringe} title="Sin registros médicos" message="Vacunas, desparasitaciones y tratamientos aparecen acá." />
           ) : (medicalRecords ?? []).map((rec) => {
             const anulado = !!rec.voided_at;
             const t = tipoMedico(rec.type, c);

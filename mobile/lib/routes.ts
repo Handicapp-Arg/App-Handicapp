@@ -18,6 +18,8 @@ export const Routes = {
   eventoNuevo:         '/nuevo-evento',
   evento:              (id: string) => `/eventos/${id}`,
   tabsAgenda:          '/(tabs)/agenda',
+  /** La Agenda apilada sobre Hoy (con atrás). Para los "Ver agenda" de Hoy. */
+  inicioAgenda:        '/(tabs)/inicio/agenda',
   agendaNuevo:         '/(tabs)/agenda/nuevo',
   /** Nuevo turno con el caballo ya elegido (desde la ficha o un aviso). */
   agendaNuevoPara:     (horseId: string) => `/(tabs)/agenda/nuevo?horse_id=${horseId}`,

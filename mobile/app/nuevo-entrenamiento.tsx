@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SoloParaRol } from '../components/SoloParaRol';
 import { View, Text, StyleSheet, ScrollView, TextInput, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +33,7 @@ const MINIATURA = 64;
  * El guardado es el mismo de siempre: evento `entrenamiento` (con fotos) y
  * después sus métricas.
  */
-export default function NuevoEntrenamiento() {
+function NuevoEntrenamientoPantalla() {
   const router = useRouter();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -307,3 +308,8 @@ const st = StyleSheet.create({
   miniatura: { width: MINIATURA, height: MINIATURA, borderRadius: 12, overflow: 'hidden' },
   quitar: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 });
+
+/** Solo para el jinete: por un enlace, otro rol vuelve a su pestaña inicial. */
+export default function NuevoEntrenamiento() {
+  return <SoloParaRol roles={['jinete']}><NuevoEntrenamientoPantalla /></SoloParaRol>;
+}

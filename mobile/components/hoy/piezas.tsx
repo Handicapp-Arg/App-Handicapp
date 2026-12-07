@@ -12,7 +12,7 @@ import { PressableScale } from '../PressableScale';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
-import { diaLargo, edadEnAnios } from '../../lib/fechas';
+import { diaLargo, textoEdad } from '../../lib/fechas';
 import { formatMoney } from '../../lib/currency';
 import { useRutinasDelDia, CATEGORIAS, type CategoriaTarea, type RutinaDelDia } from '../../hooks/use-rutina';
 import { TileTipo, useRotuloTipo } from './tipos';
@@ -101,6 +101,14 @@ export function abrirFilaAtencion(router: ReturnType<typeof useRouter>, fila: Ho
  * fila naranja de vacunas sin cargar. `derecha` permite cambiar el chevron por
  * una acción (el veterinario certifica desde acá).
  */
+/**
+ * El backend arma "Invasor · $ 1.000" (con espacio); en el resto de la app el
+ * monto va pegado ("$1.000", `formatMoney`). Se unifica al mostrar.
+ */
+function montoPegado(texto: string): string {
+  return texto.replace(/(US)?\$\s+(?=\d)/g, (_m, us?: string) => `${us ?? ''}$`);
+}
+
 export function filasAtencion({
   atencion, router, c, derecha, mostrarSinCargar = true,
 }: {
@@ -117,7 +125,7 @@ export function filasAtencion({
       <Row
         key={fila.id}
         title={esVacuna ? (fila.horse_name ?? fila.titulo) : fila.titulo}
-        subtitle={esVacuna ? textoVencimiento(fila) : fila.detalle}
+        subtitle={esVacuna ? textoVencimiento(fila) : montoPegado(fila.detalle)}
         titleStyle={{ fontWeight: '600' }}
         subtitleStyle={esVacuna ? { color: c.danger } : undefined}
         left={esVacuna
@@ -188,10 +196,10 @@ function chipDeSalud(h: Horse): { label: string; tone: 'ok' | 'danger' | 'warn' 
 const SEXO_CORTO: Record<string, string> = { hembra: 'Yegua', macho: 'Macho', castrado: 'Castrado' };
 
 function datoCaballo(h: Horse): string {
-  const edad = edadEnAnios(h.birth_date);
+  const edad = textoEdad(h.birth_date);
   const partes = [
     h.sex ? SEXO_CORTO[h.sex] : null,
-    edad != null ? (edad === 1 ? '1 año' : `${edad} años`) : h.color,
+    edad ?? h.color,
   ].filter(Boolean);
   return partes.join(' · ');
 }
@@ -334,7 +342,7 @@ export function AgendaVacia({ puedeAgendar = true }: { puedeAgendar?: boolean })
   const router = useRouter();
   const { c } = useTheme();
   return (
-    <Card style={st.agenda} onPress={() => nav.push(router, Routes.tabsAgenda)}>
+    <Card style={st.agenda} onPress={() => nav.push(router, Routes.inicioAgenda)}>
       <HojaCalendario />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[ios.headline, { color: c.text }]}>Agenda de hoy</Text>

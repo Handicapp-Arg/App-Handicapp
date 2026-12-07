@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import {
-  Plus, Activity, DollarSign, ListChecks, Flag, StickyNote, TriangleAlert, CalendarDays,
+  Stethoscope, Activity, DollarSign, ListChecks, Flag, StickyNote, TriangleAlert, CalendarDays,
   type LucideIcon,
 } from 'lucide-react-native';
 import { IconTile } from '../ui';
@@ -8,13 +8,15 @@ import { makeEventTypeColors } from '../../lib/colors';
 import { useTheme } from '../../lib/theme';
 
 /**
- * Ícono de cada categoría de evento (SPEC "Nativo": Salud cruz, Entrenamiento
+ * Ícono de cada categoría de evento (SPEC "Nativo": Salud estetoscopio —la
+ * cruz "+" se leía como "agregar"—, Entrenamiento
  * pulso, Gasto $, Tarea lista, Carrera bandera, Nota hoja). El color sale de
  * `makeEventTypeColors(c)[tipo].solid`. Fuente única para Hoy, Eventos, el
- * detalle y la hoja "Nuevo evento".
+ * detalle, la hoja "Nuevo evento", el historial del caballo, Reportes y la
+ * configuración de avisos.
  */
 export const ICONO_TIPO: Record<string, LucideIcon> = {
-  salud: Plus,
+  salud: Stethoscope,
   entrenamiento: Activity,
   gasto: DollarSign,
   tarea: ListChecks,

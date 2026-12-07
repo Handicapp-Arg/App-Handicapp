@@ -1,8 +1,10 @@
 import { View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
-import { DollarSign } from 'lucide-react-native';
+import { DollarSign, Plus } from 'lucide-react-native';
 
-import { Section, SectionTitle, HorseGlyph, ios } from '../ui';
+import { Card, Section, SectionTitle, HorseGlyph, ios } from '../ui';
+import { EmptyState } from '../EmptyState';
+import { HorseIcon } from '../icons/equine';
 import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { useAuth } from '../../lib/auth';
@@ -30,7 +32,7 @@ const MAX_ACTIVIDAD = 5;
 export function HoyPropietario({ data }: { data: Hoy }) {
   const router = useRouter();
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { data: horses } = useHorses();
   const { data: dash } = useDashboard();
   const { data: plan } = usePlanStatus();
@@ -48,10 +50,24 @@ export function HoyPropietario({ data }: { data: Hoy }) {
 
   return (
     <View>
-      {/* ─── Requiere atención ─── */}
-      <Section header={filas.length > 0 ? 'Requiere atención' : undefined} separatorIndent={72} style={{ marginTop: 0 }}>
-        {filas.length > 0 ? filas : <FilaAlDia />}
-      </Section>
+      {/* ─── Requiere atención (o, sin caballos, el primer paso) ─── */}
+      {horses && horses.length === 0 && filas.length === 0 ? (
+        <Card style={{ marginHorizontal: 16 }}>
+          <EmptyState
+            compact
+            icon={HorseIcon}
+            title="Sumá tu primer caballo"
+            message="Con su libreta y su historial, acá ves lo que necesita cada día."
+            actionLabel={can('horses', 'create') ? 'Agregar caballo' : undefined}
+            actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
+            onAction={() => nav.push(router, '/agregar-caballo')}
+          />
+        </Card>
+      ) : (
+        <Section header={filas.length > 0 ? 'Requiere atención' : undefined} separatorIndent={72} style={{ marginTop: 0 }}>
+          {filas.length > 0 ? filas : <FilaAlDia />}
+        </Section>
+      )}
 
       {/* ─── Tus caballos ─── */}
       {horses && horses.length > 0 ? (

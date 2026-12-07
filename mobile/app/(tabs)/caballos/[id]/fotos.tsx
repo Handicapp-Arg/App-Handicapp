@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, FlatList, Linking } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, ShieldCheck } from 'lucide-react-native';
+import { Camera, ShieldCheck, Images } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useHorse } from '../../../../hooks/use-horses';
@@ -212,7 +212,7 @@ export default function FotosScreen() {
         ListEmptyComponent={
           <View style={{ paddingHorizontal: ui.inset, paddingTop: 32 }}>
             <EmptyState
-              icon="paw-outline"
+              icon={Images}
               title={filtro === 'todas' ? 'Sin fotos' : 'Nada en este filtro'}
               message="Cada foto guarda quién la sacó y cuándo."
               actionLabel={filtro === 'todas' ? 'Sacar foto' : undefined}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SoloParaRol } from '../components/SoloParaRol';
 import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { ChevronsUpDown, ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, type LucideIcon } from 'lucide-react-native';
@@ -37,7 +38,7 @@ const tileTipo = (t: string, c: ThemeColors): { color: string; Icon: LucideIcon 
   }
 };
 
-export default function Certificar() {
+function CertificarPantalla() {
   const params = useLocalSearchParams<{ horse_id?: string; type?: string; name?: string }>();
   const horseParam = Array.isArray(params.horse_id) ? params.horse_id[0] : params.horse_id;
   const initialType = (MEDICAL_TYPES as readonly string[]).includes(params.type ?? '')
@@ -252,3 +253,8 @@ const s = StyleSheet.create({
   fotoChica: { width: 52, height: 52, borderRadius: 26 },
   tipoValor: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });
+
+/** Solo para el veterinario: por un enlace, otro rol vuelve a su pestaña inicial. */
+export default function Certificar() {
+  return <SoloParaRol roles={['veterinario']}><CertificarPantalla /></SoloParaRol>;
+}

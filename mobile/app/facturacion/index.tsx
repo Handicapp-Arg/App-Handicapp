@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, RefreshControl, ScrollView, Pressable, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Plus, Receipt, Send } from 'lucide-react-native';
+import { Plus, Receipt, Send, CircleCheck } from 'lucide-react-native';
 import { useBills, useSendBill, STATUS_META, monthLabel, type Bill } from '../../hooks/use-billing';
 import { useHorses } from '../../hooks/use-horses';
 import { formatMoney } from '../../lib/currency';
@@ -206,7 +206,7 @@ export default function FacturacionScreen() {
         <ErrorState onRetry={refetch} />
       ) : !bills?.length ? (
         <EmptyState
-          icon="receipt-outline"
+          icon={Receipt}
           title={isEst ? 'Sin facturas creadas' : 'Sin facturas recibidas'}
           message={isEst ? 'Creá facturas de pensión para enviar a los propietarios.' : 'Las facturas del establecimiento aparecen acá para que las apruebes.'}
           actionLabel={isEst ? 'Nueva factura' : undefined}
@@ -279,9 +279,14 @@ export default function FacturacionScreen() {
           </View>
 
           {(vista === 'pendientes' ? pendientes : aprobadas).length === 0 ? (
-            <Text style={[ios.subhead, s.vacio, { color: c.textMuted }]}>
-              {vista === 'pendientes' ? 'No hay facturas sin aprobar.' : 'Todavía no hay facturas aprobadas.'}
-            </Text>
+            <EmptyState
+              compact
+              icon={vista === 'pendientes' ? Send : CircleCheck}
+              title={vista === 'pendientes' ? 'Nada sin aprobar' : 'Sin facturas aprobadas'}
+              message={vista === 'pendientes'
+                ? 'Los propietarios aprobaron todo lo que enviaste.'
+                : 'Cuando un propietario apruebe una factura, aparece acá.'}
+            />
           ) : (
             porMes(vista === 'pendientes' ? pendientes : aprobadas).map((grupo, gi, todos) => (
               <Section
@@ -354,5 +359,4 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingLeft: 20, paddingRight: ui.inset, marginTop: 28, marginBottom: 6, gap: 12,
   },
-  vacio: { paddingHorizontal: 20, paddingVertical: 16 },
 });
