@@ -15,11 +15,6 @@ export function capitalizar(t: string): string {
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 }
 
-/** Primer nombre ("Ramón Peón" → "Ramón"). */
-export function primerNombre(nombre?: string | null): string {
-  return nombre?.trim().split(/\s+/)[0] ?? '';
-}
-
 /** Rojo (vencida) o amarillo (por vencer). "Sin cargar" no es alarma. */
 export function necesitaAtencion(health: Horse['health'] | undefined): boolean {
   return health?.status === 'rojo' || health?.status === 'amarillo';
