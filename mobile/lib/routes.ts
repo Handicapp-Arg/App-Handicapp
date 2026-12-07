@@ -46,6 +46,15 @@ export const Routes = {
   perfilEditar:        '/(tabs)/perfil/editar',
   perfilContrasena:    '/(tabs)/perfil/contrasena',
   supervision:         '/supervision',
+  /** Reproducción (haras): plantel, ficha reproductiva y altas (docs/HARAS.md). */
+  reproduccion:        '/reproduccion',
+  reproduccionAgregar: '/reproduccion/agregar',
+  reproduccionCaballo: (horseId: string) => `/reproduccion/${horseId}`,
+  /** La ficha reproductiva dentro de la ficha del caballo (pila de Caballos). */
+  caballoReproduccion: (horseId: string) => `/(tabs)/caballos/${horseId}/reproduccion`,
+  servicioNuevo:       (mareId?: string) => (mareId ? `/servicio-nuevo?mare_id=${mareId}` : '/servicio-nuevo'),
+  controlNuevo:        (servicioId?: string) => (servicioId ? `/control-nuevo?servicio_id=${servicioId}` : '/control-nuevo'),
+  partoNuevo:          (servicioId?: string) => (servicioId ? `/parto-nuevo?servicio_id=${servicioId}` : '/parto-nuevo'),
   escanear:            '/escanear',
 } as const;
 

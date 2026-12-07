@@ -8,6 +8,14 @@ import { OrganizationMember } from './organization-member.entity';
 export type OrganizationPlan = 'free' | 'basic' | 'pro' | 'enterprise';
 export type OrganizationStatus = 'active' | 'suspended' | 'trial';
 
+/**
+ * Tipo de organización. Un haras es una caballeriza dedicada a la cría: reusa
+ * miembros, código para unirse, pensión y facturación, y suma el módulo
+ * reproductivo (docs/HARAS.md).
+ */
+export const ORG_TYPES = ['caballeriza', 'haras'] as const;
+export type OrgType = (typeof ORG_TYPES)[number];
+
 @Entity('organizations')
 export class Organization {
   @PrimaryGeneratedColumn('uuid')
@@ -27,6 +35,9 @@ export class Organization {
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'owner_id' })
   owner: User;
+
+  @Column({ type: 'varchar', length: 20, default: 'caballeriza' })
+  org_type: OrgType;
 
   // Plan: free, basic, pro, enterprise
   @Column({ type: 'varchar', default: 'free' })

@@ -32,6 +32,11 @@ class UpdateOrganizationDto {
   @NormalizarRenspa()
   @IsRenspa()
   renspa?: string | null;
+
+  /** Caballeriza o haras (de cría, con el módulo reproductivo). */
+  @IsOptional()
+  @IsIn(['caballeriza', 'haras'])
+  org_type?: 'caballeriza' | 'haras';
 }
 
 class CreateJoinRequestDto {

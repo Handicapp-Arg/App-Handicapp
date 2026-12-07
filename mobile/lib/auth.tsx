@@ -12,7 +12,7 @@ interface AuthContextType {
   loading: boolean;
   can: (resource: string, action: string) => boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, name: string, role: string, invitationToken?: string) => Promise<void>;
+  register: (email: string, password: string, name: string, role: string, invitationToken?: string, orgType?: 'caballeriza' | 'haras') => Promise<void>;
   logout: () => Promise<void>;
   /** Cambiar el email pide `currentPassword` (el backend responde 403 sin ella). */
   updateProfile: (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null }) => Promise<void>;
@@ -86,9 +86,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await fetchUser();
   };
 
-  const register = async (email: string, password: string, name: string, role: string, invitationToken?: string) => {
+  const register = async (email: string, password: string, name: string, role: string, invitationToken?: string, orgType?: 'caballeriza' | 'haras') => {
     const { data } = await api.post('/auth/register', {
       email, password, name, role,
+      ...(orgType ? { org_type: orgType } : {}),
       ...(invitationToken ? { invitation_token: invitationToken } : {}),
     });
     await saveToken(data.accessToken, data.refreshToken);

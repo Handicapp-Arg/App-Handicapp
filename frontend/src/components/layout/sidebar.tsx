@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { usePlanStatus } from '@/hooks/use-plan';
+import { useAccesoReproduccion } from '@/hooks/use-reproduccion';
 import { useUnreadCount } from '@/hooks/use-notifications';
 import { useCommandPalette } from '@/lib/command-palette';
 import { seccionesParaRol, itemActivo, rutaDeInicio, type NavItem } from '@/lib/navegacion';
@@ -61,7 +62,8 @@ export function Sidebar() {
     return next;
   });
 
-  const sections = seccionesParaRol(user?.role, { planFeatures: planStatus?.features, cobrosActivos: planStatus?.cobros_activos });
+  const { data: acceso } = useAccesoReproduccion(!!user && user.role !== 'jinete' && user.role !== 'peon');
+  const sections = seccionesParaRol(user?.role, { planFeatures: planStatus?.features, cobrosActivos: planStatus?.cobros_activos, reproduccion: acceso?.ve });
   const activeHref = itemActivo(sections.flatMap((s) => s.items), pathname)?.href;
   const badges: Record<string, number> = { avisos: unread?.count ?? 0 };
 

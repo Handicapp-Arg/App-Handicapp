@@ -46,6 +46,8 @@ export interface Organization {
   join_code: string | null;
   /** RENSPA del establecimiento (SENASA). */
   renspa?: string | null;
+  /** Caballeriza (por defecto) o haras: el haras suma Reproducción. docs/HARAS.md */
+  org_type?: 'caballeriza' | 'haras';
   created_at: string;
 }
 
@@ -106,15 +108,19 @@ export function useCancelInvitation(orgId: string) {
   });
 }
 
-/** Datos del establecimiento que edita su admin (hoy, el RENSPA). */
+/** Datos del establecimiento que edita su admin: RENSPA y tipo (caballeriza o haras). */
 export function useUpdateOrganization(orgId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dto: { renspa: string | null }) => {
+    mutationFn: async (dto: { renspa?: string | null; org_type?: 'caballeriza' | 'haras' }) => {
       const { data } = await api.patch(`/organizations/${orgId}`, dto);
       return data as Organization;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['organizations', orgId] }),
+    onSuccess: (_d, dto) => {
+      qc.invalidateQueries({ queryKey: ['organizations'] });
+      // Pasar a haras (o volver) prende o apaga Reproducción en el menú.
+      if (dto.org_type) qc.invalidateQueries({ queryKey: ['reproduccion'] });
+    },
   });
 }
 

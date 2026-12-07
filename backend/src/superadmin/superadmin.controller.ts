@@ -27,6 +27,11 @@ class CreateOrgDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  /** 'haras' = caballeriza de cría, con el módulo reproductivo. */
+  @IsOptional()
+  @IsIn(['caballeriza', 'haras'])
+  org_type?: 'caballeriza' | 'haras';
 }
 
 class SetPlanDto {

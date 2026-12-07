@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import {
   User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, Shield, FileText,
-  ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BadgeCheck,
+  ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BadgeCheck, Sprout,
   ChevronRight, type LucideIcon,
 } from 'lucide-react-native';
 import { useAuth } from '../../../lib/auth';
@@ -21,6 +21,7 @@ import { usePlanStatus } from '../../../hooks/use-plan';
 import { useContracts } from '../../../hooks/use-contracts';
 import { useNotifications } from '../../../lib/notifications';
 import { puedeVer, type Seccion } from '../../../lib/menu-rol';
+import { useAccesoReproduccion } from '../../../hooks/use-reproduccion';
 
 /** Versión que muestra el pie: la del `app.json`, nunca una constante a mano. */
 const APP_VERSION = Constants.expoConfig?.version ?? '';
@@ -64,6 +65,7 @@ const DIA_A_DIA: Fila[] = [
   { seccion: 'supervision', label: 'Supervisión', Icon: ClipboardCheck, color: (c) => c.sys.teal, path: Routes.supervision },
   { seccion: 'eventos', label: 'Eventos', Icon: Activity, color: (c) => c.sys.green, path: Routes.tabsEventos },
   { seccion: 'avisos', label: 'Avisos', Icon: Inbox, color: (c) => c.sys.orange, path: Routes.notificaciones },
+  { seccion: 'reproduccion', label: 'Reproducción', Icon: Sprout, color: (c) => c.brand, path: Routes.reproduccion },
   { seccion: 'escanear', label: 'Escanear QR', Icon: QrCode, color: (c) => c.sys.indigo, path: Routes.escanear },
 ];
 
@@ -115,13 +117,14 @@ export default function PerfilScreen() {
   const s = useMemo(() => makeStyles(c), [c]);
   const { data: plan } = usePlanStatus();
   const { unread } = useNotifications();
+  const { acceso } = useAccesoReproduccion();
   const [eliminarSheet, setEliminarSheet] = useState(false);
 
   if (!user) return null;
 
   const role = user.role;
   const isVet = role === 'veterinario';
-  const ve = (sec: Seccion) => puedeVer(role, sec, plan);
+  const ve = (sec: Seccion) => puedeVer(role, sec, plan, acceso);
   const ir = (path: string) => nav.push(router, path);
   const irPerfil = (sub: string) => nav.push(router, `/(tabs)/perfil/${sub}`);
 

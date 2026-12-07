@@ -23,6 +23,14 @@ export class RegisterDto {
   @IsIn(ROLES_DE_REGISTRO_PUBLICO, { message: 'Elegí propietario, establecimiento o veterinario' })
   role: string;
 
+  /**
+   * Solo para un establecimiento: "Soy un haras" (caballeriza de cría, con el
+   * módulo reproductivo). Por defecto, caballeriza. Ver docs/HARAS.md.
+   */
+  @IsOptional()
+  @IsIn(['caballeriza', 'haras'], { message: 'Elegí caballeriza o haras' })
+  org_type?: 'caballeriza' | 'haras';
+
   // Si viene, el usuario se registra aceptando una invitación a una organización:
   // el rol de plataforma se deriva del role_in_org de la invitación y se lo suma como miembro.
   @IsOptional()

@@ -70,11 +70,12 @@ function CreateOrgSheet({ open, onClose }: { open: boolean; onClose: () => void 
   const [plan, setPlan] = useState<OrgPlan>('basic');
   const [months, setMonths] = useState('1');
   const [notes, setNotes] = useState('');
+  const [orgType, setOrgType] = useState<'caballeriza' | 'haras'>('caballeriza');
   const [error, setError] = useState<string | null>(null);
 
   const handleClose = () => {
     onClose();
-    setName(''); setEmail(''); setPlan('basic'); setMonths('1'); setNotes(''); setError(null);
+    setName(''); setEmail(''); setPlan('basic'); setMonths('1'); setNotes(''); setOrgType('caballeriza'); setError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,6 +88,7 @@ function CreateOrgSheet({ open, onClose }: { open: boolean; onClose: () => void 
         plan,
         months: plan !== 'free' ? Number(months) : undefined,
         notes: notes || undefined,
+        org_type: orgType,
       });
       handleClose();
     } catch (err) {
@@ -118,6 +120,12 @@ function CreateOrgSheet({ open, onClose }: { open: boolean; onClose: () => void 
           </FormRow>
         </FormGroup>
         <FormGroup>
+          <FormRow label="Tipo">
+            <div className="ml-auto w-56 py-2">
+              <Segmented<'caballeriza' | 'haras'> ariaLabel="Tipo de organización" value={orgType} onChange={setOrgType}
+                options={[{ value: 'caballeriza', label: 'Caballeriza' }, { value: 'haras', label: 'Haras' }]} />
+            </div>
+          </FormRow>
           <FormRow label="Plan" htmlFor="org-plan">
             <select id="org-plan" className="field-input text-right" value={plan} onChange={(e) => setPlan(e.target.value as OrgPlan)}>
               {PLANES.map((p) => <option key={p} value={p}>{PLAN_LABELS[p]} ({limites[p]})</option>)}

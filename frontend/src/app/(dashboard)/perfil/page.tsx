@@ -20,6 +20,7 @@ import { Sheet } from '@/components/nativo/sheet';
 import { fechaLarga } from '@/components/nativo/caballo';
 import { usePlanStatus, usePlanCatalog, useSubscribe, type Plan, type PlanRoleTarget } from '@/hooks/use-plan';
 import { useUnreadCount } from '@/hooks/use-notifications';
+import { useAccesoReproduccion } from '@/hooks/use-reproduccion';
 import { PLAN_LABELS } from '@/hooks/use-organizations';
 import { seccionesParaRol, tabsParaRol, type NavItem } from '@/lib/navegacion';
 import { cn } from '@/lib/cn';
@@ -387,7 +388,8 @@ function SeccionesMovil({ role }: { role?: string }) {
   const { data: unread } = useUnreadCount();
 
   const tabs = new Set(tabsParaRol(role).map((i) => i.key));
-  const items: NavItem[] = seccionesParaRol(role, { planFeatures: planStatus?.features, cobrosActivos: planStatus?.cobros_activos })
+  const { data: acceso } = useAccesoReproduccion(!!role && role !== 'jinete' && role !== 'peon');
+  const items: NavItem[] = seccionesParaRol(role, { planFeatures: planStatus?.features, cobrosActivos: planStatus?.cobros_activos, reproduccion: acceso?.ve })
     .flatMap((s) => s.items)
     .filter((i) => !tabs.has(i.key));
   if (!items.length) return null;

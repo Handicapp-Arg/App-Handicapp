@@ -33,6 +33,7 @@ import { AuctionsModule } from './auctions/auctions.module';
 import { FeedModule } from './feed/feed.module';
 import { ReportsModule } from './reports/reports.module';
 import { AuditoriaModule } from './auditoria/auditoria.module';
+import { ReproduccionModule } from './reproduccion/reproduccion.module';
 import { HealthController } from './common/health.controller';
 
 @Module({
@@ -69,6 +70,7 @@ import { HealthController } from './common/health.controller';
     AuctionsModule,
     FeedModule,
     ReportsModule,
+    ReproduccionModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

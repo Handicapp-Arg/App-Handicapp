@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { User } from './user.entity';
 import { Organization } from '../organizations/organization.entity';
@@ -11,6 +11,7 @@ import {
 import { Horse } from '../horses/horse.entity';
 import { HorseUser } from '../horses/horse-user.entity';
 import { generateUniqueJoinCode } from '../organizations/join-code.util';
+import { sembrarHarasDemo } from '../reproduccion/haras-demo.seed';
 
 interface SeedUser {
   email: string;
@@ -70,6 +71,8 @@ export class DevSeedService implements OnModuleInit {
     try {
       await this.seed();
       await this.seedOperationalData();
+      // Haras demo con su ciclo reproductivo (docs/HARAS.md).
+      await sembrarHarasDemo(this.userRepo.manager, this.logger, DEV_PASSWORD);
     } catch (err) {
       this.logger.error('Dev seed falló', err as Error);
     }
@@ -149,7 +152,13 @@ export class DevSeedService implements OnModuleInit {
       take: 3,
     });
     if (!horses.length) {
-      horses = await this.horseRepo.find({ order: { created_at: 'ASC' }, take: 3 });
+      // Solo caballos sueltos: antes se llevaba los de otra caballeriza (en una
+      // base nueva, los del haras demo) y los mudaba a esta.
+      horses = await this.horseRepo.find({
+        where: { organization_id: IsNull() },
+        order: { created_at: 'ASC' },
+        take: 3,
+      });
     }
     if (!horses.length) {
       this.logger.warn('Seed operativo: no hay caballos en la DB para asignar');

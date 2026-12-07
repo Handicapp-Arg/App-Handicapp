@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, Alert, Linking, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Plus, FileText, Network, Trash2, Phone, ShieldCheck, Share as ShareIcon, Braces, Sheet } from 'lucide-react-native';
+import { Plus, FileText, Network, Trash2, Phone, ShieldCheck, Share as ShareIcon, Braces, Sheet, Sprout } from 'lucide-react-native';
 
 import {
   useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, labelSexo,
@@ -23,6 +23,9 @@ import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { HojaAsignarVet, HojaAsignarGente, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
 import { fechaDia } from '../../../../components/caballo/fechas';
+import { useAccesoReproduccion, useFichaReproduccion, tieneDatosReproductivos } from '../../../../hooks/use-reproduccion';
+import { Estado } from '../../../../components/reproduccion/piezas';
+import { ESTADO_YEGUA_TEXTO, TONO_ESTADO_YEGUA, TIPO_PERFIL_TEXTO } from '../../../../../packages/shared/src';
 
 const mayuscula = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
@@ -45,6 +48,9 @@ export default function HorseDetailScreen() {
   const { data: assignees } = useHorseAssignees(id);
   const removeVet = useRemoveVet(id);
   const removeMember = useRemoveMember(id);
+  // Reproducción: solo si el usuario ve la sección y el caballo tiene datos (perfil o ciclos).
+  const { acceso } = useAccesoReproduccion();
+  const { data: repro } = useFichaReproduccion(id, !!acceso?.ve);
 
   const [asignarVet, setAsignarVet] = useState(false);
   const [asignarGente, setAsignarGente] = useState(false);
@@ -136,6 +142,19 @@ export default function HorseDetailScreen() {
         <Section header="Datos">
           {datos.map((d) => <Row key={d.t} title={d.t} value={d.v} />)}
         </Section>
+
+        {/* ─── Reproducción (haras) ─── */}
+        {repro && tieneDatosReproductivos(repro) ? (
+          <Section header="Reproducción" separatorIndent={58}>
+            <Row
+              title={repro.perfil ? TIPO_PERFIL_TEXTO[repro.perfil.kind] : 'Ciclo reproductivo'}
+              left={<IconTile color={c.brand}><Sprout size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+              right={repro.estado && repro.perfil?.kind !== 'padrillo' ? <Estado texto={ESTADO_YEGUA_TEXTO[repro.estado]} tono={TONO_ESTADO_YEGUA[repro.estado]} /> : undefined}
+              chevron
+              onPress={() => nav.push(router, Routes.caballoReproduccion(horse.id))}
+            />
+          </Section>
+        ) : null}
 
         {/* ─── Identificación oficial: microchip y RENSPA ─── */}
         <Section

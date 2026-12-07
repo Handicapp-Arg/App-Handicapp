@@ -48,7 +48,7 @@ export function useSuperAdminOrgs(filters?: { search?: string; plan?: string; st
 export function useCreateOrgManually() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dto: { name: string; owner_email: string; plan: OrgPlan; months?: number; notes?: string }) =>
+    mutationFn: async (dto: { name: string; owner_email: string; plan: OrgPlan; months?: number; notes?: string; org_type?: 'caballeriza' | 'haras' }) =>
       (await api.post('/superadmin/organizations', dto)).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['superadmin'] }),
   });

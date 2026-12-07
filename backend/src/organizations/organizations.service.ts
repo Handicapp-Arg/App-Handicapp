@@ -76,11 +76,14 @@ export class OrganizationsService {
    * RENSPA vale para todos los caballos sin uno propio: el cambio queda en la
    * auditoría.
    */
-  async updateOrganization(id: string, dto: { renspa?: string | null }, user: User): Promise<Organization> {
+  async updateOrganization(id: string, dto: { renspa?: string | null; org_type?: 'caballeriza' | 'haras' }, user: User): Promise<Organization> {
     const org = await this.orgRepo.findOne({ where: { id } });
     if (!org) throw new NotFoundException('Organización no encontrada');
     const antes = org.renspa ?? null;
     if (dto.renspa !== undefined) org.renspa = dto.renspa || null;
+    // Pasar a haras (o volver) no borra nada: los datos reproductivos quedan
+    // y vuelven a verse si se vuelve a marcar como haras.
+    if (dto.org_type !== undefined) org.org_type = dto.org_type;
     const saved = await this.orgRepo.save(org);
     if ((saved.renspa ?? null) !== antes) {
       await this.auditoria.registrar(user, {

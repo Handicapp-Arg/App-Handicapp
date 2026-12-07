@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
   CalendarClock, FileText, Receipt, Building2, Library, CreditCard, BarChart3,
-  ClipboardList, Bell,
+  ClipboardList, Bell, Dna,
 } from 'lucide-react';
 import {
   IconCaballo, IconHoy, IconAgenda, IconPerfil, IconPanel, IconOrganizaciones, IconPlanes, IconPermisos,
@@ -36,6 +36,8 @@ export interface NavItem {
   match?: string;
   /** Solo aparece con cobros activos (COBROS_ACTIVOS del backend): Mi plan. */
   cobros?: boolean;
+  /** Solo aparece si GET /reproduccion/acceso dice que lo ve (haras, su veterinario, dueño de yegua en servicio). */
+  reproduccion?: boolean;
   /** Solo aparece si el plan del usuario incluye esta feature. */
   planFeature?: string;
   /** Aparece como tab en la barra inferior (pantallas angostas). */
@@ -64,6 +66,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { key: 'caballos', href: '/caballos', label: 'Caballos', icon: IconCaballo, roles: TODOS, seccion: 'principal', tab: true, atajo: 'g c' },
   { key: 'agenda', href: '/agenda', label: 'Agenda', icon: IconAgenda, roles: TODOS, seccion: 'principal', tab: true, atajo: 'g a', keywords: ['turnos'] },
   { key: 'supervision', href: '/supervision', label: 'Supervisión', icon: ClipboardList, roles: ['establecimiento', 'encargado'], seccion: 'principal' },
+  { key: 'reproduccion', href: '/reproduccion', label: 'Reproducción', icon: Dna, roles: GESTION, seccion: 'principal', reproduccion: true, keywords: ['haras', 'servicios', 'preñez', 'partos', 'plantel'] },
   { key: 'eventos', href: '/eventos', label: 'Eventos', icon: CalendarClock, roles: GESTION, seccion: 'principal', atajo: 'g e' },
   { key: 'avisos', href: '/notificaciones', label: 'Avisos', icon: Bell, roles: GESTION, seccion: 'principal', atajo: 'g n', keywords: ['notificaciones'] },
 
@@ -90,6 +93,8 @@ export interface NavOpciones {
   planFeatures?: readonly string[];
   /** `cobros_activos` de /plans/status: sin cobros no hay "Mi plan". */
   cobrosActivos?: boolean;
+  /** `ve` de GET /reproduccion/acceso: sin acceso no hay "Reproducción". */
+  reproduccion?: boolean;
 }
 
 /** Ítems que el rol puede ver (respeta el plan y si hay cobros activos). */
@@ -98,6 +103,7 @@ export function itemsParaRol(role: string | undefined, opts: NavOpciones = {}): 
   return NAV_ITEMS.filter((i) =>
     (i.roles as readonly string[]).includes(role)
     && (!i.cobros || opts.cobrosActivos === true)
+    && (!i.reproduccion || opts.reproduccion === true)
     // Con cobros apagados el backend habilita todas las features pagas.
     && (!i.planFeature || opts.cobrosActivos === false || (opts.planFeatures ?? []).includes(i.planFeature)),
   );

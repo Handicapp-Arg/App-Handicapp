@@ -16,7 +16,9 @@ export type NotificationKind =
   | 'contract_signed'
   | 'contract_rejected'
   | 'activity_photo'
-  | 'routine_filled';
+  | 'routine_filled'
+  /** Módulo reproductivo del haras: servicio, control, parto, avisos de parto. */
+  | 'reproduccion';
 
 /** Un aviso como lo devuelve `GET /notifications`. Espejo de `NotificationRow` en el backend. */
 export interface NotificationItem {

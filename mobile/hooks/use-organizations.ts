@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import type { OrgType } from '../../packages/shared/src';
 
 export type OrgPlan = 'free' | 'basic' | 'pro' | 'enterprise';
 export type OrgRole = 'admin' | 'staff' | 'owner_role' | 'vet' | 'encargado' | 'jinete' | 'peon';
@@ -45,6 +46,8 @@ export interface Organization {
   join_code: string | null;
   /** RENSPA del establecimiento (SENASA). */
   renspa?: string | null;
+  /** Caballeriza o haras (docs/HARAS.md). Los haras ven Reproducción. */
+  org_type?: OrgType;
   created_at: string;
 }
 
@@ -88,13 +91,17 @@ export function useCancelInvitation(orgId: string) {
   });
 }
 
-/** Datos del establecimiento que edita su admin (hoy, el RENSPA). */
+/** Datos del establecimiento que edita su admin: el RENSPA y el tipo (caballeriza o haras). */
 export function useUpdateOrganization(orgId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (dto: { renspa: string | null }) =>
+    mutationFn: async (dto: { renspa?: string | null; org_type?: OrgType }) =>
       (await api.patch(`/organizations/${orgId}`, dto)).data as Organization,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['organizations', orgId] }),
+    onSuccess: (_d, dto) => {
+      void qc.invalidateQueries({ queryKey: ['organizations'] });
+      // Pasar a haras (o volver) cambia quién ve Reproducción.
+      if (dto.org_type) void qc.invalidateQueries({ queryKey: ['reproduccion'] });
+    },
   });
 }
 

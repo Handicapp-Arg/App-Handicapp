@@ -24,6 +24,7 @@ interface AuthContextType {
     name: string,
     role: string,
     invitationToken?: string,
+    orgType?: 'caballeriza' | 'haras',
   ) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<unknown>;
@@ -75,6 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     name: string,
     role: string,
     invitationToken?: string,
+    orgType?: 'caballeriza' | 'haras',
   ) => {
     const { data } = await api.post('/auth/register', {
       email,
@@ -82,6 +84,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       name,
       role,
       ...(invitationToken ? { invitation_token: invitationToken } : {}),
+      // Solo el establecimiento crea organización: caballeriza (por defecto) o haras.
+      ...(role === 'establecimiento' && orgType ? { org_type: orgType } : {}),
     });
     localStorage.setItem('token', data.accessToken);
     localStorage.setItem('refreshToken', data.refreshToken);

@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Users, UserPlus, UserX,
-  Home, Trophy, Award, Lock, ArrowUp, Bell, Check, Plus, Stethoscope, Camera, CalendarClock, ClipboardCheck, Trash2, type LucideIcon,
+  Home, Trophy, Award, Lock, ArrowUp, Bell, Check, Plus, Stethoscope, Camera, CalendarClock, ClipboardCheck, Trash2, Dna, type LucideIcon,
 } from 'lucide-react';
 import type { NotificationItem } from '../../../../../packages/shared/src/notification';
 import { useNotifications, useMarkAsRead, useRemoveNotification } from '@/hooks/use-notifications';
@@ -45,6 +45,7 @@ const TYPE_META: Record<string, { icon: LucideIcon; color: string }> = {
   auction_closed:      { icon: Lock,           color: 'var(--sys-gray)' },
   auction_outbid:      { icon: ArrowUp,        color: 'var(--sys-red)' },
   appointment_done:    { icon: Check,          color: 'var(--sys-green)' },
+  reproduccion:        { icon: Dna,            color: 'var(--sys-green)' },
   default:             { icon: Bell,           color: 'var(--sys-gray)' },
 };
 
@@ -232,6 +233,8 @@ export default function NotificacionesPage() {
     markRead(n);
     if (n.type === 'appointment_reminder') router.push('/agenda');
     else if (n.type.startsWith('join_')) router.push('/organizacion');
+    // Servicio, control o parto: la pestaña Reproducción del caballo (el nacimiento apunta al potrillo).
+    else if (n.type === 'reproduccion' && n.horse_id) router.push(`/caballos/${n.horse_id}?tab=reproduccion`);
     else if (n.horse_id) router.push(`/caballos/${n.horse_id}`);
     else if (n.type.startsWith('bill_') && n.ref_id) router.push(`/facturacion#factura-${n.ref_id}`);
     else if (n.event_id) router.push(`/eventos?event=${n.event_id}`);

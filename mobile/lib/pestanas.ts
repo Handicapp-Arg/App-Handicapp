@@ -25,8 +25,11 @@ export function pestanaInicial(rol: string | null | undefined): string {
  * jinete → nuevo entrenamiento · veterinario → certificar / evento sanitario ·
  * el resto → nuevo evento.
  */
-export function hojaDelMas(rol: string | null | undefined): string {
+export function hojaDelMas(rol: string | null | undefined, opts?: { reproduccion?: boolean }): string {
   if (rol === 'jinete') return '/nuevo-entrenamiento';
+  // Quien carga reproducción (haras o veterinario de yeguas) elige qué cargar:
+  // lo de su rol, o un servicio, un control o un parto (docs/HARAS.md).
+  if (opts?.reproduccion) return '/nuevo-registro';
   if (rol === 'veterinario') return '/certificar';
   return '/nuevo-evento';
 }

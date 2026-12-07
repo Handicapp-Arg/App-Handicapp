@@ -121,7 +121,7 @@ export class SuperAdminService {
   // ─── Crear organización manual ───
   async createOrganization(
     user: User,
-    dto: { name: string; owner_email: string; plan: OrganizationPlan; months?: number; notes?: string },
+    dto: { name: string; owner_email: string; plan: OrganizationPlan; months?: number; notes?: string; org_type?: 'caballeriza' | 'haras' },
   ): Promise<Organization> {
     this.assertSuperAdmin(user);
 
@@ -154,6 +154,7 @@ export class SuperAdminService {
         join_code: joinCode,
         plan_expires_at: expires,
         notes: dto.notes ?? null,
+        org_type: dto.org_type ?? 'caballeriza',
       }),
     );
 

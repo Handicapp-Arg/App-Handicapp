@@ -1368,8 +1368,11 @@ export class HorsesService implements OnModuleInit {
       await this.horseUserRepository.save(ownerEntry);
     }
 
-    // Ensure establishment has an 'access' entry
-    if (horse.establishment_id) {
+    // Ensure establishment has an 'access' entry. Si el establecimiento es
+    // también el dueño (un haras con sus propios padrillos y yeguas), ya tiene
+    // la fila 'owner': una segunda fila violaba el único (horse_id, user_id) y
+    // el alta respondía 409 dejando el caballo a medio crear.
+    if (horse.establishment_id && horse.establishment_id !== horse.owner_id) {
       const estEntry = existingByUserId.get(horse.establishment_id);
       if (!estEntry) {
         await this.horseUserRepository.save(
