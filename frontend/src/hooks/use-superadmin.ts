@@ -196,3 +196,34 @@ export function useDeleteOrg() {
     onSettled: () => qc.invalidateQueries({ queryKey: ['superadmin'] }),
   });
 }
+
+/* ─── Usuarios: listado y cambio de rol ─── */
+
+export interface UsuarioAdmin {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  created_at: string;
+  vet_license_status: string;
+  /** Caballerizas donde es dueño o miembro, con su rol adentro. */
+  organizaciones: { id: string; name: string; org_type: string; rol_en_org: string }[];
+}
+
+export function useSuperAdminUsers(params: { search?: string; role?: string }) {
+  return useQuery<{ total: number; usuarios: UsuarioAdmin[] }>({
+    queryKey: ['superadmin', 'users', params],
+    queryFn: async () => (await api.get('/superadmin/users', { params })).data,
+    placeholderData: (prev) => prev,
+  });
+}
+
+/** Cambia el rol de plataforma (queda en la auditoría y le cierra las sesiones). */
+export function useSetUserRole() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, role }: { userId: string; role: string }) =>
+      (await api.patch<UsuarioAdmin>(`/superadmin/users/${userId}/role`, { role })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['superadmin'] }),
+  });
+}
