@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 // Página pública (sin login) — requerida por App Store / Google Play.
 export default function PrivacidadPage() {
   return (
-    <LegalPage title="Política de privacidad" updated="5 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="7 de diciembre de 2026">
       <LegalSection title="1. Quiénes somos">
         <p>
           HandicApp es una plataforma de gestión ecuestre (web y aplicación móvil) que permite
@@ -86,8 +86,11 @@ export default function PrivacidadPage() {
       <LegalSection title="7. Transferencias internacionales">
         <p>
           Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry) pueden almacenar o procesar
-          datos fuera de Argentina. En esos casos aplicamos las medidas de resguardo que exige la
-          normativa vigente.
+          datos fuera de Argentina, principalmente en Estados Unidos. Por
+          ejemplo: tus fotos y documentos se guardan en Cloudinary, los correos salen por Resend y
+          los informes de errores van a Sentry. Es una transferencia internacional de datos: la
+          hacemos solo con proveedores que se obligan por contrato a protegerlos y aplicamos las
+          medidas de resguardo que exige la Ley N.º 25.326.
         </p>
       </LegalSection>
 
@@ -96,6 +99,13 @@ export default function PrivacidadPage() {
           Conservamos tus datos mientras tu cuenta esté activa y durante el plazo necesario para
           cumplir obligaciones legales o contractuales. Si borrás tu cuenta, borramos o
           anonimizamos tus datos personales, salvo lo que debamos conservar por ley.
+        </p>
+        <p>
+          <strong>Libreta sanitaria y registro de auditoría: 10 años.</strong> Los registros
+          sanitarios de los caballos (vacunas, análisis, certificados) y el registro de quién los
+          cargó o cambió se conservan 10 años aunque borres tu cuenta o el caballo. Es una
+          obligación sanitaria (Res. SENASA 831/2026, art. 21). En ese caso queda tu nombre como
+          firmante y, si sos veterinario, tu matrícula y CUIT; el resto de tus datos se borra.
         </p>
       </LegalSection>
 
@@ -108,7 +118,7 @@ export default function PrivacidadPage() {
           <li>
             <strong>Baja de la cuenta:</strong> desde <strong>Perfil &gt; Cuenta &gt; Borrar
             cuenta</strong>, en la web o en la app. Se borran tus datos personales y los caballos a tu nombre y
-            no se puede deshacer.
+            no se puede deshacer. La libreta sanitaria y la auditoría se conservan 10 años (ver Conservación).
           </li>
           <li>
             <strong>Por correo:</strong> escribinos a <a href="mailto:hola@intellix.com.ar" className={legalLink}>hola@intellix.com.ar</a> desde
