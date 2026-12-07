@@ -7,7 +7,7 @@ import { useColorScheme } from 'react-native';
  * Las pantallas usan `const { c } = useTheme()` y aplican tokens SEMÁNTICOS
  * (`c.bg`, `c.surface`, `c.text`…). La paleta es la de iOS: fondo agrupado gris,
  * superficies blancas, texto negro con secundarios del sistema, y UN solo tinte
- * de la app, el verde haras. Los estados y las categorías usan los colores del
+ * de la app, el azul marino. Los estados y las categorías usan los colores del
  * sistema (`c.sys.*`), como en Ajustes o Salud.
  *
  * La app sigue el modo del iPhone (`useColorScheme`). No hay selector en
@@ -38,7 +38,7 @@ export type ThemeColors = {
   chevron: string;     // chevron de fila
   border: string;      // separador de lista (1 px, con sangría)
   borderStrong: string;// borde marcado (círculos sin tildar, contornos)
-  brand: string;       // tinte de la app: verde haras
+  brand: string;       // tinte de la app: azul marino
   brandSoft: string;   // fondo suave del tinte (botón secundario)
   onBrand: string;     // texto/ícono sobre el tinte
   goldSoft: string;    // planes pagos: fondo
@@ -80,8 +80,8 @@ const light: ThemeColors = {
   chevron: '#C4C4C7',
   border: '#E6E6EB',
   borderStrong: '#C4C4C7',
-  brand: '#0B7350',
-  brandSoft: '#E4F1EB',
+  brand: '#1A3D73',
+  brandSoft: '#E6ECF5',
   onBrand: '#FFFFFF',
   goldSoft: 'rgba(255,149,0,0.12)',
   goldBorder: 'rgba(255,149,0,0.32)',
@@ -108,8 +108,8 @@ const dark: ThemeColors = {
   chevron: '#5A5A5F',
   border: '#38383A',
   borderStrong: '#545458',
-  brand: '#34C98A',
-  brandSoft: 'rgba(52,201,138,0.16)',
+  brand: '#6F9BE3',
+  brandSoft: 'rgba(111,155,227,0.16)',
   onBrand: '#FFFFFF',
   goldSoft: 'rgba(255,159,10,0.16)',
   goldBorder: 'rgba(255,159,10,0.36)',

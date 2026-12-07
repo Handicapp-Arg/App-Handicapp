@@ -6,7 +6,7 @@
    - La app sigue el modo claro/oscuro del sistema (prefers-color-scheme).
      No hay selector en pantalla: el variant `dark:` de Tailwind usa la
      media query (comportamiento por defecto de Tailwind v4).
-   - UN solo tinte: verde haras. Estados y categorías con colores del
+   - UN solo tinte: azul marino. Estados y categorías con colores del
      sistema iOS. Neutros fríos de iOS (no cálidos, no cuero).
    - Las escalas de Tailwind (gray, slate, red, amber, emerald, blue…) y
      las legacy (clay, navy, espresso, bark, cream, sand) se REMAPEAN acá,
@@ -19,9 +19,9 @@
 @theme {
   /* ── Nombres semánticos (utilidades: bg-grouped, text-label-2, bg-tint…).
      Los valores reales (claro/oscuro) viven en :root más abajo. ── */
-  --color-tint: #0B7350;
-  --color-tint-soft: #E4F1EB;
-  --color-tint-hover: #095E42;
+  --color-tint: #1A3D73;
+  --color-tint-soft: #E6ECF5;
+  --color-tint-hover: #142F5A;
   --color-grouped: #F2F2F7;
   --color-surface: #FFFFFF;
   --color-elevated: #FFFFFF;
@@ -55,18 +55,18 @@
 
   /* Legacy de marca (se remapean en :root): se registran para que existan
      las utilidades bg-clay-500, text-espresso, etc. */
-  --color-clay-50: #E4F1EB;
-  --color-clay-100: #D3E9DE;
-  --color-clay-200: #B3D8C6;
-  --color-clay-300: #7FBFA2;
-  --color-clay-400: #2F8F69;
-  --color-clay-500: #0B7350;
-  --color-clay-600: #095E42;
-  --color-clay-700: #074B35;
-  --color-clay-800: #053828;
+  --color-clay-50: #E6ECF5;
+  --color-clay-100: #D2DDEE;
+  --color-clay-200: #ABC0E0;
+  --color-clay-300: #7896C6;
+  --color-clay-400: #2F5A99;
+  --color-clay-500: #1A3D73;
+  --color-clay-600: #142F5A;
+  --color-clay-700: #102649;
+  --color-clay-800: #0B1C37;
   --color-clay-900: #03261B;
   --color-navy-50: #F5F5F7; --color-navy-100: #EFEFF4; --color-navy-200: #E6E6EB; --color-navy-300: #C7C7CC;
-  --color-navy-400: #8A8A8E; --color-navy-500: #6C6C70; --color-navy-600: #3A3A3C; --color-navy-700: #0B7350;
+  --color-navy-400: #8A8A8E; --color-navy-500: #6C6C70; --color-navy-600: #3A3A3C; --color-navy-700: #1A3D73;
   --color-navy-800: #1C1C1E; --color-navy-900: #000000;
   --color-gold-50: #FFF4E5; --color-gold-100: #FFE8CC; --color-gold-500: #FF9500; --color-gold-600: #C55A00;
   --color-amber-glow: #FF9500;
@@ -123,9 +123,9 @@
 /* ═══ Claro ═══ (sin capa: gana sobre los valores por defecto de Tailwind) */
 :root {
   /* Semánticos */
-  --tint: #0B7350;
-  --tint-soft: #E4F1EB;
-  --tint-hover: #095E42;
+  --tint: #1A3D73;
+  --tint-soft: #E6ECF5;
+  --tint-hover: #142F5A;
   --on-tint: #FFFFFF;
   --grouped: #F2F2F7;
   --surface: #FFFFFF;
@@ -200,16 +200,16 @@
   --auth-glow-3: transparent;
   --shadow-card: none;
 
-  /* Marca legacy → verde haras */
+  /* Marca legacy → azul marino */
   --color-clay-50: var(--tint-soft);
-  --color-clay-100: #D3E9DE;
-  --color-clay-200: #B3D8C6;
-  --color-clay-300: #7FBFA2;
-  --color-clay-400: #2F8F69;
+  --color-clay-100: #D2DDEE;
+  --color-clay-200: #ABC0E0;
+  --color-clay-300: #7896C6;
+  --color-clay-400: #2F5A99;
   --color-clay-500: var(--tint);
   --color-clay-600: var(--tint-hover);
-  --color-clay-700: #074B35;
-  --color-clay-800: #053828;
+  --color-clay-700: #102649;
+  --color-clay-800: #0B1C37;
   --color-clay-900: #03261B;
   --color-espresso: var(--label);
   --color-bark-600: var(--label-2);
@@ -339,9 +339,9 @@
 /* ═══ Oscuro ═══ sigue al sistema. Mismas variables, otros valores. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --tint: #34C98A;
-    --tint-soft: rgba(52, 201, 138, 0.16);
-    --tint-hover: #2BB57A;
+    --tint: #6F9BE3;
+    --tint-soft: rgba(111, 155, 227, 0.16);
+    --tint-hover: #5B88D3;
     --on-tint: #FFFFFF;
     --grouped: #000000;
     --surface: #1C1C1E;

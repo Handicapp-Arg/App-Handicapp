@@ -31,8 +31,8 @@ export const AUTH_DARK = {
   textFaint: '#8D8D93',
   field: 'rgba(255,255,255,0.07)',
   fieldFocus: 'rgba(255,255,255,0.11)',
-  brand: '#34C98A',
-  brandSolid: '#0B7350',
+  brand: '#6F9BE3',
+  brandSolid: '#1A3D73',
   danger: '#FF6961',
   dangerBg: 'rgba(255,69,58,0.18)',
   success: '#30D158',
@@ -40,10 +40,10 @@ export const AUTH_DARK = {
 } as const;
 
 /**
- * Degradé del ÍCONO de la app (SPEC: squircle 160° #138A61 → #07553B). Es un
+ * Degradé del ÍCONO de la app (SPEC: squircle 160° #2A5A9E → #0F2A52). Es un
  * asset de marca, como una foto: no cambia con el tema.
  */
-const ICONO_DEGRADE = ['#138A61', '#07553B'] as const;
+const ICONO_DEGRADE = ['#2A5A9E', '#0F2A52'] as const;
 
 /** Fondo de acceso: fondo agrupado del tema y barra de estado acorde. */
 export function AuthBackground() {
@@ -56,7 +56,7 @@ export function AuthBackground() {
   );
 }
 
-/** Ícono de la app: squircle con degradé verde e isotipo blanco al 62 %. */
+/** Ícono de la app: squircle con degradé azul marino e isotipo blanco al 62 %. */
 export function AppIcon({ size = 96, style }: { size?: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{
