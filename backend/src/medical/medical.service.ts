@@ -1,10 +1,11 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { MedicalRecord, MedicalRecordType } from './medical-record.entity';
-import {
-  MedicalRecordAudit, type AccionAuditoriaMedica, type CambiosAuditoria,
-} from './medical-record-audit.entity';
+import type { AccionAuditoriaMedica } from './medical-record-audit.entity';
+import type { CambiosAuditoria } from '../auditoria/audit-event.entity';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { avisoMicrochip, renspaEfectivo } from '../common/identificacion';
 import { CreateMedicalRecordDto } from './dto/create-medical-record.dto';
 import { UpdateMedicalRecordDto } from './dto/update-medical-record.dto';
 import { User } from '../auth/user.entity';
@@ -24,7 +25,7 @@ const TYPE_LABELS: Record<string, string> = {
 // Toda la lógica de la libreta (tipos que cuentan, enfermedades, semáforo)
 // vive en `health-status.ts`, espejo del módulo compartido con móvil y web.
 import {
-  resolverLibreta, sumarDias,
+  resolverLibreta, sumarDias, hoyISO,
   SANITARY_DISEASES, TIPOS_LIBRETA, type FilaLibreta,
 } from './health-status';
 import { assertAccesoCaballo } from '../common/acceso-caballo';
@@ -34,6 +35,21 @@ const TIPOS_LIBRETA_ENUM = TIPOS_LIBRETA.map((t) => t as MedicalRecordType);
 
 /** Campos del registro que se auditan en cada alta y edición. */
 const CAMPOS_AUDITADOS = ['type', 'name', 'date', 'next_due', 'brand', 'batch', 'notes'] as const;
+
+/** Una entrada del historial de un registro (`GET .../:recordId/auditoria`). */
+export interface HistorialRegistro {
+  id: string;
+  record_id: string;
+  horse_id: string;
+  action: AccionAuditoriaMedica;
+  user_id: string | null;
+  user_name: string | null;
+  user_role: string | null;
+  /** Matrícula del veterinario al momento del cambio. */
+  user_vet_license: string | null;
+  changes: CambiosAuditoria;
+  created_at: Date;
+}
 
 /** Motivo de las anulaciones que llegan por el `DELETE` de las apps viejas. */
 export const MOTIVO_SIN_DETALLE = 'Anulado sin detalle (versión anterior de la app)';
@@ -80,8 +96,7 @@ export class MedicalService {
   constructor(
     @InjectRepository(MedicalRecord)
     private readonly recordRepository: Repository<MedicalRecord>,
-    @InjectRepository(MedicalRecordAudit)
-    private readonly auditRepository: Repository<MedicalRecordAudit>,
+    private readonly auditoria: AuditoriaService,
     @InjectRepository(Horse)
     private readonly horseRepository: Repository<Horse>,
     @InjectRepository(HorseUser)
@@ -133,7 +148,7 @@ export class MedicalService {
       for (const campo of CAMPOS_AUDITADOS) {
         if (saved[campo] != null) cambios[campo] = { antes: null, despues: saved[campo] };
       }
-      await m.save(MedicalRecordAudit, this.auditoria(saved, 'alta', user, cambios));
+      await this.auditar(m, saved, horse, 'alta', user, cambios);
       return saved;
     });
   }
@@ -143,7 +158,7 @@ export class MedicalService {
    * dueño del caballo o un admin. Un anulado no se edita.
    */
   async update(horseId: string, recordId: string, dto: UpdateMedicalRecordDto, user: User): Promise<MedicalRecord> {
-    const { record } = await this.registroModificable(horseId, recordId, user, 'editar');
+    const { horse, record } = await this.registroModificable(horseId, recordId, user, 'editar');
 
     // Si cambian fecha, tipo o nombre y el vencimiento era el automático (o
     // no había), se recalcula: corregir la fecha de una vacuna mueve la
@@ -172,7 +187,7 @@ export class MedicalService {
 
     return this.recordRepository.manager.transaction(async (m) => {
       const saved = await m.save(MedicalRecord, record);
-      await m.save(MedicalRecordAudit, this.auditoria(saved, 'edicion', user, cambios));
+      await this.auditar(m, saved, horse, 'edicion', user, cambios);
       return saved;
     });
   }
@@ -182,7 +197,7 @@ export class MedicalService {
    * motivo, quién y cuándo, y deja de contar para la libreta y los avisos.
    */
   async anular(horseId: string, recordId: string, motivo: string, user: User): Promise<MedicalRecord> {
-    const { record } = await this.registroModificable(horseId, recordId, user, 'anular');
+    const { horse, record } = await this.registroModificable(horseId, recordId, user, 'anular');
 
     record.voided_at = new Date();
     record.voided_by = user.id;
@@ -190,13 +205,10 @@ export class MedicalService {
 
     return this.recordRepository.manager.transaction(async (m) => {
       const saved = await m.save(MedicalRecord, record);
-      await m.save(
-        MedicalRecordAudit,
-        this.auditoria(saved, 'anulacion', user, {
-          voided_at: { antes: null, despues: saved.voided_at },
-          void_reason: { antes: null, despues: motivo },
-        }),
-      );
+      await this.auditar(m, saved, horse, 'anulacion', user, {
+        voided_at: { antes: null, despues: saved.voided_at },
+        void_reason: { antes: null, despues: motivo },
+      }, motivo);
       return saved;
     });
   }
@@ -209,17 +221,30 @@ export class MedicalService {
     await this.anular(horseId, recordId, motivo?.trim() || MOTIVO_SIN_DETALLE, user);
   }
 
-  /** Historial de cambios de un registro (alta, ediciones, anulación). */
-  async getAuditoria(horseId: string, recordId: string, user: User): Promise<MedicalRecordAudit[]> {
+  /**
+   * Historial de cambios de un registro (alta, ediciones, anulación). Sale del
+   * registro de auditoría general, con la forma de siempre (la que esperan
+   * las apps instaladas) más el rol y la matrícula de quien actuó.
+   */
+  async getAuditoria(horseId: string, recordId: string, user: User): Promise<HistorialRegistro[]> {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
     const record = await this.recordRepository.findOne({ where: { id: recordId, horse_id: horseId } });
     if (!record) throw new NotFoundException('Registro no encontrado');
-    return this.auditRepository.find({
-      where: { record_id: recordId },
-      order: { created_at: 'ASC' },
-    });
+    const eventos = await this.auditoria.deEntidad('registro_sanitario', recordId);
+    return eventos.map((e) => ({
+      id: e.id,
+      record_id: recordId,
+      horse_id: horseId,
+      action: e.action as AccionAuditoriaMedica,
+      user_id: e.actor_id,
+      user_name: e.actor_name,
+      user_role: e.actor_role,
+      user_vet_license: e.actor_vet_license,
+      changes: e.changes,
+      created_at: e.created_at,
+    }));
   }
 
   /** Carga el registro y verifica que este usuario pueda editarlo o anularlo. */
@@ -249,20 +274,25 @@ export class MedicalService {
     return { horse, record };
   }
 
-  private auditoria(
+  /** Deja el cambio en el registro de auditoría, en la misma transacción. */
+  private auditar(
+    m: EntityManager,
     record: MedicalRecord,
-    action: AccionAuditoriaMedica,
+    horse: Pick<Horse, 'organization_id'>,
+    accion: AccionAuditoriaMedica,
     user: User,
-    changes: CambiosAuditoria,
-  ): MedicalRecordAudit {
-    return this.auditRepository.create({
-      record_id: record.id,
-      horse_id: record.horse_id,
-      action,
-      user_id: user.id,
-      user_name: user.name ?? null,
-      changes,
-    });
+    cambios: CambiosAuditoria,
+    detalle?: string,
+  ): Promise<void> {
+    return this.auditoria.registrar(user, {
+      entidad: 'registro_sanitario',
+      accion,
+      entidadId: record.id,
+      horseId: record.horse_id,
+      organizationId: horse.organization_id ?? null,
+      cambios,
+      detalle: detalle ?? null,
+    }, m);
   }
 
   /**
@@ -287,7 +317,7 @@ export class MedicalService {
 
     const doc = await PdfLibreta.crear('Libreta sanitaria');
     doc.cabecera(horse.name);
-    doc.identificacion(horse, renspa);
+    doc.identificacion(horse, renspa, avisoMicrochip(horse.microchip, hoyISO()));
 
     doc.titulo('Estado sanitario');
     for (const fila of libreta) {
@@ -313,19 +343,26 @@ export class MedicalService {
     }
 
     doc.pie('Libreta sanitaria emitida con HandicApp. Registro de apoyo: no reemplaza la Libreta Sanitaria Equina de SENASA.');
+    const pdf = await doc.guardar();
+    await this.auditoria.registrar(user, {
+      entidad: 'libreta',
+      accion: 'exportacion',
+      horseId: horse.id,
+      organizationId: horse.organization_id,
+      cambios: { formato: { antes: null, despues: 'pdf' } },
+    });
     const safeName = horse.name.replace(/[^a-zA-Z0-9]/g, '_');
-    return { pdf: await doc.guardar(), filename: `libreta-sanitaria-${safeName}.pdf` };
+    return { pdf, filename: `libreta-sanitaria-${safeName}.pdf` };
   }
 
-  /** RENSPA propio del caballo, o el de su caballeriza. */
-  private async renspaDe(horse: Horse): Promise<string | null> {
-    if (horse.renspa) return horse.renspa;
-    if (!horse.organization_id) return null;
+  /** RENSPA que vale para el caballo: el propio o el de su caballeriza (regla compartida). */
+  private async renspaDe(horse: Horse): Promise<{ valor: string; origen: 'caballo' | 'caballeriza' } | null> {
+    if (horse.renspa || !horse.organization_id) return renspaEfectivo(horse.renspa, null);
     const rows: { renspa: string | null }[] = await this.horseRepository.query(
       `SELECT renspa FROM organizations WHERE id = $1`,
       [horse.organization_id],
     );
-    return rows[0]?.renspa ?? null;
+    return renspaEfectivo(null, rows[0]?.renspa ?? null);
   }
 
   /**
@@ -356,7 +393,8 @@ export class MedicalService {
 
     const doc = await PdfLibreta.crear('Certificado de libreta sanitaria');
     doc.cabecera(horse.name);
-    doc.identificacion(horse, renspa);
+    // Sin microchip NO se bloquea el certificado: se avisa (Res. 831/2026, art. 3).
+    doc.identificacion(horse, renspa, avisoMicrochip(horse.microchip, hoyISO()));
 
     doc.titulo('Estado sanitario');
     for (const d of diseases) doc.filaEstado(d.name, d.status, d.next_due);
@@ -371,9 +409,27 @@ export class MedicalService {
     // SENASA exige la Libreta Sanitaria Equina / Pasaporte, el certificado AIE
     // oficial (Res. 633/2024) y el DT-e.
     doc.pie('Registro de apoyo. No reemplaza la Libreta Sanitaria Equina, el certificado oficial de AIE ni el DT-e de SENASA.');
+    const pdf = await doc.guardar();
+
+    // Qué certificó, con qué identificación y con qué matrícula (la foto del
+    // veterinario la agrega la auditoría).
+    await this.auditoria.registrar(user, {
+      entidad: 'certificado',
+      accion: 'emision',
+      horseId: horse.id,
+      organizationId: horse.organization_id,
+      cambios: {
+        microchip: { antes: null, despues: horse.microchip ?? null },
+        renspa: { antes: null, despues: renspa?.valor ?? null },
+        estado_sanitario: {
+          antes: null,
+          despues: diseases.map((d) => ({ enfermedad: d.key, estado: d.status, vence: d.next_due ?? null })),
+        },
+      },
+    });
 
     const safeName = horse.name.replace(/[^a-zA-Z0-9]/g, '_');
-    return { pdf: await doc.guardar(), filename: `certificado-sanitario-${safeName}.pdf` };
+    return { pdf, filename: `certificado-sanitario-${safeName}.pdf` };
   }
 
   /** La regla única de acceso a un caballo (common/acceso-caballo.ts), sin copia. */

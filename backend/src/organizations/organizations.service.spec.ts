@@ -36,8 +36,10 @@ function servicio(
     {} as never,
     {} as never,
     {} as never,
+    { registrar: jest.fn() } as never,
   );
   return { svc, memberRepo };
+
 }
 
 const atacante = { id: 'u-atacante', role: 'establecimiento' } as User;

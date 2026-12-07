@@ -189,11 +189,24 @@ export class PdfLibreta {
     this.y = h - 116;
   }
 
-  /** Identificación oficial y reseña: microchip, RENSPA, dueño y datos del caballo. */
-  identificacion(horse: Horse, renspa: string | null): void {
+  /**
+   * Identificación oficial y reseña: microchip, RENSPA (el del caballo o el de
+   * su caballeriza, aclarado), dueño y datos del caballo. Si falta el
+   * microchip, el aviso de la Res. 831/2026 va debajo del recuadro.
+   */
+  identificacion(
+    horse: Horse,
+    renspa: { valor: string; origen: 'caballo' | 'caballeriza' } | null,
+    avisoMicrochip?: string | null,
+  ): void {
     const filas: [string, string][] = [
       ['Microchip', horse.microchip ?? 'Sin cargar'],
-      ['RENSPA', renspa ?? 'Sin cargar'],
+      [
+        'RENSPA',
+        renspa
+          ? `${renspa.valor}${renspa.origen === 'caballeriza' ? ' (caballeriza)' : ''}`
+          : 'Sin cargar',
+      ],
       ['Propietario', horse.owner?.name ?? '—'],
     ];
     if (horse.establishment?.name)
@@ -227,6 +240,11 @@ export class PdfLibreta {
       this.texto(v, x + 86, 9, this.bold, OSCURO, y);
     });
     this.y -= alto + 8;
+    if (avisoMicrochip) {
+      this.lugar(14);
+      this.texto(`${avisoMicrochip} (Res. SENASA 831/2026).`, MARGEN + 4, 8.5, this.bold, COLOR_ESTADO.amarillo);
+      this.y -= 14;
+    }
   }
 
   titulo(s: string): void {

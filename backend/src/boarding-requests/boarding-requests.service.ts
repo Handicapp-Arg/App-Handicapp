@@ -9,6 +9,7 @@ import { User } from '../auth/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 
 @Injectable()
 export class BoardingRequestsService {
@@ -19,6 +20,7 @@ export class BoardingRequestsService {
     private readonly horseRepo: Repository<Horse>,
     private readonly notificationsService: NotificationsService,
     private readonly gateway: NotificationsGateway,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   async create(
@@ -101,6 +103,21 @@ export class BoardingRequestsService {
 
     // Vincular el caballo al establecimiento
     await this.horseRepo.update(request.horse_id, { establishment_id: request.establishment_id });
+    await this.auditoria.registrar(user, {
+      entidad: 'caballo',
+      accion: 'radicacion',
+      entidadId: request.horse_id,
+      horseId: request.horse_id,
+      organizationId: request.horse?.organization_id ?? null,
+      cambios: {
+        establishment_id: {
+          antes: request.horse?.establishment_id ?? null,
+          despues: request.establishment_id,
+        },
+      },
+      detalle: 'Solicitud de alojamiento aceptada',
+    });
+
     // La caballeriza anterior deja de tener acceso al caballo.
     await this.horseRepo.query(
       `DELETE FROM horse_users WHERE horse_id = $1 AND role = 'access' AND user_id <> $2`,

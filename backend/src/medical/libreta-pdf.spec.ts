@@ -16,7 +16,8 @@ describe('PDF de la libreta', () => {
         establishment: null,
         breed: { name: 'SPC' },
       } as unknown as Horse,
-      '06.882.0.00395/00',
+      { valor: '06.882.0.00395/00', origen: 'caballeriza' },
+      'Sin microchip: desde el 1/3/2027 es obligatorio para trasladarlo',
     );
     doc.titulo('Registros vigentes');
     for (let i = 0; i < 80; i++) {

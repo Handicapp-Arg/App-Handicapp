@@ -11,9 +11,11 @@ const caballo = {
 };
 
 function servicio() {
+  const auditoria = { registrar: jest.fn(() => Promise.resolve()) };
   const horseRepository = {
     findOne: jest.fn(() => Promise.resolve({ ...caballo })),
     remove: jest.fn(() => Promise.resolve()),
+    softRemove: jest.fn(() => Promise.resolve()),
     save: jest.fn((h: unknown) => Promise.resolve(h)),
     query: jest.fn<Promise<unknown[]>, [string]>(() => Promise.resolve([])),
     manager: { query: jest.fn(() => Promise.resolve([{ status: 'active' }])) },
@@ -32,8 +34,9 @@ function servicio() {
     { save: jest.fn(), create: jest.fn((x: unknown) => x) } as never,
     { delete: jest.fn() } as never,
     {} as never,
+    auditoria as never,
   );
-  return { svc, horseRepository, horseUserRepository };
+  return { svc, horseRepository, horseUserRepository, auditoria };
 }
 
 const haras = { id: 'haras', role: 'establecimiento' } as User;
@@ -47,11 +50,43 @@ describe('HorsesService: acciones reservadas al dueño', () => {
     expect(horseRepository.remove).not.toHaveBeenCalled();
   });
 
-  it('el dueño sí puede borrarlo', async () => {
-    const { svc, horseRepository } = servicio();
+  it('el dueño sí puede darlo de baja: es lógica y queda en la auditoría', async () => {
+    const { svc, horseRepository, auditoria } = servicio();
     await svc.remove('h1', { id: 'dueno', role: 'propietario' } as User);
-    expect(horseRepository.remove).toHaveBeenCalled();
+    // La libreta se conserva 10 años: nunca un borrado duro.
+    expect(horseRepository.softRemove).toHaveBeenCalled();
+    expect(horseRepository.remove).not.toHaveBeenCalled();
+    expect(auditoria.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'dueno' }),
+      expect.objectContaining({ entidad: 'caballo', accion: 'baja', horseId: 'h1' }),
+    );
   });
+
+  it('un cambio de microchip o RENSPA queda en la auditoría con valor anterior y nuevo', async () => {
+    const { svc, horseRepository, auditoria } = servicio();
+    horseRepository.findOne.mockResolvedValue({
+      ...caballo,
+      microchip: '032001234567890',
+      renspa: null,
+    } as never);
+    const dueno = { id: 'dueno', role: 'propietario' } as User;
+    await svc.update('h1', { microchip: '032001234567891', renspa: '06.882.0.00395/00' }, dueno);
+    expect(auditoria.registrar).toHaveBeenCalledWith(dueno, expect.objectContaining({
+      entidad: 'caballo',
+      accion: 'identificacion',
+      cambios: {
+        microchip: { antes: '032001234567890', despues: '032001234567891' },
+        renspa: { antes: null, despues: '06.882.0.00395/00' },
+      },
+    }));
+  });
+
+  it('guardar sin cambios de identificación no ensucia la auditoría', async () => {
+    const { svc, auditoria } = servicio();
+    await svc.update('h1', { height_cm: 160 }, { id: 'dueno', role: 'propietario' } as User);
+    expect(auditoria.registrar).not.toHaveBeenCalled();
+  });
+
 
   it('la caballeriza no puede mudar el caballo a otro establecimiento', async () => {
     const { svc } = servicio();

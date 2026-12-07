@@ -8,6 +8,7 @@ import { join } from 'path';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { middlewareContextoSolicitud } from './common/contexto-solicitud';
 
 const REQUIRED_ENV = ['JWT_SECRET', 'DB_HOST', 'DB_USERNAME', 'DB_PASSWORD', 'DB_NAME'];
 
@@ -42,6 +43,8 @@ async function bootstrap() {
     xFrameOptions: false,
     xContentTypeOptions: false,
   }));
+  // IP y plataforma de cada solicitud, para el registro de auditoría.
+  app.use(middlewareContextoSolicitud);
   app.setGlobalPrefix('api');
   app.useGlobalPipes(
     new ValidationPipe({

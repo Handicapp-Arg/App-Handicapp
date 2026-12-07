@@ -29,6 +29,26 @@ import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PlansService } from '../plans/plans.service';
 import { assertAccesoCaballo, ROLES_ORG_GESTION, puedeVerFinanzas } from '../common/acceso-caballo';
 import { diaEnZona } from '../common/fechas';
+import { AuditoriaService, diferencias } from '../auditoria/auditoria.service';
+import type { CambiosAuditoria } from '../auditoria/audit-event.entity';
+
+/** Campos de identificación del caballo que se auditan (Res. SENASA 831/2026). */
+const CAMPOS_IDENTIFICACION = [
+  'name', 'microchip', 'renspa', 'sex', 'birth_date', 'color', 'breed_id',
+  'registration_number', 'registration_source',
+] as const;
+
+/** Movimiento → acción del registro de auditoría. */
+const ACCION_MOVIMIENTO: Record<MovementType, string> = {
+  created: 'alta',
+  transfer_ownership: 'propietario',
+  establishment_in: 'radicacion',
+  establishment_out: 'radicacion',
+  vet_assigned: 'veterinario',
+  vet_removed: 'veterinario',
+  member_assigned: 'equipo',
+  member_removed: 'equipo',
+};
 
 /** La base frenó un microchip repetido que se coló entre el chequeo y el guardado. */
 const MICROCHIP_DUPLICADO =
@@ -51,6 +71,7 @@ export class HorsesService implements OnModuleInit {
     private readonly movementRepository: Repository<HorseMovement>,
     private readonly cloudinaryService: CloudinaryService,
     private readonly plansService: PlansService,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   /**
@@ -72,14 +93,34 @@ export class HorsesService implements OnModuleInit {
     );
   }
 
-  private async logMovement(horseId: string, type: MovementType, description: string, actorId?: string): Promise<void> {
+  /**
+   * Movimiento del caballo (lo que ve el dueño en "Movimientos") y, con el
+   * mismo hecho, un evento en el registro de auditoría con los valores
+   * anterior y nuevo.
+   */
+  private async logMovement(
+    horse: Pick<Horse, 'id' | 'organization_id'>,
+    type: MovementType,
+    description: string,
+    actor: User,
+    cambios: CambiosAuditoria = {},
+  ): Promise<void> {
     const movement = this.movementRepository.create({
-      horse_id: horseId,
+      horse_id: horse.id,
       type,
       description,
-      actor_id: actorId ?? null,
+      actor_id: actor.id,
     });
     await this.movementRepository.save(movement);
+    await this.auditoria.registrar(actor, {
+      entidad: 'caballo',
+      accion: ACCION_MOVIMIENTO[type],
+      entidadId: horse.id,
+      horseId: horse.id,
+      organizationId: horse.organization_id ?? null,
+      cambios,
+      detalle: description,
+    });
   }
 
   async getMovements(horseId: string, user: User): Promise<HorseMovement[]> {
@@ -201,7 +242,11 @@ export class HorsesService implements OnModuleInit {
       throw err;
     }
     await this.syncHorseUsers(saved);
-    await this.logMovement(saved.id, 'created', 'Caballo registrado en HandicApp', user.id);
+    const alta: CambiosAuditoria = {};
+    for (const campo of [...CAMPOS_IDENTIFICACION, 'owner_id', 'establishment_id', 'organization_id'] as const) {
+      if (saved[campo] != null) alta[campo] = { antes: null, despues: saved[campo] };
+    }
+    await this.logMovement(saved, 'created', 'Caballo registrado en HandicApp', user, alta);
 
     return { horse: saved };
   }
@@ -424,11 +469,13 @@ export class HorsesService implements OnModuleInit {
       await this.horseUserRepository.save(prevOwnerEntry);
     }
 
+    const ownerAnterior = horse.owner_id;
     horse.owner_id = dto.new_owner_id;
     const saved = await this.horseRepository.save(horse);
     await this.syncHorseUsers(saved);
-    await this.logMovement(id, 'transfer_ownership',
-      `Propiedad transferida del propietario anterior al nuevo propietario`, user.id);
+    await this.logMovement(saved, 'transfer_ownership',
+      `Propiedad transferida del propietario anterior al nuevo propietario`, user,
+      { owner_id: { antes: ownerAnterior, despues: dto.new_owner_id } });
     return saved;
   }
 
@@ -606,6 +653,10 @@ export class HorsesService implements OnModuleInit {
       await this.assertMicrochipLibre(dto.microchip, horse.id);
     }
 
+    // Lo que cambia de la identificación y de la radicación, antes de pisarlo.
+    const identificacion = diferencias(horse, dto as Partial<Horse>, CAMPOS_IDENTIFICACION);
+    const radicacion = diferencias(horse, dto as Partial<Horse>, ['establishment_id']);
+
     Object.assign(horse, dto);
     let saved: Horse;
     try {
@@ -620,6 +671,26 @@ export class HorsesService implements OnModuleInit {
     // Re-sync if owner or establishment changed
     if (dto.establishment_id !== undefined) {
       await this.syncHorseUsers(saved);
+    }
+
+    if (Object.keys(identificacion).length > 0) {
+      await this.auditoria.registrar(user, {
+        entidad: 'caballo',
+        accion: 'identificacion',
+        entidadId: saved.id,
+        horseId: saved.id,
+        organizationId: saved.organization_id,
+        cambios: identificacion,
+      });
+    }
+    if (Object.keys(radicacion).length > 0) {
+      await this.logMovement(
+        saved,
+        saved.establishment_id ? 'establishment_in' : 'establishment_out',
+        saved.establishment_id ? 'Cambió de establecimiento' : 'Salió del establecimiento',
+        user,
+        radicacion,
+      );
     }
 
     return saved;
@@ -680,8 +751,19 @@ export class HorsesService implements OnModuleInit {
       await this.cloudinaryService.delete(horse.image_public_id);
     }
 
-    await this.horseRepository.remove(horse);
-    // horse_users se borran por CASCADE
+    // Baja LÓGICA, no borrado: la libreta sanitaria y su historial se
+    // conservan 10 años (Res. SENASA 831/2026, art. 21). El caballo deja de
+    // verse en la app; el microchip sigue reservado y un admin lo puede
+    // recuperar. Antes era un borrado duro que arrastraba la libreta entera.
+    await this.horseRepository.softRemove(horse);
+    await this.auditoria.registrar(user, {
+      entidad: 'caballo',
+      accion: 'baja',
+      entidadId: horse.id,
+      horseId: horse.id,
+      organizationId: horse.organization_id,
+      detalle: 'Caballo dado de baja por su propietario',
+    });
   }
 
   // ── Ownership (tenencia) ──────────────────────────────────
@@ -739,6 +821,10 @@ export class HorsesService implements OnModuleInit {
       throw new BadRequestException('No puede haber propietarios duplicados');
     }
 
+    const tenenciaAnterior = (
+      await this.horseUserRepository.find({ where: { horse_id: horseId, role: 'owner' } })
+    ).map((o) => ({ user_id: o.user_id, porcentaje: o.percentage != null ? Number(o.percentage) : null }));
+
     // Eliminar registros de ownership actuales
     await this.horseUserRepository.delete({
       horse_id: horseId,
@@ -756,6 +842,19 @@ export class HorsesService implements OnModuleInit {
     );
 
     await this.horseUserRepository.save(newEntries);
+    await this.auditoria.registrar(user, {
+      entidad: 'caballo',
+      accion: 'tenencia',
+      entidadId: horseId,
+      horseId,
+      organizationId: horse.organization_id,
+      cambios: {
+        tenencia: {
+          antes: tenenciaAnterior,
+          despues: dto.owners.map((o) => ({ user_id: o.user_id, porcentaje: o.percentage })),
+        },
+      },
+    });
 
     // Asegurar que los co-propietarios también tengan acceso
     // (ya están en horse_users con role='owner', no necesitan 'access' duplicado)
@@ -1066,7 +1165,8 @@ export class HorsesService implements OnModuleInit {
       percentage: null,
     });
     const saved = await this.horseUserRepository.save(entry);
-    await this.logMovement(horseId, 'vet_assigned', 'Veterinario asignado al caballo', user.id);
+    await this.logMovement(horse, 'vet_assigned', 'Veterinario asignado al caballo', user,
+      { veterinario: { antes: null, despues: dto.user_id } });
     return saved;
   }
 
@@ -1084,7 +1184,8 @@ export class HorsesService implements OnModuleInit {
     if (!entry) throw new NotFoundException('Veterinario no asignado a este caballo');
 
     await this.horseUserRepository.remove(entry);
-    await this.logMovement(horseId, 'vet_removed', 'Veterinario desasignado del caballo', user.id);
+    await this.logMovement(horse, 'vet_removed', 'Veterinario desasignado del caballo', user,
+      { veterinario: { antes: vetUserId, despues: null } });
   }
 
   // ── Asignación genérica de personas (equipo operativo) ───
@@ -1209,7 +1310,8 @@ export class HorsesService implements OnModuleInit {
       percentage: null,
     });
     const saved = await this.horseUserRepository.save(entry);
-    await this.logMovement(horseId, 'member_assigned', 'Miembro del equipo asignado al caballo', user.id);
+    await this.logMovement(horse, 'member_assigned', 'Miembro del equipo asignado al caballo', user,
+      { persona: { antes: null, despues: dto.user_id } });
     return saved;
   }
 
@@ -1225,7 +1327,9 @@ export class HorsesService implements OnModuleInit {
     if (!entry) throw new NotFoundException('Persona no asignada a este caballo');
 
     await this.horseUserRepository.remove(entry);
-    await this.logMovement(horseId, 'member_removed', 'Miembro del equipo desasignado del caballo', user.id);
+    await this.logMovement(horse, 'member_removed', 'Miembro del equipo desasignado del caballo', user,
+      { persona: { antes: memberUserId, despues: null } });
+
   }
 
   // ── Private helpers ───────────────────────────────────────

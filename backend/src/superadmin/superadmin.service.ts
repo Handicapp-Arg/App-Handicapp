@@ -10,6 +10,7 @@ import { Horse } from '../horses/horse.entity';
 import { PLAN_LIMITS } from '../plans/plans.service';
 import { SenasaService } from '../senasa/senasa.service';
 import { generateUniqueJoinCode } from '../organizations/join-code.util';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 
 const PLAN_PRICES_ARS: Record<OrganizationPlan, number> = {
   free:       0,
@@ -30,6 +31,7 @@ export class SuperAdminService {
     @InjectRepository(Horse)
     private readonly horseRepo: Repository<Horse>,
     private readonly senasaService: SenasaService,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   private assertSuperAdmin(user: User): void {
@@ -242,8 +244,21 @@ export class SuperAdminService {
     this.assertSuperAdmin(user);
     const target = await this.userRepo.findOne({ where: { id: userId } });
     if (!target) throw new NotFoundException('Usuario no encontrado');
+    const antes = target.vet_license_status;
     target.vet_license_status = status;
     await this.userRepo.save(target);
+    // Quién habilitó (o no) a este veterinario a certificar, y con qué matrícula.
+    await this.auditoria.registrar(user, {
+      entidad: 'veterinario',
+      accion: 'matricula',
+      entidadId: target.id,
+      cambios: {
+        estado: { antes, despues: status },
+        matricula: { antes: null, despues: target.vet_license_number ?? null },
+        provincia: { antes: null, despues: target.vet_province ?? null },
+      },
+      detalle: `${status === 'approved' ? 'Matrícula aprobada' : 'Matrícula rechazada'}: ${target.name}`,
+    });
     return { id: target.id, vet_license_status: target.vet_license_status };
   }
 
@@ -251,8 +266,23 @@ export class SuperAdminService {
     this.assertSuperAdmin(user);
     const org = await this.orgRepo.findOne({ where: { id: orgId } });
     if (!org) throw new NotFoundException('Organización no encontrada');
-    // Liberar caballos (organization_id = null) — el propietario los conserva
+    // Liberar caballos (organization_id = null) — el propietario los conserva.
+    // Cada uno pierde el RENSPA de la caballeriza: queda en la auditoría.
+    const caballos = await this.horseRepo.find({ where: { organization_id: orgId }, select: ['id'] });
     await this.horseRepo.update({ organization_id: orgId }, { organization_id: null });
+    await this.auditoria.registrarVarios(user, caballos.map((h) => ({
+      entidad: 'caballo' as const,
+      accion: 'radicacion',
+      entidadId: h.id,
+      horseId: h.id,
+      organizationId: orgId,
+      cambios: {
+        organization_id: { antes: orgId, despues: null },
+        renspa_caballeriza: { antes: org.renspa ?? null, despues: null },
+      },
+      detalle: `Se eliminó la caballeriza ${org.name}`,
+    })));
+
     // Borrar miembros
     await this.memberRepo.delete({ organization_id: orgId });
     // Borrar organización

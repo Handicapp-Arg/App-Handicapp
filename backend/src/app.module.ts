@@ -32,6 +32,7 @@ import { PedigreeModule } from './pedigree/pedigree.module';
 import { AuctionsModule } from './auctions/auctions.module';
 import { FeedModule } from './feed/feed.module';
 import { ReportsModule } from './reports/reports.module';
+import { AuditoriaModule } from './auditoria/auditoria.module';
 import { HealthController } from './common/health.controller';
 
 @Module({
@@ -42,6 +43,7 @@ import { HealthController } from './common/health.controller';
     ScheduleModule.forRoot(),
     RolesModule,
     CloudinaryModule,
+    AuditoriaModule,
     PermissionsModule,
     AuthModule,
     HorsesModule,

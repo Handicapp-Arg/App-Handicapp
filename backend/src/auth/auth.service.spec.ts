@@ -34,7 +34,9 @@ function armar(usuario: Partial<User> | null) {
     {} as never,
     emailService as never,
     {} as never,
+    { registrar: jest.fn(), registrarVarios: jest.fn() } as never,
   );
+
   return { svc, qb, userRepository, refreshTokenRepository, emailService };
 }
 

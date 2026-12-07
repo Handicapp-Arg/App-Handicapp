@@ -14,6 +14,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { EmailService } from '../email/email.service';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 
 export interface JoinRequestResponse {
   id: string;
@@ -42,6 +43,7 @@ export class OrganizationsService {
     private readonly notificationsService: NotificationsService,
     private readonly gateway: NotificationsGateway,
     private readonly emailService: EmailService,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   // ─── Resolver organización del usuario actual ───
@@ -69,13 +71,29 @@ export class OrganizationsService {
     return { ...org, members, horse_count };
   }
 
-  /** El guard ya verificó que quien llama es admin de la organización. */
-  async updateOrganization(id: string, dto: { renspa?: string | null }): Promise<Organization> {
+  /**
+   * El guard ya verificó que quien llama es admin de la organización. El
+   * RENSPA vale para todos los caballos sin uno propio: el cambio queda en la
+   * auditoría.
+   */
+  async updateOrganization(id: string, dto: { renspa?: string | null }, user: User): Promise<Organization> {
     const org = await this.orgRepo.findOne({ where: { id } });
     if (!org) throw new NotFoundException('Organización no encontrada');
+    const antes = org.renspa ?? null;
     if (dto.renspa !== undefined) org.renspa = dto.renspa || null;
-    return this.orgRepo.save(org);
+    const saved = await this.orgRepo.save(org);
+    if ((saved.renspa ?? null) !== antes) {
+      await this.auditoria.registrar(user, {
+        entidad: 'caballeriza',
+        accion: 'renspa',
+        entidadId: id,
+        organizationId: id,
+        cambios: { renspa: { antes, despues: saved.renspa ?? null } },
+      });
+    }
+    return saved;
   }
+
 
   // ─── Miembros ───
   async assertMembership(orgId: string, userId: string): Promise<OrganizationMember> {

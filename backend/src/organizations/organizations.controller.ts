@@ -72,8 +72,10 @@ export class OrganizationsController {
   update(
     @Param('id') id: string,
     @Body(ValidationPipe) dto: UpdateOrganizationDto,
+    @GetUser() user: User,
   ) {
-    return this.service.updateOrganization(id, dto);
+    return this.service.updateOrganization(id, dto, user);
+
   }
 
   // ─── Miembros ───

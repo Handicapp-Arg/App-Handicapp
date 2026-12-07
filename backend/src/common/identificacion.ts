@@ -76,3 +76,33 @@ export function validarRenspa(valor: string): ResultadoRenspa {
   const base = `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 6)}.${d.slice(6, 11)}`;
   return { ok: true, valor: d.length === 13 ? `${base}/${d.slice(11, 13)}` : base };
 }
+
+/**
+ * RENSPA que vale para el caballo: el suyo, o el de su caballeriza si no
+ * tiene uno propio. La ficha, la libreta en PDF, el certificado y la
+ * exportación usan esta misma regla.
+ */
+export function renspaEfectivo(
+  renspaCaballo: string | null | undefined,
+  renspaCaballeriza: string | null | undefined,
+): { valor: string; origen: 'caballo' | 'caballeriza' } | null {
+  if (renspaCaballo) return { valor: renspaCaballo, origen: 'caballo' };
+  if (renspaCaballeriza) return { valor: renspaCaballeriza, origen: 'caballeriza' };
+  return null;
+}
+
+/* ─── Microchip obligatorio para moverse ────────────────────────────────────
+ * Res. SENASA 831/2026, art. 3: desde el 01/03/2027 todo equino que se
+ * movilice tiene que tener microchip. NO bloquea nada en la app (ni la carga
+ * de la libreta ni el certificado): es un aviso para el dueño.
+ */
+
+export const FECHA_MICROCHIP_OBLIGATORIO = '2027-03-01';
+
+/** Aviso para un caballo sin microchip, o null si lo tiene. `hoy` en YYYY-MM-DD. */
+export function avisoMicrochip(microchip: string | null | undefined, hoy: string): string | null {
+  if (microchip) return null;
+  return hoy < FECHA_MICROCHIP_OBLIGATORIO
+    ? 'Sin microchip: desde el 1/3/2027 es obligatorio para trasladarlo'
+    : 'Sin microchip: es obligatorio para trasladarlo (desde el 1/3/2027)';
+}

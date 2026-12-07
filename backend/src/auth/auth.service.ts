@@ -23,6 +23,7 @@ import { RefreshToken } from './refresh-token.entity';
 import { OrganizationInvitation } from '../organizations/organization-invitation.entity';
 import { OrganizationMember, OrgMemberRole } from '../organizations/organization-member.entity';
 import { generateUniqueJoinCode } from '../organizations/join-code.util';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 
 /**
  * Mapea el rol dentro de la organización (role_in_org de la invitación) al
@@ -61,6 +62,7 @@ export class AuthService {
     private readonly rolesService: RolesService,
     private readonly emailService: EmailService,
     private readonly cloudinaryService: CloudinaryService,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   /** Sube avatar o portada del usuario a Cloudinary, borra el anterior y persiste. */
@@ -110,6 +112,11 @@ export class AuthService {
     user: User,
     data: { number?: string; province?: string },
   ): Promise<User> {
+    const antes = {
+      matricula: user.vet_license_number ?? null,
+      provincia: user.vet_province ?? null,
+      estado: user.vet_license_status ?? null,
+    };
     if (data.number !== undefined) user.vet_license_number = data.number.trim().slice(0, 40) || null;
     if (data.province !== undefined) user.vet_province = data.province.trim().slice(0, 80) || null;
     // Sin número de matrícula no hay nada que revisar: no pasa a "pendiente".
@@ -118,6 +125,17 @@ export class AuthService {
     }
     user.vet_license_status = 'pending';
     await this.userRepository.save(user);
+    await this.auditoria.registrar(user, {
+      entidad: 'veterinario',
+      accion: 'matricula',
+      entidadId: user.id,
+      cambios: {
+        matricula: { antes: antes.matricula, despues: user.vet_license_number },
+        provincia: { antes: antes.provincia, despues: user.vet_province ?? null },
+        estado: { antes: antes.estado, despues: 'pending' },
+      },
+      detalle: 'Matrícula enviada a revisión',
+    });
     return (await this.userRepository.findOne({ where: { id: user.id } })) ?? user;
   }
 
@@ -534,7 +552,23 @@ export class AuthService {
     const imposible = await bcrypt.hash(randomBytes(32).toString('hex'), await bcrypt.genSalt());
     await this.userRepository.manager.transaction(async (tx) => {
       const id = fullUser.id;
-      await tx.query('UPDATE horses SET deleted_at = now() WHERE owner_id = $1 AND deleted_at IS NULL', [id]);
+      // La baja de sus caballos queda en la auditoría ANTES de anonimizar al
+      // usuario: así el registro dice quién fue. La libreta se conserva.
+      // Con UPDATE, `query` de TypeORM devuelve [filas, cantidad].
+      const [bajas]: [{ id: string; organization_id: string | null }[], number] = await tx.query(
+        'UPDATE horses SET deleted_at = now() WHERE owner_id = $1 AND deleted_at IS NULL RETURNING id, organization_id',
+        [id],
+      );
+      await this.auditoria.registrarVarios(fullUser, (bajas ?? []).map((h) => ({
+
+        entidad: 'caballo' as const,
+        accion: 'baja',
+        entidadId: h.id,
+        horseId: h.id,
+        organizationId: h.organization_id,
+        detalle: 'Baja por borrado de la cuenta del propietario',
+      })), tx);
+
       await tx.query('DELETE FROM horse_users WHERE user_id = $1', [id]);
       await tx.query('DELETE FROM organization_members WHERE user_id = $1', [id]);
       await tx.query("UPDATE organizations SET status = 'suspended' WHERE owner_id = $1", [id]);

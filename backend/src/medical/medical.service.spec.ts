@@ -5,7 +5,8 @@ import {
   MOTIVO_SIN_DETALLE,
 } from './medical.service';
 import { MedicalRecord } from './medical-record.entity';
-import { MedicalRecordAudit } from './medical-record-audit.entity';
+import { AuditEvent } from '../auditoria/audit-event.entity';
+import { AuditoriaService } from '../auditoria/auditoria.service';
 import type { User } from '../auth/user.entity';
 
 const caballo = {
@@ -40,6 +41,11 @@ function servicio(
       guardados.push({ entidad, valor });
       return Promise.resolve({ id: valor.id ?? 'nuevo', ...valor });
     }),
+    // La auditoría solo inserta (nunca `save`), dentro de la misma transacción.
+    insert: jest.fn((entidad: unknown, filas: Record<string, unknown>[]) => {
+      for (const valor of filas) guardados.push({ entidad, valor });
+      return Promise.resolve();
+    }),
   };
   const recordRepository = {
     findOne: jest.fn(() => Promise.resolve(rec)),
@@ -49,10 +55,10 @@ function servicio(
       transaction: jest.fn((cb: (m: typeof manager) => unknown) => cb(manager)),
     },
   };
-  const auditRepository = {
-    create: jest.fn((x: unknown) => x),
-    find: jest.fn(() => Promise.resolve([])),
-  };
+  // Fuera de una transacción, la auditoría no debería escribirse en estos casos.
+  const auditoria = new AuditoriaService({
+    manager: { insert: jest.fn(() => Promise.reject(new Error('fuera de la transacción'))) },
+  } as never);
   const horseRepository = {
     findOne: jest.fn(() => Promise.resolve({ ...caballo })),
     // assertAccesoCaballo: fila en horse_users (veterinario asignado, jinete, etc.).
@@ -64,14 +70,14 @@ function servicio(
   };
   const svc = new MedicalService(
     recordRepository as never,
-    auditRepository as never,
+    auditoria,
     horseRepository as never,
     {} as never,
     {} as never,
   );
   const auditorias = () =>
     guardados
-      .filter((g) => g.entidad === MedicalRecordAudit)
+      .filter((g) => g.entidad === AuditEvent)
       .map((g) => g.valor);
   const registros = () =>
     guardados.filter((g) => g.entidad === MedicalRecord).map((g) => g.valor);
@@ -133,10 +139,13 @@ describe('MedicalService: anulación', () => {
     expect(registros()).toHaveLength(1);
     expect(auditorias()).toEqual([
       expect.objectContaining({
-        record_id: 'r1',
+        entity_type: 'registro_sanitario',
+        entity_id: 'r1',
         horse_id: 'h1',
         action: 'anulacion',
-        user_id: 'vet',
+        actor_id: 'vet',
+        actor_role: 'veterinario',
+        detail: 'Cargada en el caballo equivocado',
         changes: expect.objectContaining({
           void_reason: {
             antes: null,
@@ -199,9 +208,12 @@ describe('MedicalService: auditoría de alta y edición', () => {
     const [a] = auditorias();
     expect(a).toMatchObject({
       action: 'alta',
-      user_id: 'vet',
-      user_name: 'Usuario vet',
+      actor_id: 'vet',
+      actor_name: 'Usuario vet',
+      // Sin solicitud HTTP en curso: lo hizo "el sistema" (en producción, ios/web).
+      platform: 'sistema',
     });
+
     expect(a.changes).toMatchObject({
       name: { antes: null, despues: 'Influenza' },
       // Vencimiento calculado solo (Influenza, 90 días).
