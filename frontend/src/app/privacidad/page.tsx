@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 // Página pública (sin login) — requerida por App Store / Google Play.
 export default function PrivacidadPage() {
   return (
-    <LegalPage title="Política de privacidad" updated="5 de diciembre de 2026">
+    <LegalPage title="Política de privacidad" updated="7 de diciembre de 2026">
       <LegalSection title="1. Quiénes somos">
         <p>
           HandicApp es una plataforma de gestión ecuestre (web y aplicación móvil) que permite
@@ -66,6 +66,7 @@ export default function PrivacidadPage() {
           <li><strong>Resend</strong> — envío de correos electrónicos (verificación, recuperación de contraseña, avisos).</li>
           <li><strong>Expo</strong> — envío de notificaciones push a la aplicación móvil.</li>
           <li><strong>Sentry</strong> — diagnóstico de errores de la aplicación.</li>
+          <li><strong>Anthropic</strong> (u <strong>OpenAI</strong>, según la configuración) — lectura de fotos de documentos sanitarios (libreta, certificados, análisis), solo cuando usás «Cargar desde foto». La imagen se envía al proveedor para leerla y la respuesta vuelve a HandicApp; no se guarda nada hasta que lo confirmás.</li>
           <li><strong>Hosting</strong> — los servidores y la base de datos de HandicApp están alojados en Argentina.</li>
         </ul>
         <p className="mt-2">
@@ -85,7 +86,7 @@ export default function PrivacidadPage() {
 
       <LegalSection title="7. Transferencias internacionales">
         <p>
-          Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry) pueden almacenar o procesar
+          Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry, Anthropic u OpenAI) pueden almacenar o procesar
           datos fuera de Argentina. En esos casos aplicamos las medidas de resguardo que exige la
           normativa vigente.
         </p>

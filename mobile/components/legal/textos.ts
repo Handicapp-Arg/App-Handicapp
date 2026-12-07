@@ -117,7 +117,7 @@ const terminos: DocLegal = {
 const privacidad: DocLegal = {
   barra: 'Privacidad',
   titulo: 'Política de privacidad',
-  actualizado: '5 de diciembre de 2026',
+  actualizado: '7 de diciembre de 2026',
   secciones: [
     {
       titulo: '1. Quiénes somos',
@@ -171,6 +171,7 @@ const privacidad: DocLegal = {
             '**Resend** — envío de correos electrónicos (verificación, recuperación de contraseña, avisos).',
             '**Expo** — envío de notificaciones push a la aplicación móvil.',
             '**Sentry** — diagnóstico de errores de la aplicación.',
+            '**Anthropic** (u **OpenAI**, según la configuración) — lectura de fotos de documentos sanitarios (libreta, certificados, análisis), solo cuando usás «Cargar desde foto». La imagen se envía al proveedor para leerla y la respuesta vuelve a HandicApp; no se guarda nada hasta que lo confirmás.',
             '**Hosting** — los servidores y la base de datos de HandicApp están alojados en Argentina.',
           ],
         },
@@ -193,7 +194,7 @@ const privacidad: DocLegal = {
     {
       titulo: '7. Transferencias internacionales',
       bloques: [
-        { p: 'Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry) pueden almacenar o procesar datos fuera de Argentina. En esos casos aplicamos las medidas de resguardo que exige la normativa vigente.' },
+        { p: 'Algunos proveedores (Cloudinary, Resend, Meta, Expo, Sentry, Anthropic u OpenAI) pueden almacenar o procesar datos fuera de Argentina. En esos casos aplicamos las medidas de resguardo que exige la normativa vigente.' },
       ],
     },
     {
