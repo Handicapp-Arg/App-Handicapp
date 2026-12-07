@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Patch, Delete, Param, Body, Query,
-  UseGuards, ValidationPipe, HttpCode, HttpStatus,
+  UseGuards, ValidationPipe, HttpCode, HttpStatus, ParseUUIDPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
@@ -8,6 +8,7 @@ import { IsEmail, IsIn, IsInt, IsOptional, IsString, Min } from 'class-validator
 import { SuperAdminService } from './superadmin.service';
 import { GetUser } from '../common/decorators/get-user.decorator';
 import { User } from '../auth/user.entity';
+import { ROLES_PLATAFORMA, type RolPlataforma } from '../common/permisos';
 
 class CreateOrgDto {
   @IsString()
@@ -47,6 +48,11 @@ class SetPlanDto {
 class SetStatusDto {
   @IsIn(['active', 'suspended', 'trial'])
   status: 'active' | 'suspended' | 'trial';
+}
+
+class SetUserRoleDto {
+  @IsIn([...ROLES_PLATAFORMA])
+  role: RolPlataforma;
 }
 
 class SetLicenseStatusDto {
@@ -95,6 +101,25 @@ export class SuperAdminController {
   @HttpCode(HttpStatus.NO_CONTENT)
   removeOrg(@GetUser() user: User, @Param('id') id: string) {
     return this.service.deleteOrganization(user, id);
+  }
+
+  @Get('users')
+  listUsers(
+    @GetUser() user: User,
+    @Query('search') search?: string,
+    @Query('role') role?: string,
+  ) {
+    return this.service.listUsers(user, { search, role });
+  }
+
+  /** Cambia el rol de plataforma. Queda en la auditoría y cierra las sesiones del usuario. */
+  @Patch('users/:id/role')
+  setUserRole(
+    @GetUser() user: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(ValidationPipe) dto: SetUserRoleDto,
+  ) {
+    return this.service.setUserRole(user, id, dto.role);
   }
 
   @Get('licenses')

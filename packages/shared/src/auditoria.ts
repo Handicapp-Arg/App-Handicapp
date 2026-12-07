@@ -13,7 +13,7 @@
 export interface EventoAuditoria {
   id: string;
   created_at: string;
-  entity_type: 'registro_sanitario' | 'caballo' | 'certificado' | 'libreta' | 'caballeriza' | 'veterinario' | string;
+  entity_type: 'registro_sanitario' | 'caballo' | 'certificado' | 'libreta' | 'caballeriza' | 'veterinario' | 'usuario' | string;
   entity_id: string | null;
   horse_id: string | null;
   action: string;
@@ -53,6 +53,7 @@ const TITULOS: Record<string, Record<string, string>> = {
   libreta: { exportacion: 'Exportó la libreta sanitaria' },
   caballeriza: { renspa: 'Cambió el RENSPA de la caballeriza' },
   veterinario: { matricula: 'Actualizó la matrícula' },
+  usuario: { rol: 'Cambió el rol del usuario' },
 };
 
 export function tituloEvento(e: Pick<EventoAuditoria, 'entity_type' | 'action'>): string {
@@ -83,6 +84,7 @@ const ETIQUETAS: Record<string, string> = {
   matricula: 'Matrícula',
   provincia: 'Provincia',
   estado: 'Estado',
+  role: 'Rol',
 };
 
 const CAMPOS_FECHA = new Set(['birth_date', 'date', 'next_due']);
