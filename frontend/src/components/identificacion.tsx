@@ -47,7 +47,7 @@ export function limpiarRenspa(valor: string): string {
  * Abre el buscador oficial de RENSPA de SENASA. Tiene captcha: no se
  * automatiza, lo resuelve la persona. Se copia el número para pegarlo allá.
  */
-export function abrirConsultaSenasa(renspa?: string | null) {
+function abrirConsultaSenasa(renspa?: string | null) {
   if (renspa && typeof navigator !== 'undefined' && navigator.clipboard) {
     navigator.clipboard.writeText(renspa).catch(() => { /* sin permiso: no importa */ });
   }

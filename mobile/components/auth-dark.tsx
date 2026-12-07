@@ -55,8 +55,6 @@ export function AuthBackground() {
     </>
   );
 }
-/** @deprecated usar `AuthBackground` (el acceso ya sigue el tema del iPhone). */
-export const AuthDarkBackground = AuthBackground;
 
 /** Ícono de la app: squircle con degradé verde e isotipo blanco al 62 %. */
 export function AppIcon({ size = 96, style }: { size?: number; style?: StyleProp<ViewStyle> }) {

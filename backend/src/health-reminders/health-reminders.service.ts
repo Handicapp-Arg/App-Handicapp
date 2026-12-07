@@ -154,4 +154,4 @@ export class HealthRemindersService {
 }
 
 /** Prefijo del tema "hace mucho que no hay registro de salud". */
-export const TEMA_SALUD = 'salud_sin_registro:';
+const TEMA_SALUD = 'salud_sin_registro:';

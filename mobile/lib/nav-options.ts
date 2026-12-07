@@ -33,16 +33,6 @@ export function stackOptions(c: ThemeColors, extra?: NativeStackNavigationOption
   };
 }
 
-/** Raíz de pestaña: header nativo con título grande. */
-export function largeTitleOptions(c: ThemeColors, title: string): NativeStackNavigationOptions {
-  return {
-    headerShown: true,
-    title,
-    headerLargeTitle: true,
-    headerLargeStyle: { backgroundColor: c.bg },
-  };
-}
-
 /**
  * Hoja nativa (UISheetPresentationController). `detents` en fracción del alto.
  * El contenido dibuja su propio encabezado (`SheetHeader`): Cancelar · título · ✓.

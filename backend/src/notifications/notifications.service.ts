@@ -23,7 +23,7 @@ export interface NotificationRow {
 }
 
 /** Cada cuántos días, como máximo, sale un push por tema y destinatario. */
-export const AVISOS_PUSH_CADA_DIAS = Math.max(
+const AVISOS_PUSH_CADA_DIAS = Math.max(
   0,
   parseInt(process.env.AVISOS_PUSH_CADA_DIAS ?? '3', 10) || 0,
 );

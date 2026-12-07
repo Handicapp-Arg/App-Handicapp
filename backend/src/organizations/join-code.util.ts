@@ -7,7 +7,7 @@ const JOIN_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
  * Genera un código alfanumérico de 6-8 caracteres en MAYÚSCULAS,
  * sin caracteres ambiguos (O, 0, I, 1).
  */
-export function generateJoinCode(length = 8): string {
+function generateJoinCode(length = 8): string {
   let code = '';
   for (let i = 0; i < length; i++) {
     code += JOIN_CODE_ALPHABET[randomInt(JOIN_CODE_ALPHABET.length)];

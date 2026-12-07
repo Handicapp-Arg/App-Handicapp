@@ -16,7 +16,7 @@ import { Avatar } from '@/components/ui/avatar';
  */
 
 /** Color del sistema por categoría (igual que en el celular). */
-export const COLOR_CATEGORIA: Record<CategoriaRutina, string> = {
+const COLOR_CATEGORIA: Record<CategoriaRutina, string> = {
   comida: 'var(--sys-orange)',
   cuidados: 'var(--sys-blue)',
   trabajo: 'var(--sys-green)',
@@ -32,7 +32,7 @@ const horaAR = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA_HORARIA });
 
 /** Anillos concéntricos: afuera comida, en el medio cuidados, adentro trabajo. */
-export function AnillosRutina({ pct, size = 150 }: { pct: Record<CategoriaRutina, number>; size?: number }) {
+function AnillosRutina({ pct, size = 150 }: { pct: Record<CategoriaRutina, number>; size?: number }) {
   const grosor = size * 0.1;
   const gap = size * 0.025;
   return (
@@ -60,7 +60,7 @@ function pctPorCategoria(porCat: Record<CategoriaRutina, { pct: number }>): Reco
 }
 
 /** Tarjeta de anillos + leyenda "Comida 3/9"; abajo, opcional, una fila de números. */
-export function TarjetaAnillos({ data, pie }: { data: SupervisionRutina; pie?: ReactNode }) {
+function TarjetaAnillos({ data, pie }: { data: SupervisionRutina; pie?: ReactNode }) {
   const porCat = Object.fromEntries(data.categorias.map((c) => [c.key, c])) as Record<CategoriaRutina, SupervisionRutina['categorias'][number]>;
   return (
     <div className="overflow-hidden rounded-[26px] bg-surface">
@@ -83,7 +83,7 @@ export function TarjetaAnillos({ data, pie }: { data: SupervisionRutina; pie?: R
 }
 
 /** Bloques por caballo y por persona. */
-export function BloquesRutina({ data }: { data: SupervisionRutina }) {
+function BloquesRutina({ data }: { data: SupervisionRutina }) {
   return (
     <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
       <GroupedList header="Por caballo">

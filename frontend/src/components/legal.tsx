@@ -44,13 +44,4 @@ export function LegalSection({ title, children }: { title: string; children: Rea
   );
 }
 
-/** Dato todavía no definido: bien visible para encontrarlo y completarlo. */
-export function Pendiente({ children }: { children: React.ReactNode }) {
-  return (
-    <mark className="rounded bg-[var(--sys-orange)]/20 px-1 font-semibold text-sys-orange-text">
-      {children}
-    </mark>
-  );
-}
-
 export const legalLink = 'font-medium text-tint underline-offset-2 hover:underline';

@@ -9,16 +9,6 @@ function SkeletonBlock({ className = '' }: { className?: string }) {
   );
 }
 
-export function SkeletonCard() {
-  return (
-    <div className="rounded-2xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] p-4 space-y-3">
-      <SkeletonBlock className="h-40 rounded-xl" />
-      <SkeletonBlock className="h-4 w-3/5" />
-      <SkeletonBlock className="h-3 w-2/5" />
-    </div>
-  );
-}
-
 export function SkeletonRow() {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-[var(--surface-card-border)] bg-[var(--surface-card)] px-4 py-3">
@@ -28,19 +18,6 @@ export function SkeletonRow() {
         <SkeletonBlock className="h-3 w-2/5" />
       </div>
       <SkeletonBlock className="h-5 w-16 rounded-full shrink-0" />
-    </div>
-  );
-}
-
-export function SkeletonText({ lines = 3 }: { lines?: number }) {
-  return (
-    <div className="space-y-2">
-      {Array.from({ length: lines }).map((_, i) => (
-        <SkeletonBlock
-          key={i}
-          className={`h-3.5 ${i === lines - 1 ? 'w-3/5' : 'w-full'}`}
-        />
-      ))}
     </div>
   );
 }
@@ -64,14 +41,5 @@ export function Spinner({ size = 'md', color = 'primary' }: { size?: 'sm' | 'md'
   };
   return (
     <div className={`animate-spin rounded-full ${sizes[size]} ${colors[color]}`} />
-  );
-}
-
-/** Loading de página completa */
-export function PageLoader() {
-  return (
-    <div className="flex justify-center py-20">
-      <Spinner size="lg" />
-    </div>
   );
 }

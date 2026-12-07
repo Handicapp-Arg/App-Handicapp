@@ -31,13 +31,6 @@ export function fechaCorta(iso: string | null | undefined): string {
   return format(d, mismoAnio(d) ? 'd MMM' : 'd MMM yyyy', { locale: es });
 }
 
-/** "14 ago 2027": siempre con año (vencimientos futuros). */
-export function fechaConAnio(iso: string | null | undefined): string {
-  const d = aFecha(iso);
-  if (!d) return '';
-  return format(d, 'd MMM yyyy', { locale: es });
-}
-
 /** Clave de agrupación por mes: "2026-09". '' si la fecha es inválida. */
 export function claveMes(iso: string | null | undefined): string {
   const d = aFecha(iso);

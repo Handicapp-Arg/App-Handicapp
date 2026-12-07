@@ -26,7 +26,7 @@ import type { EntityManager } from 'typeorm';
 export const ROLES_ORG_GESTION = ['admin', 'staff', 'encargado'] as const;
 
 /** Roles de plataforma que solo ven caballos asignados explícitamente. */
-export const ROLES_SOLO_ASIGNADOS = ['jinete', 'peon', 'veterinario'] as const;
+const ROLES_SOLO_ASIGNADOS = ['jinete', 'peon', 'veterinario'] as const;
 
 interface UsuarioAcceso {
   id: string;

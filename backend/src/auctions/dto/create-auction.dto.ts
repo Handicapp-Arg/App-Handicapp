@@ -1,6 +1,6 @@
 import {
   IsNotEmpty, IsOptional, IsUUID, IsEnum, IsString,
-  IsNumber, IsPositive, IsDateString, IsBoolean, Min, Max,
+  IsNumber, IsPositive, IsDateString, IsBoolean,
   ValidateIf,
 } from 'class-validator';
 

@@ -23,13 +23,11 @@ const TYPE_LABELS: Record<string, string> = {
 
 // Toda la lógica de la libreta (tipos que cuentan, enfermedades, semáforo)
 // vive en `health-status.ts`, espejo del módulo compartido con móvil y web.
-// Se reexporta para no romper lo que ya lo importaba desde acá.
 import {
-  healthStatusFromNextDue, resolverLibreta, sumarDias,
-  SANITARY_DISEASES, TIPOS_LIBRETA, type FilaLibreta, type HealthStatus,
+  resolverLibreta, sumarDias,
+  SANITARY_DISEASES, TIPOS_LIBRETA, type FilaLibreta,
 } from './health-status';
 import { assertAccesoCaballo } from '../common/acceso-caballo';
-export { healthStatusFromNextDue, SANITARY_DISEASES, TIPOS_LIBRETA, type HealthStatus };
 
 /** Los mismos tipos, como enum de TypeORM para las consultas `In(...)`. */
 const TIPOS_LIBRETA_ENUM = TIPOS_LIBRETA.map((t) => t as MedicalRecordType);
@@ -101,14 +99,6 @@ export class MedicalService {
       where: { horse_id: horseId },
       order: { date: 'DESC' },
     });
-  }
-
-  /** Libreta sanitaria: último registro sanitario de cada enfermedad oficial con su semáforo. */
-  async getHealthBook(horseId: string, user: User): Promise<FilaLibreta<MedicalRecord>[]> {
-    const horse = await this.horseRepository.findOne({ where: { id: horseId } });
-    if (!horse) throw new NotFoundException('Caballo no encontrado');
-    await this.assertAccess(horse, user);
-    return this.libretaDe(horseId);
   }
 
   /** La libreta con el ÚNICO criterio válido (el compartido con el listado y los clientes). */

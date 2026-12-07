@@ -6,7 +6,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Auction, AuctionStatus } from './auction.entity';
+import { Auction } from './auction.entity';
 import { AuctionBid } from './auction-bid.entity';
 import { AuctionWatch } from './auction-watch.entity';
 import { CreateAuctionDto } from './dto/create-auction.dto';

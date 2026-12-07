@@ -185,7 +185,7 @@ Regla única:
   Patrón canónico: `app/(tabs)/eventos/nuevo.tsx` y `app/(tabs)/agenda/nuevo.tsx`
   — `ScreenHeader showBack`, `ScrollView` con `automaticallyAdjustKeyboardInsets`
   + `keyboardShouldPersistTaps="handled"` + `keyboardDismissMode="interactive"`,
-  placeholders en vez de labels, `FilaSelector` + `ActionSheet` para selección,
+  placeholders en vez de labels, `ActionSheet` para selección,
   guardia `beforeRemove` si el form está sucio, y un solo CTA cuero abajo
   (`paddingBottom: insets.bottom + space[4]`). Nada de botón Cancelar: el back
   del header ya cancela. El navbar se oculta solo.

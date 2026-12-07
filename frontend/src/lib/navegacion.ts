@@ -52,13 +52,13 @@ export interface NavItem {
 const GESTION: readonly Rol[] = ['propietario', 'establecimiento', 'veterinario', 'encargado', 'admin'];
 const TODOS: readonly Rol[] = [...GESTION, 'jinete', 'peon'];
 
-export const NAV_SECCION_LABEL: Record<NavSeccion, string> = {
+const NAV_SECCION_LABEL: Record<NavSeccion, string> = {
   principal: 'Principal',
   gestion: 'Gestión',
   admin: 'Administración',
 };
 
-export const NAV_ITEMS: readonly NavItem[] = [
+const NAV_ITEMS: readonly NavItem[] = [
   /* ─── Principal ─── */
   { key: 'hoy', href: '/panel', label: 'Hoy', icon: IconHoy, roles: GESTION, seccion: 'principal', tab: true, atajo: 'g h', keywords: ['inicio', 'panel'] },
   { key: 'caballos', href: '/caballos', label: 'Caballos', icon: IconCaballo, roles: TODOS, seccion: 'principal', tab: true, atajo: 'g c' },
@@ -139,7 +139,7 @@ export function accionPrincipal(role: string | undefined): { href: string; label
 }
 
 /** Ruta que define si el ítem está activo. */
-export const rutaDeItem = (i: NavItem) => i.match ?? i.href.split('?')[0];
+const rutaDeItem = (i: NavItem) => i.match ?? i.href.split('?')[0];
 
 /**
  * El ítem activo es el de ruta MÁS específica que matchea el pathname, para que

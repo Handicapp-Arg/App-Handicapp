@@ -26,11 +26,6 @@ export function formatMoney(amount: number | null | undefined, currency: Currenc
 /** @deprecated Usar `formatMoney`. Alias de compatibilidad. */
 export const formatCurrency = formatMoney;
 
-export const CURRENCY_OPTIONS: { value: Currency; label: string }[] = [
-  { value: 'ARS', label: '$ ARS' },
-  { value: 'USD', label: 'US$ USD' },
-];
-
 /**
  * Lee un número escrito a la argentina. El teclado decimal en español pone
  * coma: con `parseFloat`, "1500,50" daba 1500 y "1.500" daba 1,5.

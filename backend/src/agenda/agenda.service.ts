@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThanOrEqual } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ServiceAppointment } from './service-appointment.entity';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
@@ -60,17 +60,6 @@ export class AgendaService {
     qb.andWhere(acceso.sql, acceso.params);
 
     return qb.getMany();
-  }
-
-  async findByHorse(horseId: string, user: User): Promise<ServiceAppointment[]> {
-    const horse = await this.horseRepository.findOne({ where: { id: horseId } });
-    if (!horse) throw new NotFoundException('Caballo no encontrado');
-    await this.assertAccess(horse, user);
-
-    return this.appointmentRepository.find({
-      where: { horse_id: horseId },
-      order: { scheduled_at: 'ASC' },
-    });
   }
 
   async create(dto: CreateAppointmentDto, user: User): Promise<ServiceAppointment> {

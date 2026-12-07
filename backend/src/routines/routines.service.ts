@@ -30,7 +30,7 @@ import {
 } from './rutina-tareas';
 
 /** Roles que tildan la rutina. El veterinario no: atiende, no cuida. */
-export const ROLES_RUTINA = [
+const ROLES_RUTINA = [
   'peon',
   'jinete',
   'encargado',
@@ -40,7 +40,7 @@ export const ROLES_RUTINA = [
 ];
 
 /** Roles que ven la supervisión del día. */
-export const ROLES_SUPERVISION = [
+const ROLES_SUPERVISION = [
   'encargado',
   'establecimiento',
   'propietario',
@@ -51,7 +51,7 @@ export const ROLES_SUPERVISION = [
 const DIAS_ATRAS_MAX = 30;
 
 /** Tema del aviso "se cargó la rutina": uno por caballo y destinatario. */
-export const TEMA_RUTINA = 'rutina:';
+const TEMA_RUTINA = 'rutina:';
 
 @Injectable()
 export class RoutinesService {
@@ -406,7 +406,7 @@ export function horaTilde(
   return t;
 }
 
-export function buildSummary(r: DailyRoutine): string {
+function buildSummary(r: DailyRoutine): string {
   const items: string[] = [];
   if (r.morning_feed || r.afternoon_feed || r.evening_feed) items.push('comió');
   if (r.water_ok) items.push('tomó agua');

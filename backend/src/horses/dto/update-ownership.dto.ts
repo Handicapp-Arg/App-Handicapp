@@ -8,7 +8,7 @@ import {
   ArrayMinSize,
 } from 'class-validator';
 
-export class OwnershipEntryDto {
+class OwnershipEntryDto {
   @IsUUID()
   user_id: string;
 

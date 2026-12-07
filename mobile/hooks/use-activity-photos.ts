@@ -11,35 +11,6 @@ export interface ActivityPhoto {
 }
 
 /**
- * Etiqueta por tipo guardado. Los valores (`alimentacion`, `entrenamiento`,
- * `descanso`, `veterinario`, `otro`) son el enum de la columna en el backend:
- * NO se tocan.
- */
-export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
-  alimentacion:  'Alimentación',
-  entrenamiento: 'Entrenamiento',
-  descanso:      'Descanso',
-  veterinario:   'Veterinario',
-  otro:          'Otro',
-};
-
-/**
- * Colores por tipo desde el theme, no hexadecimales fijos: los que había
- * (verde/amarillo/azul claros) quedaban ilegibles en modo oscuro.
- */
-export const makeActivityTypeColors = (c: {
-  successSoft: string; success: string; goldSoft: string; goldText: string;
-  infoSoft: string; info: string; dangerSoft: string; danger: string;
-  surfaceAlt: string; textMuted: string;
-}): Record<string, { color: string; bg: string }> => ({
-  alimentacion:  { color: c.success,   bg: c.successSoft },
-  entrenamiento: { color: c.goldText,  bg: c.goldSoft },
-  descanso:      { color: c.info,      bg: c.infoSoft },
-  veterinario:   { color: c.danger,    bg: c.dangerSoft },
-  otro:          { color: c.textMuted, bg: c.surfaceAlt },
-});
-
-/**
  * Chips de filtro del álbum: Todas / Trabajo / Salud / Potrero.
  *
  * Son etiquetas de cliente y agrupan valores guardados; el valor que viaja al
@@ -74,14 +45,6 @@ export function useUploadActivityPhoto(horseId: string) {
       });
       return data as ActivityPhoto;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['activity-photos', horseId] }),
-  });
-}
-
-export function useDeleteActivityPhoto(horseId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api.delete(`/horses/${horseId}/activity-photos/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['activity-photos', horseId] }),
   });
 }

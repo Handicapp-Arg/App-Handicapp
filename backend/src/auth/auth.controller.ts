@@ -18,7 +18,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '@nestjs/passport';
 import { Throttle } from '@nestjs/throttler';
-import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -166,16 +166,6 @@ export class AuthController {
   ) {
     if (user.role !== 'admin') throw new ForbiddenException();
     return this.authService.getAdminOverview(query);
-  }
-
-  @Get('admin/horses')
-  @UseGuards(AuthGuard('jwt'))
-  getAdminHorses(
-    @GetUser() user: User,
-    @Query(new ValidationPipe({ transform: true })) query: AdminQueryDto,
-  ) {
-    if (user.role !== 'admin') throw new ForbiddenException();
-    return this.authService.getAdminHorses(query);
   }
 
   @Get('admin/stats')

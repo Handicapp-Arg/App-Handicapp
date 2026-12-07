@@ -3,7 +3,7 @@ import { IsBoolean, IsEmail, IsIn, IsNotEmpty, IsOptional, IsString } from 'clas
 import { IsStrongPassword } from './password.decorator';
 
 /** Ids de tono de la paleta de avatar (debe coincidir con avatar-color en web/móvil). */
-export const AVATAR_COLOR_IDS = [
+const AVATAR_COLOR_IDS = [
   'cuero', 'terracota', 'ocre', 'oliva', 'herrumbre', 'piedra', 'vino', 'musgo',
 ] as const;
 

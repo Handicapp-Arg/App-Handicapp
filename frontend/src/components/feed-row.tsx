@@ -11,7 +11,7 @@ import { fechaCorta } from '@/components/nativo/caballo';
  * encargado ve la misma fila en los dos lugares.
  */
 
-export const FEED_KIND_META: Record<
+const FEED_KIND_META: Record<
   HoyFeedItem['kind'],
   { label: string; icon: typeof ClipboardList; color: string }
 > = {
@@ -22,7 +22,7 @@ export const FEED_KIND_META: Record<
 };
 
 /** Hora si fue hoy; día y hora si no, para que el feed no mienta al día siguiente. */
-export const formatFeedTime = (iso: string) => {
+const formatFeedTime = (iso: string) => {
   const d = new Date(iso);
   const today = new Date();
   const sameDay =

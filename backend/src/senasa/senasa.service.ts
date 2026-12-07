@@ -18,7 +18,7 @@ import { load } from 'cheerio';
  * devuelve `{ available: false }` con la URL para consulta manual. No lanza.
  */
 
-export const SENASA_SEARCH_URL =
+const SENASA_SEARCH_URL =
   'https://aps2.senasa.gov.ar/registros/faces/publico/personas/tc_veterinariospublico.jsp';
 
 /**
@@ -35,7 +35,7 @@ export interface SenasaMatch {
 /** Filas de la tabla de resultados de los dos buscadores (el `:` del id JSF va escapado). */
 const FILAS_RESULTADO = '#Form1\\:data\\:tbody_element > tr';
 
-export const SENASA_CONSTANCIA_URL =
+const SENASA_CONSTANCIA_URL =
   'https://aps2.senasa.gov.ar/registros/faces/publico/personas/tc_constanciaacreditacion.jsp';
 
 /** Una fila de la constancia de acreditación (sin mail ni datos de más). */
@@ -55,7 +55,7 @@ export type SenasaConstanciaResult =
  * User-Agent identificable: SENASA tiene que poder saber quién consulta y cómo
  * escribirnos. Antes se hacía pasar por un Chrome.
  */
-export const SENASA_USER_AGENT =
+const SENASA_USER_AGENT =
   'HandicApp/1.0 (+https://app.handicapp.com.ar; hola@intellix.com.ar)';
 
 export type SenasaCheckResult =

@@ -105,4 +105,3 @@ const styles = StyleSheet.create({
   text: { color: colors.white, fontWeight: '700', letterSpacing: 0.2 },
 });
 
-export default Avatar;

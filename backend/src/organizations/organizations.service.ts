@@ -14,7 +14,6 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { EmailService } from '../email/email.service';
-import { generateUniqueJoinCode } from './join-code.util';
 
 export interface JoinRequestResponse {
   id: string;
