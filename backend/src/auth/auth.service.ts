@@ -136,7 +136,7 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto): Promise<{ accessToken: string }> {
-    const { invitation_token, ...data } = dto;
+    const { invitation_token, org_type, ...data } = dto;
 
     // Si viene un token de invitación, la validamos y el rol de plataforma se
     // deriva del role_in_org de la invitación (ignorando el rol del DTO).
@@ -221,10 +221,10 @@ export class AuthService {
           return rows.length > 0;
         });
         await this.userRepository.query(
-          `INSERT INTO organizations (id, name, owner_id, plan, horse_limit, status, join_code, created_at, updated_at)
-           VALUES (gen_random_uuid(), $1, $2, 'free', 3, 'active', $3, NOW(), NOW())
+          `INSERT INTO organizations (id, name, owner_id, plan, horse_limit, status, join_code, org_type, created_at, updated_at)
+           VALUES (gen_random_uuid(), $1, $2, 'free', 3, 'active', $3, $4, NOW(), NOW())
            RETURNING id`,
-          [savedUser.name, savedUser.id, joinCode],
+          [savedUser.name, savedUser.id, joinCode, org_type === 'haras' ? 'haras' : 'caballeriza'],
         );
         const org: { id: string }[] = await this.userRepository.query(
           `SELECT id FROM organizations WHERE owner_id = $1 LIMIT 1`,

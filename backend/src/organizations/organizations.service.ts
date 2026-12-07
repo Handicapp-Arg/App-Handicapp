@@ -70,10 +70,16 @@ export class OrganizationsService {
   }
 
   /** El guard ya verificó que quien llama es admin de la organización. */
-  async updateOrganization(id: string, dto: { renspa?: string | null }): Promise<Organization> {
+  async updateOrganization(
+    id: string,
+    dto: { renspa?: string | null; org_type?: 'caballeriza' | 'haras' },
+  ): Promise<Organization> {
     const org = await this.orgRepo.findOne({ where: { id } });
     if (!org) throw new NotFoundException('Organización no encontrada');
     if (dto.renspa !== undefined) org.renspa = dto.renspa || null;
+    // Pasar a haras (o volver) no borra nada: los datos reproductivos quedan
+    // y vuelven a verse si se vuelve a marcar como haras.
+    if (dto.org_type !== undefined) org.org_type = dto.org_type;
     return this.orgRepo.save(org);
   }
 
