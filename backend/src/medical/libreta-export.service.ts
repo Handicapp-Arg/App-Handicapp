@@ -96,9 +96,12 @@ export class LibretaExportService {
       this.records.find({ where: { horse_id: In(ids) }, order: { date: 'DESC' } }),
       this.horseUsers.find({ where: { horse_id: In(ids), role: 'owner' }, relations: ['user'] }),
       orgIds.length
-        ? (this.horses.query(`SELECT id, name, renspa FROM organizations WHERE id = ANY($1)`, [orgIds]) as Promise<
-            { id: string; name: string; renspa: string | null }[]
-          >)
+        ? (this.horses.query(
+            `SELECT o.id, o.name, o.renspa, u.cuit AS titular_cuit
+               FROM organizations o LEFT JOIN users u ON u.id = o.owner_id
+              WHERE o.id = ANY($1)`,
+            [orgIds],
+          ) as Promise<{ id: string; name: string; renspa: string | null; titular_cuit: string | null }[]>)
         : Promise.resolve([]),
     ]);
     const altas = await this.auditoria.altasDe('registro_sanitario', registros.map((r) => r.id));

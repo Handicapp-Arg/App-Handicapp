@@ -328,11 +328,23 @@ export class AuthService {
       }
     }
 
+    const cuitAntes = user.cuit ?? null;
     Object.assign(user, cambios);
     await this.userRepository.save(user);
     // Releer fresco: tras save() el entity en memoria puede quedar sin algunas
     // columnas (name/email), lo que rompía la respuesta de PATCH /profile.
-    return (await this.userRepository.findOne({ where: { id: user.id } })) ?? user;
+    const fresco = (await this.userRepository.findOne({ where: { id: user.id } })) ?? user;
+    // El CUIT del veterinario es parte de lo que firma: el cambio queda auditado
+    // (con la foto fresca: nombre y matrícula completos).
+    if (cambios.cuit !== undefined && (cambios.cuit ?? null) !== cuitAntes && fresco.role === 'veterinario') {
+      await this.auditoria.registrar(fresco, {
+        entidad: 'veterinario',
+        accion: 'cuit',
+        entidadId: fresco.id,
+        cambios: { cuit: { antes: cuitAntes, despues: cambios.cuit ?? null } },
+      });
+    }
+    return fresco;
   }
 
   async getDirectorio(search?: string): Promise<{ id: string; name: string; avatar_color: string | null; horse_count: number }[]> {
@@ -586,7 +598,7 @@ export class AuthService {
            avatar_url = NULL, avatar_public_id = NULL, avatar_color = NULL,
            cover_url = NULL, cover_public_id = NULL,
            vet_license_number = NULL, vet_province = NULL, vet_license_url = NULL,
-           vet_license_public_id = NULL, vet_license_status = 'none'
+           vet_license_public_id = NULL, vet_license_status = 'none', cuit = NULL
          WHERE id = $1`,
         [id, `eliminada-${id}@handicapp.invalid`, imposible],
       );

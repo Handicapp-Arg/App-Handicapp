@@ -119,6 +119,7 @@ export class AuthController {
       vet_province: user.vet_province ?? null,
       vet_license_url: user.vet_license_url ?? null,
       vet_license_status: user.vet_license_status ?? 'none',
+      cuit: user.cuit ?? null,
       permissions: perms.map((p) => `${p.resource}:${p.action}`),
     };
   }

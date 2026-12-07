@@ -26,7 +26,7 @@ const TYPE_LABELS: Record<string, string> = {
 // vive en `health-status.ts`, espejo del módulo compartido con móvil y web.
 import {
   resolverLibreta, sumarDias, hoyISO,
-  SANITARY_DISEASES, TIPOS_LIBRETA, type FilaLibreta,
+  SANITARY_DISEASES, TIPOS_LIBRETA, TIPOS_CONSULTA_LIBRETA, type FilaLibreta,
 } from './health-status';
 import { assertAccesoCaballo } from '../common/acceso-caballo';
 
@@ -34,7 +34,11 @@ import { assertAccesoCaballo } from '../common/acceso-caballo';
 const TIPOS_LIBRETA_ENUM = TIPOS_LIBRETA.map((t) => t as MedicalRecordType);
 
 /** Campos del registro que se auditan en cada alta y edición. */
-const CAMPOS_AUDITADOS = ['type', 'name', 'date', 'next_due', 'brand', 'batch', 'notes'] as const;
+const ETIQUETA_RESULTADO: Record<string, string> = { negativo: 'Negativo', positivo: 'Positivo', pendiente: 'Pendiente' };
+
+const CAMPOS_AUDITADOS = [
+  'type', 'name', 'date', 'next_due', 'brand', 'batch', 'result', 'laboratory', 'protocol_number', 'notes',
+] as const;
 
 /** Una entrada del historial de un registro (`GET .../:recordId/auditoria`). */
 export interface HistorialRegistro {
@@ -119,7 +123,7 @@ export class MedicalService {
   /** La libreta con el ÚNICO criterio válido (el compartido con el listado y los clientes). */
   private async libretaDe(horseId: string): Promise<FilaLibreta<MedicalRecord>[]> {
     const records = await this.recordRepository.find({
-      where: { horse_id: horseId, type: In(TIPOS_LIBRETA_ENUM), voided_at: IsNull() },
+      where: { horse_id: horseId, type: In(TIPOS_CONSULTA_LIBRETA.map((t) => t as MedicalRecordType)), voided_at: IsNull() },
       order: { date: 'DESC' },
     });
     return resolverLibreta(records);
@@ -138,6 +142,9 @@ export class MedicalService {
       next_due: dto.next_due ?? vencimientoAutomatico(dto.type, dto.name, dto.date),
       brand: dto.brand ?? null,
       batch: dto.batch ?? null,
+      result: dto.result ?? null,
+      laboratory: dto.laboratory ?? null,
+      protocol_number: dto.protocol_number ?? null,
       notes: dto.notes ?? null,
       recorded_by: user.id,
     });
@@ -334,7 +341,13 @@ export class MedicalService {
       doc.subtitulo(g.label);
       for (const rec of g.items) {
         doc.registro(rec.name, fechaPdf(rec.date), rec.next_due ? `Próxima: ${fechaPdf(rec.next_due)}` : null);
-        const extra = [rec.brand && `Marca: ${rec.brand}`, rec.batch && `Lote: ${rec.batch}`].filter(Boolean).join(' · ');
+        const extra = [
+          rec.result && `Resultado: ${ETIQUETA_RESULTADO[rec.result] ?? rec.result}`,
+          rec.laboratory && `Laboratorio: ${rec.laboratory}`,
+          rec.protocol_number && `Protocolo: ${rec.protocol_number}`,
+          rec.brand && `Marca: ${rec.brand}`,
+          rec.batch && `Lote: ${rec.batch}`,
+        ].filter(Boolean).join(' · ');
         if (extra) doc.detalle(extra);
         doc.detalle(quienCargo(rec.recorder));
         if (rec.notes) doc.detalle(rec.notes);

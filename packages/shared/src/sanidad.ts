@@ -22,6 +22,22 @@
  */
 export const TIPOS_LIBRETA = ['sanidad', 'vacuna', 'desparasitacion'] as const;
 
+/**
+ * El AIE (Coggins) es un análisis, no una vacuna: un `analisis` con resultado
+ * informado (negativo o positivo) también cumple su fila. Sin resultado (los
+ * cargados antes de v1.1) no cuenta, como siempre.
+ */
+export const ENFERMEDADES_POR_ANALISIS: readonly string[] = ['aie'];
+
+/** Tipos que hay que traer de la base para calcular la libreta. */
+export const TIPOS_CONSULTA_LIBRETA = [...TIPOS_LIBRETA, 'analisis'] as const;
+
+function cuentaPara(r: RegistroLibreta, enfermedad: EnfermedadLibreta): boolean {
+  if (!enfermedad.match.test(r.name)) return false;
+  if (r.type !== 'analisis') return true;
+  return ENFERMEDADES_POR_ANALISIS.includes(enfermedad.key) && (r.result === 'negativo' || r.result === 'positivo');
+}
+
 export interface EnfermedadLibreta {
   key: string;
   name: string;
@@ -142,6 +158,11 @@ export interface RegistroLibreta {
    * anulado no cumple ninguna enfermedad ni cuenta para vencimientos.
    */
   voided_at?: string | Date | null;
+  /**
+   * Resultado de un análisis. `positivo`: la enfermedad queda en rojo aunque
+   * no haya vencido. `pendiente`: no certifica nada todavía, vale el anterior.
+   */
+  result?: string | null;
 }
 
 /**
@@ -179,15 +200,20 @@ export function resolverLibreta<R extends RegistroLibreta>(
 ): FilaLibreta<R>[] {
   const tipos: readonly string[] = TIPOS_LIBRETA;
   const candidatos = (registros ?? [])
-    .filter((r) => tipos.includes(r.type) && !r.voided_at)
+    .filter((r) => (tipos.includes(r.type) || r.type === 'analisis') && !r.voided_at && r.result !== 'pendiente')
     // Copia ordenada por fecha DESC: no se confía en el orden con que llegan.
     .sort((a, b) => (soloDia(b.date) ?? '').localeCompare(soloDia(a.date) ?? ''));
 
   return SANITARY_DISEASES.map((enfermedad) => {
-    const last = candidatos.find((r) => enfermedad.match.test(r.name)) ?? null;
+    const last = candidatos.find((r) => cuentaPara(r, enfermedad)) ?? null;
     const next_due = last ? vencimientoDe(last, enfermedad) : null;
     // Con registro pero sin fecha legible: rojo, nunca "sin datos".
-    const status: HealthStatus = !last ? 'sin_datos' : !next_due ? 'rojo' : healthStatusFromNextDue(next_due, hoy);
+    // Un análisis positivo (AIE…) es rojo siempre: no es un vencimiento.
+    const status: HealthStatus = !last
+      ? 'sin_datos'
+      : !next_due || last.result === 'positivo'
+        ? 'rojo'
+        : healthStatusFromNextDue(next_due, hoy);
     return { key: enfermedad.key, name: enfermedad.name, validityDays: enfermedad.validityDays, last, next_due, status };
   });
 }
