@@ -30,6 +30,7 @@ import { haptic } from '../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { usePieConBarra } from '../../lib/barra';
 import { Section, Row, Card, IconTile, Segmented, ios, ui } from '../../components/ui';
+import { SoloParaRol } from '../../components/SoloParaRol';
 
 /** Color del estado (texto chico debajo del monto). Sale del theme. */
 const tintaEstado = (status: Bill['status'], c: ThemeColors) =>
@@ -97,7 +98,7 @@ function FilaFactura({
   );
 }
 
-export default function FacturacionScreen() {
+function FacturacionScreenPantalla() {
   const { user } = useAuth();
   const router = useRouter();
   const pie = usePieConBarra();
@@ -360,3 +361,7 @@ const s = StyleSheet.create({
     paddingLeft: 20, paddingRight: ui.inset, marginTop: 28, marginBottom: 6, gap: 12,
   },
 });
+
+export default function FacturacionScreen() {
+  return <SoloParaRol seccion="facturacion"><FacturacionScreenPantalla /></SoloParaRol>;
+}

@@ -14,6 +14,7 @@ import { fechaHumana } from '../../lib/fechas';
 import { useTheme } from '../../lib/theme';
 import { usePieConBarra } from '../../lib/barra';
 import { Section, Row, IconTile, Pill, Separator, ios, ui } from '../../components/ui';
+import { SoloParaRol } from '../../components/SoloParaRol';
 
 /** Fecha corta "3 sep" (sin el día de la semana ni "Hoy"). */
 const fechaCorta = (iso: string | null | undefined) => {
@@ -81,7 +82,7 @@ function Pendiente({ ct, esPropietario, onPress }: { ct: Contract; esPropietario
   );
 }
 
-export default function ContratosScreen() {
+function ContratosScreenPantalla() {
   const router = useRouter();
   const pie = usePieConBarra();
   const { user } = useAuth();
@@ -201,3 +202,7 @@ const st = StyleSheet.create({
   puntoCentro: { width: 8, height: 8, borderRadius: 4 },
   linea: { position: 'absolute', top: 34, width: 2, height: 18, borderRadius: 1 },
 });
+
+export default function ContratosScreen() {
+  return <SoloParaRol seccion="contratos"><ContratosScreenPantalla /></SoloParaRol>;
+}

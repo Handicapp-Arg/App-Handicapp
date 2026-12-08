@@ -41,19 +41,24 @@ export class HealthRemindersService {
     const hoy = diaEnZona(new Date());
     const cutoffISO = sumarDiasISO(hoy, -REMINDER_DAYS);
 
-    // Caballos cuyo último evento de salud fue hace más de REMINDER_DAYS días
-    // o que nunca tuvieron uno. `::text` devuelve la fecha pelada (YYYY-MM-DD):
+    // Caballos cuyo último registro de salud fue hace más de REMINDER_DAYS días
+    // o que nunca tuvieron uno. Cuenta tanto los eventos de salud como la
+    // libreta sanitaria (medical_records): un caballo con la AIE cargada no
+    // "nunca tuvo un registro". `::text` devuelve la fecha pelada (YYYY-MM-DD):
     // sin eso el driver la convierte en Date con zona y la cuenta se corre.
     const horses: { id: string; name: string; owner_id: string; organization_id: string | null; last_salud: string | null }[] =
       await this.horseRepository.query(
-        `SELECT h.id, h.name, h.owner_id, h.organization_id,
-                (MAX(e.date) FILTER (WHERE e.type = 'salud' AND e.deleted_at IS NULL))::text AS last_salud
-         FROM horses h
-         LEFT JOIN events e ON e.horse_id = h.id
-         WHERE h.deleted_at IS NULL
-         GROUP BY h.id, h.name, h.owner_id, h.organization_id
-         HAVING MAX(e.date) FILTER (WHERE e.type = 'salud' AND e.deleted_at IS NULL) < $1
-             OR MAX(e.date) FILTER (WHERE e.type = 'salud' AND e.deleted_at IS NULL) IS NULL`,
+        `SELECT * FROM (
+           SELECT h.id, h.name, h.owner_id, h.organization_id,
+                  GREATEST(
+                    (SELECT MAX(e.date) FROM events e
+                      WHERE e.horse_id = h.id AND e.type = 'salud' AND e.deleted_at IS NULL),
+                    (SELECT MAX(m.date) FROM medical_records m WHERE m.horse_id = h.id)
+                  )::text AS last_salud
+           FROM horses h
+           WHERE h.deleted_at IS NULL
+         ) t
+         WHERE t.last_salud IS NULL OR t.last_salud < $1`,
         [cutoffISO],
       );
 

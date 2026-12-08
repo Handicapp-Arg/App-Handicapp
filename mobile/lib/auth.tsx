@@ -40,18 +40,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const fetchUser = useCallback(async () => {
     const token = await getToken();
     if (!token) { setLoading(false); return; }
-    try {
-      const { data } = await api.get('/auth/me');
-      setUser(data);
-      // Registrar push token en background al cargar el usuario
-      registerForPushNotifications()
-        .then((pushToken) => { if (pushToken) savePushToken(pushToken); })
-        .catch(() => {});
-    } catch {
-      await clearToken();
-    } finally {
-      setLoading(false);
+    // Solo una sesión rechazada (401/403) cierra la sesión. Un 429, un 5xx o
+    // un corte de red (mala señal en el campo) se reintentan.
+    for (let intento = 0; ; intento++) {
+      try {
+        const { data } = await api.get('/auth/me');
+        setUser(data);
+        // Registrar push token en background al cargar el usuario
+        registerForPushNotifications()
+          .then((pushToken) => { if (pushToken) savePushToken(pushToken); })
+          .catch(() => {});
+        break;
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) { await clearToken(); break; }
+        if (intento >= 3) break;
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** intento));
+      }
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => { fetchUser(); }, [fetchUser]);

@@ -166,3 +166,15 @@ export function itemActivo(items: readonly NavItem[], pathname: string): NavItem
 export function rutaDeInicio(role: string | undefined): string {
   return role === 'jinete' || role === 'peon' ? '/caballos' : '/panel';
 }
+
+/**
+ * Guardia de ruta para el modo de campo: jinete y peón no entran por URL a
+ * secciones que el menú no les muestra (facturación, reportes, reproducción…).
+ * Organización queda abierta: por ahí se suman a una caballeriza con el código.
+ */
+export function rutaVedada(pathname: string, role: string | undefined): boolean {
+  if (role !== 'jinete' && role !== 'peon') return false;
+  const item = itemActivo(NAV_ITEMS, pathname);
+  if (!item || item.key === 'caballeriza') return false;
+  return !item.roles.includes(role);
+}

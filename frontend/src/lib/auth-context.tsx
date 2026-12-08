@@ -44,15 +44,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
       return null;
     }
-    try {
-      const { data } = await api.get('/auth/me');
-      setUser(data);
-      return data;
-    } catch {
-      localStorage.removeItem('token');
-      return null;
-    } finally {
-      setLoading(false);
+    // Solo una sesión rechazada (401/403) cierra la sesión. Un 429, un 5xx o
+    // un corte de red se reintentan: no tienen que mandar al usuario al login.
+    for (let intento = 0; ; intento++) {
+      try {
+        const { data } = await api.get('/auth/me');
+        setUser(data);
+        setLoading(false);
+        return data;
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403 || intento >= 3) {
+          if (status === 401 || status === 403) localStorage.removeItem('token');
+          setLoading(false);
+          return null;
+        }
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** intento));
+      }
     }
   }, []);
 

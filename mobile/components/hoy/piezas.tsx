@@ -319,8 +319,11 @@ export function IconoCirculo({ bg, children }: { bg: string; children: ReactNode
   );
 }
 
+/** Monto de la tarjeta de Gasto: entero hasta $999.999; desde el millón, "$1,49 M" para que entre. */
 export function montoCorto(n: number | null | undefined): string {
-  return formatMoney(n ?? 0, 'ARS');
+  const v = n ?? 0;
+  if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(2).replace('.', ',')} M`;
+  return formatMoney(v, 'ARS');
 }
 
 /* ───────────────────────── Agenda ───────────────────────── */

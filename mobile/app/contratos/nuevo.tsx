@@ -9,6 +9,7 @@ import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/Toast';
 import { Section, Row, Button, IconTile, ios, ui } from '../../components/ui';
+import { SoloParaRol } from '../../components/SoloParaRol';
 
 const DEFAULT_BODY = `CONTRATO DE PENSIÓN EQUINA
 
@@ -22,7 +23,7 @@ Entre el establecimiento y el propietario, se acuerda:
 
 Firmado digitalmente en HandicApp.`;
 
-export default function NuevoContratoScreen() {
+function NuevoContratoScreenPantalla() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -173,3 +174,7 @@ const st = StyleSheet.create({
   campo: { flex: 1, minHeight: ui.rowMin, paddingHorizontal: 16 },
   cuerpo: { minHeight: 240, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13, textAlignVertical: 'top' },
 });
+
+export default function NuevoContratoScreen() {
+  return <SoloParaRol seccion="contratos"><NuevoContratoScreenPantalla /></SoloParaRol>;
+}

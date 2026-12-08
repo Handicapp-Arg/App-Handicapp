@@ -17,6 +17,7 @@ import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/Toast';
 import { Section, Row, Button, IconTile, ios, ui } from '../../components/ui';
+import { SoloParaRol } from '../../components/SoloParaRol';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -165,7 +166,7 @@ function AddItemSheet({ visible, onClose, onAdd }: {
   );
 }
 
-export default function NuevaFacturaScreen() {
+function NuevaFacturaScreenPantalla() {
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -368,3 +369,7 @@ const st = StyleSheet.create({
   footer: { paddingHorizontal: ui.inset, paddingTop: 10, gap: 10 },
   totalFila: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 4 },
 });
+
+export default function NuevaFacturaScreen() {
+  return <SoloParaRol seccion="facturacion"><NuevaFacturaScreenPantalla /></SoloParaRol>;
+}

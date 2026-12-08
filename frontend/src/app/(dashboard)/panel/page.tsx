@@ -93,7 +93,7 @@ function Numeros({ dashboard }: { dashboard: DashboardData | undefined }) {
         {dashboard.role === 'propietario' ? (
           <>
             <p className="text-[15px] font-semibold text-label-2">Gasto · {mes}</p>
-            <p className="big-number mt-2 truncate text-label">{formatMoney(dashboard.monthly_spend)}</p>
+            <p className={`big-number mt-2 truncate text-label ${formatMoney(dashboard.monthly_spend).length > 8 ? 'max-sm:text-[22px] max-sm:leading-[38px]' : ''}`}>{formatMoney(dashboard.monthly_spend)}</p>
             <p className="mt-1.5 text-[13px] text-label-2">{dashboard.monthly_spend ? 'Este mes' : 'Sin gastos este mes'}</p>
           </>
         ) : dashboard.role === 'establecimiento' ? (
@@ -206,7 +206,7 @@ export default function PanelPage() {
         {/* El encargado abre la app para saber qué pasó en la caballeriza: su bloque va primero. */}
         {esEncargado && hoy.bloque && <BloqueDelRol bloque={hoy.bloque} />}
 
-        <div className="grid gap-7 lg:grid-cols-2 lg:items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-2 lg:items-start">
           <Atencion data={hoy.atencion} titulo={esVet ? 'Vencido o por vencer' : 'Requiere atención'} />
           {/* lg:pt-7: arranca a la altura de la lista, no de su encabezado */}
           <div className="space-y-3 lg:pt-7">

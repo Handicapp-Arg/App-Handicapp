@@ -12,6 +12,7 @@ import { Section, Row, IconTile, Toggle } from '../../components/ui';
 import {
   useNotificationSettings, useUpdateNotificationSettings, useEventTypes,
 } from '../../hooks/use-notification-settings';
+import { SoloParaRol } from '../../components/SoloParaRol';
 
 const ROLE_LABELS: Record<string, string> = {
   admin:         'Administrador',
@@ -24,7 +25,7 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 
-export default function RolNotificacionesScreen() {
+function RolNotificacionesScreenPantalla() {
   const rawRole = useLocalSearchParams<{ rol: string }>().rol;
   const role = Array.isArray(rawRole) ? rawRole[0] : rawRole;
   const pie = usePieConBarra();
@@ -106,4 +107,8 @@ export default function RolNotificacionesScreen() {
       </ScrollView>
     </>
   );
+}
+
+export default function RolNotificacionesScreen() {
+  return <SoloParaRol roles={['admin']}><RolNotificacionesScreenPantalla /></SoloParaRol>;
 }

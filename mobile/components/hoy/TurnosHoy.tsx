@@ -49,7 +49,7 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
               subtitleStyle={ios.footnote}
               left={(
                 <View style={st.izq}>
-                  <Text style={[ios.headline, st.hora, { color: c.text }]}>{hora(t.scheduled_at)}</Text>
+                  <Text style={[ios.headline, st.hora, { color: c.text }]} numberOfLines={1}>{hora(t.scheduled_at)}</Text>
                   <View style={[st.barra, { backgroundColor: color }]} />
                 </View>
               )}
@@ -67,6 +67,6 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
 
 const st = StyleSheet.create({
   izq: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hora: { width: 46, fontVariant: ['tabular-nums'] },
+  hora: { minWidth: 52, fontVariant: ['tabular-nums'] },
   barra: { width: 3, height: 34, borderRadius: 2 },
 });

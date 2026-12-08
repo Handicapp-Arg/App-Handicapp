@@ -52,7 +52,11 @@ export class OrganizationsService {
       where: { user_id: user.id },
       relations: ['organization'],
     });
-    return memberships.map((m) => m.organization).filter(Boolean);
+    const orgs = memberships.map((m) => m.organization).filter(Boolean);
+    // El dueño siempre ve su organización, aunque le falte la fila de miembro.
+    const propias = await this.orgRepo.find({ where: { owner_id: user.id } });
+    for (const o of propias) if (!orgs.some((x) => x.id === o.id)) orgs.push(o);
+    return orgs;
   }
 
   async getOrgById(id: string, user: User): Promise<Organization & { members: OrganizationMember[]; horse_count: number }> {

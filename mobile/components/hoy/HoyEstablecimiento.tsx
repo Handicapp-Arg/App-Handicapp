@@ -36,7 +36,8 @@ export function HoyEstablecimiento({ data }: { data: Hoy }) {
   const resumen = useResumenRutinas(horses);
 
   const sup = data.bloque?.tipo === 'supervision' ? data.bloque : null;
-  const alertas = data.atencion.filas.length + data.atencion.mas;
+  // La fila "Vacunas sin cargar" también es algo para atender: si se lista, cuenta.
+  const alertas = data.atencion.filas.length + data.atencion.mas + (data.atencion.sin_cargar_caballos > 0 ? 1 : 0);
   const filas = filasAtencion({ atencion: data.atencion, router, c });
   const turnos = data.agenda_hoy;
   const proximo = turnos.find((t) => !t.completed);
