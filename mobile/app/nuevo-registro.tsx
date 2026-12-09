@@ -7,7 +7,6 @@ import { SheetHeader, Section, Row, IconTile } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { Routes } from '../lib/routes';
-import { useScrollHoja } from '../hooks/use-scroll-hoja';
 
 /**
  * Lo que abre el "+" para quien carga reproducción (haras o veterinario de
@@ -15,7 +14,6 @@ import { useScrollHoja } from '../hooks/use-scroll-hoja';
  * elegir, esta hoja se reemplaza por la del alta.
  */
 export default function NuevoRegistroSheet() {
-  const scrollHoja = useScrollHoja();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
@@ -30,7 +28,7 @@ export default function NuevoRegistroSheet() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SheetHeader title="Agregar" onCancel={() => router.back()} />
-      <ScrollView {...scrollHoja} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
         <Section style={{ marginTop: 8 }} separatorIndent={58}>
           {esVet ? (
             <Row title="Evento sanitario" subtitle="Vacuna, análisis, tratamiento" left={tile(ShieldCheck, c.sys.pink)} chevron onPress={() => ir('/certificar')} />

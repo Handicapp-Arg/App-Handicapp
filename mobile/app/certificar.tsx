@@ -19,7 +19,6 @@ import { todayISO } from '../hooks/use-routines';
 import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { useScrollHoja } from '../hooks/use-scroll-hoja';
 
 /**
  * Hoja "Certificar / cargar evento sanitario" del veterinario (el "+" de su
@@ -42,7 +41,6 @@ const tileTipo = (t: string, c: ThemeColors): { color: string; Icon: LucideIcon 
 };
 
 function CertificarPantalla() {
-  const scrollHoja = useScrollHoja();
   const params = useLocalSearchParams<{ horse_id?: string; type?: string; name?: string }>();
   const horseParam = Array.isArray(params.horse_id) ? params.horse_id[0] : params.horse_id;
   const initialType = (MEDICAL_TYPES as readonly string[]).includes(params.type ?? '')
@@ -114,7 +112,7 @@ function CertificarPantalla() {
         saving={addMedical.isPending}
       />
       <ScrollView
-        {...scrollHoja}
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets

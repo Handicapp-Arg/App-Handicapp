@@ -23,7 +23,6 @@ import { mensajeLimitePlan } from '../../../lib/tienda';
 import { useTheme } from '../../../lib/theme';
 import { SheetHeader, Section, ios } from '../../../components/ui';
 import { CampoTexto, CampoElegir, SegmentoOpcional } from '../../../components/caballo/Campos';
-import { useScrollHoja } from '../../../hooks/use-scroll-hoja';
 
 const FOTO = 116;
 
@@ -33,7 +32,6 @@ const FOTO = 116;
  * en los dos casos dibuja su propio encabezado de hoja (Cancelar · título · ✓).
  */
 export default function NuevoCaballoScreen() {
-  const scrollHoja = useScrollHoja();
   const router = useRouter();
   const navigation = useNavigation();
   const { c } = useTheme();
@@ -196,7 +194,7 @@ export default function NuevoCaballoScreen() {
         saving={isBusy}
       />
       <ScrollView
-        {...scrollHoja}
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets

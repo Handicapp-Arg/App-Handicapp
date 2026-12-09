@@ -20,7 +20,6 @@ import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
 import { Routes, nav } from '../lib/routes';
 import type { ResultadoParto } from '../../packages/shared/src';
-import { useScrollHoja } from '../hooks/use-scroll-hoja';
 
 const RESULTADOS: { value: ResultadoParto; label: string }[] = [
   { value: 'vivo', label: 'Vivo' },
@@ -38,7 +37,6 @@ export default function PartoNuevoSheet() {
  * con madre y padre en el pedigrí: la hoja lo muestra y ofrece abrirlo.
  */
 function Hoja() {
-  const scrollHoja = useScrollHoja();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ servicio_id?: string }>();
@@ -134,7 +132,7 @@ function Hoja() {
         <EmptyState icon={Baby} title="Sin yeguas preñadas" message="El parto se carga sobre un servicio con la preñez confirmada." />
       ) : (
         <ScrollView
-          {...scrollHoja}
+          contentInsetAdjustmentBehavior="never"
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"

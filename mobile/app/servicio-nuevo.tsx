@@ -17,7 +17,6 @@ import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
 import { TIPO_SERVICIO_TEXTO, type TipoServicio } from '../../packages/shared/src';
-import { useScrollHoja } from '../hooks/use-scroll-hoja';
 
 const TIPOS = Object.keys(TIPO_SERVICIO_TEXTO) as TipoServicio[];
 const AFUERA = '__afuera__';
@@ -32,7 +31,6 @@ export default function ServicioNuevoSheet() {
  * por nombre y notas. Al guardar, el backend agenda los controles sugeridos.
  */
 function Hoja() {
-  const scrollHoja = useScrollHoja();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mare_id?: string }>();
@@ -117,7 +115,7 @@ function Hoja() {
         <EmptyState icon={Sprout} title="Sin yeguas en el plantel" message="Agregá yeguas madre al plantel para registrar servicios." />
       ) : (
         <ScrollView
-          {...scrollHoja}
+          contentInsetAdjustmentBehavior="never"
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
