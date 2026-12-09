@@ -119,7 +119,7 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
         } else {
           const { status: st } = await ImagePicker.requestMediaLibraryPermissionsAsync();
           if (st !== 'granted') { toast.error('Necesitamos acceso a la galería.'); return; }
-          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.85 });
+          const r = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible, mediaTypes: ['images'], allowsEditing: true, quality: 0.85 });
           if (r.canceled || !r.assets[0]) return;
           await uploadImage.mutateAsync({ id: horse.id, uri: r.assets[0].uri });
         }

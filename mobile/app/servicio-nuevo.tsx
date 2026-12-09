@@ -12,7 +12,8 @@ import { useToast } from '../components/Toast';
 import { CampoElegir, CampoTexto } from '../components/caballo/Campos';
 import { PuertaReproduccion } from '../components/reproduccion/Puerta';
 import { ErrorForm, aDate, hoyISO, mensajeError, useGuardiaDescartar } from '../components/reproduccion/formulario';
-import { useCrearServicio, usePlantel } from '../hooks/use-reproduccion';
+import { useAgregarAlPlantel, useCrearServicio, usePlantel } from '../hooks/use-reproduccion';
+import { useHorses } from '../hooks/use-horses';
 import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
@@ -26,8 +27,10 @@ export default function ServicioNuevoSheet() {
 }
 
 /**
- * Hoja "Nuevo servicio": yegua del plantel, padrillo del plantel o "de
- * afuera" por nombre, fecha, tipo, receptora (solo transferencia), veterinario
+ * Hoja "Nuevo servicio": yegua y padrillo del plantel o de los caballos del
+ * haras que todavía no están en él (al guardar se suman solos: así se le da
+ * servicio a una yegua recién llegada sin pasar antes por el plantel), o
+ * padrillo "de afuera" por nombre, fecha, tipo, receptora (solo transferencia), veterinario
  * por nombre y notas. Al guardar, el backend agenda los controles sugeridos.
  */
 function Hoja() {
@@ -39,6 +42,8 @@ function Hoja() {
   const toast = useToast();
   const { data: plantel, isLoading } = usePlantel();
   const crear = useCrearServicio();
+  const agregar = useAgregarAlPlantel();
+  const { data: caballos } = useHorses();
   const esVet = user?.role === 'veterinario';
 
   const [mareId, setMareId] = useState(typeof params.mare_id === 'string' ? params.mare_id : '');
@@ -52,29 +57,58 @@ function Hoja() {
   const [hoja, setHoja] = useState<'yegua' | 'padrillo' | 'tipo' | 'receptora' | null>(null);
   const [error, setError] = useState('');
 
-  const yeguas = plantel?.yeguas ?? [];
-  const padrillos = plantel?.padrillos ?? [];
   const receptoras = plantel?.receptoras ?? [];
+  // Quien administra el haras puede sumar al plantel; el veterinario, no.
+  const gestiona = !!plantel?.nivel?.gestiona;
+  const enPlantel = useMemo(() => new Set([
+    ...(plantel?.yeguas ?? []), ...(plantel?.padrillos ?? []), ...(plantel?.receptoras ?? []),
+  ].map((p) => p.horse.id)), [plantel]);
+  const fuera = useMemo(
+    () => (gestiona ? (caballos ?? []).filter((h) => !enPlantel.has(h.id)) : []),
+    [gestiona, caballos, enPlantel],
+  );
+  /** Plantel primero; después las hembras (o sin sexo cargado) del haras. */
+  const yeguas = useMemo(() => [
+    ...(plantel?.yeguas ?? []).map((p) => ({ horse: p.horse, nueva: false })),
+    ...fuera.filter((h) => h.sex !== 'macho' && h.sex !== 'castrado').map((h) => ({ horse: h, nueva: true })),
+  ], [plantel, fuera]);
+  const padrillos = useMemo(() => [
+    ...(plantel?.padrillos ?? []).map((p) => ({ horse: p.horse, nueva: false })),
+    ...fuera.filter((h) => h.sex === 'macho').map((h) => ({ horse: h, nueva: true })),
+  ], [plantel, fuera]);
 
   // Con un solo padrillo en el plantel, queda elegido.
+  const delPlantel = plantel?.padrillos ?? [];
   useEffect(() => {
-    if (!stallionId && padrillos.length === 1) setStallionId(padrillos[0].horse.id);
-  }, [padrillos.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!stallionId && delPlantel.length === 1) setStallionId(delPlantel[0].horse.id);
+  }, [delPlantel.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const yegua = yeguas.find((p) => p.horse.id === mareId)?.horse;
-  const padrillo = padrillos.find((p) => p.horse.id === stallionId)?.horse;
+  const yeguaSel = yeguas.find((p) => p.horse.id === mareId);
+  const padrilloSel = padrillos.find((p) => p.horse.id === stallionId);
+  const yegua = yeguaSel?.horse;
+  const padrillo = padrilloSel?.horse;
   const receptora = receptoras.find((p) => p.horse.id === recipientId)?.horse;
   const deAfuera = stallionId === AFUERA;
 
   const sucio = !!(stallionName || vetName || notas || recipientId);
   const guardado = useGuardiaDescartar(sucio);
 
+  const ocupado = crear.isPending || agregar.isPending;
   const puede = !!mareId && (deAfuera ? !!stallionName.trim() : !!stallionId)
-    && (tipo !== 'transferencia_embrionaria' || !!recipientId) && !crear.isPending;
+    && (tipo !== 'transferencia_embrionaria' || !!recipientId) && !ocupado;
 
-  const guardar = () => {
+  const guardar = async () => {
     if (!puede) return;
     setError('');
+    // La yegua o el padrillo que no estaban en el plantel entran ahora.
+    try {
+      if (yeguaSel?.nueva) await agregar.mutateAsync({ horse_id: mareId, kind: 'yegua' });
+      if (!deAfuera && padrilloSel?.nueva) await agregar.mutateAsync({ horse_id: stallionId, kind: 'padrillo' });
+    } catch (e) {
+      haptic.error();
+      setError(mensajeError(e));
+      return;
+    }
     crear.mutate({
       mare_id: mareId,
       stallion_id: deAfuera ? null : stallionId,
@@ -110,9 +144,9 @@ function Hoja() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <SheetHeader title="Nuevo servicio" onCancel={() => router.back()} onDone={guardar} doneDisabled={!puede} saving={crear.isPending} />
+      <SheetHeader title="Nuevo servicio" onCancel={() => router.back()} onDone={guardar} doneDisabled={!puede} saving={ocupado} />
       {!isLoading && yeguas.length === 0 ? (
-        <EmptyState icon={Sprout} title="Sin yeguas en el plantel" message="Agregá yeguas madre al plantel para registrar servicios." />
+        <EmptyState icon={Sprout} title="Sin yeguas" message="Cargá la yegua como caballo del haras (hembra) para registrarle servicios." />
       ) : (
         <ScrollView
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}

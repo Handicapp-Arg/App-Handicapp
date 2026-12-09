@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, ScrollView, Text, StyleSheet } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Baby } from 'lucide-react-native';
 
@@ -18,7 +18,8 @@ import { diaCorto } from '../components/hoy/formato';
 import { useCrearParto, useServicio, useServiciosRecientes } from '../hooks/use-reproduccion';
 import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
-import { Routes, nav } from '../lib/routes';
+import { Routes } from '../lib/routes';
+import { cerrarHojaYAbrir } from '../lib/hojas';
 import type { ResultadoParto } from '../../packages/shared/src';
 
 const RESULTADOS: { value: ResultadoParto; label: string }[] = [
@@ -38,6 +39,7 @@ export default function PartoNuevoSheet() {
  */
 function Hoja() {
   const router = useRouter();
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ servicio_id?: string }>();
   const { c } = useTheme();
@@ -114,7 +116,7 @@ function Hoja() {
           <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 28 }}>
             <Button
               title={`Abrir a ${potrillo.name}`}
-              onPress={() => { router.back(); setTimeout(() => nav.push(router, Routes.caballo(potrillo.id)), 0); }}
+              onPress={() => cerrarHojaYAbrir(navigation as never, router, Routes.caballo(potrillo.id))}
             />
             <Button title="Listo" kind="gray" onPress={() => router.back()} />
           </View>

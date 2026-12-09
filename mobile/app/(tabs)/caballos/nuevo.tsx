@@ -10,7 +10,7 @@ import { Camera } from 'lucide-react-native';
 
 import { useCreateHorse, useUploadHorseImage, SEXOS, type Sexo } from '../../../hooks/use-horses';
 import { useActividades, useCatalogItems } from '../../../hooks/use-catalog';
-import { useMyOrganizations } from '../../../hooks/use-organizations';
+import { useEstablecimientos } from '../../../hooks/use-establecimientos';
 import { useAuth } from '../../../lib/auth';
 import { AppImage } from '../../../components/AppImage';
 import { DatePicker } from '../../../components/DatePicker';
@@ -18,6 +18,8 @@ import { ActionSheet, type Accion } from '../../../components/ActionSheet';
 import { useToast } from '../../../components/Toast';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
+import { CampoPelaje } from '../../../components/caballo/Pelaje';
+import { cerrarHojaYAbrir } from '../../../lib/hojas';
 import { useVolver } from '../../../lib/volver';
 import { mensajeLimitePlan } from '../../../lib/tienda';
 import { useTheme } from '../../../lib/theme';
@@ -39,9 +41,9 @@ export default function NuevoCaballoScreen() {
   const uploadImage = useUploadHorseImage();
   const toast = useToast();
   const { user } = useAuth();
-  const { data: actividades } = useActividades();
-  const { data: razas } = useCatalogItems('breed');
-  const { data: organizaciones } = useMyOrganizations();
+  const { data: actividades, refetch: refetchActividades } = useActividades();
+  const { data: razas, refetch: refetchRazas } = useCatalogItems('breed');
+  const { data: todosLosEstablecimientos } = useEstablecimientos();
 
   const [name, setName] = useState('');
   const [activityId, setActivityId] = useState('');
@@ -58,13 +60,16 @@ export default function NuevoCaballoScreen() {
   const [sheet, setSheet] = useState<'actividad' | 'raza' | 'establecimiento' | null>(null);
 
   /**
-   * "Dónde está" son los establecimientos a los que el usuario pertenece. El
-   * backend guarda el establecimiento como el USUARIO dueño de la organización
-   * (`owner_id`). Se saca la propia: nadie se elige a sí mismo.
+   * "Dónde está": la misma lista que en Editar caballo (los establecimientos
+   * de HandicApp). El backend guarda el establecimiento como su USUARIO. Se
+   * saca el propio: nadie se elige a sí mismo. Antes salían solo las
+   * organizaciones de las que el usuario era miembro, y un propietario nuevo
+   * no tenía ninguna para elegir.
    */
+  const esEstablecimiento = user?.role === 'establecimiento';
   const establecimientos = useMemo(
-    () => (organizaciones ?? []).filter((o) => o.owner_id !== user?.id),
-    [organizaciones, user?.id],
+    () => (todosLosEstablecimientos ?? []).filter((e) => e.id !== user?.id),
+    [todosLosEstablecimientos, user?.id],
   );
   // Al guardar con éxito salimos navegando: el guardia de descarte no debe interceptar.
   const guardado = useRef(false);
@@ -78,7 +83,7 @@ export default function NuevoCaballoScreen() {
     } else {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') { toast.error('Necesitamos acceso a la galería.'); return; }
-      const result = await ImagePicker.launchImageLibraryAsync({ quality: 0.85, allowsEditing: true });
+      const result = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible, quality: 0.85, allowsEditing: true });
       if (!result.canceled) setPhotoUri(result.assets[0].uri);
     }
   };
@@ -118,14 +123,27 @@ export default function NuevoCaballoScreen() {
 
   const actividadSel = (actividades ?? []).find((a) => a.id === activityId);
   const razaSel = (razas ?? []).find((a) => a.id === breedId);
-  const establecimientoSel = establecimientos.find((o) => o.owner_id === establishmentId);
+  const establecimientoSel = establecimientos.find((e) => e.id === establishmentId);
 
   const accionesActividad: Accion[] = (actividades ?? []).map((a) => ({ label: a.name, onPress: () => setActivityId(a.id) }));
   const accionesRaza: Accion[] = [
     ...(breedId ? [{ label: 'Sin raza', onPress: () => setBreedId('') }] : []),
     ...(razas ?? []).map((a) => ({ label: a.name, onPress: () => setBreedId(a.id) })),
   ];
-  const accionesEstablecimiento: Accion[] = establecimientos.map((o) => ({ label: o.name, onPress: () => setEstablishmentId(o.owner_id) }));
+  const accionesEstablecimiento: Accion[] = establecimientos.map((e) => ({ label: e.name, onPress: () => setEstablishmentId(e.id) }));
+
+  /**
+   * Raza y Actividad vienen del servidor. Si la lista todavía no llegó (señal
+   * floja), el menú se abría vacío: se vuelve a pedir y se abre cuando está.
+   */
+  const abrirCatalogo = async (cual: 'raza' | 'actividad') => {
+    const lista = cual === 'raza' ? razas : actividades;
+    if (lista?.length) { setSheet(cual); return; }
+    toast.info('Cargando la lista…');
+    const r = await (cual === 'raza' ? refetchRazas() : refetchActividades());
+    if (r.data?.length) setSheet(cual);
+    else toast.error('No se pudo cargar la lista. Revisá la conexión y probá de nuevo.');
+  };
 
   const cerrar = useVolver(Routes.tabsCaballos);
 
@@ -153,7 +171,10 @@ export default function NuevoCaballoScreen() {
         breed_id: breedId || undefined,
         sex: sex || undefined,
         color: color.trim() || undefined,
-        establishment_id: establishmentId || undefined,
+        establishment_id: esEstablecimiento ? undefined : establishmentId || undefined,
+        // El caballo que carga un haras o una caballeriza es suyo (su padrillo,
+        // sus yeguas): el backend pide el dueño explícito.
+        owner_id: esEstablecimiento ? user?.id : undefined,
       };
       const result = await createHorse.mutateAsync(payload);
       let fotoFallo = false;
@@ -170,9 +191,9 @@ export default function NuevoCaballoScreen() {
       haptic.success();
       guardado.current = true;
       const destino = Routes.caballo(result.horse.id);
-      // Cerrar la hoja y abrir la ficha recién creada.
-      if (router.canGoBack()) router.back();
-      setTimeout(() => nav.push(router, destino), 60);
+      // Cerrar la hoja y, cuando terminó de bajar, abrir la ficha recién creada.
+      if (router.canGoBack()) cerrarHojaYAbrir(navigation as never, router, destino);
+      else nav.push(router, destino);
     } catch (err) {
       haptic.error();
       const res = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
@@ -234,8 +255,8 @@ export default function NuevoCaballoScreen() {
 
         <Section header="Datos">
           <DatePicker label="Nacimiento" value={birthDate} onChange={setBirthDate} maxDate={new Date()} placeholder="Opcional" />
-          <CampoTexto label="Pelaje" value={color} onChangeText={setColor} placeholder="Ej: zaino, alazán" autoCapitalize="none" />
-          <CampoElegir label="Raza" valor={razaSel?.name} placeholder="Sin raza" onPress={() => setSheet('raza')} />
+          <CampoPelaje value={color} onChange={setColor} />
+          <CampoElegir label="Raza" valor={razaSel?.name} placeholder="Sin raza" onPress={() => abrirCatalogo('raza')} />
         </Section>
 
         <Section
@@ -244,8 +265,8 @@ export default function NuevoCaballoScreen() {
             : 'Solo el nombre es obligatorio.'}
         >
           {masDatos ? [
-            <CampoElegir key="act" label="Actividad" valor={actividadSel?.name} placeholder="Elegir" onPress={() => setSheet('actividad')} />,
-            ...(establecimientos.length > 0 ? [
+            <CampoElegir key="act" label="Actividad" valor={actividadSel?.name} placeholder="Elegir" onPress={() => abrirCatalogo('actividad')} />,
+            ...(!esEstablecimiento && establecimientos.length > 0 ? [
               <CampoElegir key="est" label="Dónde está" valor={establecimientoSel?.name} placeholder="Elegir" onPress={() => setSheet('establecimiento')} />,
             ] : []),
             <CampoTexto

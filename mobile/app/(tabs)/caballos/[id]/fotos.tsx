@@ -6,6 +6,8 @@ import { Camera, ShieldCheck, Images } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useHorse } from '../../../../hooks/use-horses';
+import { useEventsByHorse } from '../../../../hooks/use-events';
+import { ActionSheet } from '../../../../components/ActionSheet';
 import { useActivityPhotos, useUploadActivityPhoto, PHOTO_FILTERS, type ActivityPhoto } from '../../../../hooks/use-activity-photos';
 import { haptic } from '../../../../lib/haptics';
 import { useToast } from '../../../../components/Toast';
@@ -47,8 +49,34 @@ export default function FotosScreen() {
   const s = useMemo(() => makeStyles(c), [c]);
 
   const { data: horse, isLoading, isError, refetch } = useHorse(id);
-  const { data: activityPhotos } = useActivityPhotos(id);
+  const { data: fotosSueltas } = useActivityPhotos(id);
+  const { data: eventos } = useEventsByHorse(id);
   const uploadActivityPhoto = useUploadActivityPhoto(id);
+  const [elegirOrigen, setElegirOrigen] = useState(false);
+
+  /**
+   * El álbum junta TODAS las fotos del caballo: las sacadas o subidas acá, las
+   * adjuntas a un evento (salud, entrenamiento, gasto…) y la foto de perfil.
+   * Antes solo mostraba las primeras: quien cargaba fotos en una nota de salud
+   * o la foto del alta no las encontraba en ningún lado.
+   */
+  const activityPhotos = useMemo<ActivityPhoto[]>(() => {
+    const deEventos: ActivityPhoto[] = (eventos ?? []).flatMap((ev) => (ev.photos ?? [])
+      .filter((f) => f.file_type === 'image')
+      .map((f) => ({
+        id: `ev-${f.id}`,
+        url: f.url,
+        activity_type: ev.type === 'salud' ? 'veterinario' : ev.type === 'entrenamiento' ? 'entrenamiento' : 'otro',
+        caption: ev.description ?? null,
+        taken_at: f.created_at,
+        photographer: ev.author ? { id: ev.author.id, name: ev.author.name } : undefined,
+      })));
+    const perfil: ActivityPhoto[] = horse?.image_url
+      ? [{ id: 'perfil', url: horse.image_url, activity_type: 'otro', caption: 'Foto de perfil', taken_at: horse.created_at }]
+      : [];
+    return [...(fotosSueltas ?? []), ...deEventos, ...perfil]
+      .sort((a, b) => (b.taken_at ?? '').localeCompare(a.taken_at ?? ''));
+  }, [fotosSueltas, eventos, horse?.image_url, horse?.created_at]);
   // El filtro guarda la CLAVE del chip (todas/trabajo/salud/potrero), que
   // agrupa varios tipos guardados; no es un `activity_type` del backend.
   const [filtro, setFiltro] = useState('todas');
@@ -91,37 +119,57 @@ export default function FotosScreen() {
     return out;
   }, [fotosFiltradas]);
 
-  const sacarFoto = async () => {
-    haptic.light();
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') { toast.error('Necesitamos acceso a la cámara.'); return; }
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.8, allowsEditing: true });
-    if (result.canceled || !result.assets[0]) return;
-    try {
-      await uploadActivityPhoto.mutateAsync({
-        uri: result.assets[0].uri,
-        // El chip activo agrupa varios tipos, así que ya no sirve para decidir
-        // qué guardar: la foto sacada desde acá entra como "otro", que es el
-        // valor por defecto del backend.
-        activity_type: 'otro',
-      });
+  const subir = async (uris: string[]) => {
+    let fallidas = 0;
+    for (const uri of uris) {
+      try {
+        // La foto entra como "otro" (valor por defecto del backend): el chip
+        // activo agrupa varios tipos y no sirve para decidir.
+        await uploadActivityPhoto.mutateAsync({ uri, activity_type: 'otro' });
+      } catch {
+        fallidas += 1;
+      }
+    }
+    if (fallidas === 0) {
       haptic.success();
-      toast.success('Foto agregada');
-    } catch {
+      toast.success(uris.length === 1 ? 'Foto agregada' : `${uris.length} fotos agregadas`);
+    } else {
       haptic.error();
-      toast.error('No se pudo subir la foto. Probá de nuevo.');
+      toast.error(fallidas === uris.length ? 'No se pudo subir. Probá de nuevo.' : `No se pudieron subir ${fallidas} de ${uris.length}.`);
     }
   };
+
+  const sacarFoto = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') { toast.error('Necesitamos acceso a la cámara.'); return; }
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
+    if (result.canceled || !result.assets[0]) return;
+    await subir([result.assets[0].uri]);
+  };
+
+  const elegirDeGaleria = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') { toast.error('Necesitamos acceso a tu galería.'); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 10, quality: 0.8,
+      // HEIC → JPEG: el backend solo acepta jpeg/png/webp.
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    });
+    if (result.canceled || !result.assets.length) return;
+    await subir(result.assets.map((a) => a.uri));
+  };
+
+  const agregarFoto = () => { haptic.light(); setElegirOrigen(true); };
 
   const header = (
     <ScreenHeader
       title="Fotos"
       right={horse ? (
         <HeaderButton
-          label={uploadActivityPhoto.isPending ? 'Subiendo…' : 'Sacar foto'}
+          label={uploadActivityPhoto.isPending ? 'Subiendo…' : 'Agregar'}
           icon={Camera}
           disabled={uploadActivityPhoto.isPending}
-          onPress={sacarFoto}
+          onPress={agregarFoto}
         />
       ) : undefined}
     />
@@ -215,8 +263,8 @@ export default function FotosScreen() {
               icon={Images}
               title={filtro === 'todas' ? 'Sin fotos' : 'Nada en este filtro'}
               message="Cada foto guarda quién la sacó y cuándo."
-              actionLabel={filtro === 'todas' ? 'Sacar foto' : undefined}
-              onAction={filtro === 'todas' ? sacarFoto : undefined}
+              actionLabel={filtro === 'todas' ? 'Agregar fotos' : undefined}
+              onAction={filtro === 'todas' ? agregarFoto : undefined}
             />
           </View>
         }
@@ -228,6 +276,15 @@ export default function FotosScreen() {
             </View>
           ) : null
         }
+      />
+      <ActionSheet
+        visible={elegirOrigen}
+        onClose={() => setElegirOrigen(false)}
+        title="Agregar fotos"
+        acciones={[
+          { label: 'Sacar foto', onPress: sacarFoto },
+          { label: 'Elegir de la galería', onPress: elegirDeGaleria },
+        ]}
       />
     </View>
   );

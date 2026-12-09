@@ -14,7 +14,8 @@ import { useToast } from '../components/Toast';
 import { useAddMedicalRecord, MEDICAL_TYPE_LABELS, type CreateMedicalRecordDto } from '../hooks/use-medical';
 import { useHorses } from '../hooks/use-horses';
 import { useLibretaFotoDisponible } from '../hooks/use-libreta-foto';
-import { Routes, nav } from '../lib/routes';
+import { Routes } from '../lib/routes';
+import { cerrarHojaYAbrir } from '../lib/hojas';
 import { todayISO } from '../hooks/use-routines';
 import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
@@ -177,8 +178,7 @@ function CertificarPantalla() {
                 haptic.light();
                 guardado.current = true;
                 // La hoja se cierra y la revisión se abre en la ficha del caballo.
-                router.back();
-                setTimeout(() => nav.push(router, Routes.caballoSanidadFoto(horse.id)), 350);
+                cerrarHojaYAbrir(navigation as never, router, Routes.caballoSanidadFoto(horse.id));
               }}
             />
           </Section>

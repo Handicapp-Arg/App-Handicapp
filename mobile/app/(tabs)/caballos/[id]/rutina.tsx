@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, FileText, Network } from 'lucide-react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Check } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { useHorse, useHorseAssignees, useHorseDocuments } from '../../../../hooks/use-horses';
-import { usePedigree } from '../../../../hooks/use-pedigree';
+import { useHorse } from '../../../../hooks/use-horses';
 import {
   CATEGORIAS, useRutinaDelDia, useRutinaUltimosDias, useTildarTarea, hoyISO,
   type RutinaDelDia, type TareaDelDia,
@@ -19,10 +18,9 @@ import { usePieConBarra } from '../../../../lib/barra';
 import { useToast } from '../../../../components/Toast';
 import { ErrorState } from '../../../../components/ErrorState';
 import { Skeleton } from '../../../../components/Skeleton';
-import { Avatar } from '../../../../components/Avatar';
 import { HERO_ALTO } from '../../../../components/caballo/HorseHero';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
-import { Card, IconTile, ProgressBar, Row, Section, ios, ui } from '../../../../components/ui';
+import { Card, ProgressBar, Row, Section, ios, ui } from '../../../../components/ui';
 import { FilaTarea, SANGRIA_TAREA } from '../../../../components/campo/piezas';
 import { AccionesPeon } from '../../../../components/campo/AccionesPeon';
 import { capitalizar, hoyLargo } from '../../../../components/campo/campo-util';
@@ -30,21 +28,10 @@ import { capitalizar, hoyLargo } from '../../../../components/campo/campo-util';
 /** Roles que hacen la rutina: tildan directo. El propietario entra con "Editar"; el veterinario no tilda (ROLES_RUTINA). */
 const TILDAN_DIRECTO = ['peon', 'jinete', 'encargado', 'establecimiento', 'admin'];
 
-const ROL: Record<string, string> = {
-  encargado: 'Encargado', jinete: 'Jinete', peon: 'Peón', veterinario: 'Veterinario',
-  propietario: 'Propietario', establecimiento: 'Establecimiento',
-};
-
-function fechaCorta(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso);
-  return isNaN(d.getTime()) ? '' : format(d, 'd MMM yyyy', { locale: es }).replace('.', '');
-}
-
 /**
  * Rutina del caballo (para todos los roles). Renders: nativo-caballo-rutina
- * (propietario/encargado) y nativo-peon-rutina (peón, con Ficha/Equipo/Archivo
- * y sus acciones de campo). Cada tilde se guarda sola (servicio `use-rutina`).
+ * (propietario/encargado) y nativo-peon-rutina (peón: la rutina del día, sus
+ * notas y sus acciones de campo, nada más). Cada tilde se guarda sola (servicio `use-rutina`).
  */
 export default function RutinaScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -206,7 +193,6 @@ export default function RutinaScreen() {
         </Section>
       ) : null}
 
-      {esPeon ? <DatosPeon horseId={id} /> : null}
     </ScrollView>
   );
 }
@@ -237,68 +223,6 @@ function FilaDia({ dia }: { dia: RutinaDelDia & { autor?: string } }) {
         : <Text style={[ios.body, { color: c.textMuted }]}>{dia.hechas}/{dia.total}</Text>}
       accessibilityLabel={`${format(d, "EEEE d 'de' MMMM", { locale: es })}: ${detalle}`}
     />
-  );
-}
-
-/** Ficha, Equipo y Archivo para el peón (render nativo-peon-rutina). */
-function DatosPeon({ horseId }: { horseId: string }) {
-  const { c } = useTheme();
-  const router = useRouter();
-  const { user } = useAuth();
-  const { data: horse } = useHorse(horseId);
-  const { data: equipo } = useHorseAssignees(horseId);
-  const { data: docs } = useHorseDocuments(horseId);
-  const { data: pedigri } = usePedigree(horseId);
-  if (!horse) return null;
-
-  const pct = horse.co_owners?.find((o) => o.user_id === horse.owner_id)?.percentage;
-  const tienePedigri = !!(pedigri && (pedigri.sire_name || pedigri.dam_name || pedigri.sire_id || pedigri.dam_id));
-  const datos = [
-    { t: 'Nacimiento', v: fechaCorta(horse.birth_date) },
-    { t: 'Propietario', v: horse.owner?.name ? `${horse.owner.name}${pct != null ? ` · ${pct} %` : ''}` : '' },
-    { t: 'Registrado', v: fechaCorta(horse.created_at) },
-  ].filter((x) => x.v);
-
-  return (
-    <>
-      {datos.length ? (
-        <Section header="Ficha">
-          {datos.map((x) => <Row key={x.t} title={x.t} value={x.v} />)}
-        </Section>
-      ) : null}
-
-      {equipo && equipo.length ? (
-        <Section header="Equipo" separatorIndent={64}>
-          {equipo.map((a) => (
-            <Row
-              key={a.id}
-              title={a.user.name}
-              titleStyle={{ fontWeight: '500' }}
-              subtitle={ROL[a.user.role] ?? capitalizar(a.user.role)}
-              left={<Avatar name={a.user.name} size={36} />}
-              right={a.user.id === user?.id ? <Text style={[ios.subhead, { color: c.textMuted }]}>vos</Text> : undefined}
-            />
-          ))}
-        </Section>
-      ) : null}
-
-      <Section header="Archivo" separatorIndent={58}>
-        <Row
-          title="Documentos"
-          value={docs ? (docs.length ? `${docs.length} ${docs.length === 1 ? 'archivo' : 'archivos'}` : 'Sin adjuntos') : undefined}
-          left={<IconTile color={c.sys.gray}><FileText size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
-          chevron
-          onPress={() => router.push(`/(tabs)/caballos/${horseId}/documentos` as never)}
-        />
-        <Row
-          title="Genealogía"
-          value={pedigri !== undefined ? (tienePedigri ? 'Cargada' : 'Sin pedigrí') : undefined}
-          left={<IconTile color={c.sys.indigo}><Network size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
-          chevron
-          onPress={() => router.push(`/(tabs)/caballos/${horseId}/pedigree` as never)}
-        />
-      </Section>
-    </>
   );
 }
 

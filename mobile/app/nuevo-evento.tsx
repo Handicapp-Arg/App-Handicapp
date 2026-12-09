@@ -106,7 +106,7 @@ export default function NuevoEventoSheet() {
   const pickPhoto = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { toast.error('Necesitamos acceso a tu galería.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({
+    const result = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       mediaTypes: ['images'], allowsMultipleSelection: true, quality: 0.8,
       selectionLimit: MAX_FOTOS - photoUris.length,
     });

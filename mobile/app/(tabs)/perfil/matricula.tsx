@@ -45,7 +45,7 @@ function MatriculaScreenPantalla() {
       toast.error('Necesitamos acceso a tu galería para adjuntar la foto de la matrícula.');
       return;
     }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+    const result = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible, mediaTypes: ['images'], quality: 0.8 });
     if (!result.canceled) { haptic.selection(); setPhotoUri(result.assets[0].uri); }
   };
 

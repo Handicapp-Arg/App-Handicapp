@@ -170,12 +170,9 @@ export class HorsesService implements OnModuleInit {
       // Verificar límite — si va a una organización, chequea ese plan; si no, el individual
       await this.plansService.assertCanAddHorse(user, organization_id);
     } else if (user.role === 'establecimiento') {
-      if (!dto.owner_id) {
-        throw new BadRequestException(
-          'El establecimiento debe indicar el owner_id del propietario',
-        );
-      }
-      owner_id = dto.owner_id;
+      // Sin propietario elegido, el caballo es del propio establecimiento
+      // (el padrillo o las yeguas del haras, los caballos de la escuela).
+      owner_id = dto.owner_id ?? user.id;
       establishment_id = user.id;
       // Resolver la organización del establecimiento (la creó la migración o el onboarding)
       const orgRow: { id: string }[] = await this.horseRepository.query(

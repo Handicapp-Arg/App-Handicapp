@@ -1,5 +1,5 @@
 import { useState, useMemo, memo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, RefreshControl, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, RefreshControl, Alert, Linking } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowUp, X, Activity, StickyNote, Trash2,
@@ -28,6 +28,7 @@ import { claveMes, diaCorto, tituloMes } from '../../../../components/caballo/fe
 import { ProgresoJinete } from '../../../../components/campo/ProgresoJinete';
 import { ICONO_TIPO } from '../../../../components/hoy/tipos';
 import { HorseGlyph, IconTile, Row, Section, ios } from '../../../../components/ui';
+import { AppImage } from '../../../../components/AppImage';
 import type { Event } from '../../../../../packages/shared/src';
 
 
@@ -335,6 +336,7 @@ export default function HistorialScreen() {
                 <Row title="Cargado por" value={[abierto.author.name, hora(abierto.created_at)].filter(Boolean).join(' · ')} />
               ) : null}
             </Section>
+            <FotosEvento evento={abierto} />
             {abierto.type === 'entrenamiento' ? (
               <TrainingMetricsPanel eventId={abierto.id} canEdit={puedeCrear} style={st.enHoja} />
             ) : null}
@@ -343,6 +345,30 @@ export default function HistorialScreen() {
         ) : null}
       </FormSheet>
     </View>
+  );
+}
+
+/** Fotos (y PDFs) adjuntos al evento: tira horizontal; tocar abre el original. */
+function FotosEvento({ evento }: { evento: Event }) {
+  const { c } = useTheme();
+  const adjuntos = evento.photos ?? [];
+  if (!adjuntos.length) return null;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.fotos} style={{ flexGrow: 0, marginTop: 12 }}>
+      {adjuntos.map((f) => (
+        <Pressable
+          key={f.id}
+          onPress={() => { haptic.light(); Linking.openURL(f.url).catch(() => {}); }}
+          accessibilityRole="button"
+          accessibilityLabel={f.file_type === 'pdf' ? 'Abrir PDF adjunto' : 'Ver foto'}
+          style={[st.foto, { backgroundColor: c.surfaceAlt }]}
+        >
+          {f.file_type === 'pdf'
+            ? <Text style={[ios.headline, { color: c.textMuted }]}>PDF</Text>
+            : <AppImage source={{ uri: f.url }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+        </Pressable>
+      ))}
+    </ScrollView>
   );
 }
 
@@ -357,6 +383,8 @@ const st = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'baseline', gap: 14 },
   monto: { fontWeight: '600' },
   enHoja: { marginHorizontal: 0 },
+  fotos: { gap: 10 },
+  foto: { width: 110, height: 110, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   comentarFila: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
   comentarInput: { flex: 1, paddingVertical: 8, maxHeight: 110 },
   enviar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },

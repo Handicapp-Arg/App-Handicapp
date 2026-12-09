@@ -22,6 +22,7 @@ import { useAuth } from '../../../../lib/auth';
 import { DatePicker } from '../../../../components/DatePicker';
 import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
 import { PressableScale } from '../../../../components/PressableScale';
+import { CampoPelaje } from '../../../../components/caballo/Pelaje';
 import { CampoFila } from '../../../../components/caballo/CampoFila';
 import { Row, Section, ios, ui } from '../../../../components/ui';
 import { SegmentoOpcional } from '../../../../components/caballo/Campos';
@@ -153,7 +154,7 @@ export default function EditarCaballoScreen() {
     haptic.light();
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { toast.error('Necesitamos acceso a tu galería.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [1, 1] });
+    const result = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible, mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [1, 1] });
     if (result.canceled || !result.assets[0]) return;
     try {
       await uploadImage.mutateAsync({ id: horse.id, uri: result.assets[0].uri });
@@ -277,7 +278,7 @@ export default function EditarCaballoScreen() {
 
         <Section header="Datos">
           <DatePicker label="Nacimiento" value={birthDate} onChange={setBirthDate} placeholder="Opcional" maxDate={new Date()} />
-          <CampoFila label="Pelaje" value={color} onChange={setColor} placeholder="Ej: zaino, alazán" autoCapitalize="words" returnKeyType="done" />
+          <CampoPelaje value={color} onChange={setColor} />
           <Row title="Disciplina" value={disciplinaLabel ?? 'Sin definir'} chevron onPress={() => setHoja('disciplina')} />
           <Row title="Dónde está" value={dondeLabel ?? 'Sin definir'} chevron onPress={() => setHoja('donde')} />
         </Section>

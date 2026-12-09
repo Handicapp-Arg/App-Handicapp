@@ -69,7 +69,7 @@ export default function DocumentosScreen() {
         if (choice === 0) {
           const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
           if (status !== 'granted') { toast.error('Necesitamos acceso a tu galería.'); return; }
-          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+          const result = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible, mediaTypes: ['images'], quality: 0.9 });
           if (!result.canceled && result.assets[0]) {
             const name = docName.trim() || 'Documento';
             await uploadDoc.mutateAsync({ uri: result.assets[0].uri, name });

@@ -26,12 +26,13 @@ const ETIQUETA: Record<SeccionCaballo, string> = {
 /**
  * Secciones de la ficha según el rol:
  * - Jinete: Ficha y sus entrenamientos (el Historial filtrado). Nada de salud.
- * - Peón: Ficha y la rutina del día.
+ * - Peón: solo la rutina del día (con sus notas). Sin segmentado.
  * - El resto: todo.
  */
 export function seccionesDelRol(rol: string | null | undefined): SeccionCaballo[] {
   if (rol === 'jinete') return ['ficha', 'historial'];
-  if (rol === 'peon') return ['ficha', 'rutina'];
+  // El peón vive en la rutina del día (y sus notas): nada más.
+  if (rol === 'peon') return ['rutina'];
   return ['ficha', 'historial', 'sanidad', 'rutina', 'finanzas'];
 }
 
@@ -121,7 +122,7 @@ export function HorseHero({
         </View>
       </View>
 
-      {seccion ? (
+      {seccion && secciones.length > 1 ? (
         <Segmented
           style={st.seg}
           options={secciones.map((s) => ({ value: s, label: etiquetaSeccion(s, user?.role) }))}
