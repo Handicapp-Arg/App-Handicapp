@@ -115,7 +115,6 @@ function Hoja() {
         <EmptyState icon={Sprout} title="Sin yeguas en el plantel" message="Agregá yeguas madre al plantel para registrar servicios." />
       ) : (
         <ScrollView
-          contentInsetAdjustmentBehavior="never"
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"

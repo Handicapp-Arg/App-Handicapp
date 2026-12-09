@@ -44,10 +44,7 @@ export function sheetOptions(c: ThemeColors, detents: number[] = [1]): NativeSta
     sheetAllowedDetents: detents,
     sheetGrabberVisible: true,
     sheetCornerRadius: 34,
-    // Solo las hojas con dos alturas crecen al llegar al borde. En las de una
-    // sola, que iOS siga el ScrollView corría la lista hacia arriba y la
-    // metía debajo del encabezado (Cancelar / ✓ sobre Salud, Entrenamiento…).
-    sheetExpandsWhenScrolledToEdge: detents.length > 1,
+    sheetExpandsWhenScrolledToEdge: true,
     contentStyle: { backgroundColor: c.bg },
     gestureEnabled: true,
   };

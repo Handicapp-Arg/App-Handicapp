@@ -112,7 +112,6 @@ function CertificarPantalla() {
         saving={addMedical.isPending}
       />
       <ScrollView
-        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets

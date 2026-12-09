@@ -112,7 +112,6 @@ function Hoja() {
         <EmptyState icon={Stethoscope} title="Sin servicios abiertos" message="Los controles se cargan sobre un servicio registrado." />
       ) : (
         <ScrollView
-          contentInsetAdjustmentBehavior="never"
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"

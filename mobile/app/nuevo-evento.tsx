@@ -190,7 +190,6 @@ export default function NuevoEventoSheet() {
         saving={createEvent.isPending}
       />
       <ScrollView
-        contentInsetAdjustmentBehavior="never"
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
