@@ -1,2 +1,2 @@
-/** Hoja nativa "Agregar caballo" (formSheet registrada en app/_layout). */
+/** Hoja nativa "Agregar caballo" (hoja modal registrada en app/_layout). */
 export { default } from './(tabs)/caballos/nuevo';

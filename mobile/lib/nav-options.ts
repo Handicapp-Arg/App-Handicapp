@@ -34,31 +34,21 @@ export function stackOptions(c: ThemeColors, extra?: NativeStackNavigationOption
 }
 
 /**
- * Hoja nativa. `detents` en fracción del alto.
- * El contenido dibuja su propio encabezado (`SheetHeader`): Cancelar · título · ✓.
+ * Hoja de carga (Nuevo evento, Nuevo entrenamiento, Certificar, Agregar
+ * caballo, los registros del haras). El contenido dibuja su propio
+ * encabezado (`SheetHeader`): Cancelar · título · ✓.
  *
- * Las hojas de alto completo ([1]) usan `modal` (pageSheet de iOS): la misma
- * tarjeta que sube desde abajo, con el alto que calcula iOS. Con `formSheet`
- * de alto completo, react-native-screens 4.16 medía mal el contenido con
- * `flex: 1` y la lista se dibujaba ~60 pt arriba, encima de Cancelar / ✓
- * (iPhone, dic-2026). `formSheet` queda solo para las hojas de dos alturas.
+ * TODAS usan `modal` (pageSheet de iOS): la tarjeta que sube desde abajo y se
+ * cierra deslizando, con el alto que calcula iOS. No se usa `formSheet`: en
+ * react-native-screens 4.16 (iOS 26) medía mal el contenido con `flex: 1` y la
+ * lista se dibujaba ~60 pt arriba, encima de Cancelar / ✓, que quedaban sin
+ * poder tocarse (iPhone, dic-2026). Señal de que la hoja es la correcta: no
+ * tiene la rayita (grabber) arriba.
  */
-export function sheetOptions(c: ThemeColors, detents: number[] = [1]): NativeStackNavigationOptions {
-  if (detents.length === 1 && detents[0] === 1) {
-    return {
-      presentation: 'modal',
-      headerShown: false,
-      contentStyle: { backgroundColor: c.bg },
-      gestureEnabled: true,
-    };
-  }
+export function sheetOptions(c: ThemeColors): NativeStackNavigationOptions {
   return {
-    presentation: 'formSheet',
+    presentation: 'modal',
     headerShown: false,
-    sheetAllowedDetents: detents,
-    sheetGrabberVisible: true,
-    sheetCornerRadius: 34,
-    sheetExpandsWhenScrolledToEdge: true,
     contentStyle: { backgroundColor: c.bg },
     gestureEnabled: true,
   };

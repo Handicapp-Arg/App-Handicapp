@@ -25,7 +25,7 @@ import { type Currency } from '../lib/currency';
 import { useTheme } from '../lib/theme';
 
 /**
- * Hoja "Nuevo evento" (formSheet; la abre el "+" de la barra, Eventos, la ficha
+ * Hoja "Nuevo evento" (hoja modal; la abre el "+" de la barra, Eventos, la ficha
  * del caballo y Finanzas). Es el ÚNICO formulario de alta de evento:
  * `eventos/nuevo` re-exporta esta pantalla.
  *

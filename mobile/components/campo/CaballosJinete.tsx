@@ -16,10 +16,10 @@ import { EmptyState } from '../EmptyState';
 import { HorseIcon } from '../icons/equine';
 import { ErrorState } from '../ErrorState';
 import { Skeleton } from '../Skeleton';
-import { HorseGlyph, LargeTitle, PhotoChip, ios, ui } from '../ui';
+import { HorseGlyph, LargeTitle, ios, ui } from '../ui';
 import { BarraCampo, CampanaAvisos } from './piezas';
 import { horaCorta, necesitaAtencion } from './campo-util';
-import { chipSanitario, subtituloCaballo } from '../caballo/CabeceraFicha';
+import { subtituloCaballo } from '../caballo/CabeceraFicha';
 import type { Horse } from '../../../packages/shared/src';
 
 type Filtro = 'todos' | 'pendientes' | 'atencion';
@@ -145,12 +145,11 @@ export function CaballosJinete() {
   );
 }
 
-/** Tarjeta de foto a sangre con el estado de salud y el entrenamiento de hoy. */
+/** Tarjeta de foto a sangre con el entrenamiento de hoy (el jinete no ve salud). */
 const TarjetaJinete = memo(function TarjetaJinete({ horse, monta, onAbrir, onRegistrar }: {
   horse: Horse; monta?: TrainingHistoryItem; onAbrir: () => void; onRegistrar: () => void;
 }) {
   const { c } = useTheme();
-  const salud = chipSanitario(horse.health);
   const sub = subtituloCaballo(horse);
   const textoMonta = monta
     ? ['Hoy' + (monta.event_time ? ` ${horaCorta(monta.event_time)}` : ''), monta.discipline, monta.duration_min != null ? `${monta.duration_min} min` : null]
@@ -161,14 +160,13 @@ const TarjetaJinete = memo(function TarjetaJinete({ horse, monta, onAbrir, onReg
       scaleTo={0.98}
       onPress={onAbrir}
       accessibilityRole="button"
-      accessibilityLabel={`${horse.name}. ${salud?.label ?? ''}. ${textoMonta}`}
+      accessibilityLabel={`${horse.name}. ${textoMonta}`}
       style={[st.tarjeta, { backgroundColor: c.surfaceAlt }]}
     >
       {horse.image_url
         ? <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} />
         : <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><HorseGlyph size={72} color={c.textFaint} /></View>}
       <LinearGradient colors={[...photoScrim]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0.35 }} end={{ x: 0, y: 1 }} />
-      {salud ? <PhotoChip label={salud.label} tone={salud.tone} style={st.chip} /> : null}
       <View style={st.pieTarjeta}>
         <Text style={st.nombre} numberOfLines={1}>{horse.name}</Text>
         {sub ? <Text style={st.sub} numberOfLines={1}>{sub}</Text> : null}
@@ -203,7 +201,6 @@ const st = StyleSheet.create({
   filtro: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 999 },
   punto: { width: 8, height: 8, borderRadius: 4 },
   tarjeta: { height: ALTO_TARJETA, borderRadius: 28, overflow: 'hidden' },
-  chip: { position: 'absolute', top: 14, left: 14 },
   pieTarjeta: { position: 'absolute', left: 18, right: 14, bottom: 14 },
   nombre: { color: '#fff', fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.44 },
   sub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, lineHeight: 18, fontWeight: '500' },

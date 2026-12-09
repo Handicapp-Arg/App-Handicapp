@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Platform, Alert, ActionSheetIOS, Share } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -23,7 +23,7 @@ import { useToast } from '../Toast';
 import { ActionSheet, type Accion } from '../ActionSheet';
 import { BottomSheet } from '../BottomSheet';
 import { Button, GlassButton, ios } from '../ui';
-import { HorseHero, type SeccionCaballo } from './HorseHero';
+import { HorseHero, rutaSeccion, seccionesDelRol, type SeccionCaballo } from './HorseHero';
 import { HojaTransferir } from './HojasEquipo';
 
 // Base URL del enlace público (QR). Configurable con EXPO_PUBLIC_APP_URL.
@@ -78,10 +78,19 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
   const [qr, setQr] = useState(false);
   const [transferir, setTransferir] = useState(false);
 
+  const deCampo = user?.role === 'jinete' || user?.role === 'peon';
+  // Jinete y peón no ven salud: sin chip sanitario.
   const status = useMemo(
-    () => (medical ? chipSanitario(resumenLibreta(resolverLibreta(medical))) : null),
-    [medical],
+    () => (!deCampo && medical ? chipSanitario(resumenLibreta(resolverLibreta(medical))) : null),
+    [medical, deCampo],
   );
+
+  // Una sección que no es del rol (llegó por un enlace): a la primera que sí.
+  const permitidas = seccionesDelRol(user?.role);
+  const destino = user && !permitidas.includes(seccion) ? permitidas[0] : null;
+  useEffect(() => {
+    if (destino) router.replace(rutaSeccion(horse.id, destino) as never);
+  }, [destino, horse.id, router]);
 
   const base = Routes.caballo(horse.id);
   const puedeEditar = can('horses', 'update');

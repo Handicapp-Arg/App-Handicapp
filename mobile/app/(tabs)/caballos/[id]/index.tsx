@@ -74,6 +74,9 @@ export default function HorseDetailScreen() {
   const base = Routes.caballo(horse.id);
   const goto = (path: string) => nav.push(router, `${base}/${path}`);
   const esDuenio = user?.role === 'propietario' && horse.owner_id === user.id;
+  // Jinete y peón: la ficha sin lo sanitario ni lo reproductivo (veterinarios,
+  // libreta, reproducción). Ven los datos, la identificación, el equipo y el archivo.
+  const deCampo = user?.role === 'jinete' || user?.role === 'peon';
 
   const quitarVet = (vetUserId: string, nombre: string) => {
     Alert.alert('Quitar veterinario', `¿Quitás a ${nombre} del acceso a ${horse.name}?`, [
@@ -144,7 +147,7 @@ export default function HorseDetailScreen() {
         </Section>
 
         {/* ─── Reproducción (haras) ─── */}
-        {repro && tieneDatosReproductivos(repro) ? (
+        {!deCampo && repro && tieneDatosReproductivos(repro) ? (
           <Section header="Reproducción" separatorIndent={58}>
             <Row
               title={repro.perfil ? TIPO_PERFIL_TEXTO[repro.perfil.kind] : 'Ciclo reproductivo'}
@@ -209,6 +212,7 @@ export default function HorseDetailScreen() {
         ) : null}
 
         {/* ─── Veterinarios ─── */}
+        {deCampo ? null : (
         <Section
           header="Veterinarios"
           separatorIndent={64}
@@ -262,6 +266,7 @@ export default function HorseDetailScreen() {
             ...(!puedeEditar && vets.length === 0 ? [<Row key="nadie" title="Sin veterinarios" titleStyle={{ color: c.textMuted }} />] : []),
           ]}
         </Section>
+        )}
 
         {/* ─── Equipo ─── */}
         <Section
@@ -316,6 +321,7 @@ export default function HorseDetailScreen() {
             chevron
             onPress={() => goto('pedigree')}
           />
+          {deCampo ? null : (
           <Row
             title="Exportar libreta"
             value={exportando ? 'Preparando…' : 'JSON o CSV'}
@@ -323,6 +329,7 @@ export default function HorseDetailScreen() {
             chevron
             onPress={exportando ? undefined : () => { haptic.light(); setExportarAbierto(true); }}
           />
+          )}
           {veAuditoria ? (
             <Row
               title="Auditoría"

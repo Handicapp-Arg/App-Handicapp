@@ -156,11 +156,13 @@ export default function HistorialScreen() {
   const deleteEvent = useDeleteEvent();
 
   const puedeCrear = can('events', 'create');
+  // El jinete ve solo entrenamientos: ni salud, ni gastos, ni notas, ni filtros.
+  const esJinete = user?.role === 'jinete';
   const puedeBorrar = can('events', 'delete');
 
   /** Eventos filtrados y agrupados por mes (más nuevo primero). */
   const grupos = useMemo<Grupo[]>(() => {
-    const tipos = FILTROS.find((f) => f.key === filtro)?.tipos ?? null;
+    const tipos = esJinete ? ['entrenamiento'] : FILTROS.find((f) => f.key === filtro)?.tipos ?? null;
     const items: { fecha: string; item: Item }[] = [...(events ?? [])]
       .filter((e) => !tipos || tipos.includes(e.type))
       .map((ev) => ({ fecha: ev.date, item: { kind: 'evento' as const, ev } }));
@@ -176,7 +178,7 @@ export default function HistorialScreen() {
       g.items.push(item);
     }
     return out;
-  }, [events, filtro, horse?.created_at]);
+  }, [events, filtro, horse?.created_at, esJinete]);
 
   const borrar = (ev: Event) => {
     Alert.alert('Borrar evento', '¿Borrás este evento del historial?', [
@@ -202,7 +204,7 @@ export default function HistorialScreen() {
 
   const agregar = () => {
     haptic.light();
-    nav.push(router, `/nuevo-evento?horse_id=${horse.id}`);
+    nav.push(router, esJinete ? `/nuevo-entrenamiento?horse_id=${horse.id}` : `/nuevo-evento?horse_id=${horse.id}`);
   };
   const hayEventos = (events?.length ?? 0) > 0;
   const metaAbierto = abierto ? tipoColors[abierto.type] ?? tipoColors.nota : null;
@@ -227,7 +229,7 @@ export default function HistorialScreen() {
         {user?.role === 'jinete' ? <ProgresoJinete horseId={id} /> : null}
 
         {/* Filtros: solo si hay algo que filtrar. */}
-        {hayEventos ? (
+        {hayEventos && !esJinete ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -256,8 +258,10 @@ export default function HistorialScreen() {
           <View style={{ paddingHorizontal: 16, paddingTop: 24 }}>
             <EmptyState
               icon={Activity}
-              title={filtro === 'todo' ? 'Sin eventos' : 'Nada en este filtro'}
-              message={filtro === 'todo' ? 'Cargá entrenamientos, salud y gastos para armar el historial.' : 'Probá con otro filtro.'}
+              title={esJinete ? 'Sin entrenamientos' : filtro === 'todo' ? 'Sin eventos' : 'Nada en este filtro'}
+              message={esJinete
+                ? 'Registrá el primer entrenamiento de este caballo.'
+                : filtro === 'todo' ? 'Cargá entrenamientos, salud y gastos para armar el historial.' : 'Probá con otro filtro.'}
               actionLabel={puedeCrear && filtro === 'todo' ? 'Agregar al historial' : undefined}
               onAction={agregar}
             />

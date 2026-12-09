@@ -10,7 +10,8 @@ export function esRolDeCampo(rol: string | null | undefined): boolean {
 }
 
 export function pestanasDelRol(rol: string | null | undefined): Pestana[] {
-  if (rol === 'peon') return ['caballos', 'agenda', 'perfil'];
+  // Peón: sus caballos (ficha + rutina del día) y su perfil. Nada de turnos.
+  if (rol === 'peon') return ['caballos', 'perfil'];
   if (rol === 'jinete') return ['caballos', 'agenda', 'perfil', 'nuevo'];
   return ['inicio', 'caballos', 'agenda', 'perfil', 'nuevo'];
 }

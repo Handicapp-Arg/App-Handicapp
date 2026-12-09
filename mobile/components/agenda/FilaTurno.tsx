@@ -7,6 +7,7 @@ import { HorseGlyph, ios } from '../ui';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { hora } from '../../lib/fechas';
+import { HoraTurno } from './HoraTurno';
 import { APPOINTMENT_TYPES, type ServiceAppointment } from '../../hooks/use-agenda';
 import { colorTileTurno } from '../FormularioTurno';
 
@@ -71,7 +72,7 @@ export const FilaTurno = memo(function FilaTurno({
       accessibilityRole="button"
       accessibilityLabel={`${hora(appt.scheduled_at)}, ${appt.title}${detalle ? `, ${detalle}` : ''}${appt.completed ? ', hecho' : ''}`}
     >
-      <Text style={[st.hora, { color: appt.completed ? c.textMuted : c.text }]}>{hora(appt.scheduled_at)}</Text>
+      <HoraTurno iso={appt.scheduled_at} apagada={appt.completed} />
       <View style={[st.barra, { backgroundColor: colorDeTurno(appt.type, c), opacity: appt.completed ? 0.4 : 1 }]} />
       <View style={st.cuerpo}>
         <Text
@@ -114,7 +115,6 @@ export const FilaTurno = memo(function FilaTurno({
 
 const st = StyleSheet.create({
   fila: { flexDirection: 'row', alignItems: 'center', minHeight: 66, paddingVertical: 11, paddingHorizontal: 16, gap: 12 },
-  hora: { width: 48, fontSize: 17, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
   barra: { width: 4, alignSelf: 'stretch', borderRadius: 2, minHeight: 38 },
   cuerpo: { flex: 1, minWidth: 0 },
   tachado: { textDecorationLine: 'line-through' },

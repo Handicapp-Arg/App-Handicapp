@@ -27,7 +27,7 @@ import { CampoTexto, CampoElegir, SegmentoOpcional } from '../../../components/c
 const FOTO = 116;
 
 /**
- * Alta de caballo. Vive como hoja nativa (`/agregar-caballo`, formSheet) y
+ * Alta de caballo. Vive como hoja nativa (`/agregar-caballo`, hoja modal) y
  * también como pantalla empujada (`/(tabs)/caballos/nuevo`, por links viejos):
  * en los dos casos dibuja su propio encabezado de hoja (Cancelar · título · ✓).
  */

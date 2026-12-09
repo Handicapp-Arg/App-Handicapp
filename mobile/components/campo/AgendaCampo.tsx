@@ -11,7 +11,8 @@ import { useAuth } from '../../lib/auth';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { usePieConBarra } from '../../lib/barra';
-import { diaISO, hora } from '../../lib/fechas';
+import { diaISO } from '../../lib/fechas';
+import { HoraTurno } from '../agenda/HoraTurno';
 import { ErrorState } from '../ErrorState';
 import { EmptyState } from '../EmptyState';
 import { Skeleton } from '../Skeleton';
@@ -64,8 +65,10 @@ export function AgendaCampo() {
     const set = new Set(ids);
     return (turnos ?? [])
       .filter((t) => !ids.length || set.has(t.horse_id))
+      // El jinete solo ve los turnos de entrenamiento (ni veterinario ni herrero).
+      .filter((t) => !esJinete || t.type === 'entrenamiento')
       .sort((a, b) => (a.scheduled_at < b.scheduled_at ? -1 : 1));
-  }, [turnos, ids]);
+  }, [turnos, ids, esJinete]);
   const diasConTurno = useMemo(() => new Set(misTurnos.map((t) => diaISO(new Date(t.scheduled_at)))), [misTurnos]);
   const diasConMonta = useMemo(() => {
     const s = new Set<string>();
@@ -253,7 +256,7 @@ export function AgendaCampo() {
                       chevron
                       left={(
                         <View style={st.horaCol}>
-                          <Text style={[ios.subhead, { color: c.text, fontWeight: '600' }]}>{hora(t.scheduled_at)}</Text>
+                          <HoraTurno iso={t.scheduled_at} apagada={t.completed} />
                           <View style={[st.barrita, { backgroundColor: colorTurno(t.type, c) }]} />
                         </View>
                       )}
@@ -294,7 +297,7 @@ const st = StyleSheet.create({
   punto: { width: 6, height: 6, borderRadius: 3 },
   leyenda: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 8 },
   leyendaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  horaCol: { width: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  horaCol: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   barrita: { width: 4, height: 36, borderRadius: 2 },
   tilde: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

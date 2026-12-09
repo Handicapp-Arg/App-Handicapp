@@ -99,16 +99,16 @@ function InnerLayout() {
           <Stack.Screen name="(tabs)" options={{ animation: 'fade', title: 'Inicio' }} />
           <Stack.Screen name="(admin)" options={{ animation: 'fade', title: 'Panel' }} />
           <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
-          {/* Hojas nativas (UISheetPresentationController) */}
-          <Stack.Screen name="nuevo-evento" options={sheetOptions(c, [1])} />
-          <Stack.Screen name="nuevo-entrenamiento" options={sheetOptions(c, [0.85, 1])} />
-          <Stack.Screen name="certificar" options={sheetOptions(c, [1])} />
-          <Stack.Screen name="agregar-caballo" options={sheetOptions(c, [1])} />
+          {/* Hojas de carga: pageSheet nativo de iOS (lib/nav-options) */}
+          <Stack.Screen name="nuevo-evento" options={sheetOptions(c)} />
+          <Stack.Screen name="nuevo-entrenamiento" options={sheetOptions(c)} />
+          <Stack.Screen name="certificar" options={sheetOptions(c)} />
+          <Stack.Screen name="agregar-caballo" options={sheetOptions(c)} />
           {/* Reproducción (docs/HARAS.md): elegir qué cargar y las tres altas. */}
-          <Stack.Screen name="nuevo-registro" options={sheetOptions(c, [0.6, 1])} />
-          <Stack.Screen name="servicio-nuevo" options={sheetOptions(c, [1])} />
-          <Stack.Screen name="control-nuevo" options={sheetOptions(c, [1])} />
-          <Stack.Screen name="parto-nuevo" options={sheetOptions(c, [1])} />
+          <Stack.Screen name="nuevo-registro" options={sheetOptions(c)} />
+          <Stack.Screen name="servicio-nuevo" options={sheetOptions(c)} />
+          <Stack.Screen name="control-nuevo" options={sheetOptions(c)} />
+          <Stack.Screen name="parto-nuevo" options={sheetOptions(c)} />
         </Stack>
       </NotificationsProvider>
     </ToastProvider>

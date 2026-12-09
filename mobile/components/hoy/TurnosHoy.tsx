@@ -7,6 +7,7 @@ import { Section, SectionTitle, Row, ios } from '../ui';
 import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { hora } from '../../lib/fechas';
+import { HoraTurno } from '../agenda/HoraTurno';
 import { APPOINTMENT_TYPES, makeAppointmentTypeColors } from '../../hooks/use-agenda';
 import type { HoyTurno } from '../../../packages/shared/src';
 
@@ -34,7 +35,7 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
         onAction={() => nav.push(router, Routes.inicioAgenda)}
         style={{ marginTop: 30, marginBottom: 12 }}
       />
-      <Section separatorIndent={87} style={{ marginTop: 0 }}>
+      <Section separatorIndent={91} style={{ marginTop: 0 }}>
         {turnos.map((t) => {
           const tipo = (APPOINTMENT_TYPES[t.type] ?? APPOINTMENT_TYPES.otro).label;
           const nombre = t.title?.trim() || tipo;
@@ -49,7 +50,7 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
               subtitleStyle={ios.footnote}
               left={(
                 <View style={st.izq}>
-                  <Text style={[ios.headline, st.hora, { color: c.text }]} numberOfLines={1}>{hora(t.scheduled_at)}</Text>
+                  <HoraTurno iso={t.scheduled_at} apagada={t.completed} />
                   <View style={[st.barra, { backgroundColor: color }]} />
                 </View>
               )}
@@ -67,6 +68,5 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
 
 const st = StyleSheet.create({
   izq: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  hora: { minWidth: 52, fontVariant: ['tabular-nums'] },
   barra: { width: 3, height: 34, borderRadius: 2 },
 });
