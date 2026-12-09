@@ -145,24 +145,21 @@ function NuevoEntrenamientoPantalla() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <SheetHeader
+        title="Entrenamiento"
+        onCancel={() => router.back()}
+        onDone={save}
+        saving={saving}
+        doneDisabled={!horseId}
+      />
       <ScrollView
         {...scrollHoja}
-        stickyHeaderIndices={[0]}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
-        {/* Encabezado fijo dentro de la lista: en iOS 26 la lista de una hoja se
-            dibujaba encima de un encabezado hermano (Cancelar / ✓ tapados). */}
-        <SheetHeader
-          title="Entrenamiento"
-          onCancel={() => router.back()}
-          onDone={save}
-          saving={saving}
-          doneDisabled={!horseId}
-        />
         {/* ─── Caballo ─── */}
         <Text style={[ios.subhead, st.etiqueta, { color: c.text }]}>Caballo</Text>
         {isLoading ? (

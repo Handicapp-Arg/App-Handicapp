@@ -29,10 +29,8 @@ export default function NuevoRegistroSheet() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView {...scrollHoja} stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
-        {/* Encabezado fijo dentro de la lista: en iOS 26 la lista de una hoja se
-            dibujaba encima de un encabezado hermano (Cancelar / ✓ tapados). */}
-        <SheetHeader title="Agregar" onCancel={() => router.back()} />
+      <SheetHeader title="Agregar" onCancel={() => router.back()} />
+      <ScrollView {...scrollHoja} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
         <Section style={{ marginTop: 8 }} separatorIndent={58}>
           {esVet ? (
             <Row title="Evento sanitario" subtitle="Vacuna, análisis, tratamiento" left={tile(ShieldCheck, c.sys.pink)} chevron onPress={() => ir('/certificar')} />

@@ -106,24 +106,21 @@ function CertificarPantalla() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <SheetHeader
+        title="Certificar"
+        onCancel={() => router.back()}
+        onDone={handleSubmit}
+        doneDisabled={!canSubmit}
+        saving={addMedical.isPending}
+      />
       <ScrollView
         {...scrollHoja}
-        stickyHeaderIndices={[0]}
         contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {/* Encabezado fijo dentro de la lista: en iOS 26 la lista de una hoja se
-            dibujaba encima de un encabezado hermano (Cancelar / ✓ tapados). */}
-        <SheetHeader
-          title="Certificar"
-          onCancel={() => router.back()}
-          onDone={handleSubmit}
-          doneDisabled={!canSubmit}
-          saving={addMedical.isPending}
-        />
         {/* Caballo elegido */}
         <View style={s.caballo}>
           {horse?.image_url
