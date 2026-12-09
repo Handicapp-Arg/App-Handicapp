@@ -23,6 +23,7 @@ import { diaISO, hora } from '../lib/fechas';
 import { montoParaApi } from '../lib/currency';
 import { type Currency } from '../lib/currency';
 import { useTheme } from '../lib/theme';
+import { useScrollHoja } from '../hooks/use-scroll-hoja';
 
 /**
  * Hoja "Nuevo evento" (formSheet; la abre el "+" de la barra, Eventos, la ficha
@@ -67,6 +68,7 @@ function fechaADate(iso: string): Date {
 }
 
 export default function NuevoEventoSheet() {
+  const scrollHoja = useScrollHoja();
   const router = useRouter();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -190,7 +192,7 @@ export default function NuevoEventoSheet() {
         saving={createEvent.isPending}
       />
       <ScrollView
-        contentInsetAdjustmentBehavior="never"
+        {...scrollHoja}
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}

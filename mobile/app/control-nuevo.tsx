@@ -22,6 +22,7 @@ import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
 import { RESULTADO_CONTROL_TEXTO, type ResultadoControl, type TonoEstado } from '../../packages/shared/src';
+import { useScrollHoja } from '../hooks/use-scroll-hoja';
 
 const RESULTADOS = Object.keys(RESULTADO_CONTROL_TEXTO) as ResultadoControl[];
 const ABIERTOS = ['servida', 'en_control', 'preñada'];
@@ -37,6 +38,7 @@ export default function ControlNuevoSheet() {
  * post-servicio que dan esa fecha.
  */
 function Hoja() {
+  const scrollHoja = useScrollHoja();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ servicio_id?: string }>();
@@ -112,7 +114,7 @@ function Hoja() {
         <EmptyState icon={Stethoscope} title="Sin servicios abiertos" message="Los controles se cargan sobre un servicio registrado." />
       ) : (
         <ScrollView
-          contentInsetAdjustmentBehavior="never"
+          {...scrollHoja}
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"

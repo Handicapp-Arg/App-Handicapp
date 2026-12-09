@@ -21,6 +21,7 @@ import { Skeleton } from '../components/Skeleton';
 import { Row, Section, SheetHeader, ios, ui } from '../components/ui';
 import { FotoCaballo, SegmentadoOpcional } from '../components/campo/piezas';
 import { horaCorta } from '../components/campo/campo-util';
+import { useScrollHoja } from '../hooks/use-scroll-hoja';
 
 const DISCIPLINES = ['Paso', 'Trote', 'Galope', 'Salto', 'Doma'] as const;
 const RESPONSES = ['Bien', 'Normal', 'Cansado'] as const;
@@ -34,6 +35,7 @@ const MINIATURA = 64;
  * después sus métricas.
  */
 function NuevoEntrenamientoPantalla() {
+  const scrollHoja = useScrollHoja();
   const router = useRouter();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -151,7 +153,7 @@ function NuevoEntrenamientoPantalla() {
         doneDisabled={!horseId}
       />
       <ScrollView
-        contentInsetAdjustmentBehavior="never"
+        {...scrollHoja}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
