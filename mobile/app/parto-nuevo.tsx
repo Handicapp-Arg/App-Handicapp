@@ -129,18 +129,22 @@ function Hoja() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <SheetHeader title="Parto" onCancel={() => router.back()} onDone={guardar} doneDisabled={!puede} saving={crear.isPending} />
+      {sinNada ? <SheetHeader title="Parto" onCancel={() => router.back()} onDone={guardar} doneDisabled={!puede} saving={crear.isPending} /> : null}
       {sinNada ? (
         <EmptyState icon={Baby} title="Sin yeguas preñadas" message="El parto se carga sobre un servicio con la preñez confirmada." />
       ) : (
         <ScrollView
           {...scrollHoja}
+          stickyHeaderIndices={[0]}
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
         >
+          {/* Encabezado fijo dentro de la lista: en iOS 26 la lista de una hoja se
+              dibujaba encima de un encabezado hermano (Cancelar / ✓ tapados). */}
+          <SheetHeader title="Parto" onCancel={() => router.back()} onDone={guardar} doneDisabled={!puede} saving={crear.isPending} />
           <Section style={{ marginTop: 8 }}>
             <CampoElegir
               label="Yegua"

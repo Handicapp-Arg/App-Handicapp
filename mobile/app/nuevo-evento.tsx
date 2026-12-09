@@ -184,15 +184,9 @@ export default function NuevoEventoSheet() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <SheetHeader
-        title="Nuevo evento"
-        onCancel={() => router.back()}
-        onDone={handleSubmit}
-        doneDisabled={!canSubmit}
-        saving={createEvent.isPending}
-      />
       <ScrollView
         {...scrollHoja}
+        stickyHeaderIndices={[0]}
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
@@ -200,6 +194,15 @@ export default function NuevoEventoSheet() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
+        {/* Encabezado fijo dentro de la lista: en iOS 26 la lista de una hoja se
+            dibujaba encima de un encabezado hermano (Cancelar / ✓ tapados). */}
+        <SheetHeader
+          title="Nuevo evento"
+          onCancel={() => router.back()}
+          onDone={handleSubmit}
+          doneDisabled={!canSubmit}
+          saving={createEvent.isPending}
+        />
         {/* ─── Tipo ─── */}
         {typeOpts.length > 1 ? (
           <>

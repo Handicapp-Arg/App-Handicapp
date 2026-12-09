@@ -188,21 +188,24 @@ export default function NuevoCaballoScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.isDark ? c.elevated : c.bg }}>
-      <SheetHeader
-        title="Nuevo caballo"
-        onCancel={cerrar}
-        onDone={handleSubmit}
-        doneDisabled={!name.trim()}
-        saving={isBusy}
-      />
       <ScrollView
         {...scrollHoja}
+        stickyHeaderIndices={[0]}
         contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
+        {/* Encabezado fijo dentro de la lista: en iOS 26 la lista de una hoja se
+            dibujaba encima de un encabezado hermano (Cancelar / ✓ tapados). */}
+        <SheetHeader
+          title="Nuevo caballo"
+          onCancel={cerrar}
+          onDone={handleSubmit}
+          doneDisabled={!name.trim()}
+          saving={isBusy}
+        />
         {/* Foto */}
         <View style={st.fotoWrap}>
           <Pressable
