@@ -28,7 +28,7 @@ export default function NuevoRegistroSheet() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <SheetHeader title="Agregar" onCancel={() => router.back()} />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
         <Section style={{ marginTop: 8 }} separatorIndent={58}>
           {esVet ? (
             <Row title="Evento sanitario" subtitle="Vacuna, análisis, tratamiento" left={tile(ShieldCheck, c.sys.pink)} chevron onPress={() => ir('/certificar')} />

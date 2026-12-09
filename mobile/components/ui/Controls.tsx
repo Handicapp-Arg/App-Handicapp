@@ -287,7 +287,7 @@ export function SheetHeader({
 }) {
   const { c } = useTheme();
   return (
-    <View style={st.sheetHeader}>
+    <View style={[st.sheetHeader, { backgroundColor: c.bg }]}>
       <View style={st.sheetSide}>
         <Pressable
           onPress={() => { haptic.selection(); onCancel(); }}
@@ -370,7 +370,7 @@ const st = StyleSheet.create({
   chipDot: { width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   chipBang: { color: '#fff', fontSize: 10, fontWeight: '800', lineHeight: 12 },
   photoChipText: { fontSize: 13, fontWeight: '600', color: '#000' },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 8 },
+  sheetHeader: { zIndex: 2, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 8 },
   sheetSide: { width: 104 },
   cancelPill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 16, height: 44, justifyContent: 'center' },
   doneBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },

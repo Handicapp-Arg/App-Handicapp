@@ -132,6 +132,7 @@ function Hoja() {
         <EmptyState icon={Baby} title="Sin yeguas preñadas" message="El parto se carga sobre un servicio con la preñez confirmada." />
       ) : (
         <ScrollView
+          contentInsetAdjustmentBehavior="never"
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"

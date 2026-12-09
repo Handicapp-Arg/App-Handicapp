@@ -151,6 +151,7 @@ function NuevoEntrenamientoPantalla() {
         doneDisabled={!horseId}
       />
       <ScrollView
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"

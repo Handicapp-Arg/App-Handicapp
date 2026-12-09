@@ -194,6 +194,7 @@ export default function NuevoCaballoScreen() {
         saving={isBusy}
       />
       <ScrollView
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: 40 }}
         showsVerticalScrollIndicator={false}
         automaticallyAdjustKeyboardInsets
