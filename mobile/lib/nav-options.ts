@@ -34,10 +34,24 @@ export function stackOptions(c: ThemeColors, extra?: NativeStackNavigationOption
 }
 
 /**
- * Hoja nativa (UISheetPresentationController). `detents` en fracción del alto.
+ * Hoja nativa. `detents` en fracción del alto.
  * El contenido dibuja su propio encabezado (`SheetHeader`): Cancelar · título · ✓.
+ *
+ * Las hojas de alto completo ([1]) usan `modal` (pageSheet de iOS): la misma
+ * tarjeta que sube desde abajo, con el alto que calcula iOS. Con `formSheet`
+ * de alto completo, react-native-screens 4.16 medía mal el contenido con
+ * `flex: 1` y la lista se dibujaba ~60 pt arriba, encima de Cancelar / ✓
+ * (iPhone, dic-2026). `formSheet` queda solo para las hojas de dos alturas.
  */
 export function sheetOptions(c: ThemeColors, detents: number[] = [1]): NativeStackNavigationOptions {
+  if (detents.length === 1 && detents[0] === 1) {
+    return {
+      presentation: 'modal',
+      headerShown: false,
+      contentStyle: { backgroundColor: c.bg },
+      gestureEnabled: true,
+    };
+  }
   return {
     presentation: 'formSheet',
     headerShown: false,
