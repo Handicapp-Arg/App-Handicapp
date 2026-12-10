@@ -5,7 +5,7 @@ import { ChevronLeft, type LucideIcon } from 'lucide-react-native';
 import { useTheme } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { ios } from './ui/type';
-import { necesitaAtrasPropio, useVolver } from '../lib/volver';
+import { tieneAtras, useVolver } from '../lib/volver';
 
 interface ScreenHeaderProps {
   title: string;
@@ -30,10 +30,10 @@ interface ScreenHeaderProps {
  * acción a la derecha). No dibuja una barra propia: prende el header del stack
  * (`lib/nav-options`) con `navigation.setOptions`.
  *
- * El atrás: cuando la pantalla no es la primera de su pila, lo dibuja la barra
- * nativa. Cuando sí lo es pero se llegó desde otra pantalla (o por un link sin
- * historial), la barra no lo pondría, así que se agrega uno igual al del
- * sistema con la regla única de `lib/volver`. Las raíces de pestaña no llevan.
+ * El atrás: lo dibuja siempre este componente (un chevron igual al del
+ * sistema) con la regla única de `lib/volver`, tanto si la pantalla está
+ * apilada sobre otra como si es la primera de su pila pero se llegó desde otra
+ * pantalla (o por un link sin historial). Las raíces de pestaña no llevan.
  *
  * Lo único que devuelve es el subtítulo, si hay, para mostrarlo arriba del
  * contenido.
@@ -45,8 +45,15 @@ export function ScreenHeader({ title, subtitle, right, large, backTo }: ScreenHe
   const { c } = useTheme();
 
   useLayoutEffect(() => {
-    const atrasPropio = necesitaAtrasPropio(navigation, route.key);
+    // El atrás es SIEMPRE el propio, nunca la flecha nativa de la barra. En
+    // react-native-screens 4.16 con iOS 26 la flecha nativa queda sin responder
+    // después de volver una vez (la librería la deshabilita en `shouldPopItem`
+    // y no siempre la vuelve a habilitar): entrabas a Avisos y la flecha no
+    // hacía caso (iPhone, dic-2026). El gesto de deslizar para volver sigue
+    // siendo el nativo. Se puede revisar al actualizar la librería (pide build).
+    const atrasPropio = tieneAtras(navigation, route.key);
     navigation.setOptions({
+      headerBackVisible: false,
       headerShown: true,
       title,
       headerLargeTitle: !!large,

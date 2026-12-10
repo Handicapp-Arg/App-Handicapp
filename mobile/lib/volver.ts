@@ -39,6 +39,16 @@ type Nav = {
  * que la barra de pestañas entera se haya apilado sobre otra pantalla (p. ej.
  * Avisos → turno → Agenda): ahí sí hay adónde volver.
  */
+/**
+ * ¿La pantalla tiene adónde volver? Sí cuando no es la primera de su pila
+ * (ahí la barra nativa pondría su flecha) o cuando `necesitaAtrasPropio`.
+ */
+export function tieneAtras(navigation: Nav, routeKey: string): boolean {
+  const pila = navigation.getState();
+  if (pila && pila.routes[0]?.key !== routeKey) return true;
+  return necesitaAtrasPropio(navigation, routeKey);
+}
+
 export function necesitaAtrasPropio(navigation: Nav, routeKey: string): boolean {
   const pila = navigation.getState();
   if (!pila || pila.routes[0]?.key !== routeKey) return false; // la barra nativa ya lo pone
