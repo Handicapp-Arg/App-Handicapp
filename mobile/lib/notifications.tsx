@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { io, Socket } from 'socket.io-client';
 import { useRouter } from 'expo-router';
@@ -210,10 +210,17 @@ export function NotificationsProvider({ children, userId }: { children: React.Re
     void setBadgeCount(sinLeer);
   }, [notifications]);
 
-  const unread = notifications.filter((n) => !n.read).length;
+  const unread = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+
+  // Valor estable: solo cambia cuando cambian los avisos, no en cada render
+  // del provider (si no, todas las pantallas que lo usan se re-renderizan).
+  const value = useMemo(
+    () => ({ unread, notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne }),
+    [unread, notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne],
+  );
 
   return (
-    <NotificationsContext.Provider value={{ unread, notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne }}>
+    <NotificationsContext.Provider value={value}>
       {children}
     </NotificationsContext.Provider>
   );

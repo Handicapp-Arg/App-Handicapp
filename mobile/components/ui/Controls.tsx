@@ -232,7 +232,9 @@ export function CountBadge({ count, style }: { count: number; style?: StyleProp<
   const { c } = useTheme();
   if (!count) return null;
   return (
-    <View style={[st.badge, { backgroundColor: c.sys.red }, style]}>
+    // `pointerEvents="none"`: va montado encima de un botón (la campana); sin
+    // esto, el toque que cae sobre el número no le llega al botón.
+    <View pointerEvents="none" style={[st.badge, { backgroundColor: c.sys.red }, style]}>
       <Text style={st.badgeText}>{count > 9 ? '9+' : String(count)}</Text>
     </View>
   );

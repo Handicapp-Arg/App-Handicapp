@@ -7,7 +7,7 @@ aplicarFuenteGlobal();
 import * as Sentry from '@sentry/react-native';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 
 if (process.env.EXPO_PUBLIC_SENTRY_DSN) {
   Sentry.init({
@@ -90,25 +90,29 @@ const queryClient = new QueryClient({
 function InnerLayout() {
   const { user } = useAuth();
   const { c } = useTheme();
+  // Opciones estables: objetos nuevos en cada render obligan al stack a
+  // reconfigurar todas las pantallas montadas.
+  const opciones = useMemo(() => stackOptions(c), [c]);
+  const hoja = useMemo(() => sheetOptions(c), [c]);
   return (
     <ToastProvider>
       <NotificationsProvider userId={user?.id}>
-        <Stack screenOptions={stackOptions(c)}>
+        <Stack screenOptions={opciones}>
           {/* Grupos con navegación propia */}
           {/* `title`: es lo que VoiceOver lee en el atrás de lo que se apila encima (si no, "(tabs)"). */}
           <Stack.Screen name="(tabs)" options={{ animation: 'fade', title: 'Inicio' }} />
           <Stack.Screen name="(admin)" options={{ animation: 'fade', title: 'Panel' }} />
           <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
           {/* Hojas de carga: pageSheet nativo de iOS (lib/nav-options) */}
-          <Stack.Screen name="nuevo-evento" options={sheetOptions(c)} />
-          <Stack.Screen name="nuevo-entrenamiento" options={sheetOptions(c)} />
-          <Stack.Screen name="certificar" options={sheetOptions(c)} />
-          <Stack.Screen name="agregar-caballo" options={sheetOptions(c)} />
+          <Stack.Screen name="nuevo-evento" options={hoja} />
+          <Stack.Screen name="nuevo-entrenamiento" options={hoja} />
+          <Stack.Screen name="certificar" options={hoja} />
+          <Stack.Screen name="agregar-caballo" options={hoja} />
           {/* Reproducción (docs/HARAS.md): elegir qué cargar y las tres altas. */}
-          <Stack.Screen name="nuevo-registro" options={sheetOptions(c)} />
-          <Stack.Screen name="servicio-nuevo" options={sheetOptions(c)} />
-          <Stack.Screen name="control-nuevo" options={sheetOptions(c)} />
-          <Stack.Screen name="parto-nuevo" options={sheetOptions(c)} />
+          <Stack.Screen name="nuevo-registro" options={hoja} />
+          <Stack.Screen name="servicio-nuevo" options={hoja} />
+          <Stack.Screen name="control-nuevo" options={hoja} />
+          <Stack.Screen name="parto-nuevo" options={hoja} />
         </Stack>
       </NotificationsProvider>
     </ToastProvider>

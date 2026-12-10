@@ -31,16 +31,13 @@ export default function TabsLayout() {
   const { user } = useAuth();
   const { c } = useTheme();
   const { unread } = useNotifications();
-  const segments = useSegments() as string[];
   const visibles = pestanasDelRol(user?.role);
-
-  // Recordar la última pestaña "real" para volver después del "+".
-  const actual = segments[1] as Pestana | undefined;
-  useEffect(() => { if (actual && actual !== 'nuevo') recordarPestana(actual); }, [actual]);
 
   const ver = (p: Pestana) => !visibles.includes(p);
 
   return (
+    <>
+    <RecordarPestana />
     <NativeTabs
       tintColor={c.brand}
       iconColor={{ default: c.text, selected: c.brand }}
@@ -71,5 +68,18 @@ export default function TabsLayout() {
         <Icon sf="plus" drawable="ic_input_add" />
       </NativeTabs.Trigger>
     </NativeTabs>
+    </>
   );
+}
+
+/**
+ * Recuerda la última pestaña "real" para volver después del "+". Componente
+ * aparte y sin dibujo: `useSegments` re-renderiza en cada navegación, y acá
+ * adentro no arrastra a la barra de pestañas.
+ */
+function RecordarPestana() {
+  const segments = useSegments() as string[];
+  const actual = segments[1] as Pestana | undefined;
+  useEffect(() => { if (actual && actual !== 'nuevo') recordarPestana(actual); }, [actual]);
+  return null;
 }

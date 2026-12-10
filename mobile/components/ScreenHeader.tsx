@@ -71,7 +71,9 @@ function BotonAtras({ onPress, color }: { onPress: () => void; color: string }) 
       accessibilityRole="button"
       accessibilityLabel="Volver"
       hitSlop={10}
-      style={({ pressed }) => pressed && { opacity: 0.5 }}
+      // Tamaño real de 44: dentro de la barra nativa el `hitSlop` no alcanza
+      // (la barra recorta el toque al tamaño de la vista) y con 26 costaba acertarle.
+      style={({ pressed }) => [s.atras, pressed && { opacity: 0.5 }]}
     >
       <ChevronLeft size={26} color={color} strokeWidth={2.4} />
     </Pressable>
@@ -110,6 +112,7 @@ export function HeaderButton({
 }
 
 const s = StyleSheet.create({
+  atras: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   subWrap: { paddingHorizontal: 20, paddingTop: 2, paddingBottom: 6 },
   headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
 });
