@@ -22,6 +22,71 @@ const base = {
   horse_id: 'h1',
 };
 
+describe('NotificationsService.findByUser', () => {
+  it('una sola consulta, acotada, solo del destinatario, con caballo y actor', async () => {
+    const qb: Record<string, jest.Mock> = {};
+    for (const m of [
+      'leftJoin',
+      'select',
+      'where',
+      'orderBy',
+      'addOrderBy',
+      'limit',
+    ]) {
+      qb[m] = jest.fn(() => qb);
+    }
+    const creado = new Date('2026-12-01T10:00:00Z');
+    qb.getMany = jest.fn().mockResolvedValue([
+      {
+        id: 'n1',
+        type: NotificationType.HEALTH_REMINDER,
+        title: 't',
+        message: 'm',
+        read: false,
+        recipient_id: 'u1',
+        event_id: null,
+        actor_id: null,
+        horse_id: 'h1',
+        ref_id: null,
+        created_at: creado,
+        updated_at: null,
+        horse: { id: 'h1', name: 'Malbec', image_url: undefined },
+        actor: null,
+      },
+    ]);
+    const repo = { createQueryBuilder: jest.fn(() => qb) };
+    const svc = new NotificationsService(repo as never);
+
+    const filas = await svc.findByUser('u1');
+
+    expect(repo.createQueryBuilder).toHaveBeenCalledTimes(1);
+    expect(qb.where).toHaveBeenCalledWith('n.recipient_id = :userId', {
+      userId: 'u1',
+    });
+    expect(qb.limit).toHaveBeenCalledWith(50);
+    expect(qb.orderBy).toHaveBeenCalledWith('n.updated_at', 'DESC');
+    expect(filas).toEqual([
+      expect.objectContaining({
+        id: 'n1',
+        updated_at: creado,
+        horse: { id: 'h1', name: 'Malbec', image_url: null },
+        actor: null,
+      }),
+    ]);
+  });
+});
+
+describe('NotificationsService.markAsRead', () => {
+  it('varios ids: un solo UPDATE, y solo sobre avisos del usuario', async () => {
+    const repo = { update: jest.fn().mockResolvedValue({ affected: 2 }) };
+    const svc = new NotificationsService(repo as never);
+    await svc.markAsRead('u1', ['a', 'b']);
+    expect(repo.update).toHaveBeenCalledTimes(1);
+    expect(repo.update.mock.calls[0][0]).toMatchObject({ recipient_id: 'u1' });
+    expect(repo.update.mock.calls[0][1]).toEqual({ read: true });
+  });
+});
+
 describe('NotificationsService.upsertTopic', () => {
   const ahora = new Date('2026-12-03T11:00:00Z');
 

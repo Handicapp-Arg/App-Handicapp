@@ -1,6 +1,6 @@
 import { IsMicrochip, IsRenspa, NormalizarMicrochip, NormalizarRenspa } from '../../common/validadores';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsOptional, IsDateString, IsUUID, IsString, IsEnum, IsInt, Min, Max } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsDateString, IsUUID, IsString, IsEnum, IsInt, Min, Max, MaxLength } from 'class-validator';
 
 export class CreateHorseDto {
   @IsString()
@@ -51,4 +51,25 @@ export class CreateHorseDto {
   @Min(80)
   @Max(220)
   height_cm?: number;
+
+  /** Número o código interno del haras/stud ("214", "A-12"). Vacío = sin número. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsString()
+  @MaxLength(20)
+  internal_number?: string | null;
+
+  /** Campo donde está. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsString()
+  @MaxLength(60)
+  field_name?: string | null;
+
+  /** Lote donde está. */
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @IsString()
+  @MaxLength(60)
+  lot_name?: string | null;
 }

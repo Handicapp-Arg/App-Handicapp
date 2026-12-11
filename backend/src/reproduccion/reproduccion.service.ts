@@ -18,7 +18,7 @@ import { Organization } from '../organizations/organization.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
-import { condicionAccesoCaballo } from '../common/acceso-caballo';
+import { assertAccesoCaballo, condicionAccesoCaballo } from '../common/acceso-caballo';
 import { puedeFirmar } from '../common/permisos';
 import { diaEnZona, diasEntre, sumarDiasISO } from '../common/fechas';
 import {
@@ -271,8 +271,11 @@ export class ReproduccionService {
     if (gestiona || user.role === 'admin') {
       return { ve: true, carga: true, gestiona, organizaciones };
     }
-    // Veterinario o propietario: ve la sección si tiene algún caballo con
-    // datos reproductivos (perfil o servicio) al que entra.
+    // El módulo es del haras y del veterinario: el propietario, y el
+    // establecimiento o encargado de una caballeriza que no es haras, no lo ven.
+    if (user.role !== 'veterinario') return nada;
+    // Veterinario: ve la sección si tiene algún caballo asignado con datos
+    // reproductivos (perfil o servicio).
     const acc = condicionAccesoCaballo('h', user);
     const hay = await this.horseRepo
       .createQueryBuilder('h')
@@ -417,9 +420,20 @@ export class ReproduccionService {
     }
   }
 
+  /**
+   * Los haras que el usuario gestiona; 403 si no ve el módulo (ni gestiona un
+   * haras ni es veterinario o admin). Es la puerta de los listados.
+   */
+  private async harasDeQuienVe(user: User): Promise<{ id: string; name: string }[]> {
+    assertRolVeReproduccion(user, true); // jinete y peón, sin consultar nada
+    const harasOrgs = await this.harasQueGestiona(user);
+    assertRolVeReproduccion(user, harasOrgs.length > 0);
+    return harasOrgs;
+  }
+
   /** El plantel que el usuario ve, agrupado. `orgId` filtra un haras. */
   async plantel(user: User, orgId?: string): Promise<Plantel> {
-    assertRolVeReproduccion(user);
+    const harasOrgs = await this.harasDeQuienVe(user);
     const acc = condicionAccesoCaballo('h', user);
     const qb = this.perfilRepo
       .createQueryBuilder('p')
@@ -429,7 +443,6 @@ export class ReproduccionService {
     if (orgId) qb.andWhere('h.organization_id = :orgId', { orgId });
     const perfiles = await qb.getMany();
     const vistas = await this.vistasPerfiles(perfiles);
-    const harasOrgs = await this.harasQueGestiona(user);
     const orgTemporada = orgId ?? harasOrgs[0]?.id ?? null;
     const porNombre = (a: PerfilVista, b: PerfilVista) => a.horse.name.localeCompare(b.horse.name, 'es');
     return {
@@ -713,8 +726,7 @@ export class ReproduccionService {
     user: User,
     q: { desde?: string; hasta?: string; estado?: string; organization_id?: string } = {},
   ): Promise<{ temporada: Temporada; ciclos: CicloVista[] }> {
-    assertRolVeReproduccion(user);
-    const harasOrgs = await this.harasQueGestiona(user);
+    const harasOrgs = await this.harasDeQuienVe(user);
     const temporada = await this.temporadaDeOrg(q.organization_id ?? harasOrgs[0]?.id ?? null);
     const desde = q.desde ?? temporada.desde;
     const hasta = q.hasta ?? temporada.hasta;
@@ -901,7 +913,9 @@ export class ReproduccionService {
   private async assertPuedeUsarPadrillo(stallion: Horse, mare: Horse, user: User): Promise<void> {
     if (stallion.organization_id && stallion.organization_id === mare.organization_id) return;
     try {
-      await nivelReproduccion(this.manager, stallion, user);
+      // Alcanza con entrar al caballo: quien carga el servicio ya pasó la
+      // puerta del módulo por la yegua.
+      await assertAccesoCaballo(this.manager, stallion, user);
     } catch {
       throw new ForbiddenException('No tenés acceso a ese padrillo: cargalo por nombre');
     }
@@ -1259,9 +1273,8 @@ export class ReproduccionService {
   // ─── Hoy del haras ─────────────────────────────────────────────────────────
 
   async resumen(user: User, orgId?: string): Promise<ResumenReproduccion> {
-    assertRolVeReproduccion(user);
+    const harasOrgs = await this.harasDeQuienVe(user);
     const hoy = this.hoy();
-    const harasOrgs = await this.harasQueGestiona(user);
     const temporada = await this.temporadaDeOrg(orgId ?? harasOrgs[0]?.id ?? null, hoy);
 
     // Abiertos (cualquier fecha), los de la temporada y los partos recientes.

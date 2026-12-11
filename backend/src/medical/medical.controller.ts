@@ -30,6 +30,15 @@ export class MedicalController {
     return this.medicalService.create(horseId, dto, user);
   }
 
+  /**
+   * Qué puede hacer este usuario con el historial médico del caballo:
+   * `{ puede_cargar_medico, tiene_veterinario, editables: string[] }`.
+   */
+  @Get('permisos')
+  permisos(@Param('horseId') horseId: string, @GetUser() user: User) {
+    return this.medicalService.permisos(horseId, user);
+  }
+
   @Get('pdf')
   async downloadPdf(
     @Param('horseId') horseId: string,

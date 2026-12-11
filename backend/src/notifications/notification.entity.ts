@@ -46,6 +46,13 @@ export enum NotificationType {
 // (solo filas con tema) y lo crea la migración `CierreRutinaYAvisos`, después
 // de limpiar los duplicados viejos: por eso `synchronize: false`.
 @Index('uq_notifications_topic', { synchronize: false })
+// La lista de avisos (`findByUser`): los de un destinatario, del más nuevo al
+// más viejo. Sin esto Postgres recorría la tabla entera y ordenaba en cada
+// apertura de la campana. Lo crea `synchronize` al arrancar.
+@Index('idx_notifications_recipient_updated', ['recipient_id', 'updated_at'])
+// El contador sin leer (`countUnread`, el globito de cada push) y "marcar
+// todos como leídos".
+@Index('idx_notifications_recipient_read', ['recipient_id', 'read'])
 export class Notification {
   @PrimaryGeneratedColumn('uuid')
   id: string;

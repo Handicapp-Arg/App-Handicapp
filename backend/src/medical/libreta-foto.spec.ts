@@ -30,7 +30,16 @@ function servicio(opts: { subidaFalla?: boolean; rolCaballo?: string | null } = 
   const auditoria = new AuditoriaService({ manager: { insert: jest.fn() } } as never);
   const horseRepository = {
     findOne: jest.fn(() => Promise.resolve({ ...caballo })),
-    manager: { query: jest.fn(() => Promise.resolve([{ rol_caballo: 'rolCaballo' in opts ? opts.rolCaballo : 'vet', rol_org: null }])) },
+    manager: {
+      // El caballo de estas pruebas no tiene veterinario asignado (regla del propietario).
+      query: jest.fn((sql: string) =>
+        Promise.resolve(
+          sql.includes("role = 'vet'")
+            ? []
+            : [{ rol_caballo: 'rolCaballo' in opts ? opts.rolCaballo : 'vet', rol_org: null }],
+        ),
+      ),
+    },
   };
   const documentos: Record<string, unknown>[] = [];
   const documentRepository = {

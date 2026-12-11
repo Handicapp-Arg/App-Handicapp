@@ -6,18 +6,20 @@ import { ROLES_EQUIPO_CAMPO, rolVeReproduccion } from '../common/permisos';
 /**
  * Quién ve y quién carga la reproducción de un caballo (docs/HARAS.md).
  *
- * Se apoya en la regla única de acceso (`assertAccesoCaballo`): primero hay
- * que poder entrar al caballo. Encima de eso:
+ * El módulo es SOLO de quien gestiona un haras y del veterinario (decisión de
+ * roles, dic-2026). Se apoya en la regla única de acceso
+ * (`assertAccesoCaballo`): primero hay que poder entrar al caballo. Encima:
  *
  *  - gestion: el admin de la plataforma y quien administra el HARAS del
  *    caballo (dueño de la organización o miembro admin/staff/encargado, con
  *    org_type = 'haras'). Arma el plantel y carga, edita y borra todo.
  *  - carga: el veterinario con acceso al caballo. Carga servicios, controles
  *    y partos, certifica, y edita o borra solo lo que cargó él.
- *  - lectura: cualquier otro que entra al caballo (el propietario de una yegua
- *    de afuera, un copropietario, el gestor de una caballeriza que no es haras).
  *
- * Jinete y peón no ven reproducción, aunque tengan el caballo asignado.
+ * Nadie más entra: ni el propietario de una yegua (aunque sea suya), ni el
+ * establecimiento o el encargado de una caballeriza que no es haras, ni jinete
+ * o peón. El nivel `lectura` queda solo para quien gestiona un haras y mira un
+ * ciclo de una yegua que está fuera de él (listados).
  */
 export type NivelReproduccion = 'gestion' | 'carga' | 'lectura';
 
@@ -35,9 +37,19 @@ interface CaballoMin {
   organization_id?: string | null;
 }
 
-export function assertRolVeReproduccion(user: UsuarioMin): void {
-  if (!rolVeReproduccion(user.role)) {
-    throw new ForbiddenException('Tu rol no tiene acceso a la reproducción');
+const SOLO_HARAS = 'La reproducción es solo para quien gestiona un haras y para el veterinario';
+
+/**
+ * 403 si el usuario no ve el módulo. `gestionaHaras`: administra al menos un
+ * haras (para propietario, establecimiento y encargado es lo que decide).
+ */
+export function assertRolVeReproduccion(user: UsuarioMin, gestionaHaras = false): void {
+  if (!rolVeReproduccion(user.role, gestionaHaras)) {
+    throw new ForbiddenException(
+      (ROLES_SIN_REPRODUCCION as readonly string[]).includes(user.role)
+        ? 'Tu rol no tiene acceso a la reproducción'
+        : SOLO_HARAS,
+    );
   }
 }
 
@@ -73,12 +85,14 @@ export async function nivelReproduccion(
   horse: CaballoMin,
   user: UsuarioMin,
 ): Promise<NivelReproduccion> {
-  assertRolVeReproduccion(user);
+  // Filtro grueso sin tocar la base: jinete y peón nunca.
+  assertRolVeReproduccion(user, true);
   await assertAccesoCaballo(manager, horse, user);
   if (user.role === 'admin') return 'gestion';
   if (await gestionaHaras(manager, horse.organization_id, user)) return 'gestion';
   if (user.role === 'veterinario') return 'carga';
-  return 'lectura';
+  // Propietario, o establecimiento/encargado de una caballeriza que no es haras.
+  throw new ForbiddenException(SOLO_HARAS);
 }
 
 export function puedeCargar(nivel: NivelReproduccion): boolean {

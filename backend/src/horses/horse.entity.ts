@@ -9,6 +9,7 @@ import {
   OneToMany,
   JoinColumn,
   BeforeInsert,
+  Index,
 } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { User } from '../auth/user.entity';
@@ -18,6 +19,10 @@ import { CatalogItem } from '../catalog-items/catalog-item.entity';
 import { HorseRecord } from '../horse-records/horse-record.entity';
 
 @Entity('horses')
+// Número interno único por caballeriza (sin distinguir mayúsculas, entre los
+// caballos activos). Es un índice parcial sobre una expresión: lo crea la
+// migración NumeroCaballoCampoLote y `synchronize` no lo toca.
+@Index('uq_horses_org_internal_number', { synchronize: false })
 export class Horse {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -62,6 +67,18 @@ export class Horse {
   // SENASA `NN.NNN.N.NNNNN/NN`. Si es null, vale el de su caballeriza.
   @Column({ type: 'varchar', length: 20, nullable: true })
   renspa: string | null;
+
+  // Número o código con el que el haras o el stud identifica al caballo
+  // ("214", "A-12"). Único dentro de su caballeriza.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  internal_number: string | null;
+
+  // Campo y lote donde está (texto libre: cada haras nombra los suyos).
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  field_name: string | null;
+
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  lot_name: string | null;
 
   @Column({ type: 'uuid', unique: true, nullable: true })
   public_token: string | null;
@@ -164,4 +181,28 @@ export class Horse {
    * Lo adjunta el listado solo para ese rol. No es columna.
    */
   entrenamiento_pendiente?: boolean;
+
+  /*
+   * Lo que ESTE usuario puede hacer con el caballo (no son columnas). Vienen en
+   * `GET /horses` y `GET /horses/:id`; los clientes muestran u ocultan acciones
+   * con esto en vez de repetir las reglas (common/acceso-caballo.ts).
+   */
+  /** Tiene al menos un veterinario asignado. */
+  tiene_veterinario?: boolean;
+  /** Puede cargar registros médicos (libreta, carga por foto, eventos de salud). */
+  puede_cargar_medico?: boolean;
+  /** Ve gastos y finanzas del caballo. */
+  puede_ver_finanzas?: boolean;
+  /** Puede tildar la rutina diaria de este caballo. */
+  puede_tildar_rutina?: boolean;
+  /** Tareas de la rutina que puede tildar ([] si no tilda ninguna). */
+  tareas_rutina?: string[];
+
+  /** Solo en la ficha y solo para establecimiento/admin: contacto del dueño. */
+  owner_contact?: { id: string; name: string | null; phone: string | null; email: string | null } | null;
+  /** Solo en la ficha y solo para establecimiento/admin: saldo resumido del dueño. */
+  owner_balance?: {
+    al_dia: boolean;
+    saldos: { currency: 'ARS' | 'USD'; facturado: number; pagado: number; observado: number; debe: number }[];
+  } | null;
 }

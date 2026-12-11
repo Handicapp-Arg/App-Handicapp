@@ -39,7 +39,11 @@ function rutina(p: Partial<DailyRoutine>): DailyRoutine {
 }
 
 function armar(
-  opts: { prev?: boolean | null; horse?: Record<string, unknown> } = {},
+  opts: {
+    prev?: boolean | null;
+    horse?: Record<string, unknown>;
+    orgOwner?: string;
+  } = {},
 ) {
   const horse = {
     id: 'h1',
@@ -56,6 +60,10 @@ function armar(
   const horseRepository = {
     findOne: jest.fn().mockResolvedValue(horse),
     query: jest.fn().mockResolvedValue([]),
+    // enEstablecimientoAjeno: dueño de la organización del caballo.
+    manager: {
+      query: jest.fn().mockResolvedValue([{ owner_id: opts.orgOwner ?? 'otro' }]),
+    },
   };
   const horseUserRepository = { findOne: jest.fn().mockResolvedValue(null) };
   const horsesService = {
@@ -141,13 +149,64 @@ describe('RoutinesService.setTask', () => {
   it('jinete, encargado y establecimiento pasan por assertAccess', async () => {
     for (const role of ['jinete', 'encargado', 'establecimiento']) {
       const { svc, horsesService } = armar();
-      await svc.setTask('h1', HOY, 'paddock', true, {
+      await svc.setTask('h1', HOY, 'trained', true, {
         id: 'x',
         name: 'X',
         role,
       } as User);
       expect(horsesService.assertAccess).toHaveBeenCalled();
     }
+  });
+
+  it('el jinete solo tilda Entrenamiento', async () => {
+    const jinete = { id: 'j', name: 'Ana', role: 'jinete' } as User;
+    for (const task of ['paddock', 'morning_feed', 'water_ok', 'health_check']) {
+      const { svc, routineRepository } = armar();
+      await expect(
+        svc.setTask('h1', HOY, task, true, jinete),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(routineRepository.query).not.toHaveBeenCalled();
+    }
+    // Por el endpoint viejo tampoco: no queda una carga a medias.
+    const viejo = armar();
+    await expect(
+      viejo.svc.upsert('h1', { date: HOY, trained: true, paddock: true }, jinete),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(viejo.routineRepository.query).not.toHaveBeenCalled();
+
+    const ok = armar();
+    await ok.svc.upsert('h1', { date: HOY, trained: true }, jinete);
+    expect(ok.routineRepository.query).toHaveBeenCalled();
+  });
+
+  it('el propietario con el caballo en un establecimiento solo mira', async () => {
+    const dueno = { id: 'owner', name: 'Dueño', role: 'propietario' } as User;
+    const enCaballeriza = armar({ horse: { establishment_id: 'haras' } });
+    await expect(
+      enCaballeriza.svc.setTask('h1', HOY, 'water_ok', true, dueno),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(enCaballeriza.routineRepository.query).not.toHaveBeenCalled();
+
+    // Sin establishment_id pero en la organización de otro: tampoco.
+    const enOrg = armar({ horse: { organization_id: 'org1' }, orgOwner: 'haras' });
+    await expect(
+      enOrg.svc.setTask('h1', HOY, 'water_ok', true, dueno),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // Por su cuenta (sin establecimiento ni organización): tilda.
+    const solo = armar();
+    await solo.svc.setTask('h1', HOY, 'water_ok', true, dueno);
+    expect(solo.routineRepository.query).toHaveBeenCalled();
+  });
+
+  it('"Comida noche" ya no existe: las apps viejas no reciben error y no se guarda', async () => {
+    const { svc, routineRepository, notificationsService } = armar();
+    await svc.setTask('h1', HOY, 'evening_feed', true, peon);
+    const sqls = routineRepository.query.mock.calls.map((c) => String(c[0]));
+    expect(sqls).toHaveLength(1);
+    expect(sqls[0]).not.toContain('evening_feed');
+    expect(sqls[0]).toContain('DO NOTHING');
+    expect(notificationsService.upsertTopic).not.toHaveBeenCalled();
   });
 
   it('el propietario solo tilda sus caballos o los que co-posee', async () => {
@@ -253,20 +312,21 @@ describe('calcularSupervision', () => {
     });
     const s = calcularSupervision('2026-12-03', horses, [r1]);
 
-    expect(s.total).toEqual({ hechas: 4, total: 18, pct: 22 });
+    // 8 tareas por caballo: "Comida noche" ya no cuenta.
+    expect(s.total).toEqual({ hechas: 4, total: 16, pct: 25 });
     expect(s.categorias).toEqual([
-      { key: 'comida', label: 'Comida', hechas: 2, total: 8, pct: 25 },
+      { key: 'comida', label: 'Comida', hechas: 2, total: 6, pct: 33 },
       { key: 'cuidados', label: 'Cuidados', hechas: 1, total: 6, pct: 17 },
       { key: 'trabajo', label: 'Trabajo', hechas: 1, total: 4, pct: 25 },
     ]);
     // El más atrasado primero.
     expect(s.caballos.map((c) => c.horse_id)).toEqual(['h2', 'h1']);
     const malbec = s.caballos[1];
-    expect(malbec.avance).toEqual({ hechas: 4, total: 9, pct: 44 });
+    expect(malbec.avance).toEqual({ hechas: 4, total: 8, pct: 50 });
     expect(malbec.por_categoria.comida).toEqual({
       hechas: 2,
-      total: 4,
-      pct: 50,
+      total: 3,
+      pct: 67,
     });
     expect(malbec.ultima).toBe('2026-12-03T13:00:00.000Z');
     expect(s.caballos[0].ultima).toBeNull();
@@ -291,6 +351,14 @@ describe('calcularSupervision', () => {
         ultima: '2026-12-03T13:00:00.000Z',
       },
     ]);
+  });
+
+  it('una "Comida noche" cargada antes del cambio queda en la base pero no suma', () => {
+    const vieja = rutina({ horse_id: 'h1', morning_feed: true, evening_feed: true });
+    const s = calcularSupervision('2026-12-03', [horses[0]], [vieja]);
+    expect(vieja.evening_feed).toBe(true);
+    expect(s.total).toEqual({ hechas: 1, total: 8, pct: 13 });
+    expect(tildesDe(vieja).map((t) => t.task)).toEqual(['morning_feed']);
   });
 
   it('sin caballos: todo en cero, sin dividir por cero', () => {

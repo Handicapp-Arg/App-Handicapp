@@ -1,15 +1,39 @@
 import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
+import { randomUUID } from 'crypto';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { Bill, BillStatus, BillItem } from './bill.entity';
 import { CreateBillDto } from './dto/create-bill.dto';
+import { BulkBillDto } from './dto/bulk-bill.dto';
+import { PayBillDto } from './dto/pay-bill.dto';
+import { armarCuenta, type CuentaCorriente, type ResumenCuenta } from './cuenta-corriente';
+import { diaEnZona } from '../common/fechas';
 import { User } from '../auth/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { assertRelacionComercial } from '../common/relacion-comercial';
 import { rolFactura } from '../common/permisos';
+
+/** Resultado de `POST /billing/bulk`. */
+export interface EmisionMasiva {
+  batch_id: string;
+  /** Las facturas generadas (una por caballo), ya enviadas. */
+  creadas: Bill[];
+  /** Caballos que no se facturaron y por qué. */
+  omitidos: { horse_id: string; horse_name: string; motivo: string }[];
+  /** Suma de lo emitido. */
+  total: number;
+  currency: 'ARS' | 'USD';
+}
+
+/** Una fila de `GET /billing/cuentas-corrientes`. */
+export interface CuentaResumida extends ResumenCuenta {
+  owner: CuentaCorriente['owner'];
+  /** Facturas enviadas a ese propietario. */
+  facturas: number;
+}
 
 const MONTH_NAMES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 
@@ -71,30 +95,38 @@ export class BillingService {
         total: parseFloat(total.toFixed(2)),
         notes: dto.notes ?? null,
         currency: dto.currency ?? 'ARS',
+        concept: dto.concept?.trim() || null,
+        category: dto.category ?? null,
+        issue_date: dto.date?.slice(0, 10) ?? diaEnZona(new Date()),
         status: BillStatus.DRAFT,
       }),
     );
 
-    return bill;
+    return dto.send ? this.send(bill.id, user) : bill;
   }
 
+  /**
+   * Enviar = emitir: la factura impacta directo en la cuenta del propietario
+   * (queda `aprobada`), sin esperar que la apruebe. Él puede observarla después.
+   */
   async send(id: string, user: User): Promise<Bill> {
     const bill = await this.findOwned(id, user, 'establecimiento');
     if (bill.status !== BillStatus.DRAFT) {
       throw new BadRequestException('Solo se pueden enviar facturas en borrador');
     }
-    bill.status = BillStatus.SENT;
+    bill.status = BillStatus.APPROVED;
+    bill.sent_at = new Date();
     const saved = await this.billRepository.save(bill);
 
     const monthName = MONTH_NAMES[bill.month - 1];
     const notifications = await this.notificationsService.createMany([{
       type: NotificationType.BILL_CREATED,
       title: `Nueva factura — ${bill.horse?.name ?? 'Caballo'}`,
-      message: `Factura de ${monthName} ${bill.year} por $${Number(bill.total).toLocaleString('es-AR', { maximumFractionDigits: 0 })}.`,
+      message: `Factura de ${monthName} ${bill.year} por ${importe(bill.total, bill.currency)}.`,
       recipient_id: bill.owner_id,
       actor_id: user.id,
       horse_id: bill.horse_id,
-      // Con el id de la factura la fila puede abrirla o aprobarla sin buscarla.
+      // Con el id de la factura la fila puede abrirla u observarla sin buscarla.
       ref_id: bill.id,
     }]);
     for (const n of notifications) this.gateway.sendToUser(n.recipient_id, n);
@@ -102,8 +134,124 @@ export class BillingService {
     return saved;
   }
 
+  /**
+   * Emisión masiva: la misma factura (concepto, categoría, monto por caballo,
+   * fecha, moneda) para una lista de caballos o para todos los del
+   * establecimiento. Genera una por caballo, a nombre de su dueño, ya enviada.
+   * Todo o nada: si falla una, no queda ninguna.
+   */
+  async createBulk(dto: BulkBillDto, user: User): Promise<EmisionMasiva> {
+    if (!rolFactura(user.role)) {
+      throw new ForbiddenException('Solo los establecimientos pueden generar facturas');
+    }
+    const establecimientoId = user.role === 'admin' ? dto.establishment_id : user.id;
+    if (!establecimientoId) {
+      throw new BadRequestException('Indicá el establecimiento (establishment_id)');
+    }
+    const ids = dto.all_horses ? null : [...new Set(dto.horse_ids ?? [])];
+    if (ids && ids.length === 0) {
+      throw new BadRequestException('Elegí al menos un caballo o marcá todos');
+    }
+
+    // Los caballos del establecimiento: lo tienen como establecimiento o están
+    // en una caballeriza suya (la misma regla que `assertRelacionComercial`).
+    const caballos: { id: string; name: string; owner_id: string }[] = await this.billRepository.manager.query(
+      `SELECT h.id, h.name, h.owner_id
+         FROM horses h
+        WHERE h.deleted_at IS NULL
+          AND (h.establishment_id = $1 OR h.organization_id IN (
+                SELECT o.id FROM organizations o WHERE o.owner_id = $1))
+          AND ($2::uuid[] IS NULL OR h.id = ANY($2::uuid[]))
+        ORDER BY h.name`,
+      [establecimientoId, ids],
+    );
+    if (ids && caballos.length !== ids.length) {
+      throw new BadRequestException('Uno o más caballos no están en tu establecimiento');
+    }
+
+    // Un caballo propio del establecimiento no tiene a quién facturarle.
+    const omitidos = caballos
+      .filter((c) => c.owner_id === establecimientoId)
+      .map((c) => ({ horse_id: c.id, horse_name: c.name, motivo: 'Es un caballo propio del establecimiento' }));
+    const facturables = caballos.filter((c) => c.owner_id !== establecimientoId);
+    if (facturables.length === 0) {
+      throw new BadRequestException('No hay caballos de propietarios para facturar');
+    }
+
+    const fecha = dto.date.slice(0, 10);
+    const [anio, mes] = fecha.split('-').map(Number);
+    const monto = parseFloat(dto.amount.toFixed(2));
+    const currency = dto.currency ?? 'ARS';
+    const batch_id = randomUUID();
+    const ahora = new Date();
+
+    const creadas = await this.billRepository.manager.transaction((m) =>
+      m.save(
+        Bill,
+        facturables.map((c) =>
+          this.billRepository.create({
+            horse_id: c.id,
+            establishment_id: establecimientoId,
+            owner_id: c.owner_id,
+            month: mes,
+            year: anio,
+            items: [{ description: dto.concept, quantity: 1, unit_price: monto, total: monto }],
+            total: monto,
+            currency,
+            notes: dto.notes?.trim() || null,
+            concept: dto.concept,
+            category: dto.category ?? null,
+            issue_date: fecha,
+            status: BillStatus.APPROVED,
+            sent_at: ahora,
+            batch_id,
+          }),
+        ),
+      ),
+    );
+
+    // Un aviso por propietario, no uno por caballo.
+    const nombre = new Map(facturables.map((c) => [c.id, c.name]));
+    const porDueno = new Map<string, Bill[]>();
+    for (const b of creadas) porDueno.set(b.owner_id, [...(porDueno.get(b.owner_id) ?? []), b]);
+    const avisos = [...porDueno.entries()].map(([ownerId, bills]) => {
+      const una = bills.length === 1;
+      return {
+        type: NotificationType.BILL_CREATED,
+        title: una ? `Nueva factura — ${nombre.get(bills[0].horse_id) ?? 'Caballo'}` : `${bills.length} facturas nuevas`,
+        message: una
+          ? `${dto.concept}: ${importe(monto, currency)}.`
+          : `${dto.concept}: ${importe(monto, currency)} por caballo (${bills.length} caballos, ${importe(monto * bills.length, currency)} en total).`,
+        recipient_id: ownerId,
+        actor_id: user.id,
+        horse_id: una ? bills[0].horse_id : null,
+        ref_id: una ? bills[0].id : null,
+      };
+    });
+    try {
+      const notifications = await this.notificationsService.createMany(avisos);
+      for (const n of notifications) this.gateway.sendToUser(n.recipient_id, n);
+    } catch {
+      // Las facturas ya están emitidas: un aviso caído no las deshace.
+    }
+
+    return {
+      batch_id,
+      creadas,
+      omitidos,
+      total: parseFloat((monto * creadas.length).toFixed(2)),
+      currency,
+    };
+  }
+
+  /**
+   * Compatibilidad con las apps instaladas: aprobar ya no hace falta. Una
+   * factura anterior al cambio (todavía `enviada`) pasa a aprobada; una ya
+   * aprobada se devuelve tal cual.
+   */
   async approve(id: string, user: User): Promise<Bill> {
     const bill = await this.findOwned(id, user, 'propietario');
+    if (bill.status === BillStatus.APPROVED) return bill;
     if (bill.status !== BillStatus.SENT) {
       throw new BadRequestException('Solo se pueden aprobar facturas enviadas');
     }
@@ -111,11 +259,17 @@ export class BillingService {
     return this.billRepository.save(bill);
   }
 
+  /** El propietario observa una factura ya emitida (y todavía impaga). */
   async dispute(id: string, reason: string, user: User): Promise<Bill> {
     const bill = await this.findOwned(id, user, 'propietario');
-    if (bill.status !== BillStatus.SENT) {
-      throw new BadRequestException('Solo se pueden disputar facturas enviadas');
+    if (bill.status !== BillStatus.SENT && bill.status !== BillStatus.APPROVED) {
+      throw new BadRequestException('Solo se pueden observar facturas emitidas');
     }
+    if (bill.paid_date) {
+      throw new BadRequestException('Esta factura ya figura pagada');
+    }
+    reason = typeof reason === 'string' ? reason.trim().slice(0, 1000) : '';
+    if (!reason) throw new BadRequestException('Contá el motivo de la observación');
     bill.status = BillStatus.DISPUTED;
     bill.dispute_reason = reason;
     const saved = await this.billRepository.save(bill);
@@ -132,6 +286,130 @@ export class BillingService {
     for (const n of notifications) this.gateway.sendToUser(n.recipient_id, n);
 
     return saved;
+  }
+
+  /** El establecimiento da por resuelta una observación: la factura vuelve a contar. */
+  async resolve(id: string, user: User): Promise<Bill> {
+    const bill = await this.findOwned(id, user, 'establecimiento');
+    if (bill.status !== BillStatus.DISPUTED) {
+      throw new BadRequestException('Esta factura no está observada');
+    }
+    bill.status = BillStatus.APPROVED;
+    return this.billRepository.save(bill);
+  }
+
+  /**
+   * El establecimiento marca la factura como pagada (o desmarca un pago
+   * cargado por error). Pagar una observada la da por resuelta.
+   */
+  async pay(id: string, dto: PayBillDto, user: User): Promise<Bill> {
+    const bill = await this.findOwned(id, user, 'establecimiento');
+    if (bill.status === BillStatus.DRAFT) {
+      throw new BadRequestException('Primero enviá la factura');
+    }
+    if (dto.paid === false) {
+      bill.paid_date = null;
+      bill.paid_by = null;
+      bill.payment_note = null;
+      return this.billRepository.save(bill);
+    }
+    const hoy = diaEnZona(new Date());
+    const fecha = dto.paid_date?.slice(0, 10) ?? hoy;
+    if (fecha > hoy) throw new BadRequestException('La fecha de pago no puede ser futura');
+    bill.paid_date = fecha;
+    bill.paid_by = user.id;
+    bill.payment_note = dto.note?.trim() || null;
+    if (bill.status === BillStatus.DISPUTED) bill.status = BillStatus.APPROVED;
+    return this.billRepository.save(bill);
+  }
+
+  // ─── Cuenta corriente (calculada, solo lectura) ───────────────────────────
+
+  /**
+   * Movimientos y saldo de un propietario.
+   *  - propietario: la suya (con todos los establecimientos que le facturan);
+   *  - establecimiento: la de un propietario con él (solo sus facturas);
+   *  - admin: la de cualquiera, completa.
+   */
+  async cuentaCorriente(ownerId: string, user: User): Promise<CuentaCorriente> {
+    if (user.role === 'propietario') {
+      if (ownerId !== user.id) throw new ForbiddenException('No tenés acceso a esa cuenta');
+    } else if (!rolFactura(user.role)) {
+      throw new ForbiddenException('No tenés acceso a la cuenta corriente');
+    }
+
+    const where: Record<string, unknown> = { owner_id: ownerId, status: Not(BillStatus.DRAFT) };
+    if (user.role === 'establecimiento') where.establishment_id = user.id;
+    const bills = await this.billRepository.find({
+      where,
+      relations: { horse: true, establishment: true },
+      select: {
+        id: true, horse_id: true, establishment_id: true, owner_id: true, month: true, year: true,
+        items: true, total: true, currency: true, status: true, concept: true, category: true,
+        issue_date: true, paid_date: true, payment_note: true, created_at: true,
+        horse: { id: true, name: true },
+        establishment: { id: true, name: true },
+      },
+    });
+
+    const m = this.billRepository.manager;
+    if (user.role === 'establecimiento' && bills.length === 0) {
+      // Sin facturas todavía: solo se muestra si ese propietario tiene (o
+      // co-posee) un caballo en el establecimiento.
+      const relacion: unknown[] = await m.query(
+        `SELECT 1 FROM horses h
+          WHERE h.deleted_at IS NULL
+            AND (h.owner_id = $1 OR EXISTS (
+                  SELECT 1 FROM horse_users hu
+                   WHERE hu.horse_id = h.id AND hu.user_id = $1 AND hu.role = 'owner'))
+            AND (h.establishment_id = $2 OR h.organization_id IN (
+                  SELECT o.id FROM organizations o WHERE o.owner_id = $2))
+          LIMIT 1`,
+        [ownerId, user.id],
+      );
+      if (!relacion.length) throw new ForbiddenException('Ese propietario no tiene caballos en tu establecimiento');
+    }
+
+    const duenos: CuentaCorriente['owner'][] = await m.query(
+      `SELECT id, name, email, phone FROM users WHERE id = $1`,
+      [ownerId],
+    );
+    if (!duenos[0]) throw new NotFoundException('Propietario no encontrado');
+
+    return { owner: duenos[0], ...armarCuenta(bills) };
+  }
+
+  /** Todos los propietarios a los que el establecimiento les facturó, con su saldo. Los que más deben, primero. */
+  async cuentasCorrientes(user: User): Promise<CuentaResumida[]> {
+    if (!rolFactura(user.role)) {
+      throw new ForbiddenException('No tenés acceso a la cuenta corriente');
+    }
+    const where: Record<string, unknown> = { status: Not(BillStatus.DRAFT) };
+    if (user.role === 'establecimiento') where.establishment_id = user.id;
+    const bills = await this.billRepository.find({
+      where,
+      select: {
+        id: true, horse_id: true, establishment_id: true, owner_id: true, month: true, year: true,
+        total: true, currency: true, status: true, issue_date: true, paid_date: true, created_at: true,
+      },
+      loadEagerRelations: false,
+    });
+    const porDueno = new Map<string, Bill[]>();
+    for (const b of bills) porDueno.set(b.owner_id, [...(porDueno.get(b.owner_id) ?? []), b]);
+    if (porDueno.size === 0) return [];
+
+    const duenos: CuentaCorriente['owner'][] = await this.billRepository.manager.query(
+      `SELECT id, name, email, phone FROM users WHERE id = ANY($1::uuid[])`,
+      [[...porDueno.keys()]],
+    );
+    const debe = (c: CuentaResumida) => c.saldos.reduce((s, x) => s + Math.max(x.debe, 0), 0);
+    return duenos
+      .map((owner) => {
+        const suyas = porDueno.get(owner.id) ?? [];
+        const { al_dia, saldos } = armarCuenta(suyas);
+        return { owner, al_dia, saldos, facturas: suyas.length };
+      })
+      .sort((a, b) => debe(b) - debe(a) || (a.owner.name ?? '').localeCompare(b.owner.name ?? '', 'es'));
   }
 
   async remove(id: string, user: User): Promise<void> {
@@ -249,4 +527,10 @@ export class BillingService {
     const filename = `factura-${bill.horse?.name ?? 'caballo'}-${MONTH_NAMES_LOCAL[bill.month - 1]}-${bill.year}.pdf`;
     return { pdf: pdfBytes, filename };
   }
+}
+
+/** "$ 12.500" o "US$ 300": el importe con su moneda, para los avisos. */
+function importe(monto: number | string, currency: 'ARS' | 'USD'): string {
+  const n = Number(monto).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+  return currency === 'USD' ? `US$ ${n}` : `$${n}`;
 }

@@ -27,7 +27,15 @@ import { User } from '../auth/user.entity';
 import { resolverLibreta, resumenLibreta, TIPOS_CONSULTA_LIBRETA } from '../medical/health-status';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { PlansService } from '../plans/plans.service';
-import { assertAccesoCaballo, ROLES_ORG_GESTION, puedeVerFinanzas } from '../common/acceso-caballo';
+import {
+  assertAccesoCaballo,
+  enEstablecimientoAjeno,
+  ROLES_ORG_GESTION,
+  puedeVerFinanzas,
+} from '../common/acceso-caballo';
+import { rolCargaMedico, rolFactura, rolTildaRutina } from '../common/permisos';
+import { tareasQueTilda } from '../routines/rutina-tareas';
+import { saldoResumido } from '../billing/cuenta-corriente';
 import { diaEnZona } from '../common/fechas';
 import { AuditoriaService, diferencias } from '../auditoria/auditoria.service';
 import type { CambiosAuditoria } from '../auditoria/audit-event.entity';
@@ -54,6 +62,14 @@ const ACCION_MOVIMIENTO: Record<MovementType, string> = {
 /** La base frenó un microchip repetido que se coló entre el chequeo y el guardado. */
 const MICROCHIP_DUPLICADO =
   'Ese microchip ya está registrado en otro caballo. Revisá el número: cada chip identifica a un solo caballo.';
+
+const NUMERO_DUPLICADO = 'Ya hay otro caballo con ese número en la caballeriza.';
+
+/** Mensaje para una violación de unicidad (23505), según qué índice saltó. */
+function mensajeDuplicado(err: QueryFailedError): string {
+  const texto = `${(err as any).constraint ?? ''} ${err.message}`;
+  return texto.includes('uq_horses_org_internal_number') ? NUMERO_DUPLICADO : MICROCHIP_DUPLICADO;
+}
 
 @Injectable()
 export class HorsesService implements OnModuleInit {
@@ -99,6 +115,40 @@ export class HorsesService implements OnModuleInit {
    * mismo hecho, un evento en el registro de auditoría con los valores
    * anterior y nuevo.
    */
+  /**
+   * El número interno no se repite dentro de una caballeriza (entre caballos
+   * activos, sin distinguir mayúsculas). Sin caballeriza no hay restricción.
+   */
+  private async assertNumeroLibre(
+    numero: string | null | undefined,
+    organizationId: string | null | undefined,
+    exceptId?: string,
+  ): Promise<void> {
+    if (!numero || !organizationId) return;
+    const filas: unknown[] = await this.horseRepository.query(
+      `SELECT 1 FROM horses
+        WHERE organization_id = $1 AND deleted_at IS NULL
+          AND lower(internal_number) = lower($2)
+          AND ($3::uuid IS NULL OR id <> $3)
+        LIMIT 1`,
+      [organizationId, numero, exceptId ?? null],
+    );
+    if (filas.length) throw new ConflictException(NUMERO_DUPLICADO);
+  }
+
+  /**
+   * Adjunta lo que ESTE usuario puede hacer con el caballo (historial médico,
+   * finanzas, rutina). `tieneVet`: tiene un veterinario asignado. `enAjeno`:
+   * está en una caballeriza que no es del usuario (solo importa al propietario).
+   */
+  private attachPermisos(horse: Horse, user: User, tieneVet: boolean, enAjeno: boolean): void {
+    horse.tiene_veterinario = tieneVet;
+    horse.puede_cargar_medico = rolCargaMedico(user.role, tieneVet);
+    horse.puede_ver_finanzas = puedeVerFinanzas(user);
+    horse.puede_tildar_rutina = rolTildaRutina(user.role, enAjeno);
+    horse.tareas_rutina = horse.puede_tildar_rutina ? [...tareasQueTilda(user.role)] : [];
+  }
+
   private async logMovement(
     horse: Pick<Horse, 'id' | 'organization_id'>,
     type: MovementType,
@@ -213,6 +263,7 @@ export class HorsesService implements OnModuleInit {
     }
 
     if (dto.microchip) await this.assertMicrochipLibre(dto.microchip);
+    await this.assertNumeroLibre(dto.internal_number, organization_id);
 
     const horse = this.horseRepository.create({
       name: dto.name,
@@ -227,6 +278,9 @@ export class HorsesService implements OnModuleInit {
       sex: dto.sex ?? null,
       color: dto.color ?? null,
       height_cm: dto.height_cm ?? null,
+      internal_number: dto.internal_number ?? null,
+      field_name: dto.field_name ?? null,
+      lot_name: dto.lot_name ?? null,
     });
 
     let saved: Horse;
@@ -235,7 +289,7 @@ export class HorsesService implements OnModuleInit {
     } catch (err) {
       // Race condition: unique violation slipped past the pre-check
       if (err instanceof QueryFailedError && (err as any).code === '23505') {
-        throw new ConflictException(MICROCHIP_DUPLICADO);
+        throw new ConflictException(mensajeDuplicado(err));
       }
       throw err;
     }
@@ -258,6 +312,7 @@ export class HorsesService implements OnModuleInit {
    */
   async findAll(user: User, query: HorsesQueryDto = {}): Promise<Horse[]> {
     const horses = await this.findAllScoped(user, query);
+    await this.attachPermisosLista(horses, user);
     await this.attachHealth(horses);
     if (user.role === 'jinete') await this.attachEntrenamientoPendiente(horses);
     return horses;
@@ -267,6 +322,38 @@ export class HorsesService implements OnModuleInit {
    * Jinete: marca los caballos cuya tarea Entrenamiento de HOY (día argentino)
    * no está tildada. Una consulta para toda la lista.
    */
+  /**
+   * Permisos por caballo para todo el listado, sin una consulta por fila. Los
+   * veterinarios asignados se leen de `horse_users` en una sola consulta: el
+   * listado ya entrega los caballos sin esa relación (`attachCoOwners` la saca).
+   */
+  private async attachPermisosLista(horses: Horse[], user: User): Promise<void> {
+    if (!horses.length) return;
+    const ids = horses.map((h) => h.id);
+    const conVet: { horse_id: string }[] = await this.horseRepository.query(
+      `SELECT DISTINCT horse_id FROM horse_users WHERE role = 'vet' AND horse_id = ANY($1::uuid[])`,
+      [ids],
+    );
+    const vets = new Set(conVet.map((f) => f.horse_id));
+
+    // Solo el propietario necesita saber si el caballo está en un lugar ajeno.
+    let orgsPropias = new Set<string>();
+    if (user.role === 'propietario' && horses.some((h) => h.organization_id)) {
+      const filas: { id: string }[] = await this.horseRepository.query(
+        `SELECT id FROM organizations WHERE owner_id = $1`,
+        [user.id],
+      );
+      orgsPropias = new Set(filas.map((f) => f.id));
+    }
+
+    for (const h of horses) {
+      const enAjeno =
+        (!!h.establishment_id && h.establishment_id !== user.id) ||
+        (!!h.organization_id && !orgsPropias.has(h.organization_id));
+      this.attachPermisos(h, user, vets.has(h.id), user.role === 'propietario' ? enAjeno : false);
+    }
+  }
+
   private async attachEntrenamientoPendiente(horses: Horse[]): Promise<void> {
     if (!horses.length) return;
     const hechos: { horse_id: string }[] = await this.horseRepository.query(
@@ -354,7 +441,7 @@ export class HorsesService implements OnModuleInit {
     const applySearch = (qb: ReturnType<typeof buildQb>, alias: string) => {
       if (search) {
         qb.andWhere(
-          `(${alias}.name ILIKE :s OR owner.name ILIKE :s OR ${alias}.microchip ILIKE :s)`,
+          `(${alias}.name ILIKE :s OR owner.name ILIKE :s OR ${alias}.microchip ILIKE :s OR ${alias}.internal_number ILIKE :s)`,
           { s: `%${search}%` },
         );
       }
@@ -478,7 +565,7 @@ export class HorsesService implements OnModuleInit {
   }
 
   async exportExpenses(id: string, user: User): Promise<string> {
-    if (user.role === 'jinete' || user.role === 'peon') {
+    if (!puedeVerFinanzas(user)) {
       throw new ForbiddenException('No tenés acceso a la información financiera');
     }
     const horse = await this.horseRepository.findOne({ where: { id } });
@@ -529,7 +616,8 @@ export class HorsesService implements OnModuleInit {
   }
 
   async getFinancialSummary(id: string, user: User) {
-    if (user.role === 'jinete' || user.role === 'peon') {
+    // Solo propietario, establecimiento y admin: el encargado y el veterinario no ven plata.
+    if (!puedeVerFinanzas(user)) {
       throw new ForbiddenException('No tenés acceso a la información financiera');
     }
     const horse = await this.horseRepository.findOne({ where: { id } });
@@ -607,7 +695,38 @@ export class HorsesService implements OnModuleInit {
 
     await this.assertAccess(horse, user);
 
-    // La ficha trae el historial embebido: jinete y peón no ven la plata, ni
+    // Qué puede hacer este usuario acá (historial médico, finanzas, rutina).
+    const enAjeno =
+      user.role === 'propietario'
+        ? await enEstablecimientoAjeno(this.horseRepository.manager, horse, user.id)
+        : false;
+    this.attachPermisos(
+      horse,
+      user,
+      (horse.horseUsers ?? []).some((hu) => hu.role === 'vet'),
+      enAjeno,
+    );
+
+    // Quien gestiona la caballeriza necesita ubicar al dueño y saber si está al
+    // día: contacto y saldo resumido (lo que le facturó ESTE establecimiento;
+    // el admin ve el saldo completo). No aplica a un caballo propio.
+    if (rolFactura(user.role) && horse.owner_id !== user.id) {
+      horse.owner_contact = horse.owner
+        ? {
+            id: horse.owner.id,
+            name: horse.owner.name ?? null,
+            phone: horse.owner.phone ?? null,
+            email: horse.owner.email ?? null,
+          }
+        : null;
+      horse.owner_balance = await saldoResumido(
+        this.horseRepository.manager,
+        horse.owner_id,
+        user.role === 'establecimiento' ? user.id : null,
+      );
+    }
+
+    // La ficha trae el historial embebido: quien no ve la plata no recibe ni
     // los gastos ni el monto que alguien haya cargado en otro tipo de evento.
     if (!puedeVerFinanzas(user) && horse.events) {
       horse.events = horse.events
@@ -662,13 +781,21 @@ export class HorsesService implements OnModuleInit {
     const identificacion = diferencias(horse, dto as Partial<Horse>, CAMPOS_IDENTIFICACION);
     const radicacion = diferencias(horse, cambia, ['establishment_id', 'organization_id']);
 
+    // El número interno es único en la caballeriza: se revisa si cambia el
+    // número o si el caballo se muda a otra.
+    const numeroNuevo = dto.internal_number !== undefined ? dto.internal_number : horse.internal_number;
+    const orgNueva = cambia.organization_id !== undefined ? cambia.organization_id : horse.organization_id;
+    if (numeroNuevo !== horse.internal_number || orgNueva !== horse.organization_id) {
+      await this.assertNumeroLibre(numeroNuevo, orgNueva, horse.id);
+    }
+
     Object.assign(horse, cambia);
     let saved: Horse;
     try {
       saved = await this.horseRepository.save(horse);
     } catch (err) {
       if (err instanceof QueryFailedError && (err as any).code === '23505') {
-        throw new ConflictException(MICROCHIP_DUPLICADO);
+        throw new ConflictException(mensajeDuplicado(err));
       }
       throw err;
     }

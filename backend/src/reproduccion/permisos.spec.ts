@@ -49,11 +49,10 @@ describe('permisos de reproducción', () => {
     await expect(nivelReproduccion(m, yegua, { id: 'vet2', role: 'veterinario' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('la dueña de la yegua de afuera la ve, solo lectura', async () => {
+  it('la dueña de la yegua no entra al módulo: es del haras y del veterinario', async () => {
     const m = manager({ rol_caballo: 'owner', rol_org: 'owner_role', org_type: 'haras' });
-    const nivel = await nivelReproduccion(m, yegua, { id: 'maria', role: 'propietario' });
-    expect(nivel).toBe('lectura');
-    expect(puedeCargar(nivel)).toBe(false);
+    await expect(nivelReproduccion(m, yegua, { id: 'maria', role: 'propietario' })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(puedeCargar('lectura')).toBe(false);
   });
 
   it('otro propietario (cliente del mismo haras) NO ve la yegua ajena', async () => {
@@ -74,9 +73,11 @@ describe('permisos de reproducción', () => {
     }
   });
 
-  it('el gestor de una caballeriza que NO es haras solo lee', async () => {
+  it('el establecimiento y el encargado de una caballeriza que NO es haras no entran', async () => {
     const m = manager({ rol_org: 'admin', org_type: 'caballeriza' });
-    await expect(nivelReproduccion(m, yegua, { id: 'haras-user', role: 'establecimiento' })).resolves.toBe('lectura');
+    await expect(nivelReproduccion(m, yegua, { id: 'haras-user', role: 'establecimiento' })).rejects.toBeInstanceOf(ForbiddenException);
+    const e = manager({ rol_org: 'encargado', org_type: 'caballeriza' });
+    await expect(nivelReproduccion(e, yegua, { id: 'enc', role: 'encargado' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('el admin de la plataforma gestiona', async () => {

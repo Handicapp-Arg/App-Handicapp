@@ -22,7 +22,14 @@ import { EventsQueryDto } from './dto/events-query.dto';
 import { User } from '../auth/user.entity';
 import { EventCreatedEvent } from '../notifications/events/event-created.event';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
-import { assertAccesoCaballo, condicionAccesoCaballo, puedeVerFinanzas } from '../common/acceso-caballo';
+import {
+  assertAccesoCaballo,
+  assertPuedeCargarMedico,
+  condicionAccesoCaballo,
+  puedeModificarRegistroMedico,
+  puedeVerFinanzas,
+} from '../common/acceso-caballo';
+import { rolCargaGastos } from '../common/permisos';
 
 @Injectable()
 export class EventsService {
@@ -62,6 +69,40 @@ export class EventsService {
         'El rol peón solo puede registrar tareas o avisos',
       );
     }
+    // Los gastos son de quien ve la plata: propietario, establecimiento y admin.
+    if (type === EventType.GASTO && !rolCargaGastos(user.role)) {
+      throw new ForbiddenException('Tu rol no carga gastos');
+    }
+  }
+
+  /**
+   * Los eventos de salud siguen la regla del historial médico
+   * (common/acceso-caballo.ts): cargan veterinario, establecimiento, admin y el
+   * propietario cuyo caballo no tiene veterinario asignado. El encargado, no.
+   */
+  private async assertPuedeCargarTipo(type: EventType, horse: Horse, user: User): Promise<void> {
+    if (type !== EventType.SALUD) return;
+    await assertPuedeCargarMedico(this.horseRepository.manager, horse, user);
+  }
+
+  /**
+   * Editar o borrar un evento. Salud: la regla médica (el veterinario y el
+   * establecimiento, lo suyo; el propietario con veterinario asignado, nada).
+   * Gasto: solo quien ve finanzas. El resto de los tipos, como siempre.
+   */
+  private async assertPuedeModificar(event: Event, user: User, accion: 'editar' | 'borrar'): Promise<void> {
+    if (event.type === EventType.GASTO && !rolCargaGastos(user.role)) {
+      // Para quien no ve plata el gasto no existe (igual que en findOne).
+      throw new NotFoundException('Evento no encontrado');
+    }
+    if (event.type === EventType.SALUD) {
+      const puede = await puedeModificarRegistroMedico(
+        this.horseRepository.manager, event.horse, user, event.author_id,
+      );
+      if (!puede) {
+        throw new ForbiddenException(`No podés ${accion} este registro de salud`);
+      }
+    }
   }
 
   async create(
@@ -80,6 +121,7 @@ export class EventsService {
     }
 
     await this.assertAccess(horse, user);
+    await this.assertPuedeCargarTipo(dto.type, horse, user);
 
     const event = this.eventRepository.create({
       ...dto,
@@ -182,6 +224,7 @@ export class EventsService {
 
     for (const horse of horses) {
       await this.assertAccess(horse, user);
+      await this.assertPuedeCargarTipo(dto.type, horse, user);
     }
 
     const amount = dto.amount ? parseFloat(dto.amount) : null;
@@ -192,8 +235,13 @@ export class EventsService {
         type: dto.type,
         description: dto.description,
         date: dto.date,
+        event_time: dto.event_time ?? null,
         horse_id: horse.id,
         amount,
+        currency: dto.currency ?? 'ARS',
+        // La categoría solo tiene sentido en un gasto.
+        expense_category: dto.type === EventType.GASTO ? (dto.expense_category ?? null) : null,
+        author_id: user.id,
       });
 
       const persisted = await this.eventRepository.save(event);
@@ -487,17 +535,28 @@ export class EventsService {
     }
 
     await this.assertAccess(event.horse, user);
+    await this.assertPuedeModificar(event, user, 'editar');
+    // Cambiarle el tipo no es un atajo: el tipo nuevo pide lo mismo que un alta.
+    if (dto.type !== undefined && dto.type !== event.type) {
+      this.assertTypeAllowedForRole(dto.type, user);
+      await this.assertPuedeCargarTipo(dto.type, event.horse, user);
+    }
 
     if (dto.type !== undefined) event.type = dto.type;
     if (dto.description !== undefined) event.description = dto.description;
     if (dto.date !== undefined) event.date = dto.date;
-    if (dto.amount !== undefined) {
-      event.amount = dto.amount ? parseFloat(dto.amount) : null;
+    // Quien no ve la plata tampoco la pisa a ciegas al editar otra cosa.
+    if (puedeVerFinanzas(user)) {
+      if (dto.amount !== undefined) {
+        event.amount = dto.amount ? parseFloat(dto.amount) : null;
+      }
+      if (dto.currency !== undefined) event.currency = dto.currency;
+      if (dto.expense_category !== undefined) event.expense_category = dto.expense_category;
     }
-    if (dto.currency !== undefined) event.currency = dto.currency;
     if (dto.is_public !== undefined) event.is_public = dto.is_public;
 
-    return this.eventRepository.save(event);
+    const saved = await this.eventRepository.save(event);
+    return this.sinMontos([saved], user)[0];
   }
 
   async remove(id: string, user: User): Promise<void> {
@@ -511,6 +570,7 @@ export class EventsService {
     }
 
     await this.assertAccess(event.horse, user);
+    await this.assertPuedeModificar(event, user, 'borrar');
 
     await this.eventRepository.softDelete(id);
   }

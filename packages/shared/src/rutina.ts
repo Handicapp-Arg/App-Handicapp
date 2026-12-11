@@ -7,11 +7,16 @@
  * archivos byte a byte. Si cambia uno, cambia el otro.
  */
 
-/** Las tareas del día. Son las columnas booleanas de `daily_routines`. */
+/**
+ * Las tareas del día. Son columnas booleanas de `daily_routines`.
+ *
+ * "Comida noche" (`evening_feed`) se retiró en dic-2026: la columna sigue en la
+ * base con lo cargado hasta entonces, pero ya no se ofrece ni cuenta para el
+ * avance ni la supervisión (ver `TAREAS_RUTINA_RETIRADAS`).
+ */
 export const TAREAS_RUTINA = [
   'morning_feed',
   'afternoon_feed',
-  'evening_feed',
   'water_ok',
   'box_cleaned',
   'groomed',
@@ -21,6 +26,19 @@ export const TAREAS_RUTINA = [
 ] as const;
 
 export type TareaRutina = (typeof TAREAS_RUTINA)[number];
+
+/**
+ * Tareas que existieron y ya no se usan. Las apps instaladas todavía pueden
+ * mandarlas: el servidor las acepta sin guardar nada (no es un error).
+ */
+export const TAREAS_RUTINA_RETIRADAS = ['evening_feed'] as const;
+
+export function esTareaRetirada(x: unknown): boolean {
+  return (
+    typeof x === 'string' &&
+    (TAREAS_RUTINA_RETIRADAS as readonly string[]).includes(x)
+  );
+}
 
 export type CategoriaRutina = 'comida' | 'cuidados' | 'trabajo';
 
@@ -40,7 +58,6 @@ export const TAREA_INFO: Record<
 > = {
   morning_feed: { label: 'Comida mañana', categoria: 'comida' },
   afternoon_feed: { label: 'Comida tarde', categoria: 'comida' },
-  evening_feed: { label: 'Comida noche', categoria: 'comida' },
   water_ok: { label: 'Agua', categoria: 'comida' },
   box_cleaned: { label: 'Box limpio', categoria: 'cuidados' },
   groomed: { label: 'Cepillado', categoria: 'cuidados' },
@@ -53,6 +70,19 @@ export function esTareaRutina(x: unknown): x is TareaRutina {
   return (
     typeof x === 'string' && (TAREAS_RUTINA as readonly string[]).includes(x)
   );
+}
+
+/**
+ * Qué tareas puede tildar cada rol. El jinete, solo el Entrenamiento; los
+ * demás roles que cargan la rutina, todas. (Si el rol carga la rutina de ESE
+ * caballo lo decide `rolTildaRutina`, en `permisos.ts`.)
+ */
+export function tareasQueTilda(rol: string): readonly TareaRutina[] {
+  return rol === 'jinete' ? ['trained'] : TAREAS_RUTINA;
+}
+
+export function rolTildaTarea(rol: string, tarea: TareaRutina): boolean {
+  return tareasQueTilda(rol).includes(tarea);
 }
 
 /** Quién tildó una tarea y cuándo (instante ISO). */

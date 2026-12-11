@@ -16,8 +16,12 @@ import { PdfLibreta, fechaPdf, quienCargo } from './libreta-pdf';
 import { HorseDocument } from '../horses/horse-document.entity';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 
-/** Quién puede cargar la libreta desde una foto (packages/shared/src/libreta-foto.ts). */
-export const ROLES_LIBRETA_FOTO = ['propietario', 'establecimiento', 'veterinario', 'encargado', 'admin'] as const;
+/**
+ * Quién puede cargar la libreta desde una foto (packages/shared/src/libreta-foto.ts).
+ * Es el filtro grueso por rol; encima va la regla del caballo
+ * (`assertPuedeCargarMedico`): el propietario no carga si hay veterinario asignado.
+ */
+export const ROLES_LIBRETA_FOTO = ['propietario', 'establecimiento', 'veterinario', 'admin'] as const;
 
 const TYPE_LABELS: Record<string, string> = {
   vacuna: 'Vacunas',
@@ -33,8 +37,13 @@ import {
   resolverLibreta, sumarDias, hoyISO,
   SANITARY_DISEASES, TIPOS_LIBRETA, TIPOS_CONSULTA_LIBRETA, type FilaLibreta,
 } from './health-status';
-import { assertAccesoCaballo } from '../common/acceso-caballo';
-import { puedeFirmar, rolCorrigeLibreta } from '../common/permisos';
+import {
+  assertAccesoCaballo,
+  assertPuedeCargarMedico,
+  puedeCargarMedico,
+  tieneVeterinarioAsignado,
+} from '../common/acceso-caballo';
+import { puedeFirmar, puedeModificarMedico, ROLES_MEDICO_SOLO_LECTURA } from '../common/permisos';
 
 /** Los mismos tipos, como enum de TypeORM para las consultas `In(...)`. */
 const TIPOS_LIBRETA_ENUM = TIPOS_LIBRETA.map((t) => t as MedicalRecordType);
@@ -65,18 +74,31 @@ export interface HistorialRegistro {
 export const MOTIVO_SIN_DETALLE = 'Anulado sin detalle (versión anterior de la app)';
 
 /**
- * Quién puede editar o anular un registro de la libreta: quien lo cargó, el
- * dueño del caballo o un admin de la plataforma. Jinete y peón NUNCA, aunque
- * lo hayan cargado ellos: la libreta es un documento sanitario y el equipo
- * operativo puede sumar registros, no corregirlos ni sacarlos.
+ * Quién puede editar o anular un registro de la libreta (regla de roles de
+ * dic-2026, `puedeModificarMedico` en common/permisos.ts):
+ *  - admin: cualquiera;
+ *  - veterinario y establecimiento: lo que cargaron ellos;
+ *  - propietario dueño del caballo: cualquiera, pero SOLO si el caballo no
+ *    tiene veterinario asignado (`tieneVeterinario`); con veterinario, lee;
+ *  - encargado, jinete y peón: nunca, aunque lo hayan cargado ellos.
  */
 export function puedeModificarRegistro(
   user: Pick<User, 'id' | 'role'>,
   horse: Pick<Horse, 'owner_id'>,
   record: Pick<MedicalRecord, 'recorded_by'>,
+  tieneVeterinario = false,
 ): boolean {
-  if (!rolCorrigeLibreta(user.role)) return false;
-  return user.role === 'admin' || horse.owner_id === user.id || record.recorded_by === user.id;
+  return puedeModificarMedico(user, horse, { autor_id: record.recorded_by }, tieneVeterinario);
+}
+
+/** `GET /horses/:horseId/medical/permisos`: lo que el cliente necesita para mostrar u ocultar acciones. */
+export interface PermisosMedicos {
+  /** Puede cargar registros (a mano o por foto). */
+  puede_cargar_medico: boolean;
+  /** El caballo tiene al menos un veterinario asignado. */
+  tiene_veterinario: boolean;
+  /** Ids de los registros que este usuario puede corregir o anular. */
+  editables: string[];
 }
 
 /**
@@ -131,6 +153,27 @@ export class MedicalService {
     });
   }
 
+  /** Qué puede hacer este usuario con el historial médico del caballo. */
+  async permisos(horseId: string, user: User): Promise<PermisosMedicos> {
+    const horse = await this.horseRepository.findOne({ where: { id: horseId } });
+    if (!horse) throw new NotFoundException('Caballo no encontrado');
+    await this.assertAccess(horse, user);
+    const m = this.horseRepository.manager;
+    const tiene_veterinario = await tieneVeterinarioAsignado(m, horse.id);
+    const puede_cargar_medico = await puedeCargarMedico(m, horse, user);
+    const registros = await this.recordRepository.find({
+      where: { horse_id: horseId, voided_at: IsNull() },
+      select: { id: true, recorded_by: true },
+    });
+    return {
+      puede_cargar_medico,
+      tiene_veterinario,
+      editables: registros
+        .filter((r) => puedeModificarRegistro(user, horse, r, tiene_veterinario))
+        .map((r) => r.id),
+    };
+  }
+
   /** La libreta con el ÚNICO criterio válido (el compartido con el listado y los clientes). */
   private async libretaDe(horseId: string): Promise<FilaLibreta<MedicalRecord>[]> {
     const records = await this.recordRepository.find({
@@ -144,6 +187,7 @@ export class MedicalService {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
+    await assertPuedeCargarMedico(this.horseRepository.manager, horse, user);
     return this.recordRepository.manager.transaction((m) => this.darDeAlta(m, horse, dto, user));
   }
 
@@ -243,6 +287,7 @@ export class MedicalService {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
+    await assertPuedeCargarMedico(this.horseRepository.manager, horse, user);
     return horse;
   }
 
@@ -354,11 +399,15 @@ export class MedicalService {
     const record = await this.recordRepository.findOne({ where: { id: recordId, horse_id: horseId } });
     if (!record) throw new NotFoundException('Registro no encontrado');
 
-    if (!puedeModificarRegistro(user, horse, record)) {
+    const conVeterinario = await tieneVeterinarioAsignado(this.horseRepository.manager, horse.id);
+    if (!puedeModificarRegistro(user, horse, record, conVeterinario)) {
+      const soloLee = (ROLES_MEDICO_SOLO_LECTURA as readonly string[]).includes(user.role);
       throw new ForbiddenException(
-        user.role === 'jinete' || user.role === 'peon'
+        soloLee
           ? `No podés ${accion} registros de la libreta sanitaria`
-          : `Solo quien cargó el registro, el dueño del caballo o un administrador lo pueden ${accion}`,
+          : user.role === 'propietario' && conVeterinario
+            ? `Este caballo tiene veterinario asignado: solo él puede ${accion} el historial médico`
+            : `Solo quien cargó el registro o un administrador lo pueden ${accion}`,
       );
     }
     if (record.voided_at) {

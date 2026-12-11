@@ -52,6 +52,9 @@ export interface ResultadoUpsert {
 
 const DIA_MS = 86_400_000;
 
+/** Cuántos avisos devuelve la lista (los más recientes). */
+const LISTA_MAXIMO = 50;
+
 @Injectable()
 export class NotificationsService {
   constructor(
@@ -177,13 +180,39 @@ export class NotificationsService {
 
   /** Lo que ve la lista: cada aviso con su caballo (foto) y quién lo originó. */
   async findByUser(userId: string): Promise<NotificationRow[]> {
-    const rows = await this.repo.find({
-      where: { recipient_id: userId },
+    // Una sola consulta y solo las columnas que viajan. Con `find` + `take` +
+    // `relations` TypeORM hacía dos (primero los ids con DISTINCT, después las
+    // filas) y traía el caballo y el usuario enteros para usar tres campos.
+    // `limit` y no `take`: las dos relaciones son a-uno, no multiplican filas.
+    const rows = await this.repo
+      .createQueryBuilder('n')
+      .leftJoin('n.horse', 'horse')
+      .leftJoin('n.actor', 'actor')
+      .select([
+        'n.id',
+        'n.type',
+        'n.title',
+        'n.message',
+        'n.read',
+        'n.recipient_id',
+        'n.event_id',
+        'n.actor_id',
+        'n.horse_id',
+        'n.ref_id',
+        'n.created_at',
+        'n.updated_at',
+        'horse.id',
+        'horse.name',
+        'horse.image_url',
+        'actor.id',
+        'actor.name',
+      ])
+      .where('n.recipient_id = :userId', { userId })
       // Los avisos de tema se actualizan: ordena su último cambio relevante.
-      order: { updated_at: 'DESC', created_at: 'DESC' },
-      take: 50,
-      relations: ['horse', 'actor'],
-    });
+      .orderBy('n.updated_at', 'DESC')
+      .addOrderBy('n.created_at', 'DESC')
+      .limit(LISTA_MAXIMO)
+      .getMany();
     return rows.map((n) => ({
       id: n.id,
       type: n.type,

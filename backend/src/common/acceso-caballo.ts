@@ -1,6 +1,13 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
-import { ROLES_ORG_GESTION, ROLES_SOLO_ASIGNADOS, rolVeFinanzas } from './permisos';
+import {
+  ROLES_ORG_GESTION,
+  ROLES_SOLO_ASIGNADOS,
+  puedeModificarMedico,
+  rolCargaMedico,
+  rolTildaRutina,
+  rolVeFinanzas,
+} from './permisos';
 
 /**
  * LA regla de quién puede ver y operar un caballo. Vive en un solo lugar porque
@@ -50,7 +57,11 @@ export function accedePorOrganizacion(
   return (ROLES_ORG_GESTION as readonly string[]).includes(rolEnOrg);
 }
 
-/** Jinete y peón trabajan con los caballos pero no ven la plata (decisión de roles, jul-2026). */
+/**
+ * Solo propietario, establecimiento y admin ven la plata (gastos, finanzas del
+ * caballo, reportes, facturas, contratos). Veterinario, encargado, jinete y
+ * peón trabajan con los caballos sin verla (decisión de roles, dic-2026).
+ */
 export function puedeVerFinanzas(user: Pick<UsuarioAcceso, 'role'>): boolean {
   return rolVeFinanzas(user.role);
 }
@@ -154,4 +165,92 @@ export function condicionAccesoCaballo(
     sql: `(${partes.join(' OR ')})`,
     params: { accUid: user.id, accRolesOrg: [...ROLES_ORG_GESTION] },
   };
+}
+
+/* ─── Historial médico y rutina: reglas por caballo ─── */
+
+/** ¿El caballo tiene al menos un veterinario asignado (`horse_users.role = 'vet'`)? */
+export async function tieneVeterinarioAsignado(
+  manager: EntityManager,
+  horseId: string,
+): Promise<boolean> {
+  const filas: unknown[] = await manager.query(
+    `SELECT 1 FROM horse_users WHERE horse_id = $1 AND role = 'vet' LIMIT 1`,
+    [horseId],
+  );
+  return filas.length > 0;
+}
+
+/**
+ * ¿Puede cargar registros médicos (libreta, carga por foto, eventos de salud)
+ * en este caballo? Supone que ya pasó `assertAccesoCaballo`. Solo consulta la
+ * base cuando hace falta (rol propietario).
+ */
+export async function puedeCargarMedico(
+  manager: EntityManager,
+  horse: Pick<CaballoAcceso, 'id'>,
+  user: Pick<UsuarioAcceso, 'role'>,
+): Promise<boolean> {
+  if (user.role !== 'propietario') return rolCargaMedico(user.role, false);
+  return rolCargaMedico(user.role, await tieneVeterinarioAsignado(manager, horse.id));
+}
+
+/** 403 con el motivo si no puede cargar registros médicos en el caballo. */
+export async function assertPuedeCargarMedico(
+  manager: EntityManager,
+  horse: Pick<CaballoAcceso, 'id'>,
+  user: Pick<UsuarioAcceso, 'role'>,
+): Promise<void> {
+  if (await puedeCargarMedico(manager, horse, user)) return;
+  throw new ForbiddenException(
+    user.role === 'propietario'
+      ? 'Este caballo tiene veterinario asignado: el historial médico lo carga el veterinario'
+      : 'Tu rol solo puede ver el historial médico',
+  );
+}
+
+/**
+ * ¿Puede editar o anular/borrar ESTE registro médico o evento de salud?
+ * `autorId` es quien lo cargó. Supone que ya pasó `assertAccesoCaballo`.
+ */
+export async function puedeModificarRegistroMedico(
+  manager: EntityManager,
+  horse: Pick<CaballoAcceso, 'id' | 'owner_id'>,
+  user: UsuarioAcceso,
+  autorId: string | null | undefined,
+): Promise<boolean> {
+  const conVeterinario =
+    user.role === 'propietario' ? await tieneVeterinarioAsignado(manager, horse.id) : false;
+  return puedeModificarMedico(user, horse, { autor_id: autorId }, conVeterinario);
+}
+
+/**
+ * ¿El caballo está en una caballeriza o haras que no es del propio usuario?
+ * (Tiene `establishment_id` de otro, o una organización cuyo dueño es otro.)
+ */
+export async function enEstablecimientoAjeno(
+  manager: EntityManager,
+  horse: CaballoAcceso,
+  userId: string,
+): Promise<boolean> {
+  if (horse.establishment_id && horse.establishment_id !== userId) return true;
+  if (!horse.organization_id) return false;
+  const filas: { owner_id: string | null }[] = await manager.query(
+    `SELECT owner_id FROM organizations WHERE id = $1 LIMIT 1`,
+    [horse.organization_id],
+  );
+  return filas[0]?.owner_id !== userId;
+}
+
+/**
+ * ¿Puede tildar la rutina de este caballo? Supone que ya pasó el acceso. El
+ * propietario, solo si lo tiene por su cuenta (no en un establecimiento).
+ */
+export async function puedeTildarRutina(
+  manager: EntityManager,
+  horse: CaballoAcceso,
+  user: UsuarioAcceso,
+): Promise<boolean> {
+  if (user.role !== 'propietario') return rolTildaRutina(user.role, false);
+  return rolTildaRutina(user.role, await enEstablecimientoAjeno(manager, horse, user.id));
 }

@@ -12,6 +12,7 @@ import { CreateContractDto } from './dto/create-contract.dto';
 import { User } from '../auth/user.entity';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { assertRelacionComercial } from '../common/relacion-comercial';
+import { rolVeFinanzas } from '../common/permisos';
 
 @Injectable()
 export class ContractsService {
@@ -56,7 +57,19 @@ export class ContractsService {
     return this.repo.save(contract);
   }
 
+  /**
+   * Los contratos son plata: solo propietario, establecimiento y admin. El
+   * veterinario, el encargado, el jinete y el peón no los ven ni los operan.
+   */
+  private assertRolContratos(user: User): void {
+    if (!rolVeFinanzas(user.role)) {
+      throw new ForbiddenException('Tu rol no tiene acceso a los contratos');
+    }
+  }
+
   async findMine(user: User): Promise<Contract[]> {
+    // Lista vacía (no un error): las pantallas compartidas no se rompen.
+    if (!rolVeFinanzas(user.role)) return [];
     const where = user.role === 'establecimiento' || user.role === 'admin'
       ? { establishment_id: user.id }
       : { owner_id: user.id };
@@ -68,6 +81,7 @@ export class ContractsService {
   }
 
   async findOne(id: string, user: User): Promise<Contract> {
+    this.assertRolContratos(user);
     const contract = await this.repo.findOne({
       where: { id },
       relations: ['owner', 'establishment', 'horse'],

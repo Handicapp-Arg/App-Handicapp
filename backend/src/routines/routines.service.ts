@@ -18,12 +18,15 @@ import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { diaEnZona, sumarDiasISO } from '../common/fechas';
 import { ROLES_RUTINA, ROLES_SUPERVISION } from '../common/permisos';
+import { enEstablecimientoAjeno } from '../common/acceso-caballo';
 import {
   CATEGORIAS_RUTINA,
   TAREA_INFO,
   TAREAS_RUTINA,
   avance,
+  esTareaRetirada,
   esTareaRutina,
+  rolTildaTarea,
   type CategoriaRutina,
   type SupervisionRutina,
   type TareaRutina,
@@ -85,11 +88,24 @@ export class RoutinesService {
     user: User,
     at?: string,
   ): Promise<DailyRoutine> {
-    if (!esTareaRutina(task))
+    const retirada = esTareaRetirada(task);
+    if (!retirada && !esTareaRutina(task))
       throw new BadRequestException('Tarea de rutina desconocida');
     this.assertDate(date);
     const horse = await this.getHorse(horseId);
     await this.assertCanFill(horse, user);
+
+    if (retirada || !esTareaRutina(task)) {
+      // Una tarea que ya no existe ("Comida noche"): las apps instaladas (y su
+      // cola offline) todavía la mandan. Se acepta sin guardar nada.
+      await this.routineRepository.query(
+        `INSERT INTO daily_routines (horse_id, date, filled_by) VALUES ($1, $2, $3)
+         ON CONFLICT (horse_id, date) DO NOTHING`,
+        [horseId, date, user.id],
+      );
+      return this.getRoutine(horseId, date);
+    }
+    this.assertTildaTarea(task, user);
 
     const { changed } = await this.writeTask(
       horseId,
@@ -125,6 +141,10 @@ export class RoutinesService {
 
     const ahora = new Date();
     let algunaNueva = false;
+    // Primero se valida todo: no queda una carga a medias si una tarea no le toca.
+    for (const task of TAREAS_RUTINA) {
+      if (typeof dto[task] === 'boolean') this.assertTildaTarea(task, user);
+    }
     for (const task of TAREAS_RUTINA) {
       const v = dto[task];
       if (typeof v !== 'boolean') continue;
@@ -274,21 +294,39 @@ export class RoutinesService {
    * Pueden tildar peón, jinete, encargado, establecimiento y propietario en
    * los caballos a los que tienen acceso (el peón y el jinete, solo en los
    * asignados: eso ya lo resuelve `assertAccess`). El propietario, solo en
-   * los suyos o de los que es co-dueño, no en el resto de la caballeriza.
+   * los suyos o de los que es co-dueño, y solo si los tiene por su cuenta: si
+   * el caballo está en una caballeriza o un haras, la rutina la carga el
+   * equipo del lugar y él la mira.
    */
   private async assertCanFill(horse: Horse, user: User): Promise<void> {
     if (!ROLES_RUTINA.includes(user.role)) {
       throw new ForbiddenException('Tu rol no carga la rutina diaria');
     }
-    if (user.role === 'propietario' && horse.owner_id !== user.id) {
-      const coDueno = await this.horseUserRepository.findOne({
-        where: { horse_id: horse.id, user_id: user.id, role: 'owner' },
-      });
-      if (!coDueno)
-        throw new ForbiddenException('No tenés acceso a este caballo');
+    if (user.role === 'propietario') {
+      if (horse.owner_id !== user.id) {
+        const coDueno = await this.horseUserRepository.findOne({
+          where: { horse_id: horse.id, user_id: user.id, role: 'owner' },
+        });
+        if (!coDueno)
+          throw new ForbiddenException('No tenés acceso a este caballo');
+      }
+      if (await enEstablecimientoAjeno(this.horseRepository.manager, horse, user.id)) {
+        throw new ForbiddenException(
+          'La rutina de este caballo la carga el establecimiento donde está',
+        );
+      }
       return;
     }
     await this.horsesService.assertAccess(horse, user);
+  }
+
+  /** El jinete solo tilda el Entrenamiento; el resto de los roles, todas. */
+  private assertTildaTarea(task: TareaRutina, user: User): void {
+    if (!rolTildaTarea(user.role, task)) {
+      throw new ForbiddenException(
+        `Tu rol no tilda "${TAREA_INFO[task].label}" en la rutina`,
+      );
+    }
   }
 
   /** Fecha YYYY-MM-DD válida, no más de un día en el futuro ni de 30 atrás (hora AR). */
@@ -391,7 +429,7 @@ export function horaTilde(
 
 function buildSummary(r: DailyRoutine): string {
   const items: string[] = [];
-  if (r.morning_feed || r.afternoon_feed || r.evening_feed) items.push('comió');
+  if (r.morning_feed || r.afternoon_feed) items.push('comió');
   if (r.water_ok) items.push('tomó agua');
   if (r.box_cleaned) items.push('box limpio');
   if (r.groomed) items.push('cepillado');

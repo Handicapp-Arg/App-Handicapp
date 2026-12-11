@@ -34,6 +34,8 @@ const registro = () => ({
 function servicio(
   rec: Record<string, unknown> | null = registro(),
   rolCaballo: string | null = 'vet',
+  // ¿El caballo tiene un veterinario asignado? (regla del propietario)
+  conVeterinario = false,
 ) {
   const guardados: { entidad: unknown; valor: Record<string, unknown> }[] = [];
   const manager = {
@@ -63,8 +65,10 @@ function servicio(
     findOne: jest.fn(() => Promise.resolve({ ...caballo })),
     // assertAccesoCaballo: fila en horse_users (veterinario asignado, jinete, etc.).
     manager: {
-      query: jest.fn(() =>
-        Promise.resolve([{ rol_caballo: rolCaballo, rol_org: null }]),
+      query: jest.fn((sql: string) =>
+        sql.includes("role = 'vet'")
+          ? Promise.resolve(conVeterinario ? [{ '?column?': 1 }] : [])
+          : Promise.resolve([{ rol_caballo: rolCaballo, rol_org: null }]),
       ),
     },
   };
@@ -92,6 +96,28 @@ const u = (id: string, role: string) =>
 describe('puedeModificarRegistro', () => {
   const horse = { owner_id: 'dueno' };
   const rec = { recorded_by: 'vet' };
+
+  it('el propietario con veterinario asignado no modifica nada, ni lo suyo', () => {
+    const dueno = u('dueno', 'propietario');
+    expect(puedeModificarRegistro(dueno, horse, rec, true)).toBe(false);
+    expect(puedeModificarRegistro(dueno, horse, { recorded_by: 'dueno' }, true)).toBe(false);
+    // Sin veterinario, como siempre.
+    expect(puedeModificarRegistro(dueno, horse, rec, false)).toBe(true);
+    // Al veterinario, al establecimiento y al admin no les cambia nada.
+    expect(puedeModificarRegistro(u('vet', 'veterinario'), horse, rec, true)).toBe(true);
+    expect(puedeModificarRegistro(u('est', 'establecimiento'), horse, { recorded_by: 'est' }, true)).toBe(true);
+    expect(puedeModificarRegistro(u('x', 'admin'), horse, rec, true)).toBe(true);
+  });
+
+  it('el establecimiento corrige solo lo que cargó, aunque el caballo sea suyo', () => {
+    const est = u('dueno', 'establecimiento');
+    expect(puedeModificarRegistro(est, horse, rec)).toBe(false);
+    expect(puedeModificarRegistro(est, horse, { recorded_by: 'dueno' })).toBe(true);
+  });
+
+  it('el encargado nunca, aunque lo haya cargado él', () => {
+    expect(puedeModificarRegistro(u('enc', 'encargado'), horse, { recorded_by: 'enc' })).toBe(false);
+  });
 
   it('quien lo cargó, el dueño y el admin pueden', () => {
     expect(puedeModificarRegistro(u('vet', 'veterinario'), horse, rec)).toBe(
@@ -158,11 +184,22 @@ describe('MedicalService: anulación', () => {
     ]);
   });
 
-  it('el dueño del caballo puede anular lo que cargó el veterinario', async () => {
+  it('el dueño de un caballo SIN veterinario asignado puede anular un registro', async () => {
     const { svc } = servicio();
     await expect(
       svc.anular('h1', 'r1', 'Duplicado', u('dueno', 'propietario')),
     ).resolves.toBeDefined();
+  });
+
+  it('el dueño de un caballo CON veterinario asignado no anula ni edita', async () => {
+    const { svc, registros } = servicio(registro(), 'vet', true);
+    await expect(
+      svc.anular('h1', 'r1', 'Duplicado', u('dueno', 'propietario')),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      svc.update('h1', 'r1', { notes: 'x' }, u('dueno', 'propietario')),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(registros()).toHaveLength(0);
   });
 
   it('jinete y peón no pueden anular', async () => {
@@ -273,5 +310,57 @@ describe('MedicalService: auditoría de alta y edición', () => {
     await expect(
       svc.update('h1', 'r1', { name: 'X' }, u('vet', 'veterinario')),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});
+
+describe('MedicalService: quién carga', () => {
+  const dto = { type: 'vacuna', name: 'Influenza', date: '2026-11-01' } as never;
+
+  it('veterinario, establecimiento y admin cargan', async () => {
+    for (const rol of ['veterinario', 'establecimiento', 'admin']) {
+      const { svc, registros } = servicio(registro(), 'vet', true);
+      await svc.create('h1', dto, u('x', rol));
+      expect(registros()).toHaveLength(1);
+    }
+  });
+
+  it('encargado, jinete y peón solo leen: no cargan, ni a mano ni por foto', async () => {
+    for (const rol of ['encargado', 'jinete', 'peon']) {
+      const { svc, registros } = servicio(registro(), 'assignee');
+      await expect(svc.create('h1', dto, u('x', rol))).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.assertPuedeCargarPorFoto('h1', u('x', rol))).rejects.toBeInstanceOf(ForbiddenException);
+      expect(registros()).toHaveLength(0);
+    }
+  });
+
+  it('el propietario carga si el caballo no tiene veterinario asignado', async () => {
+    const { svc, registros } = servicio(registro(), null, false);
+    await svc.create('h1', dto, u('dueno', 'propietario'));
+    expect(registros()).toHaveLength(1);
+    await expect(svc.assertPuedeCargarPorFoto('h1', u('dueno', 'propietario'))).resolves.toBeDefined();
+  });
+
+  it('el propietario NO carga si el caballo tiene veterinario asignado', async () => {
+    const { svc, registros } = servicio(registro(), null, true);
+    await expect(svc.create('h1', dto, u('dueno', 'propietario'))).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.assertPuedeCargarPorFoto('h1', u('dueno', 'propietario'))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(registros()).toHaveLength(0);
+  });
+
+  it('GET permisos: puede_cargar_medico, tiene_veterinario y los registros editables', async () => {
+    const conVet = servicio(registro(), 'vet', true);
+    conVet.recordRepository.find.mockResolvedValue([{ id: 'r1', recorded_by: 'vet' }] as never);
+    await expect(conVet.svc.permisos('h1', u('dueno', 'propietario'))).resolves.toEqual({
+      puede_cargar_medico: false, tiene_veterinario: true, editables: [],
+    });
+    await expect(conVet.svc.permisos('h1', u('vet', 'veterinario'))).resolves.toEqual({
+      puede_cargar_medico: true, tiene_veterinario: true, editables: ['r1'],
+    });
+
+    const sinVet = servicio(registro(), null, false);
+    sinVet.recordRepository.find.mockResolvedValue([{ id: 'r1', recorded_by: 'otro' }] as never);
+    await expect(sinVet.svc.permisos('h1', u('dueno', 'propietario'))).resolves.toEqual({
+      puede_cargar_medico: true, tiene_veterinario: false, editables: ['r1'],
+    });
   });
 });

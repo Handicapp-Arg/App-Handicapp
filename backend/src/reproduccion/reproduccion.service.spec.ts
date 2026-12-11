@@ -226,6 +226,28 @@ describe('ReproduccionService.acceso', () => {
     const { service } = armar({ rol_org: 'admin' });
     await expect(service.acceso(establecimiento)).resolves.toMatchObject({ ve: true, carga: true, gestiona: true });
   });
+
+  it('el propietario no la ve, aunque su yegua tenga datos reproductivos', async () => {
+    const { service } = armar({ rol_caballo: 'owner', rol_org: 'owner_role' });
+    await expect(service.acceso(maria)).resolves.toEqual({ ve: false, carga: false, gestiona: false, organizaciones: [] });
+  });
+
+  it('el establecimiento y el encargado que no son de un haras no la ven', async () => {
+    // `armar` sin rol de gestión: no administra ningún haras.
+    const { service } = armar();
+    for (const role of ['establecimiento', 'encargado']) {
+      await expect(service.acceso({ id: 'x', role } as User)).resolves.toMatchObject({ ve: false, carga: false, gestiona: false });
+    }
+  });
+
+  it('plantel, servicios y resumen: 403 para quien no gestiona un haras ni es veterinario', async () => {
+    const { service } = armar({ rol_caballo: 'owner' });
+    for (const u of [maria, { id: 'x', role: 'establecimiento' } as User, { id: 'e', role: 'encargado' } as User]) {
+      await expect(service.plantel(u)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.listarServicios(u)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.resumen(u)).rejects.toBeInstanceOf(ForbiddenException);
+    }
+  });
 });
 
 describe('avisosDelCiclo', () => {

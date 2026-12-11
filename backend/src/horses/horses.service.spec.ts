@@ -196,3 +196,117 @@ describe('HorsesService.syncHorseUsers (alta)', () => {
     expect(filas).toEqual([expect.objectContaining({ user_id: 'haras', role: 'owner' })]);
   });
 });
+
+describe('HorsesService: finanzas', () => {
+  it('veterinario, encargado, jinete y peón no ven el resumen financiero ni exportan gastos', async () => {
+    for (const role of ['veterinario', 'encargado', 'jinete', 'peon']) {
+      const { svc, horseRepository } = servicio();
+      const u = { id: 'x', role } as User;
+      await expect(svc.getFinancialSummary('h1', u)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.exportExpenses('h1', u)).rejects.toBeInstanceOf(ForbiddenException);
+      // Se corta por rol, antes de tocar la base.
+      expect(horseRepository.findOne).not.toHaveBeenCalled();
+    }
+  });
+
+  it('propietario, establecimiento y admin sí', async () => {
+    for (const u of [{ id: 'dueno', role: 'propietario' }, haras, { id: 'a', role: 'admin' }] as User[]) {
+      const { svc } = servicio();
+      await expect(svc.getFinancialSummary('h1', u)).resolves.toMatchObject({ total: 0, currency: 'ARS' });
+    }
+  });
+});
+
+describe('HorsesService.findOne · permisos y datos del dueño', () => {
+  // La ficha con un veterinario asignado y dos eventos (uno es un gasto).
+  function ficha(extra: Record<string, unknown> = {}) {
+    const s = servicio();
+    s.horseRepository.findOne.mockImplementation(() =>
+      Promise.resolve({
+        ...caballo,
+        owner: { id: 'dueno', name: 'María', phone: '1155', email: 'm@x.com' },
+        horseUsers: [{ role: 'vet', user_id: 'vet' }],
+        events: [{ type: 'gasto', amount: 10 }, { type: 'nota', amount: 5 }],
+        ...extra,
+      } as never),
+    );
+    s.horseRepository.manager.query.mockImplementation(((sql: string) => {
+      if (sql.includes('FROM bills')) {
+        return Promise.resolve([{ currency: 'ARS', facturado: '300.00', pagado: '100.00', observado: '0' }]);
+      }
+      if (sql.includes('SELECT owner_id FROM organizations')) return Promise.resolve([{ owner_id: 'haras' }]);
+      return Promise.resolve([{ status: 'active', rol_caballo: 'vet', rol_org: 'encargado' }]);
+    }) as never);
+    return s;
+  }
+
+  it('propietario con veterinario asignado y caballo en un establecimiento: solo lee médico y rutina', async () => {
+    const h = await ficha().svc.findOne('h1', { id: 'dueno', role: 'propietario' } as User);
+    expect(h).toMatchObject({
+      tiene_veterinario: true,
+      puede_cargar_medico: false,
+      puede_ver_finanzas: true,
+      puede_tildar_rutina: false,
+      tareas_rutina: [],
+    });
+    // Sus propios datos no se le repiten como "contacto del dueño".
+    expect(h.owner_contact).toBeUndefined();
+    expect(h.owner_balance).toBeUndefined();
+  });
+
+  it('propietario sin veterinario y con el caballo por su cuenta: carga y tilda', async () => {
+    const h = await ficha({ horseUsers: [], establishment_id: null, organization_id: null })
+      .svc.findOne('h1', { id: 'dueno', role: 'propietario' } as User);
+    expect(h).toMatchObject({ tiene_veterinario: false, puede_cargar_medico: true, puede_tildar_rutina: true });
+    expect(h.tareas_rutina).toContain('trained');
+    expect(h.tareas_rutina).not.toContain('evening_feed');
+  });
+
+  it('el establecimiento recibe contacto y saldo del dueño', async () => {
+    const h = await ficha().svc.findOne('h1', haras);
+    expect(h.owner_contact).toEqual({ id: 'dueno', name: 'María', phone: '1155', email: 'm@x.com' });
+    expect(h.owner_balance).toEqual({
+      al_dia: false,
+      saldos: [{ currency: 'ARS', facturado: 300, pagado: 100, observado: 0, debe: 200 }],
+    });
+    expect(h).toMatchObject({ puede_cargar_medico: true, puede_ver_finanzas: true, puede_tildar_rutina: true });
+  });
+
+  it('el encargado no ve gastos, montos, contacto ni saldo, y no carga médico', async () => {
+    const h = await ficha().svc.findOne('h1', { id: 'enc', role: 'encargado' } as User);
+    expect(h.events).toEqual([{ type: 'nota', amount: null, currency: null }]);
+    expect(h).toMatchObject({ puede_ver_finanzas: false, puede_cargar_medico: false, puede_tildar_rutina: true });
+    expect(h.owner_contact).toBeUndefined();
+    expect(h.owner_balance).toBeUndefined();
+  });
+
+  it('el jinete solo tilda Entrenamiento', async () => {
+    const h = await ficha().svc.findOne('h1', { id: 'j', role: 'jinete' } as User);
+    expect(h.tareas_rutina).toEqual(['trained']);
+    expect(h.puede_cargar_medico).toBe(false);
+  });
+});
+
+describe('HorsesService · número interno', () => {
+  it('no se repite dentro de la caballeriza', async () => {
+    const { svc, horseRepository } = servicio();
+    horseRepository.query.mockImplementation((sql: string) =>
+      Promise.resolve(sql.includes('lower(internal_number)') ? [{ x: 1 }] : []),
+    );
+    await expect(
+      svc.update('h1', { internal_number: '214' }, { id: 'dueno', role: 'propietario' } as User),
+    ).rejects.toThrow('ese número');
+    expect(horseRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('se guarda junto con campo y lote', async () => {
+    const { svc, horseRepository } = servicio();
+    const h = await svc.update(
+      'h1',
+      { internal_number: 'A-12', field_name: 'La Loma', lot_name: 'Lote 3' },
+      { id: 'dueno', role: 'propietario' } as User,
+    );
+    expect(h).toMatchObject({ internal_number: 'A-12', field_name: 'La Loma', lot_name: 'Lote 3' });
+    expect(horseRepository.save).toHaveBeenCalled();
+  });
+});

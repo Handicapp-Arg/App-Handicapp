@@ -1,5 +1,6 @@
-import { IsUUID, IsInt, IsArray, IsString, IsNumber, Min, Max, ValidateNested, IsOptional, IsIn, IsNotEmpty, ArrayMinSize } from 'class-validator';
+import { IsUUID, IsInt, IsArray, IsString, IsNumber, Min, Max, ValidateNested, IsOptional, IsIn, IsNotEmpty, ArrayMinSize, IsBoolean, IsDateString, MaxLength } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { CATEGORIAS_FACTURA, type CategoriaFactura } from '../bill.entity';
 
 class BillItemDto {
   @IsString()
@@ -42,4 +43,24 @@ export class CreateBillDto {
   @IsOptional()
   @IsIn(['ARS', 'USD'])
   currency?: 'ARS' | 'USD';
+
+  /** Concepto en una línea (opcional: si falta se arma con los ítems). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  concept?: string;
+
+  @IsOptional()
+  @IsIn([...CATEGORIAS_FACTURA])
+  category?: CategoriaFactura;
+
+  /** Fecha de la factura (YYYY-MM-DD). Por defecto, hoy. */
+  @IsOptional()
+  @IsDateString()
+  date?: string;
+
+  /** true = se crea ya enviada (impacta directo en la cuenta del propietario). */
+  @IsOptional()
+  @IsBoolean()
+  send?: boolean;
 }

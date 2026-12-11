@@ -55,8 +55,12 @@ export interface LecturaLibretaFoto {
   restantes_hoy: number;
 }
 
-/** Quién puede usar la carga por foto. Jinete y peón no cargan la libreta así. */
-export const ROLES_LIBRETA_FOTO = ['propietario', 'establecimiento', 'veterinario', 'encargado', 'admin'] as const;
+/**
+ * Quién puede usar la carga por foto. Encargado, jinete y peón no cargan el
+ * historial médico; el propietario tampoco si el caballo tiene veterinario
+ * asignado (`puede_cargar_medico` en la ficha del caballo).
+ */
+export const ROLES_LIBRETA_FOTO = ['propietario', 'establecimiento', 'veterinario', 'admin'] as const;
 
 export function puedeUsarLibretaFoto(role: string | null | undefined): boolean {
   return !!role && (ROLES_LIBRETA_FOTO as readonly string[]).includes(role);
