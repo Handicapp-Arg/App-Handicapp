@@ -17,6 +17,7 @@ import { EmptyState } from '../../../../components/EmptyState';
 import { ErrorState } from '../../../../components/ErrorState';
 import { Skeleton } from '../../../../components/Skeleton';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { veFinanzasDelCaballo } from '../../../../components/caballo/permisos';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { diaCorto, mesEje, mesLargo } from '../../../../components/caballo/fechasFicha';
 import { Card, IconTile, ProgressBar, Row, Section, SectionTitle, ios } from '../../../../components/ui';
@@ -53,11 +54,12 @@ export default function FinanzasScreen() {
   const categoryMeta = useMemo(() => makeCategoryMeta(c), [c]);
 
   const { data: horse, isLoading, refetch: refetchHorse, isRefetching } = useHorse(id);
-  const isJineteOrPeon = user?.role === 'jinete' || user?.role === 'peon';
+  // Solo propietario, establecimiento y admin ven y cargan gastos (CabeceraFicha saca al resto de acá).
+  const isJineteOrPeon = !veFinanzasDelCaballo(user?.role, horse);
   const { data: financial, isError, isLoading: cargandoGastos, refetch } = useFinancialSummary(id, !!user && !isJineteOrPeon);
 
   // Cargar un gasto sin salir del caballo: la hoja abre ya en tipo "gasto".
-  const puedeRegistrar = can('horses', 'update');
+  const puedeRegistrar = can('horses', 'update') && !isJineteOrPeon;
   const irARegistrarGasto = () => {
     haptic.light();
     nav.push(router, `/nuevo-evento?horse_id=${id}&tipo=gasto`);

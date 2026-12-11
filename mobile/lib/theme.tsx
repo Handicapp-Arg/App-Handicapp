@@ -38,9 +38,13 @@ export type ThemeColors = {
   chevron: string;     // chevron de fila
   border: string;      // separador de lista (1 px, con sangría)
   borderStrong: string;// borde marcado (círculos sin tildar, contornos)
-  brand: string;       // tinte de la app: azul marino
+  brand: string;       // tinte de la app: negro (blanco en oscuro)
   brandSoft: string;   // fondo suave del tinte (botón secundario)
   onBrand: string;     // texto/ícono sobre el tinte
+  sel: string;         // relleno de lo SELECCIONADO (filtro, día, pestaña): marrón claro
+  onSel: string;       // texto/ícono sobre ese relleno
+  selText: string;     // texto, ícono o borde de lo seleccionado sin relleno
+  selSoft: string;     // fondo suave de lo seleccionado
   goldSoft: string;    // planes pagos: fondo
   goldBorder: string;  // planes pagos: borde
   goldText: string;    // planes pagos: texto
@@ -80,9 +84,13 @@ const light: ThemeColors = {
   chevron: '#C4C4C7',
   border: '#E6E6EB',
   borderStrong: '#C4C4C7',
-  brand: '#1A3D73',
-  brandSoft: '#E6ECF5',
+  brand: '#0B0B0C',
+  brandSoft: 'rgba(118,118,128,0.12)',
   onBrand: '#FFFFFF',
+  sel: '#C4A388',
+  onSel: '#0B0B0C',
+  selText: '#806040',
+  selSoft: 'rgba(196,163,136,0.22)',
   goldSoft: 'rgba(255,149,0,0.12)',
   goldBorder: 'rgba(255,149,0,0.32)',
   goldText: '#C55A00',
@@ -108,9 +116,13 @@ const dark: ThemeColors = {
   chevron: '#5A5A5F',
   border: '#38383A',
   borderStrong: '#545458',
-  brand: '#6F9BE3',
-  brandSoft: 'rgba(111,155,227,0.16)',
-  onBrand: '#FFFFFF',
+  brand: '#FFFFFF',
+  brandSoft: 'rgba(255,255,255,0.14)',
+  onBrand: '#000000',
+  sel: '#C4A388',
+  onSel: '#0B0B0C',
+  selText: '#C4A388',
+  selSoft: 'rgba(196,163,136,0.2)',
   goldSoft: 'rgba(255,159,10,0.16)',
   goldBorder: 'rgba(255,159,10,0.36)',
   goldText: '#FF9F0A',
@@ -137,6 +149,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const scheme: 'light' | 'dark' = system === 'dark' ? 'dark' : 'light';
   const value = useMemo(() => ({ c: scheme === 'dark' ? dark : light, scheme }), [scheme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/**
+ * El ACCESO (bienvenida, ingresar, registro, recuperar) es siempre negro, sin
+ * importar el modo del iPhone: es la cara de la marca. El tinte pasa a blanco,
+ * así los botones y los enlaces de esas pantallas salen en blanco y negro.
+ */
+const acceso: ThemeColors = {
+  ...dark,
+  brand: '#FFFFFF',
+  brandSoft: 'rgba(255,255,255,0.14)',
+  onBrand: '#000000',
+};
+const VALOR_ACCESO: ThemeContextValue = { c: acceso, scheme: 'dark' };
+
+export function AccesoThemeProvider({ children }: { children: ReactNode }) {
+  return <ThemeContext.Provider value={VALOR_ACCESO}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

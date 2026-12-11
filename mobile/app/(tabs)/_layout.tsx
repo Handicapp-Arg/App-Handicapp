@@ -39,9 +39,9 @@ export default function TabsLayout() {
     <>
     <RecordarPestana />
     <NativeTabs
-      tintColor={c.brand}
-      iconColor={{ default: c.text, selected: c.brand }}
-      labelStyle={{ default: { color: c.text, fontSize: 10, fontWeight: '600' }, selected: { color: c.brand, fontSize: 10, fontWeight: '600' } }}
+      tintColor={c.selText}
+      iconColor={{ default: c.text, selected: c.selText }}
+      labelStyle={{ default: { color: c.text, fontSize: 10, fontWeight: '600' }, selected: { color: c.selText, fontSize: 10, fontWeight: '600' } }}
       badgeBackgroundColor={c.sys.red}
       minimizeBehavior="never"
       backBehavior="none"

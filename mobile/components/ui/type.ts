@@ -5,7 +5,8 @@ import type { TextStyle } from 'react-native';
  * Usar estos estilos en vez de tamaños sueltos.
  */
 export const ios = {
-  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700', letterSpacing: -0.85 } as TextStyle,
+  /** Título de pantalla: Archivo extra negrita (la tipografía de marca). */
+  largeTitle: { fontFamily: 'Archivo_800ExtraBold', fontSize: 34, lineHeight: 41, letterSpacing: -1.1 } as TextStyle,
   title1: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.6 } as TextStyle,
   title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.44 } as TextStyle,
   title3: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.4 } as TextStyle,

@@ -12,10 +12,11 @@ import {
   nivelConfianza, mismoCaballo, TEXTO_CONFIANZA, BYTES_MAX_FOTO,
   type FotoElegida, type LecturaLibretaFoto, type RegistroPropuesto, type NivelConfianza,
 } from '../../../../hooks/use-libreta-foto';
-import { MEDICAL_TYPE_LABELS } from '../../../../hooks/use-medical';
+import { MEDICAL_TYPE_LABELS, usePermisosMedicos } from '../../../../hooks/use-medical';
 import { conVencimientoAutomatico } from '../../../../../packages/shared/src/sanidad';
 import { useHorse } from '../../../../hooks/use-horses';
 import { useAuth } from '../../../../lib/auth';
+import { Routes } from '../../../../lib/routes';
 import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
 import { EmptyState } from '../../../../components/EmptyState';
 import { ActionSheet } from '../../../../components/ActionSheet';
@@ -85,6 +86,15 @@ export default function SanidadFotoScreen() {
   const incompletos = incluidos.filter((i) => !i.registro.name.trim() || !i.registro.date);
   const puedeGuardar = incluidos.length > 0 && incompletos.length === 0 && !confirmar.isPending;
   const esVetAprobado = user?.role === 'veterinario' && user?.vet_license_status === 'approved';
+
+  // Quien no puede cargar en el historial médico y llegó por un enlace vuelve a Sanidad.
+  const permisos = usePermisosMedicos(user, horse);
+  const sinPermiso = permisos.listo && !permisos.puedeCargar;
+  useEffect(() => {
+    if (!sinPermiso) return;
+    guardado.current = true;
+    router.replace(Routes.caballoSanidad(id) as never);
+  }, [sinPermiso, id, router]);
 
   // Con propuestas sin guardar, salir pide confirmación.
   useEffect(() => {

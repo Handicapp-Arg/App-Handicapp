@@ -25,6 +25,7 @@ import { BottomSheet } from '../BottomSheet';
 import { Button, GlassButton, ios } from '../ui';
 import { HorseHero, rutaSeccion, seccionesDelRol, type SeccionCaballo } from './HorseHero';
 import { HojaTransferir } from './HojasEquipo';
+import { veFinanzasDelCaballo } from './permisos';
 
 // Base URL del enlace público (QR). Configurable con EXPO_PUBLIC_APP_URL.
 export const PUBLIC_BASE = process.env.EXPO_PUBLIC_APP_URL ?? 'https://app.handicapp.com.ar';
@@ -86,7 +87,7 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
   );
 
   // Una sección que no es del rol (llegó por un enlace): a la primera que sí.
-  const permitidas = seccionesDelRol(user?.role);
+  const permitidas = seccionesDelRol(user?.role, horse);
   const destino = user && !permitidas.includes(seccion) ? permitidas[0] : null;
   useEffect(() => {
     if (destino) router.replace(rutaSeccion(horse.id, destino) as never);
@@ -95,7 +96,8 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
   const base = Routes.caballo(horse.id);
   const puedeEditar = can('horses', 'update');
   const esDuenio = user?.role === 'propietario' && horse.owner_id === user.id;
-  const conFinanzas = user?.role !== 'jinete' && user?.role !== 'peon';
+  // "Agregar gasto": solo quien ve finanzas (propietario, establecimiento y admin).
+  const conFinanzas = veFinanzasDelCaballo(user?.role, horse);
   const url = horse.public_token ? `${PUBLIC_BASE}/caballo/${horse.public_token}` : null;
 
   const compartir = async () => {

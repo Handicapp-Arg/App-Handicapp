@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Check } from 'lucide-react-native';
@@ -8,12 +7,12 @@ import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { hora } from '../../lib/fechas';
 import { HoraTurno } from '../agenda/HoraTurno';
-import { APPOINTMENT_TYPES, makeAppointmentTypeColors } from '../../hooks/use-agenda';
+import { APPOINTMENT_TYPES } from '../../hooks/use-agenda';
 import type { HoyTurno } from '../../../packages/shared/src';
 
 /**
- * Turnos de hoy como lista agrupada: hora en negrita, barrita del color del
- * tipo, título y "caballo · profesional" (con la caballeriza para el
+ * Turnos de hoy como lista agrupada: hora en negrita, barrita de acento (el
+ * marrón de la marca; gris si ya se hizo), título y "caballo · profesional" (con la caballeriza para el
  * veterinario, que atiende en varias). Cada fila abre su turno, también los
  * completados, igual que desde la pestaña Agenda.
  */
@@ -25,7 +24,6 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
 }) {
   const router = useRouter();
   const { c } = useTheme();
-  const colores = useMemo(() => makeAppointmentTypeColors(c), [c]);
 
   return (
     <>
@@ -40,7 +38,6 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
           const tipo = (APPOINTMENT_TYPES[t.type] ?? APPOINTMENT_TYPES.otro).label;
           const nombre = t.title?.trim() || tipo;
           const quien = [t.horse_name, t.professional, esVeterinario ? t.caballeriza : null].filter(Boolean).join(' · ');
-          const color = (colores[t.type] ?? colores.otro).text;
           return (
             <Row
               key={t.id}
@@ -51,7 +48,7 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
               left={(
                 <View style={st.izq}>
                   <HoraTurno iso={t.scheduled_at} apagada={t.completed} />
-                  <View style={[st.barra, { backgroundColor: color }]} />
+                  <View style={[st.barra, { backgroundColor: t.completed ? c.border : c.sel }]} />
                 </View>
               )}
               right={t.completed ? <Check size={20} color={c.success} strokeWidth={2.6} /> : undefined}

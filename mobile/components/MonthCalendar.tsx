@@ -121,7 +121,7 @@ export function MonthCalendar({
 
       <View style={s.weekRow}>
         {WEEKDAYS.map((w, i) => (
-          <Text key={i} style={[s.weekDay, { color: i === hoyDow ? c.brand : c.textMuted }]}>{w}</Text>
+          <Text key={i} style={[s.weekDay, { color: i === hoyDow ? c.selText : c.textMuted }]}>{w}</Text>
         ))}
       </View>
 
@@ -142,12 +142,12 @@ export function MonthCalendar({
               accessibilityLabel={`${d.getDate()} de ${MONTHS[d.getMonth()]}${hasMark ? ', con turnos' : ''}`}
               accessibilityState={{ selected: isSelected }}
             >
-              <View style={[s.dayCircle, isSelected && { backgroundColor: c.brand }]}>
+              <View style={[s.dayCircle, isSelected && { backgroundColor: c.sel }]}>
                 <Text style={[
                   s.dayText,
                   { color: fuera ? c.textFaint : c.text },
-                  isToday && !isSelected && { color: c.brand, fontWeight: '700' },
-                  isSelected && { color: c.onBrand, fontWeight: '700' },
+                  isToday && !isSelected && { color: c.selText, fontWeight: '700' },
+                  isSelected && { color: c.onSel, fontWeight: '700' },
                 ]}>
                   {d.getDate()}
                 </Text>

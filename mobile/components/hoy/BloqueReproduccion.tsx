@@ -70,7 +70,6 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
           title={s.mare.name}
           titleStyle={{ fontWeight: '600' }}
           subtitle={`Servida hoy · ${s.stallion.name}`}
-          subtitleStyle={{ color: c.info }}
           left={<FotoCaballo uri={s.mare.image_url} />}
           chevron
           onPress={() => ficha(s.mare.id)}

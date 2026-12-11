@@ -34,7 +34,7 @@ export function CampanaAvisos({ onPhoto }: { onPhoto?: boolean }) {
   return (
     <View>
       <GlassButton
-        onPress={() => router.push('/notificaciones' as never)}
+        onPress={() => router.navigate('/notificaciones' as never)}
         accessibilityLabel={unread ? `Avisos, ${unread} sin leer` : 'Avisos'}
         onPhoto={onPhoto}
       >

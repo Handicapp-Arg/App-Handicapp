@@ -2,7 +2,13 @@ import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBills, useSendBill, useApproveBill, useDisputeBill, STATUS_META, monthLabel, type Bill } from '../../hooks/use-billing';
+import {
+  useBills, useSendBill, useDisputeBill, usePayBill, useResolveBill, monthLabel, estadoFactura, colorEstado,
+  conceptoDe, labelCategoria, noDisponible, ETIQUETA_ESTADO, AVISO_NO_DISPONIBLE,
+} from '../../hooks/use-billing';
+import { fechaHumana } from '../../lib/fechas';
+import { SoloParaRol } from '../../components/SoloParaRol';
+import { mensajeDelServidor } from '../../lib/errores';
 import { formatMoney } from '../../lib/currency';
 import { useAuth } from '../../lib/auth';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -11,16 +17,8 @@ import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { haptic } from '../../lib/haptics';
-import { useTheme, type ThemeColors } from '../../lib/theme';
+import { useTheme } from '../../lib/theme';
 import { Section, Row, Card, Button, Pill, ios, ui } from '../../components/ui';
-
-/** Estado con colores del theme (STATUS_META trae hex fijos). */
-const estado = (status: Bill['status'], c: ThemeColors) => ({
-  borrador:  { label: 'Borrador',   bg: c.surfaceAlt,  text: c.textMuted },
-  enviada:   { label: 'Enviada',    bg: c.warningSoft, text: c.warning },
-  aprobada:  { label: 'Aprobada',   bg: c.successSoft, text: c.success },
-  disputada: { label: 'Observada',  bg: c.dangerSoft,  text: c.danger },
-}[status] ?? { label: STATUS_META[status]?.label ?? '', bg: c.surfaceAlt, text: c.textMuted });
 
 function DisputeSheet({ visible, onClose, billId }: { visible: boolean; onClose: () => void; billId: string }) {
   const { c } = useTheme();
@@ -36,9 +34,10 @@ function DisputeSheet({ visible, onClose, billId }: { visible: boolean; onClose:
       await dispute.mutateAsync({ id: billId, reason });
       haptic.success();
       onClose();
-    } catch {
+    } catch (err) {
       haptic.error();
-      toast.error('No se pudo enviar la observación. Intentá de nuevo.');
+      // El servidor explica por qué (p. ej. una factura que ya no se puede observar).
+      toast.error(mensajeDelServidor(err, 'No se pudo enviar la observación. Intentá de nuevo.'));
     }
   };
 
@@ -71,7 +70,7 @@ function DisputeSheet({ visible, onClose, billId }: { visible: boolean; onClose:
   );
 }
 
-export default function FacturaDetalleScreen() {
+function FacturaDetallePantalla() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const insets = useSafeAreaInsets();
@@ -83,27 +82,61 @@ export default function FacturaDetalleScreen() {
   const bill = bills?.find((b) => b.id === id);
 
   const sendBill = useSendBill();
-  const approveBill = useApproveBill();
+  const pagar = usePayBill();
+  const resolver = useResolveBill();
+  const toast = useToast();
   const [disputing, setDisputing] = useState(false);
 
+  // El admin puede lo mismo que el establecimiento sobre una factura enviada.
   const isEst = user?.role === 'establecimiento';
+  const cobra = isEst || user?.role === 'admin';
+
+  const fallo = (err: unknown) => {
+    haptic.error();
+    if (noDisponible(err)) toast.info(AVISO_NO_DISPONIBLE);
+    else toast.error(mensajeDelServidor(err, 'No se pudo guardar. Probá de nuevo.'));
+  };
+  const desmarcarPago = (billId: string) => {
+    pagar.mutate({ id: billId, paid: false }, { onSuccess: () => haptic.light(), onError: fallo });
+  };
+  const marcarPagada = () => {
+    if (!bill) return;
+    Alert.alert('Marcar pagada', `${conceptoDe(bill)}: ${formatMoney(bill.total, bill.currency)}.`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Marcar pagada',
+        onPress: () => pagar.mutate({ id: bill.id }, {
+          onSuccess: () => {
+            haptic.success();
+            toast.success('Pago registrado', { label: 'Deshacer', onPress: () => desmarcarPago(bill.id) });
+          },
+          onError: fallo,
+        }),
+      },
+    ]);
+  };
+  const quitarPago = () => {
+    if (!bill) return;
+    Alert.alert('Desmarcar el pago', 'La factura vuelve a figurar impaga.', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Desmarcar', style: 'destructive', onPress: () => desmarcarPago(bill.id) },
+    ]);
+  };
+  const darPorResuelta = () => {
+    if (!bill) return;
+    resolver.mutate(bill.id, {
+      onSuccess: () => { haptic.success(); toast.success('Observación resuelta'); },
+      onError: fallo,
+    });
+  };
   const isProp = user?.role === 'propietario';
 
   const handleSend = () => {
     if (!bill) return;
     haptic.medium();
-    Alert.alert('Enviar factura', '¿Enviás esta factura al propietario?', [
+    Alert.alert('Enviar factura', '¿Enviás esta factura? Queda directo en la cuenta del propietario.', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Enviar', onPress: () => { haptic.success(); sendBill.mutate(bill.id); } },
-    ]);
-  };
-
-  const handleApprove = () => {
-    if (!bill) return;
-    haptic.medium();
-    Alert.alert('Aprobar factura', '¿Confirmás que aprobás esta factura?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Aprobar', onPress: () => { haptic.success(); approveBill.mutate(bill.id); } },
     ]);
   };
 
@@ -126,8 +159,16 @@ export default function FacturaDetalleScreen() {
     );
   }
 
-  const est = estado(bill.status, c);
-  const showActions = (isEst && bill.status === 'borrador') || (isProp && bill.status === 'enviada');
+  const estado = estadoFactura(bill);
+  const est = colorEstado(estado, c);
+  // El propietario solo puede observar una factura enviada y todavía impaga.
+  const puedeObservar = isProp && estado === 'enviada';
+  const puedeEnviar = isEst && estado === 'borrador';
+  // Quien cobra marca el pago (pagar una observada la da por resuelta).
+  const puedeCobrar = cobra && (estado === 'enviada' || estado === 'observada');
+  const puedeResolver = cobra && estado === 'observada';
+  const showActions = puedeEnviar || puedeObservar || puedeCobrar;
+  const categoria = labelCategoria(bill.category);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -142,13 +183,33 @@ export default function FacturaDetalleScreen() {
         {/* El backend no manda vencimiento ni emisor: no se inventan. */}
         <Card style={{ marginHorizontal: ui.inset, marginTop: 8 }}>
           <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={1}>
-            {bill.horse?.name ? `${bill.horse.name} · ` : ''}{monthLabel(bill.month, bill.year)}
+            {bill.horse?.name ? `${bill.horse.name} · ` : ''}{bill.issue_date ? fechaHumana(bill.issue_date) : monthLabel(bill.month, bill.year)}
           </Text>
           <Text style={[ios.bigNumber, { color: c.text, marginTop: 4 }]}>{formatMoney(bill.total, bill.currency)}</Text>
-          <Pill label={est.label} color={est.text} bg={est.bg} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
+          <Pill label={ETIQUETA_ESTADO[estado]} color={est.text} bg={est.bg} style={{ alignSelf: 'flex-start', marginTop: 10 }} />
         </Card>
 
-        <Section header="Qué te cobran">
+        {bill.concept || categoria || bill.paid_date ? (
+          <Section>
+            {[
+              ...(bill.concept ? [<Row key="concepto" title="Concepto" value={bill.concept} />] : []),
+              ...(categoria ? [<Row key="categoria" title="Categoría" value={categoria} />] : []),
+              ...(bill.paid_date ? [
+                <Row
+                  key="pago"
+                  title="Pagada"
+                  subtitle={bill.payment_note ?? undefined}
+                  value={cobra ? 'Desmarcar' : fechaHumana(bill.paid_date)}
+                  valueStyle={cobra ? { color: c.brand } : undefined}
+                  onPress={cobra ? quitarPago : undefined}
+                  accessibilityLabel={cobra ? 'Pagada. Desmarcar el pago' : undefined}
+                />,
+              ] : []),
+            ]}
+          </Section>
+        ) : null}
+
+        <Section header={cobra ? 'Detalle' : 'Qué te cobran'}>
           {[
             ...bill.items.map((item, i) => (
               <Row
@@ -184,14 +245,17 @@ export default function FacturaDetalleScreen() {
 
       {showActions ? (
         <View style={[st.footer, { paddingBottom: insets.bottom + 12 }]}>
-          {isEst && bill.status === 'borrador' ? (
+          {puedeEnviar ? (
             <Button title="Enviar al propietario" onPress={handleSend} loading={sendBill.isPending} style={{ flex: 1 }} />
           ) : null}
-          {isProp && bill.status === 'enviada' ? (
-            <>
-              <Button title="Observar" kind="gray" onPress={() => setDisputing(true)} style={{ flex: 1 }} />
-              <Button title="Aprobar" onPress={handleApprove} loading={approveBill.isPending} style={{ flex: 1 }} />
-            </>
+          {puedeResolver ? (
+            <Button title="Resolver" kind="gray" onPress={darPorResuelta} loading={resolver.isPending} style={{ flex: 1 }} />
+          ) : null}
+          {puedeCobrar ? (
+            <Button title="Marcar pagada" onPress={marcarPagada} loading={pagar.isPending} style={{ flex: 1 }} />
+          ) : null}
+          {puedeObservar ? (
+            <Button title="Observar" kind="gray" onPress={() => { haptic.light(); setDisputing(true); }} style={{ flex: 1 }} />
           ) : null}
         </View>
       ) : null}
@@ -206,3 +270,8 @@ const st = StyleSheet.create({
   parrafo: { paddingHorizontal: 16, paddingVertical: 13 },
   footer: { flexDirection: 'row', gap: 12, paddingHorizontal: ui.inset, paddingTop: 10 },
 });
+
+/** Facturación: solo propietario, establecimiento y admin (lib/menu-rol). */
+export default function FacturaDetalleScreen() {
+  return <SoloParaRol seccion="facturacion"><FacturaDetallePantalla /></SoloParaRol>;
+}

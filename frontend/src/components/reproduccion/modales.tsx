@@ -68,12 +68,31 @@ export function NuevoServicioSheet({ onClose, yeguaId, orgId }: { onClose: () =>
   const { user } = useAuth();
   const toast = useToast();
   const { data: plantel } = usePlantel(orgId);
+  const { data: caballos } = useHorses();
   const crear = useCrearServicio();
+  const agregar = useGuardarPerfil();
   const hoy = hoyISO();
 
+  const receptoras = plantel?.receptoras ?? [];
+  // Igual que en el móvil: quien administra el haras elige también entre los
+  // caballos que todavía no están en el plantel; al guardar se suman solos.
+  // El veterinario (carga, no gestiona) solo ve el plantel.
+  const gestiona = !!plantel?.nivel?.gestiona;
+  const enPlantel = useMemo(
+    () => new Set([...(plantel?.padrillos ?? []), ...(plantel?.yeguas ?? []), ...(plantel?.receptoras ?? [])].map((p) => p.horse.id)),
+    [plantel],
+  );
+  const fuera = useMemo(
+    () => (gestiona ? (caballos ?? []) : [])
+      .filter((h) => !enPlantel.has(h.id) && (!orgId || h.organization_id === orgId))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es')),
+    [gestiona, caballos, enPlantel, orgId],
+  );
   const yeguas = plantel?.yeguas ?? [];
   const padrillos = (plantel?.padrillos ?? []).filter((p) => p.available_for_service);
-  const receptoras = plantel?.receptoras ?? [];
+  /** Hembras (o sin sexo cargado) y machos del haras que no están en el plantel. */
+  const yeguasFuera = fuera.filter((h) => h.sex !== 'macho' && h.sex !== 'castrado');
+  const padrillosFuera = fuera.filter((h) => h.sex === 'macho');
 
   const [mare, setMare] = useState(yeguaId ?? '');
   const [padrillo, setPadrillo] = useState('');
@@ -90,12 +109,16 @@ export function NuevoServicioSheet({ onClose, yeguaId, orgId }: { onClose: () =>
   const esAfuera = padrilloEf === DE_AFUERA;
   const esTE = tipo === 'transferencia_embrionaria';
   const listo = !!mare && !!padrilloEf && (!esAfuera || afuera.trim().length > 0) && !!fecha && (!esTE || !!receptora);
+  const ocupado = crear.isPending || agregar.isPending;
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
     if (!listo) return;
     setError(null);
     try {
+      // La yegua o el padrillo que no estaban en el plantel entran ahora.
+      if (yeguasFuera.some((h) => h.id === mare)) await agregar.mutateAsync({ horse_id: mare, kind: 'yegua' });
+      if (!esAfuera && padrillosFuera.some((h) => h.id === padrilloEf)) await agregar.mutateAsync({ horse_id: padrilloEf, kind: 'padrillo' });
       const c = await crear.mutateAsync({
         mare_id: mare,
         stallion_id: esAfuera ? null : padrilloEf,
@@ -116,19 +139,31 @@ export function NuevoServicioSheet({ onClose, yeguaId, orgId }: { onClose: () =>
 
   return (
     <Sheet open onClose={onClose} title="Nuevo servicio" size="lg" formId="form-servicio" confirmLabel="Guardar"
-      confirmDisabled={!listo} confirmLoading={crear.isPending} dismissible={false}>
+      confirmDisabled={!listo} confirmLoading={ocupado} dismissible={false}>
       <form id="form-servicio" onSubmit={enviar} className="space-y-5">
-        <FormGroup footer={yeguas.length === 0 ? 'Sumá yeguas al plantel para registrar servicios.' : undefined}>
+        <FormGroup footer={yeguas.length + yeguasFuera.length === 0
+          ? (gestiona ? 'Cargá la yegua como caballo del haras (hembra) para registrarle servicios.' : 'No hay yeguas en el plantel.')
+          : yeguasFuera.length + padrillosFuera.length > 0 ? 'Los que no están en el plantel se suman al guardar.' : undefined}>
           <FormRow label="Yegua" htmlFor="srv-yegua">
             <select id="srv-yegua" className="field-input text-right" value={mare} onChange={(e) => setMare(e.target.value)} required>
               <option value="">Elegir</option>
               {yeguas.map((y) => <option key={y.horse.id} value={y.horse.id}>{y.horse.name}</option>)}
+              {yeguasFuera.length > 0 && (
+                <optgroup label="Fuera del plantel">
+                  {yeguasFuera.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                </optgroup>
+              )}
             </select>
           </FormRow>
           <FormRow label="Padrillo" htmlFor="srv-padrillo">
             <select id="srv-padrillo" className="field-input text-right" value={padrilloEf} onChange={(e) => setPadrillo(e.target.value)} required>
               <option value="">Elegir</option>
               {padrillos.map((p) => <option key={p.horse.id} value={p.horse.id}>{p.horse.name}</option>)}
+              {padrillosFuera.length > 0 && (
+                <optgroup label="Fuera del plantel">
+                  {padrillosFuera.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                </optgroup>
+              )}
               <option value={DE_AFUERA}>De afuera…</option>
             </select>
           </FormRow>
@@ -165,7 +200,7 @@ export function NuevoServicioSheet({ onClose, yeguaId, orgId }: { onClose: () =>
         </FormGroup>
         <p className="px-5 text-[13px] leading-[18px] text-label-2">Se agendan los controles de los días 15, 28 y 45.</p>
         <Error msg={error} />
-        <EnviarMovil label="Guardar servicio" loading={crear.isPending} disabled={!listo} />
+        <EnviarMovil label="Guardar servicio" loading={ocupado} disabled={!listo} />
       </form>
     </Sheet>
   );
@@ -429,9 +464,10 @@ export function PerfilSheet({ onClose, orgId, perfil, tipo }: { onClose: () => v
     () => new Set([...(plantel?.padrillos ?? []), ...(plantel?.yeguas ?? []), ...(plantel?.receptoras ?? [])].map((p) => p.horse.id)),
     [plantel],
   );
-  // Caballos de la organización, del sexo que corresponde y que todavía no están en el plantel.
+  // Caballos de la organización, del sexo que corresponde (o sin sexo cargado: el
+  // backend los admite) y que todavía no están en el plantel.
   const candidatos = (horses ?? [])
-    .filter((h) => h.organization_id === orgId && h.sex === sexoDe(kind) && !enPlantel.has(h.id))
+    .filter((h) => h.organization_id === orgId && (!h.sex || h.sex === sexoDe(kind)) && !enPlantel.has(h.id))
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const horseEf = perfil ? perfil.horse.id : candidatos.some((h) => h.id === horseId) ? horseId : '';
   const esPadrillo = kind === 'padrillo';

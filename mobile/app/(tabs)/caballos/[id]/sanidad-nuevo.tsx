@@ -5,8 +5,9 @@ import { ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, Check, ScanText,
 
 import {
   useAddMedicalRecord, useCorregirMedicalRecord, useMedicalRecords, formDesdeRegistro,
-  MEDICAL_TYPE_LABELS, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO, type CreateMedicalRecordDto,
+  MEDICAL_TYPE_LABELS, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO, usePermisosMedicos, type CreateMedicalRecordDto,
 } from '../../../../hooks/use-medical';
+import { useAuth } from '../../../../lib/auth';
 import { parcheDeCorreccion, soloCamposDelTipo } from '../../../../../packages/shared/src/auditoria-medica';
 import { SegmentoOpcional } from '../../../../components/caballo/Campos';
 import { conVencimientoAutomatico } from '../../../../../packages/shared/src/sanidad';
@@ -73,6 +74,19 @@ export default function SanidadNuevoScreen() {
   const [error, setError] = useState('');
   // Al guardar con éxito salimos con back: el guardia de descarte no debe interceptar.
   const guardado = useRef(false);
+
+  // Quien no puede cargar (o corregir ese registro) y llegó por un enlace vuelve a Sanidad.
+  const { user } = useAuth();
+  const permisos = usePermisosMedicos(user, horse);
+  const registroAEditar = editarId ? records?.find((r) => r.id === editarId) ?? null : null;
+  const sinPermiso = permisos.listo && (editarId
+    ? !!registroAEditar && !permisos.puedeModificar(registroAEditar)
+    : !permisos.puedeCargar);
+  useEffect(() => {
+    if (!sinPermiso) return;
+    guardado.current = true;
+    router.replace(Routes.caballoSanidad(id) as never);
+  }, [sinPermiso, id, router]);
 
   const isDirty = original
     ? Object.keys(parcheDeCorreccion(original, soloCamposDelTipo({ ...form }))).length > 0

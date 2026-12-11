@@ -38,6 +38,7 @@ import {
   useFonts,
   Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
 } from '@expo-google-fonts/inter';
+import { Archivo_800ExtraBold } from '@expo-google-fonts/archivo';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { NotificationsProvider } from '../lib/notifications';
 import { StatusBar } from 'expo-status-bar';
@@ -148,14 +149,15 @@ function ThemedStatusBar() {
 
 export default function RootLayout() {
   // iOS usa SF Pro del sistema: Inter solo se carga en Android y web.
-  const [interCargada] = useFonts(Platform.OS === 'ios' ? {} : {
+  // Archivo (títulos de marca) va en todas las plataformas.
+  const [fontsLoaded] = useFonts(Platform.OS === 'ios' ? { Archivo_800ExtraBold } : {
+    Archivo_800ExtraBold,
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
     Inter_800ExtraBold,
   });
-  const fontsLoaded = Platform.OS === 'ios' || interCargada;
   useEffect(() => configurarRed(), []);
   // Tildes de rutina que quedaron sin mandar por falta de señal.
   useEffect(() => iniciarColaRutina(queryClient), []);

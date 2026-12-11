@@ -1,13 +1,13 @@
 import { memo, useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, RefreshControl, ScrollView, TextInput, Pressable,
+  View, Text, StyleSheet, FlatList, RefreshControl, ScrollView, Pressable,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScrollToTop } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Search, Bell, Plus, ChevronRight, ChevronDown, Star, QrCode, KeyRound, Check, CircleCheck } from 'lucide-react-native';
+  Search, Bell, Plus, ChevronRight, ChevronDown, Star, KeyRound, Check, CircleCheck } from 'lucide-react-native';
 import { useHorses, labelSexo } from '../../../hooks/use-horses';
 import { useDashboard } from '../../../hooks/use-dashboard';
 import { usePlanStatus, cobrosActivos } from '../../../hooks/use-plan';
@@ -32,6 +32,8 @@ import { photoScrim } from '../../../styles/tokens';
 import { usePieConBarra } from '../../../lib/barra';
 import { esRolDeCampo } from '../../../lib/pestanas';
 import { CaballosCampo } from '../../../components/campo/CaballosCampo';
+import { AccesoRapido } from '../../../components/campo/AccesoRapido';
+import { coincideCaballo, etiquetaNumero } from '../../../components/campo/campo-util';
 import { HorseshoeH, HorseIcon } from '../../../components/icons/equine';
 import {
   GlassButton, CountBadge, PhotoChip, Section, Row, IconTile, Segmented, Card, ios, ui,
@@ -59,10 +61,11 @@ function estaAlDia(health: Horse['health']): boolean {
   return health?.status === 'verde';
 }
 
-/** "Yegua · 6 años · alazana". */
+/** "N.º 214 · Hembra · 6 años · alazana". El número va primero: es por lo que se lo busca en el campo. */
 function datoCaballo(h: Horse): string {
   const edad = textoEdad(h.birth_date);
   return [
+    etiquetaNumero(h),
     labelSexo(h.sex),
     edad,
     h.color ? h.color.toLowerCase() : null,
@@ -100,7 +103,13 @@ const PASA: Record<Filtro, (h: Horse) => boolean> = {
   sin_cargar: (h) => tieneSinCargar(h.health),
 };
 
+/** Filtro rápido por sexo (haras y veterinario): yeguas o padrillos. */
+type Sexo = '' | 'hembra' | 'macho';
+
 interface FiltrosCaballos {
+  sexo: Sexo;
+  elegirSexo: (v: Sexo) => void;
+  cuentaSexo: { hembra: number; macho: number };
   busqueda: string;
   setBusqueda: (v: string) => void;
   filtro: Filtro;
@@ -124,6 +133,7 @@ function useFiltrosCaballos(horses: Horse[] | undefined): FiltrosCaballos {
   const [actividad, setActividad] = useState('');
   const [establecimiento, setEstablecimiento] = useState('');
   const [propietario, setPropietario] = useState('');
+  const [sexo, setSexo] = useState<Sexo>('');
 
   // Hoy manda acá con `?atencion=1` o `?sin_cargar=1`: aterrizar YA en esos
   // caballos. Es un efecto (no estado inicial) porque la pestaña queda montada.
@@ -148,31 +158,38 @@ function useFiltrosCaballos(horses: Horse[] | undefined): FiltrosCaballos {
     return r;
   }, [lista]);
 
-  const termino = busqueda.trim().toLowerCase();
+  const cuentaSexo = useMemo(() => ({
+    hembra: lista.filter((h) => h.sex === 'hembra').length,
+    macho: lista.filter((h) => h.sex === 'macho').length,
+  }), [lista]);
+
+  // Nombre, propietario o número: en el teléfono, sobre la lista ya cargada.
   const filtrados = useMemo(
     () => lista.filter((h) =>
       PASA[filtro](h)
+      && (!sexo || h.sex === sexo)
       && (!actividad || h.activity?.name === actividad)
       && (!establecimiento || h.establishment?.name === establecimiento)
       && (!propietario || h.owner?.name === propietario)
-      && (!termino
-        || h.name.toLowerCase().includes(termino)
-        || (h.owner?.name ?? '').toLowerCase().includes(termino))),
-    [lista, filtro, actividad, establecimiento, propietario, termino],
+      && coincideCaballo(h, busqueda, { propietario: true })),
+    [lista, filtro, sexo, actividad, establecimiento, propietario, busqueda],
   );
 
   const elegirFiltro = useCallback((f: Filtro) => {
     setFiltro((actual) => (actual === f && f !== 'todos' ? 'todos' : f));
-    if (f === 'todos') { setActividad(''); setEstablecimiento(''); }
+    if (f === 'todos') { setActividad(''); setEstablecimiento(''); setSexo(''); }
   }, []);
+  const elegirSexo = useCallback((v: Sexo) => setSexo((a) => (a === v ? '' : v)), []);
   const elegirActividad = useCallback((v: string) => setActividad((a) => (a === v ? '' : v)), []);
   const elegirEstablecimiento = useCallback((v: string) => setEstablecimiento((a) => (a === v ? '' : v)), []);
 
   return useMemo(() => ({
+    sexo, elegirSexo, cuentaSexo,
     busqueda, setBusqueda, filtro, elegirFiltro, actividad, elegirActividad,
     establecimiento, elegirEstablecimiento, propietario, setPropietario,
     opcionesActividad, opcionesEstablecimiento, opcionesPropietario, cuenta, filtrados,
   }), [
+    sexo, elegirSexo, cuentaSexo,
     busqueda, filtro, elegirFiltro, actividad, elegirActividad, establecimiento, elegirEstablecimiento,
     propietario, opcionesActividad, opcionesEstablecimiento, opcionesPropietario, cuenta, filtrados,
   ]);
@@ -194,12 +211,12 @@ function Chip({ label, count, punto, activo, onPress, c }: {
       accessibilityRole="button"
       accessibilityState={{ selected: activo }}
       accessibilityLabel={count != null ? `${label}, ${count}` : label}
-      style={[st.chip, { backgroundColor: activo ? c.brand : c.surface }]}
+      style={[st.chip, { backgroundColor: activo ? c.sel : c.surface }]}
     >
       {punto && !activo ? <View style={[st.chipPunto, { backgroundColor: punto }]} /> : null}
-      <Text style={[st.chipText, { color: activo ? c.onBrand : c.text }]} numberOfLines={1}>{label}</Text>
+      <Text style={[st.chipText, { color: activo ? c.onSel : c.text }]} numberOfLines={1}>{label}</Text>
       {count != null ? (
-        <Text style={[st.chipText, { color: activo ? c.onBrand : c.textMuted, opacity: activo ? 0.85 : 1 }]}>{count}</Text>
+        <Text style={[st.chipText, { color: activo ? c.onSel : c.textMuted, opacity: activo ? 0.85 : 1 }]}>{count}</Text>
       ) : null}
     </PressableScale>
   );
@@ -322,7 +339,7 @@ function PuntosLibreta({ horse, c }: { horse: Horse; c: ThemeColors }) {
 /** Fila del veterinario: nombre + dato chico, vencimiento y puntos de libreta. */
 function FilaVet({ horse, c, onPress }: { horse: Horse; c: ThemeColors; onPress: () => void }) {
   const linea = lineaSanitaria(horse, c, true);
-  const dato = [labelSexo(horse.sex), textoEdad(horse.birth_date) ?? horse.color?.toLowerCase()]
+  const dato = [etiquetaNumero(horse), labelSexo(horse.sex), textoEdad(horse.birth_date) ?? horse.color?.toLowerCase()]
     .filter(Boolean).join(' · ');
   return (
     <Pressable
@@ -385,26 +402,23 @@ const Cabeza = memo(function Cabeza({
   const { user } = useAuth();
   const { unread } = useNotifications();
   const { cuenta, filtro, elegirFiltro } = filtros;
+  // Yeguas / Padrillos: para quien trabaja el plantel (haras, encargado, veterinario).
+  const conSexo = variante !== 'propietario';
 
   return (
     <View>
       {/* Barra propia con botones de vidrio (como Hoy). */}
       <View style={st.barra}>
-        {variante === 'veterinario' ? (
-          <GlassButton onPress={() => nav.push(router, Routes.escanear)} accessibilityLabel="Escanear QR de un caballo">
-            <QrCode size={20} color={c.text} strokeWidth={2.2} />
+        {/* El QR ya no vive acá: es el botón grande de abajo (AccesoRapido). */}
+        <View>
+          <GlassButton
+            onPress={() => nav.abrir(router, Routes.notificaciones)}
+            accessibilityLabel={unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos'}
+          >
+            <Bell size={20} color={c.text} strokeWidth={2.2} fill={c.text} />
           </GlassButton>
-        ) : (
-          <View>
-            <GlassButton
-              onPress={() => nav.push(router, Routes.notificaciones)}
-              accessibilityLabel={unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos'}
-            >
-              <Bell size={20} color={c.text} strokeWidth={2.2} fill={c.text} />
-            </GlassButton>
-            <CountBadge count={unread} style={st.badge} />
-          </View>
-        )}
+          <CountBadge count={unread} style={st.badge} />
+        </View>
         {/* Agregar caballo siempre a mano para quien puede (propietario y establecimiento). */}
         {(variante === 'propietario' || variante === 'establecimiento') && puedeCrear ? (
           <GlassButton onPress={onCrear} accessibilityLabel="Agregar caballo">
@@ -428,20 +442,15 @@ const Cabeza = memo(function Cabeza({
         <View style={{ marginTop: 2 }}>{subtitulo}</View>
       </View>
 
-      <View style={[st.buscador, { backgroundColor: c.surfaceAlt }]}>
-        <Search size={17} color={c.textMuted} strokeWidth={2.2} />
-        <TextInput
-          style={[ios.body, st.buscadorInput, { color: c.text }]}
-          value={filtros.busqueda}
-          onChangeText={filtros.setBusqueda}
-          placeholder={variante === 'propietario' ? 'Buscar' : variante === 'veterinario' ? 'Buscar caballo o propietario' : 'Caballo o propietario'}
-          placeholderTextColor={c.textMuted}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-          autoCorrect={false}
-          accessibilityLabel="Buscar caballos"
-        />
-      </View>
+      {/* Llegar rápido a un caballo: escanear el QR (roles de campo) y buscar
+          por nombre, propietario o número. El propietario solo busca. */}
+      <AccesoRapido
+        valor={filtros.busqueda}
+        onChange={filtros.setBusqueda}
+        escanear={variante !== 'propietario'}
+        placeholder={variante === 'propietario' ? 'Nombre o número' : 'Nombre, propietario o número'}
+        style={{ marginTop: 14 }}
+      />
 
       {variante === 'veterinario' ? (
         <>
@@ -467,10 +476,18 @@ const Cabeza = memo(function Cabeza({
               </Card>
             ))}
           </View>
+          {filtros.cuentaSexo.hembra > 0 || filtros.cuentaSexo.macho > 0 ? (
+            <View style={[st.chips, { flexDirection: 'row' }]}>
+              {conSexo && filtros.cuentaSexo.hembra > 0 ? <Chip label="Yeguas" count={filtros.cuentaSexo.hembra} activo={filtros.sexo === 'hembra'} onPress={() => filtros.elegirSexo('hembra')} c={c} /> : null}
+              {conSexo && filtros.cuentaSexo.macho > 0 ? <Chip label="Padrillos" count={filtros.cuentaSexo.macho} activo={filtros.sexo === 'macho'} onPress={() => filtros.elegirSexo('macho')} c={c} /> : null}
+            </View>
+          ) : null}
         </>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips} style={{ flexGrow: 0 }}>
-          <Chip label="Todos" count={cuenta.todos} activo={filtro === 'todos' && !filtros.actividad && !filtros.establecimiento} onPress={() => elegirFiltro('todos')} c={c} />
+          <Chip label="Todos" count={cuenta.todos} activo={filtro === 'todos' && !filtros.actividad && !filtros.establecimiento && !filtros.sexo} onPress={() => elegirFiltro('todos')} c={c} />
+          {conSexo && filtros.cuentaSexo.hembra > 0 ? <Chip label="Yeguas" count={filtros.cuentaSexo.hembra} activo={filtros.sexo === 'hembra'} onPress={() => filtros.elegirSexo('hembra')} c={c} /> : null}
+          {conSexo && filtros.cuentaSexo.macho > 0 ? <Chip label="Padrillos" count={filtros.cuentaSexo.macho} activo={filtros.sexo === 'macho'} onPress={() => filtros.elegirSexo('macho')} c={c} /> : null}
           {variante === 'establecimiento' ? (
             <>
               {cuenta.vencidas > 0 ? <Chip label="Vencidas" count={cuenta.vencidas} punto={c.sys.red} activo={filtro === 'vencidas'} onPress={() => elegirFiltro('vencidas')} c={c} /> : null}
@@ -658,14 +675,8 @@ function CaballosScreen() {
           <Section
             style={{ marginTop: 28 }}
             separatorIndent={58}
-            footer="El QR abre la ficha del caballo. Para tenerlo en tu lista, pedile al propietario que te asigne."
+            footer="Para tener un caballo en tu lista, pedile al propietario que te asigne."
           >
-            <Row
-              title="Escanear QR de un caballo"
-              left={<IconTile color={c.sys.gray}><QrCode size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
-              chevron
-              onPress={() => nav.push(router, Routes.escanear)}
-            />
             <Row
               title="Unirme a una caballeriza"
               left={<IconTile color={c.sys.orange}><KeyRound size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
@@ -712,7 +723,7 @@ function CaballosScreen() {
           <Skeleton height={15} width="40%" />
         </View>
         <View style={{ paddingHorizontal: ui.inset, gap: 12, marginTop: 20 }}>
-          <Skeleton height={40} borderRadius={999} />
+          <Skeleton height={56} borderRadius={22} />
           {[0, 1].map((i) => <Skeleton key={i} height={236} borderRadius={28} />)}
         </View>
       </View>
@@ -722,7 +733,9 @@ function CaballosScreen() {
   const vacio = isError ? (
     <ErrorState onRetry={() => refetch()} />
   ) : filtros.busqueda.trim() ? (
-    <EmptyState icon={Search} title="No hay coincidencias" message="Probá con otra parte del nombre." />
+    <EmptyState icon={Search} title="No hay coincidencias" message="Probá con otro nombre o número." />
+  ) : filtros.sexo ? (
+    <EmptyState icon={HorseIcon} title={filtros.sexo === 'hembra' ? 'Sin yeguas' : 'Sin padrillos'} message="Ninguna coincide con los filtros elegidos." />
   ) : filtros.filtro === 'atencion' || filtros.filtro === 'vencidas' ? (
     <EmptyState icon={CircleCheck} title="Está todo al día" message="Ningún caballo tiene la sanidad vencida ni por vencer." />
   ) : filtros.filtro === 'sin_cargar' ? (
@@ -779,11 +792,6 @@ const st = StyleSheet.create({
   barra: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, paddingHorizontal: ui.inset, paddingTop: 6, height: 56 },
   badge: { position: 'absolute', top: -4, right: -6 },
   titulo: { paddingHorizontal: 20, marginTop: 4 },
-  buscador: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, borderRadius: 999,
-    marginHorizontal: ui.inset, marginTop: 14, paddingHorizontal: 12,
-  },
-  buscadorInput: { flex: 1, padding: 0 },
   chips: { gap: 8, paddingHorizontal: ui.inset, paddingTop: 14, paddingBottom: 2 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 999 },
   chipPunto: { width: 8, height: 8, borderRadius: 4 },

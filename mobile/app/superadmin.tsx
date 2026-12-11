@@ -91,7 +91,7 @@ export function SuperAdminScreenMovil() {
   const barra = (
     <View style={s.barraDer}>
       <Pressable
-        onPress={() => { haptic.selection(); nav.push(router, Routes.notificaciones); }}
+        onPress={() => { haptic.selection(); nav.abrir(router, Routes.notificaciones); }}
         hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel="Notificaciones"

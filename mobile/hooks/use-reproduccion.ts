@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { esRolDeCampo } from '../lib/pestanas';
+import { rolVe } from '../lib/menu-rol';
 import { diaISO } from '../lib/fechas';
 import type {
   AccesoReproduccion, Ciclo, FichaReproduccion, NuevoControl, NuevoParto, NuevoPerfil, NuevoServicio,
@@ -36,11 +36,13 @@ const NADA: AccesoReproduccion = { ve: false, carga: false, gestiona: false, org
 
 /**
  * `GET /reproduccion/acceso`: si el usuario ve la sección, si carga y qué
- * haras administra. Jinete y peón nunca: ni se pregunta.
+ * haras administra. Solo se pregunta para los roles que tienen la sección
+ * (`lib/menu-rol`: establecimiento y veterinario). Propietario, encargado,
+ * admin, jinete y peón no la ven: no se le pide nada a `/reproduccion/*`.
  */
 export function useAccesoReproduccion() {
   const { user } = useAuth();
-  const habilitado = !!user && !esRolDeCampo(user.role) && user.role !== 'superadmin';
+  const habilitado = !!user && rolVe(user.role, 'reproduccion');
   const q = useQuery<AccesoReproduccion>({
     queryKey: [...RAIZ, 'acceso', user?.id],
     queryFn: async () => (await api.get('/reproduccion/acceso')).data,

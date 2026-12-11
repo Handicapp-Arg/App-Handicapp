@@ -4,18 +4,18 @@ import {
   KeyboardAvoidingView, Platform, ScrollView, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { Eye, EyeOff, ScanFace } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
-import { AuthBackground, BrandMark, PieLegal } from '../../components/auth-dark';
+import { AuthBackBar, BotonAcceso, CampoLinea, TituloPunto, MARRON } from '../../components/auth-dark';
 import { mostrarCortina, ocultarCortina } from '../../components/IngresoCurtain';
 import { loginBiometrico, mensajeBiometrico, guardarCredencialesBiometricas, hayCredencialesGuardadas, biometriaDisponible } from '../../lib/biometria';
 import { BottomSheet } from '../../components/BottomSheet';
-import { Button, Separator, Row, ios, ui } from '../../components/ui';
-import { CampoFila, Grupo } from '../../components/gestion/Campos';
+import { Button, Separator, Row, ios } from '../../components/ui';
+import { Grupo } from '../../components/gestion/Campos';
 
 type DevUser = { email: string; password: string; name: string; role: string };
 
@@ -136,105 +136,97 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={{ flex: 1 }}>
-      <AuthBackground />
+    <View style={{ flex: 1, backgroundColor: '#000000' }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[s.scroll, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 }]}
+          contentContainerStyle={[s.scroll, { paddingBottom: insets.bottom + 16 }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
         >
-          {/* Marca: ícono de la app + nombre + promesa, centrado en el aire sobrante */}
-          <Animated.View style={s.hero} entering={FadeIn.duration(420)}>
-            <BrandMark size={96} />
-            <Text style={[ios.largeTitle, { color: c.text, marginTop: 20 }]} accessibilityRole="header">HandicApp</Text>
-            <Text style={[ios.body, { color: c.textMuted, marginTop: 4 }]}>Tus caballos, al día.</Text>
-          </Animated.View>
+          <AuthBackBar fallback="/(auth)/bienvenida" />
 
-          {error ? (
-            <Animated.Text
-              entering={FadeIn.duration(200)}
-              style={[ios.subhead, { color: c.danger, textAlign: 'center', marginBottom: 10, paddingHorizontal: 20 }]}
-              accessibilityLiveRegion="polite"
-            >
-              {error}
-            </Animated.Text>
-          ) : null}
+          <View style={s.cuerpo}>
+            <Animated.View entering={entra(0)}>
+              <TituloPunto style={{ marginTop: 26, marginBottom: 22 }}>Ingresá</TituloPunto>
+            </Animated.View>
 
-          {/* Campos en lista agrupada */}
-          <Grupo style={s.grupo}>
-            <CampoFila
-              label="Email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="tu@email.com"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              autoComplete="email"
-              returnKeyType="next"
-              onSubmitEditing={() => passwordRef.current?.focus()}
-              submitBehavior="submit"
-            />
-            <Separator />
-            <CampoFila
-              ref={passwordRef}
-              label="Contraseña"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Requerida"
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              textContentType="password"
-              autoComplete="password"
-              returnKeyType="go"
-              onSubmitEditing={handleLogin}
-              right={
-                <Pressable
-                  onPress={() => { haptic.selection(); setShowPassword((v) => !v); }}
-                  hitSlop={10}
-                  accessibilityRole="button"
-                  accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                >
-                  {showPassword ? <EyeOff size={20} color={c.textMuted} /> : <Eye size={20} color={c.textMuted} />}
-                </Pressable>
-              }
-            />
-          </Grupo>
-
-          <Pressable
-            onPress={() => { haptic.selection(); router.push('/(auth)/olvide-contrasena'); }}
-            style={s.olvide}
-            hitSlop={8}
-            accessibilityRole="link"
-          >
-            <Text style={[ios.subhead, { color: c.brand }]}>Olvidé mi contraseña</Text>
-          </Pressable>
-
-          <View style={s.botones}>
-            <Button title="Ingresar" onPress={() => { void handleLogin(); }} loading={loading} />
-            {/*
-              El botón de Face ID NO se muestra en el camino normal: al abrir el
-              login la cara ya se lee sola y se entra. Aparece únicamente cuando
-              ese intento automático no entró (lo cancelaste), para reintentar.
-            */}
-            {bioReintento ? (
-              <Button
-                title="Ingresar con Face ID"
-                kind="gray"
-                icon={<ScanFace size={20} color={c.text} strokeWidth={2} />}
-                onPress={() => { void entrarConBiometria(); }}
-              />
+            {error ? (
+              <Animated.Text
+                entering={FadeIn.duration(200)}
+                style={[ios.subhead, { color: c.danger, marginBottom: 4 }]}
+                accessibilityLiveRegion="polite"
+              >
+                {error}
+              </Animated.Text>
             ) : null}
-            <Button title="Crear cuenta" kind="secondary" onPress={() => router.push('/(auth)/registro')} />
-            {__DEV__ ? <DevUserPicker onSelect={(e, p) => { setEmail(e); setPassword(p); }} /> : null}
-          </View>
 
-          <View style={s.pie}>
-            <PieLegal />
+            <Animated.View entering={entra(1)}>
+              <CampoLinea
+                nombre="Email"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                autoComplete="email"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                submitBehavior="submit"
+              />
+            </Animated.View>
+            <Animated.View entering={entra(2)}>
+              <CampoLinea
+                ref={passwordRef}
+                nombre="Contraseña"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+                textContentType="password"
+                autoComplete="password"
+                returnKeyType="go"
+                onSubmitEditing={handleLogin}
+                right={
+                  <Pressable
+                    onPress={() => { haptic.selection(); setShowPassword((v) => !v); }}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  >
+                    {showPassword ? <EyeOff size={22} color="#8E8E93" /> : <Eye size={22} color="#8E8E93" />}
+                  </Pressable>
+                }
+              />
+              <Pressable
+                onPress={() => { haptic.selection(); router.push('/(auth)/olvide-contrasena'); }}
+                style={s.olvide}
+                hitSlop={8}
+                accessibilityRole="link"
+              >
+                <Text style={s.olvideTexto}>Olvidé mi contraseña</Text>
+              </Pressable>
+            </Animated.View>
+
+            <Animated.View entering={entra(3)} style={s.botones}>
+              {/*
+                El botón de Face ID NO se muestra en el camino normal: al abrir el
+                login la cara ya se lee sola y se entra. Aparece únicamente cuando
+                ese intento automático no entró (lo cancelaste), para reintentar.
+              */}
+              {bioReintento ? (
+                <Button
+                  title="Ingresar con Face ID"
+                  kind="gray"
+                  icon={<ScanFace size={20} color={c.text} strokeWidth={2} />}
+                  onPress={() => { void entrarConBiometria(); }}
+                />
+              ) : null}
+              <BotonAcceso title="Continuar" onPress={() => { void handleLogin(); }} loading={loading} />
+              {__DEV__ ? <DevUserPicker onSelect={(e, p) => { setEmail(e); setPassword(p); }} /> : null}
+            </Animated.View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -242,14 +234,18 @@ export default function LoginScreen() {
   );
 }
 
+/** Entrada escalonada de los bloques al llegar desde la bienvenida. */
+const entra = (orden: number) => FadeInDown.delay(140 + orden * 70).duration(480);
+
 const s = StyleSheet.create({
   scroll: { flexGrow: 1 },
-  // flexGrow + justifyContent: el bloque de marca se come el aire sobrante y
-  // queda centrado en él; con el teclado abierto se comprime primero.
-  hero: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 32 },
-  grupo: { marginHorizontal: ui.inset },
-  olvide: { alignSelf: 'flex-end', paddingHorizontal: 20, paddingVertical: 10 },
-  botones: { marginHorizontal: ui.inset, gap: 12, marginTop: 8 },
+  cuerpo: { flex: 1, paddingHorizontal: 24 },
+  olvide: { alignSelf: 'flex-start', paddingVertical: 16 },
+  olvideTexto: {
+    color: '#FFFFFF', fontSize: 15, fontWeight: '600',
+    textDecorationLine: 'underline', textDecorationColor: MARRON,
+  },
+  // marginTop auto: el botón queda abajo y sube con el teclado.
+  botones: { marginTop: 'auto', gap: 12, paddingTop: 24 },
   devBtn: { alignItems: 'center', paddingVertical: 8 },
-  pie: { paddingHorizontal: 32, paddingTop: 28 },
 });

@@ -24,6 +24,16 @@ export const Routes = {
   tabsFacturacion:     '/facturacion',
   facturacionNueva:    '/facturacion/nueva',
   factura:             (id: string) => `/facturacion/${id}`,
+  /** Cobro a varios: la misma factura para varios caballos (o todos). */
+  facturacionMasiva:   '/facturacion/masiva',
+  /** Las facturas de un propietario (el listado filtrado). */
+  facturasDe:          (ownerId: string) => `/facturacion?propietario=${encodeURIComponent(ownerId)}`,
+  /**
+   * Cuenta corriente. Sin `ownerId`: la propia (propietario) o la lista de
+   * propietarios con su saldo (establecimiento/admin). Con `ownerId`: la de ese propietario.
+   */
+  cuentaCorriente:     (ownerId?: string) =>
+    (ownerId ? `/cuenta-corriente?propietario=${encodeURIComponent(ownerId)}` : '/cuenta-corriente'),
   authLogin:           '/(auth)/login',
   authRegistro:        '/(auth)/registro',
   organizacion:        '/organizacion',
@@ -63,5 +73,11 @@ export const Routes = {
 /** Wrappers tipados para no esparcir `as never` por la app. */
 export const nav = {
   push:    (r: Router, path: string) => r.push(path as never),
+  /**
+   * Como `push`, pero si esa pantalla ya es la de arriba no apila otra copia.
+   * Para la campana: un toque doble abría Avisos dos veces y "atrás" volvía a
+   * mostrar Avisos (parecía que no volvía).
+   */
+  abrir:   (r: Router, path: string) => r.navigate(path as never),
   replace: (r: Router, path: string) => r.replace(path as never),
 };

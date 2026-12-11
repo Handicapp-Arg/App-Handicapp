@@ -230,14 +230,14 @@ export default function RegistroScreen() {
                   return (
                     <Pressable
                       key={r.id}
-                      style={[s.tarjeta, { backgroundColor: c.surface, borderColor: activo ? c.brand : 'transparent' }]}
+                      style={[s.tarjeta, { backgroundColor: c.surface, borderColor: activo ? c.selText : 'transparent' }]}
                       onPress={() => { haptic.selection(); setRole(r.name); }}
                       accessibilityRole="radio"
                       accessibilityState={{ selected: activo }}
                       accessibilityLabel={`${info.titulo}, ${info.desc}`}
                     >
-                      <View style={[s.tarjetaIcono, { backgroundColor: activo ? c.brandSoft : c.surfaceAlt }]}>
-                        <IconoRol rol={r.name} color={activo ? c.brand : c.textMuted} />
+                      <View style={[s.tarjetaIcono, { backgroundColor: activo ? c.selSoft : c.surfaceAlt }]}>
+                        <IconoRol rol={r.name} color={activo ? c.selText : c.textMuted} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[ios.headline, { color: c.text }]}>{info.titulo}</Text>

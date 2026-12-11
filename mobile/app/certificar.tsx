@@ -152,12 +152,12 @@ function CertificarPantalla() {
                   accessibilityState={{ selected: activo }}
                   accessibilityLabel={h.name}
                 >
-                  <View style={[s.aro, { borderColor: activo ? c.brand : 'transparent' }]}>
+                  <View style={[s.aro, { borderColor: activo ? c.selText : 'transparent' }]}>
                     {h.image_url
                       ? <AppImage source={{ uri: h.image_url }} style={[s.fotoChica, { backgroundColor: c.surfaceAlt }]} />
                       : <View style={[s.fotoChica, s.fotoVacia, { backgroundColor: c.surface }]}><HorseGlyph size={22} color={c.textMuted} /></View>}
                   </View>
-                  <Text style={[ios.caption, { color: activo ? c.brand : c.textMuted, fontWeight: activo ? '600' : '400', marginTop: 4 }]} numberOfLines={1}>
+                  <Text style={[ios.caption, { color: activo ? c.selText : c.textMuted, fontWeight: activo ? '600' : '400', marginTop: 4 }]} numberOfLines={1}>
                     {h.name}
                   </Text>
                 </Pressable>

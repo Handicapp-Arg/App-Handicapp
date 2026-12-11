@@ -1,15 +1,20 @@
-import { useEffect } from 'react';
-import { View, Text, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useState, forwardRef, type ReactNode } from 'react';
+import {
+  View, Text, TextInput, StyleSheet, ActivityIndicator,
+  type StyleProp, type ViewStyle, type TextStyle, type TextInputProps,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, ArrowRight } from 'lucide-react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming, Easing,
 } from 'react-native-reanimated';
 import { HorseshoeH } from './icons/equine';
 import { GlassButton } from './ui';
+import { PressableScale } from './PressableScale';
+import { haptic } from '../lib/haptics';
 import { ios } from './ui/type';
 import { useTheme } from '../lib/theme';
 import { abrirLegal } from '../lib/legal';
@@ -31,8 +36,8 @@ export const AUTH_DARK = {
   textFaint: '#8D8D93',
   field: 'rgba(255,255,255,0.07)',
   fieldFocus: 'rgba(255,255,255,0.11)',
-  brand: '#6F9BE3',
-  brandSolid: '#1A3D73',
+  brand: '#FFFFFF',
+  brandSolid: '#0B0B0C',
   danger: '#FF6961',
   dangerBg: 'rgba(255,69,58,0.18)',
   success: '#30D158',
@@ -40,10 +45,11 @@ export const AUTH_DARK = {
 } as const;
 
 /**
- * Degradé del ÍCONO de la app (SPEC: squircle 160° #2A5A9E → #0F2A52). Es un
- * asset de marca, como una foto: no cambia con el tema.
+ * Degradé del ÍCONO de la app (1A · negro grafito, 160°). Es un asset de
+ * marca, como una foto: no cambia con el tema.
  */
-const ICONO_DEGRADE = ['#2A5A9E', '#0F2A52'] as const;
+const ICONO_DEGRADE = ['#3C3C42', '#151517', '#050506'] as const;
+const ICONO_PASOS = [0, 0.46, 1] as const;
 
 /** Fondo de acceso: fondo agrupado del tema y barra de estado acorde. */
 export function AuthBackground() {
@@ -56,7 +62,7 @@ export function AuthBackground() {
   );
 }
 
-/** Ícono de la app: squircle con degradé azul marino e isotipo blanco al 62 %. */
+/** Ícono de la app: squircle negro grafito e isotipo blanco al 62 %. */
 export function AppIcon({ size = 96, style }: { size?: number; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[{
@@ -65,6 +71,7 @@ export function AppIcon({ size = 96, style }: { size?: number; style?: StyleProp
     }, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <LinearGradient
         colors={ICONO_DEGRADE}
+        locations={ICONO_PASOS}
         start={{ x: 0.33, y: 0 }}
         end={{ x: 0.67, y: 1 }}
         style={[StyleSheet.absoluteFill, { borderRadius: size * 0.225, alignItems: 'center', justifyContent: 'center' }]}
@@ -123,3 +130,102 @@ export function PieLegal({ prefijo = 'Al continuar aceptás los' }: { prefijo?: 
     </Text>
   );
 }
+
+/* ───────────── Piezas del acceso 2026: negro pleno, Archivo, detalle marrón ───────────── */
+
+/** Marrón claro de marca. En el acceso va SOLO como detalle (punto, línea, foco). */
+export const MARRON = '#C4A388';
+
+/** Título de marca: Archivo extra negrita, apretado. */
+export const titulo = {
+  hero: { fontFamily: 'Archivo_800ExtraBold', fontSize: 56, lineHeight: 56, letterSpacing: -2, color: '#FFFFFF' } as TextStyle,
+  pantalla: { fontFamily: 'Archivo_800ExtraBold', fontSize: 44, lineHeight: 48, letterSpacing: -1.6, color: '#FFFFFF' } as TextStyle,
+  marca: { fontFamily: 'Archivo_800ExtraBold', fontSize: 18, letterSpacing: -0.2, color: '#FFFFFF' } as TextStyle,
+} as const;
+
+/** Título con el punto final en marrón: "Ingresá." */
+export function TituloPunto({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  return (
+    <Text style={[titulo.pantalla, style]} accessibilityRole="header">
+      {children}<Text style={{ color: MARRON }}>.</Text>
+    </Text>
+  );
+}
+
+/** Botón principal del acceso: pastilla blanca con la flecha en un círculo negro. */
+export function BotonAcceso({ title, onPress, loading, contorno, style }: {
+  title: string;
+  onPress: () => void;
+  loading?: boolean;
+  /** Variante secundaria: solo contorno, sin flecha. */
+  contorno?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <PressableScale
+      scaleTo={0.97}
+      onPress={() => { if (loading) return; haptic.light(); onPress(); }}
+      disabled={loading}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ busy: !!loading }}
+      style={[acc.boton, contorno ? acc.botonContorno : acc.botonLleno, style]}
+    >
+      {loading ? <ActivityIndicator color={contorno ? '#FFFFFF' : '#000000'} style={{ flex: 1 }} /> : (
+        <>
+          <Text style={[acc.botonTexto, { color: contorno ? '#FFFFFF' : '#000000', textAlign: contorno ? 'center' : 'left' }]} numberOfLines={1}>{title}</Text>
+          {contorno ? null : (
+            <View style={acc.flecha}><ArrowRight size={20} color="#FFFFFF" strokeWidth={2.2} /></View>
+          )}
+        </>
+      )}
+    </PressableScale>
+  );
+}
+
+/**
+ * Campo del acceso: texto grande sobre una línea. El nombre del campo es el
+ * placeholder (no se repite en una etiqueta); con foco, la línea pasa a marrón.
+ */
+export const CampoLinea = forwardRef<TextInput, TextInputProps & { nombre: string; right?: ReactNode }>(
+  function CampoLinea({ nombre, right, onFocus, onBlur, style, ...props }, ref) {
+    const [foco, setFoco] = useState(false);
+    return (
+      <View style={[acc.campo, { borderBottomColor: foco ? MARRON : '#3A3A3C', borderBottomWidth: foco ? 2 : 1, paddingBottom: foco ? 15 : 16 }]}>
+        <TextInput
+          ref={ref}
+          placeholder={nombre}
+          accessibilityLabel={nombre}
+          placeholderTextColor="#6E6E73"
+          selectionColor={MARRON}
+          keyboardAppearance="dark"
+          onFocus={(e) => { setFoco(true); onFocus?.(e); }}
+          onBlur={(e) => { setFoco(false); onBlur?.(e); }}
+          style={[acc.campoTexto, style]}
+          {...props}
+        />
+        {right}
+      </View>
+    );
+  },
+);
+
+/** Isotipo gigante, apenas visible, de fondo en la bienvenida. */
+export function MarcaDeAgua() {
+  return (
+    <View pointerEvents="none" style={acc.marcaDeAgua} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <HorseshoeH size={640} color="rgba(255,255,255,0.07)" />
+    </View>
+  );
+}
+
+const acc = StyleSheet.create({
+  boton: { height: 58, borderRadius: 999, flexDirection: 'row', alignItems: 'center' },
+  botonLleno: { backgroundColor: '#FFFFFF', paddingLeft: 26, paddingRight: 9 },
+  botonContorno: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', paddingHorizontal: 26 },
+  botonTexto: { flex: 1, fontSize: 17, fontWeight: '600', letterSpacing: -0.41 },
+  flecha: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center' },
+  campo: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 22 },
+  campoTexto: { flex: 1, color: '#FFFFFF', fontSize: 21, fontWeight: '500', letterSpacing: -0.2, padding: 0 },
+  marcaDeAgua: { position: 'absolute', left: -150, top: 70 },
+});

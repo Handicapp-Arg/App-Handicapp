@@ -7,11 +7,12 @@ import { useTheme } from '../../../../lib/theme';
 import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { PedigreeTab, PedigreeTreeSkeleton } from '../../../../components/PedigreeTab';
 import { ios } from '../../../../components/ui';
+import { esDuenioOAdmin } from '../../../../components/caballo/permisos';
 
 export default function PedigreeScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
-  const { can, user } = useAuth();
+  const { user } = useAuth();
   const { c } = useTheme();
 
   const { data: horse, isLoading } = useHorse(id);
@@ -26,7 +27,8 @@ export default function PedigreeScreen() {
     );
   }
 
-  const canEdit = can('horses', 'update') || (user?.role === 'propietario' && horse.owner_id === user.id) || user?.role === 'admin';
+  // El pedigrí lo edita solo el dueño del caballo (o el admin).
+  const canEdit = esDuenioOAdmin(user, horse);
 
   // "2021 · macho · sangre pura de carrera": descripción corrida, en minúscula.
   const vitales = [

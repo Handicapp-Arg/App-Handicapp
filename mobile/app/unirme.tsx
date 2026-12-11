@@ -82,7 +82,7 @@ export default function UnirmeScreen() {
               key={i}
               style={[
                 s.celda,
-                { backgroundColor: c.surface, borderColor: foco && i === activa ? c.brand : 'transparent' },
+                { backgroundColor: c.surface, borderColor: foco && i === activa ? c.selText : 'transparent' },
               ]}
             >
               <Text style={[ios.title2, { color: c.text, fontVariant: ['tabular-nums'] }]}>{ch}</Text>

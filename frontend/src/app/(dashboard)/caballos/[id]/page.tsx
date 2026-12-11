@@ -7,13 +7,14 @@ import { useExportarLibreta } from '@/hooks/use-auditoria';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useHorse, useHorseOwnership, useDeleteHorse, useTransferHorse, usePropietarios, useHorseVets, useAssignVet, useRemoveVet, useVeterinarios, useHorseAssignees, useHorseOrgMembers, useAssignMember, useRemoveMember, useHorseDocuments, useUploadDocument, useDeleteDocument, useWeightRecords, useAddWeightRecord, useDeleteWeightRecord, useHorseMovements, type HorseMovement } from '@/hooks/use-horses';
-import { useEventsByHorse, useCreateEvent, useUpdateEvent, useDeleteEvent } from '@/hooks/use-events';
+import { useEventsByHorse, useCreateEvent, useUpdateEvent, useDeleteEvent, cargaMedico, puedeModificarEvento, tiposQueCarga } from '@/hooks/use-events';
 import { useFinancialSummary } from '@/hooks/use-financial-summary';
-import { ROLES_RUTINA } from '@/hooks/use-routines';
+import { permisoRutina } from '@/hooks/use-routines';
+import { rolVeFinanzas } from '../../../../../../packages/shared/src/permisos';
 import { RutinaDeHoy } from '@/components/rutina';
 import { useActivityPhotos, useUploadActivityPhoto, useDeleteActivityPhoto, ACTIVITY_TYPES } from '@/hooks/use-activity-photos';
 import { conVencimientoAutomatico, hoyISO, resolverLibreta, type HealthStatus } from '../../../../../../packages/shared/src/sanidad';
-import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO, type MedicalRecord, type CreateMedicalRecordDto, type ResultadoAnalisis } from '@/hooks/use-medical';
+import { useMedicalRecords, useAddMedicalRecord, useAnularMedicalRecord, useCorregirMedicalRecord, useAuditoriaMedica, usePermisosMedicos, puedeAnularRegistro, formDesdeRegistro, lineasDeAuditoria, horaCorta, TITULO_ACCION_MEDICA, useDownloadMedicalPdf, useDownloadHealthCertificate, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO, type MedicalRecord, type CreateMedicalRecordDto, type ResultadoAnalisis } from '@/hooks/use-medical';
 import { usePlanStatus } from '@/hooks/use-plan';
 import { useLibretaFotoDisponible } from '@/hooks/use-libreta-foto';
 import { LibretaFotoSheet } from '@/components/libreta-foto';
@@ -21,7 +22,7 @@ import { useEventComments, useAddEventComment, useDeleteEventComment } from '@/h
 import QRCode from 'react-qr-code';
 import { TrainingMetricsPanel } from '@/components/training-metrics-panel';
 import PedigreeSection from '@/components/pedigree/PedigreeSection';
-import { useFichaReproduccion } from '@/hooks/use-reproduccion';
+import { useAccesoReproduccion, useFichaReproduccion } from '@/hooks/use-reproduccion';
 import { FichaReproduccionTab } from '@/components/reproduccion/ficha';
 import api from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -55,7 +56,9 @@ const orgRoleLabel: Record<string, string> = {
   encargado: 'Encargado',
 };
 
-const typeOptions = [
+type OpcionTipo = { value: string; label: string };
+
+const typeOptions: OpcionTipo[] = [
   { value: 'salud', label: 'Salud' },
   { value: 'entrenamiento', label: 'Entrenamiento' },
   { value: 'gasto', label: 'Gasto' },
@@ -90,8 +93,10 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 /* ─── Edit Event Modal ─── */
 
-function EditEventModal({ event, onClose }: { event: Event; onClose: () => void }) {
+function EditEventModal({ event, tipos, onClose }: { event: Event; tipos: OpcionTipo[]; onClose: () => void }) {
   const updateEvent = useUpdateEvent();
+  // El tipo actual siempre aparece; cambiarlo pide lo mismo que un alta.
+  const opciones = typeOptions.filter((o) => o.value === event.type || tipos.some((t) => t.value === o.value));
   const [type, setType] = useState(event.type as string);
   const [description, setDescription] = useState(event.description);
   const [date, setDate] = useState(event.date);
@@ -118,7 +123,7 @@ function EditEventModal({ event, onClose }: { event: Event; onClose: () => void 
       <div className="space-y-1.5">
         <label className="block pl-1 text-[13px] font-medium text-label-2">Tipo</label>
         <div className="grid grid-cols-2 gap-2">
-          {typeOptions.map((opt) => (
+          {opciones.map((opt) => (
             <button key={opt.value} type="button" onClick={() => setType(opt.value)}
               className={`h-9 rounded-full text-[15px] font-medium transition ${
                 type === opt.value ? 'bg-tint text-white' : 'bg-fill text-label hover:bg-fill-2'
@@ -330,15 +335,18 @@ const RECURRENCE_OPTIONS = [
 function CreateEventModal({
   horseId,
   horseName,
+  tipos,
   onClose,
 }: {
   horseId: string;
   horseName: string;
+  /** Tipos que este usuario puede cargar en este caballo (salud y gasto dependen del rol). */
+  tipos: OpcionTipo[];
   onClose: () => void;
 }) {
   const createEvent = useCreateEvent(horseId);
   const [mode, setMode] = useState<EventMode>('now');
-  const [type, setType] = useState('salud');
+  const [type, setType] = useState(tipos[0]?.value ?? 'nota');
   const [description, setDescription] = useState('');
   const today = hoyISO();
   const [date, setDate] = useState(today);
@@ -390,7 +398,7 @@ function CreateEventModal({
       <div className="space-y-1.5">
         <label className="block pl-1 text-[13px] font-medium text-label-2">Tipo</label>
         <div className="grid grid-cols-4 gap-2">
-          {typeOptions.map((opt) => (
+          {tipos.map((opt) => (
             <button key={opt.value} type="button" onClick={() => setType(opt.value)}
               className={`h-9 rounded-full text-[15px] font-medium transition ${
                 type === opt.value ? 'bg-tint text-white' : 'bg-fill text-label hover:bg-fill-2'
@@ -608,14 +616,15 @@ interface MedicalSectionProps {
   /** Registro que se está corrigiendo con la hoja de carga (null = alta). */
   editando: MedicalRecord | null;
   onCorregir: (rec: MedicalRecord) => void;
-  horseOwnerId: string;
+  /** Por qué este usuario solo lee el historial (si no puede cargar). */
+  motivoSoloLectura?: string;
   onCertify: (diseaseName: string) => void;
   isPending: boolean;
   horseId: string;
   horseName: string;
 }
 
-function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseForm, onFormChange, onSubmit, onAnular, anulando, editando, onCorregir, horseOwnerId, onCertify, isPending, horseId, horseName }: MedicalSectionProps) {
+function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseForm, onFormChange, onSubmit, onAnular, anulando, editando, onCorregir, motivoSoloLectura, onCertify, isPending, horseId, horseName }: MedicalSectionProps) {
   const [aAnular, setAAnular] = useState<MedicalRecord | null>(null);
   const [detalleId, setDetalleId] = useState<string | null>(null);
   // Se busca por id: así el detalle se refresca solo después de corregir o anular.
@@ -625,6 +634,8 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
   const { download: downloadPdf, loading: pdfLoading } = useDownloadMedicalPdf(horseId, horseName);
   const { download: downloadCert, loading: certLoading } = useDownloadHealthCertificate(horseId, horseName);
   const { user } = useAuth();
+  // Qué registros puede corregir o anular lo decide el backend (`editables`).
+  const { data: permisos } = usePermisosMedicos(horseId);
   const { data: planStatus } = usePlanStatus();
   // Gating (doble condición): vet con matrícula aprobada + feature del plan.
   const isApprovedVet = user?.role === 'veterinario' && user?.vet_license_status === 'approved';
@@ -753,6 +764,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
       <GroupedList
         header={`Registros${vigentes ? ` · ${vigentes}` : ''}`}
         headerAction={canEdit ? <button type="button" onClick={onOpenForm} className="text-[15px] text-tint">Agregar</button> : undefined}
+        footer={!canEdit ? motivoSoloLectura : undefined}
       >
         {records.length === 0 ? (
           <ListRow title={<span className="text-label-2">Sin registros todavía</span>} chevron={false} />
@@ -803,7 +815,7 @@ function MedicalSection({ records, canEdit, showForm, form, onOpenForm, onCloseF
       <DetalleRegistroMedico
         rec={detalle}
         horseId={horseId}
-        puedeModificar={!!detalle && puedeAnularRegistro(user, horseOwnerId, detalle)}
+        puedeModificar={!!detalle && puedeAnularRegistro(permisos, detalle)}
         onClose={() => setDetalleId(null)}
         onCorregir={(rec) => { setDetalleId(null); onCorregir(rec); }}
         onAnular={(rec) => { setDetalleId(null); setMotivo(''); setAAnular(rec); }}
@@ -1086,7 +1098,8 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const { data: horse, isLoading, error } = useHorse(id);
   const { data: ownership } = useHorseOwnership(id);
   const { data: events } = useEventsByHorse(id);
-  const { data: financial } = useFinancialSummary(id, user?.role !== 'jinete' && user?.role !== 'peon');
+  // Solo propietario, establecimiento y admin ven la plata: el resto ni la pide (daría 403).
+  const { data: financial } = useFinancialSummary(id, rolVeFinanzas(user?.role ?? ''));
   const { data: propietarios } = usePropietarios();
   const { data: vets } = useHorseVets(id);
   const { data: veterinarios } = useVeterinarios();
@@ -1106,8 +1119,10 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const { data: movements } = useHorseMovements(id);
   const deleteActivityPhoto = useDeleteActivityPhoto(id);
   const { data: medicalRecords } = useMedicalRecords(id);
-  // Jinete y peón nunca ven reproducción; para el resto, un 403 devuelve null y no hay pestaña.
-  const { data: fichaRepro, isLoading: cargandoRepro } = useFichaReproduccion(id, user?.role !== 'jinete' && user?.role !== 'peon');
+  // La reproducción es del haras y del veterinario: sin acceso (`ve`) no se pide la ficha (daría 403) ni hay pestaña.
+  const { data: accesoRepro, isLoading: cargandoAccesoRepro } = useAccesoReproduccion(!!user && user.role !== 'jinete' && user.role !== 'peon');
+  const { data: fichaRepro, isLoading: cargandoFichaRepro } = useFichaReproduccion(id, accesoRepro?.ve === true);
+  const cargandoRepro = cargandoAccesoRepro || cargandoFichaRepro;
   const addMedical = useAddMedicalRecord(id);
   const anularMedical = useAnularMedicalRecord(id);
   const corregirMedical = useCorregirMedicalRecord(id);
@@ -1154,10 +1169,9 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   });
 
   const canEdit = can('horses', 'update');
-  const { data: orgMembers } = useHorseOrgMembers(id, canEdit);
-
-  // Roles operativos (jinete/peon): no ven nada financiero.
-  const isJineteOrPeon = user?.role === 'jinete' || user?.role === 'peon';
+  // El propietario no ve el equipo del caballo: lo arma quien gestiona el lugar.
+  const veEquipo = !!user && user.role !== 'propietario';
+  const { data: orgMembers } = useHorseOrgMembers(id, canEdit && veEquipo);
 
   const canDelete = can('horses', 'delete');
   const canCreateEvent = can('events', 'create');
@@ -1237,7 +1251,18 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
 
   const chip = chipSanitario(horse.health);
   const dato = datoCaballo(horse);
-  const verFinanzas = !isJineteOrPeon;
+  const verFinanzas = horse.puede_ver_finanzas ?? rolVeFinanzas(user?.role ?? '');
+  // Historial médico (libreta y eventos de salud): cargan veterinario, establecimiento y admin;
+  // el propietario solo si el caballo no tiene veterinario; encargado, jinete y peón leen.
+  const puedeMedico = cargaMedico(user?.role, horse);
+  const motivoSoloLectura = puedeMedico ? undefined
+    : user?.role === 'propietario'
+      ? 'Este caballo tiene veterinario asignado: el historial médico lo carga el veterinario.'
+      : 'Tu rol solo ve el historial médico.';
+  const tiposEvento = tiposQueCarga(typeOptions, user?.role, puedeMedico);
+  const rutina = permisoRutina(user?.role, horse);
+  const numeroYDato = [horse.internal_number ? `N.º ${horse.internal_number}` : null, dato].filter(Boolean).join(' · ');
+  const debeDueno = (horse.owner_balance?.saldos ?? []).filter((s) => s.debe > 0).map((s) => formatMoney(s.debe, s.currency)).join(' + ');
   // Pestaña Reproducción: si está en el plantel o tiene servicios (como yegua o como padrillo).
   const verRepro = !!fichaRepro && (!!fichaRepro.perfil || fichaRepro.ciclos.length > 0 || fichaRepro.servicios_padrillo.length > 0);
   const tabActiva: ContentTab =
@@ -1266,10 +1291,10 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
       )}
 
       {showCreateEvent && (
-        <CreateEventModal horseId={horse.id} horseName={horse.name} onClose={() => setShowCreateEvent(false)} />
+        <CreateEventModal horseId={horse.id} horseName={horse.name} tipos={tiposEvento} onClose={() => setShowCreateEvent(false)} />
       )}
 
-      {editingEvent && <EditEventModal event={editingEvent} onClose={() => setEditingEvent(null)} />}
+      {editingEvent && <EditEventModal event={editingEvent} tipos={tiposEvento} onClose={() => setEditingEvent(null)} />}
 
       {deletingEventId && (
         <ConfirmDialog
@@ -1523,7 +1548,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
               {chip && <EstadoChip tono={chip.tono} vidrio>{chip.label}</EstadoChip>}
             </div>
             <h1 className="truncate text-[34px] font-bold leading-[41px] tracking-[-0.02em]">{horse.name}</h1>
-            {dato && <p className="truncate text-[15px] text-white/85">{dato}</p>}
+            {numeroYDato && <p className="truncate text-[15px] text-white/85">{numeroYDato}</p>}
           </div>
           <button
             type="button"
@@ -1558,14 +1583,38 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
             <div className="space-y-6">
               <GroupedList header="Datos">
+                {horse.internal_number && <ListRow title="Número" value={horse.internal_number} chevron={false} />}
                 {horse.breed && <ListRow title="Raza" value={horse.breed.name} chevron={false} />}
                 {horse.activity && <ListRow title="Actividad" value={horse.activity.name} chevron={false} />}
                 {horse.birth_date && <ListRow title="Nacimiento" value={fechaLarga(horse.birth_date)} chevron={false} />}
                 {horse.color && <ListRow title="Pelaje" value={horse.color} chevron={false} />}
                 {horse.owner && <ListRow title="Propietario" value={horse.owner.name} chevron={false} />}
                 {horse.establishment && <ListRow title="Establecimiento" value={horse.establishment.name} chevron={false} />}
+                {horse.field_name && <ListRow title="Campo" value={horse.field_name} chevron={false} />}
+                {horse.lot_name && <ListRow title="Lote" value={horse.lot_name} chevron={false} />}
                 <ListRow title="Cargado" value={fechaLarga(horse.created_at)} chevron={false} />
               </GroupedList>
+
+              {/* Quien gestiona la caballeriza: cómo ubicar al dueño y si está al día. */}
+              {horse.owner_contact && (
+                <GroupedList header="Dueño">
+                  <ListRow
+                    leading={<Avatar name={horse.owner_contact.name ?? '?'} size="sm" />}
+                    title={horse.owner_contact.name ?? 'Sin nombre'}
+                    subtitle={[horse.owner_contact.phone, horse.owner_contact.email].filter(Boolean).join(' · ') || undefined}
+                    chevron={false}
+                  />
+                  {horse.owner_balance && (
+                    <ListRow
+                      href="/facturacion"
+                      title="Cuenta corriente"
+                      value={debeDueno
+                        ? <span className="font-semibold tabular-nums text-label">Debe {debeDueno}</span>
+                        : <span className="font-semibold text-sys-green-text">Al día</span>}
+                    />
+                  )}
+                </GroupedList>
+              )}
 
               <GroupedList header="Identificación oficial" footer="Abre la consulta de SENASA con el RENSPA ya copiado.">
                 <FilasIdentificacion microchip={horse.microchip} renspa={horse.renspa} renspaCaballeriza={horse.organizacion_renspa} />
@@ -1633,7 +1682,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
                 </GroupedList>
               )}
 
-              {(canEdit || (assignees && assignees.length > 0)) && (
+              {veEquipo && (canEdit || (assignees && assignees.length > 0)) && (
                 <GroupedList
                   header="Equipo"
                   headerAction={canEdit ? <button type="button" onClick={() => { setSelectedMemberId(''); setShowAssignTeam(true); }} className="text-[15px] text-tint">Asignar</button> : undefined}
@@ -1750,7 +1799,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
           <section>
             <div className="mb-2.5 flex items-baseline justify-between px-1">
               <h2 className="title-2">Historial</h2>
-              {canCreateEvent && (
+              {canCreateEvent && tiposEvento.length > 0 && (
                 <button type="button" onClick={() => setShowCreateEvent(true)} className="text-[17px] text-tint">Agregar</button>
               )}
             </div>
@@ -1761,17 +1810,21 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
               </div>
             ) : (
               <div className="space-y-3">
-                {sortedEvents.map((ev) => (
+                {sortedEvents.map((ev) => {
+                  // Salud: la regla médica (lo suyo, o el dueño sin veterinario). Gasto: solo quien ve finanzas.
+                  const modifica = puedeModificarEvento(user, horse, ev);
+                  return (
                   <EventCard
                     key={ev.id}
                     event={ev}
-                    onEdit={canEditEvent ? setEditingEvent : undefined}
-                    onDelete={canDeleteEvent ? setDeletingEventId : undefined}
+                    onEdit={canEditEvent && modifica ? setEditingEvent : undefined}
+                    onDelete={canDeleteEvent && modifica ? setDeletingEventId : undefined}
                     onTogglePublic={isOwner ? (eid, val) => updateEvent.mutate({ id: eid, is_public: val }) : undefined}
                     canEditMetrics={canEditEvent}
                     currentUserId={user?.id}
                   />
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1781,7 +1834,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
         {tabActiva === 'medico' && (
           <MedicalSection
             records={medicalRecords ?? []}
-            canEdit={canEdit}
+            canEdit={puedeMedico}
             showForm={showAddMedical}
             form={medicalForm}
             onOpenForm={() => setShowAddMedical(true)}
@@ -1800,7 +1853,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
             anulando={anularMedical.isPending}
             editando={medicalEditando}
             onCorregir={(rec) => { setMedicalEditando(rec); setMedicalForm(formDesdeRegistro(rec)); setShowAddMedical(true); }}
-            horseOwnerId={horse.owner_id}
+            motivoSoloLectura={motivoSoloLectura}
             onCertify={(name) => { setMedicalEditando(null); setMedicalForm({ type: 'sanidad', name, date: hoyISO() }); setShowAddMedical(true); }}
             isPending={addMedical.isPending || corregirMedical.isPending}
             horseId={id}
@@ -1815,7 +1868,14 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
 
         {/* ─── Rutina (toda la lógica en useRoutine) ─── */}
         {tabActiva === 'rutina' && (
-          <RutinaDeHoy horseId={horse.id} puedeTildar={ROLES_RUTINA.includes(user?.role ?? '')} />
+          <RutinaDeHoy
+            horseId={horse.id}
+            puedeTildar={rutina.puedeTildar}
+            tareasPermitidas={rutina.tareas}
+            motivoSoloLectura={user?.role === 'propietario' && !rutina.puedeTildar
+              ? 'La rutina la carga el equipo del establecimiento donde está. Cada tilde muestra quién la hizo y a qué hora.'
+              : undefined}
+          />
         )}
 
         {/* ─── Finanzas ─── */}

@@ -54,6 +54,10 @@ export default function NuevoCaballoScreen() {
   const [establishmentId, setEstablishmentId] = useState('');
   const [microchip, setMicrochip] = useState('');
   const [renspa, setRenspa] = useState('');
+  // Datos de campo (opcionales): número de caravana o de manga, campo y lote.
+  const [numero, setNumero] = useState('');
+  const [campo, setCampo] = useState('');
+  const [lote, setLote] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [masDatos, setMasDatos] = useState(false);
@@ -105,7 +109,8 @@ export default function NuevoCaballoScreen() {
   };
 
   const isDirty = !!name.trim() || !!birthDate || !!microchip || !!renspa || !!photoUri
-    || !!activityId || !!sex || !!establishmentId || !!color.trim() || !!breedId;
+    || !!activityId || !!sex || !!establishmentId || !!color.trim() || !!breedId
+    || !!numero.trim() || !!campo.trim() || !!lote.trim();
   const isBusy = createHorse.isPending || uploadImage.isPending;
 
   // Confirmar descarte solo si el formulario está sucio (y no acabamos de guardar).
@@ -175,6 +180,10 @@ export default function NuevoCaballoScreen() {
         // El caballo que carga un haras o una caballeriza es suyo (su padrillo,
         // sus yeguas): el backend pide el dueño explícito.
         owner_id: esEstablecimiento ? user?.id : undefined,
+        // Solo viajan si se completaron (el backend los trata como opcionales).
+        ...(numero.trim() ? { internal_number: numero.trim() } : {}),
+        ...(campo.trim() ? { field_name: campo.trim() } : {}),
+        ...(lote.trim() ? { lot_name: lote.trim() } : {}),
       };
       const result = await createHorse.mutateAsync(payload);
       let fotoFallo = false;
@@ -203,7 +212,10 @@ export default function NuevoCaballoScreen() {
     }
   };
 
-  const resumenMas = [actividadSel?.name, establecimientoSel?.name, microchip ? 'chip' : null, renspa ? 'RENSPA' : null].filter(Boolean).join(', ');
+  const resumenMas = [
+    numero.trim() ? `N.º ${numero.trim()}` : null, campo.trim() || null, lote.trim() || null,
+    actividadSel?.name, establecimientoSel?.name, microchip ? 'chip' : null, renspa ? 'RENSPA' : null,
+  ].filter(Boolean).join(', ');
 
   return (
     <View style={{ flex: 1, backgroundColor: c.isDark ? c.elevated : c.bg }}>
@@ -265,6 +277,18 @@ export default function NuevoCaballoScreen() {
             : 'Solo el nombre es obligatorio.'}
         >
           {masDatos ? [
+            <CampoTexto
+              key="numero"
+              label="Número"
+              value={numero}
+              onChangeText={setNumero}
+              placeholder="Caravana o manga"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={20}
+            />,
+            <CampoTexto key="campo" label="Campo" value={campo} onChangeText={setCampo} placeholder="Opcional" autoCapitalize="words" maxLength={60} />,
+            <CampoTexto key="lote" label="Lote" value={lote} onChangeText={setLote} placeholder="Opcional" autoCapitalize="words" maxLength={60} />,
             <CampoElegir key="act" label="Actividad" valor={actividadSel?.name} placeholder="Elegir" onPress={() => abrirCatalogo('actividad')} />,
             ...(!esEstablecimiento && establecimientos.length > 0 ? [
               <CampoElegir key="est" label="Dónde está" valor={establecimientoSel?.name} placeholder="Elegir" onPress={() => setSheet('establecimiento')} />,
@@ -289,7 +313,7 @@ export default function NuevoCaballoScreen() {
             <CampoElegir
               label="Más datos"
               valor={resumenMas || undefined}
-              placeholder="Actividad, lugar, chip, RENSPA"
+              placeholder="Número, campo, lote, actividad, chip"
               navega
               onPress={() => setMasDatos(true)}
             />

@@ -2,8 +2,8 @@ import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, G } from 'react-native-svg';
-import { Bell, FileText, Syringe, Check } from 'lucide-react-native';
+import Svg, { Circle } from 'react-native-svg';
+import { Bell, FileText, Syringe, Check, ArrowUpRight } from 'lucide-react-native';
 
 import { Row, Card, GlassButton, CountBadge, PhotoChip, IconTile, Button, HorseGlyph, ios, ui } from '../ui';
 import { AppImage } from '../AppImage';
@@ -15,6 +15,7 @@ import { Routes, nav } from '../../lib/routes';
 import { diaLargo, textoEdad } from '../../lib/fechas';
 import { formatMoney } from '../../lib/currency';
 import { useRutinasDelDia, CATEGORIAS, type CategoriaTarea, type RutinaDelDia } from '../../hooks/use-rutina';
+import { BarrasRutina } from '../gestion/BarrasRutina';
 import { TileTipo, useRotuloTipo } from './tipos';
 import { diaCorto, hojaCalendario, mayuscula } from './formato';
 import type { Horse, Event, HoyAtencion, HoyAtencionFila } from '../../../packages/shared/src';
@@ -23,18 +24,26 @@ import type { Horse, Event, HoyAtencion, HoyAtencionFila } from '../../../packag
 
 /**
  * Barra de Hoy (sin header nativo): campana de vidrio con el número de avisos
- * y el avatar con iniciales que lleva a Perfil. Debajo, el título grande.
+ * y el avatar con iniciales que lleva a Perfil. A la izquierda la fecha, chica,
+ * y debajo el saludo en Archivo grande ("Hola, Alejo").
  */
-export function HoyBarra({ nombre, unread, subtitulo }: { nombre?: string | null; unread: number; subtitulo?: string }) {
+export function HoyBarra({ nombre, unread, subtitulo, nombreCompleto = false }: {
+  nombre?: string | null;
+  unread: number;
+  subtitulo?: string;
+  /** Saludar con el nombre entero (un establecimiento no tiene "primer nombre"). */
+  nombreCompleto?: boolean;
+}) {
   const router = useRouter();
   const { c } = useTheme();
   const fecha = mayuscula(diaLargo(new Date().toISOString()));
+  const saludo = textoSaludo(nombre, nombreCompleto);
   return (
     <View>
       <View style={st.barra}>
         <View>
           <GlassButton
-            onPress={() => nav.push(router, Routes.notificaciones)}
+            onPress={() => nav.abrir(router, Routes.notificaciones)}
             accessibilityLabel={unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos'}
           >
             <Bell size={21} color={c.text} strokeWidth={2.2} fill={c.text} />
@@ -50,14 +59,134 @@ export function HoyBarra({ nombre, unread, subtitulo }: { nombre?: string | null
           <Avatar name={nombre} size={44} />
         </Pressable>
       </View>
-      <View style={st.titulo}>
-        <Text style={[ios.largeTitle, { color: c.text }]} accessibilityRole="header">Hoy</Text>
-        <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={1}>
+      {/* La fecha, chica, a la altura de los botones de la barra. */}
+      <View style={st.fecha} pointerEvents="none">
+        <Text style={[ios.footnote, st.fechaTexto, { color: c.textMuted }]} numberOfLines={1}>
           {subtitulo ? `${fecha} · ${subtitulo}` : fecha}
+        </Text>
+      </View>
+      <View style={st.titulo}>
+        <Text
+          style={[ios.largeTitle, { color: c.text }]}
+          accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.7}
+        >
+          {saludo}
         </Text>
       </View>
     </View>
   );
+}
+
+/** "Hola, Alejo": el primer nombre; el establecimiento va con el nombre entero. */
+function textoSaludo(nombre: string | null | undefined, completo: boolean): string {
+  const limpio = nombre?.trim();
+  if (!limpio) return 'Hola';
+  if (completo) return `Hola, ${limpio}`;
+  // "Dr. Pablo Díaz" saluda "Hola, Pablo": el tratamiento no es un nombre.
+  const partes = limpio.split(/\s+/).filter((p) => !/^(dr|dra|ing|lic|sr|sra|mv)\.?$/i.test(p));
+  return `Hola, ${partes[0] ?? limpio}`;
+}
+
+/* ───────────────────────── Tarjeta de estado ───────────────────────── */
+
+export type DatoEstado = { label: string; valor: string; onPress?: () => void };
+
+/**
+ * La tarjeta principal de Hoy: UNA por pantalla, invertida (negra con texto
+ * blanco; en oscuro, blanca con texto negro: `c.brand` / `c.onBrand`), con lo
+ * más importante del día para ese rol. Un número grande o una frase corta,
+ * y abajo hasta tres datos chicos. El marrón es solo el punto del rótulo.
+ */
+export function TarjetaEstado({
+  rotulo, numero, sufijo, titulo, datos, children, onPress, accessibilityLabel,
+}: {
+  rotulo: string;
+  /** Número hero ("2", "10"). Sin número, `titulo` pasa a ser el hero ("Todo al día"). */
+  numero?: string;
+  /** Al lado del número, más chico: "de 21". */
+  sufijo?: string;
+  titulo?: string;
+  datos?: DatoEstado[];
+  /** Contenido propio debajo del hero (las barras de la rutina). */
+  children?: ReactNode;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  const { c } = useTheme();
+  const fg = c.onBrand;
+  const cuerpo = (
+    <>
+      <View style={st.estadoRotulo}>
+        <View style={[st.estadoPunto, { backgroundColor: c.sel }]} />
+        <Text style={[ios.footnote, st.estadoRotuloTexto, { color: fg }]} numberOfLines={1}>{rotulo}</Text>
+        {onPress ? <ArrowUpRight size={20} color={fg} strokeWidth={2.2} style={st.tenue} /> : null}
+      </View>
+
+      {numero != null ? (
+        <View>
+          <Text style={[ios.largeTitle, st.estadoNumero, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit>
+            {numero}
+            {sufijo ? <Text style={[ios.title2, st.estadoSufijo, { color: fg }]}> {sufijo}</Text> : null}
+          </Text>
+          {titulo ? <Text style={[ios.headline, { color: fg }]} numberOfLines={1}>{titulo}</Text> : null}
+        </View>
+      ) : titulo ? (
+        <Text style={[ios.largeTitle, st.estadoFrase, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit>{titulo}</Text>
+      ) : null}
+
+      {children ? <View style={st.estadoExtra}>{children}</View> : null}
+
+      {datos && datos.length > 0 ? (
+        <View style={st.estadoDatos}>
+          <View style={[st.estadoLinea, { backgroundColor: fg }]} />
+          {datos.map((d) => {
+            const dato = (
+              <>
+                <Text style={[ios.title3, st.estadoValor, { color: fg }]} numberOfLines={1} adjustsFontSizeToFit>{d.valor}</Text>
+                <Text style={[ios.footnote, st.tenue, { color: fg }]} numberOfLines={1}>{d.label}</Text>
+              </>
+            );
+            return d.onPress ? (
+              <Pressable
+                key={d.label}
+                style={st.estadoDato}
+                hitSlop={6}
+                onPress={() => { haptic.selection(); d.onPress?.(); }}
+                accessibilityRole="button"
+                accessibilityLabel={`${d.label}: ${d.valor}`}
+              >
+                {dato}
+              </Pressable>
+            ) : (
+              <View key={d.label} style={st.estadoDato} accessible accessibilityLabel={`${d.label}: ${d.valor}`}>{dato}</View>
+            );
+          })}
+        </View>
+      ) : null}
+    </>
+  );
+  const base = [st.estado, { backgroundColor: c.brand }];
+  if (!onPress) return <View style={base} accessibilityLabel={accessibilityLabel}>{cuerpo}</View>;
+  return (
+    <PressableScale
+      scaleTo={0.98}
+      onPress={() => { haptic.selection(); onPress(); }}
+      style={base}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+    >
+      {cuerpo}
+    </PressableScale>
+  );
+}
+
+/** Tile neutro de ícono: fondo gris del sistema e ícono del color del texto. Un solo color en todo Hoy. */
+export function TileMono({ children, size = 44, radius }: { children: ReactNode; size?: number; radius?: number }) {
+  const { c } = useTheme();
+  return <IconTile color={c.surfaceAlt} size={size} radius={radius ?? Math.round(size * 0.27)}>{children}</IconTile>;
 }
 
 /* ───────────────────────── Atención ───────────────────────── */
@@ -97,8 +226,8 @@ export function abrirFilaAtencion(router: ReturnType<typeof useRouter>, fila: Ho
 
 /**
  * Filas de "Requiere atención" para meter dentro de un `Section`: vacunas
- * vencidas con la foto del caballo, facturas con tile azul, "y N más" y la
- * fila naranja de vacunas sin cargar. `derecha` permite cambiar el chevron por
+ * vencidas con la foto del caballo, facturas, "y N más" y la fila de vacunas
+ * sin cargar (tiles neutros). `derecha` permite cambiar el chevron por
  * una acción (el veterinario certifica desde acá).
  */
 /**
@@ -130,7 +259,7 @@ export function filasAtencion({
         subtitleStyle={esVacuna ? { color: c.danger } : undefined}
         left={esVacuna
           ? <FotoConAlerta uri={fila.photo_url} />
-          : <IconTile color={c.sys.blue} size={44} radius={12}><FileText size={22} color="#FFFFFF" strokeWidth={2.2} /></IconTile>}
+          : <TileMono><FileText size={22} color={c.text} strokeWidth={2.2} /></TileMono>}
         right={accion}
         chevron={!accion}
         onPress={() => abrirFilaAtencion(router, fila)}
@@ -157,7 +286,7 @@ export function filasAtencion({
         title="Vacunas sin cargar"
         subtitle={n === 1 ? 'Falta en 1 caballo' : `Faltan en ${n} caballos`}
         titleStyle={{ fontWeight: '600' }}
-        left={<IconTile color={c.sys.orange} size={44} radius={12}><Syringe size={22} color="#FFFFFF" strokeWidth={2.2} /></IconTile>}
+        left={<TileMono><Syringe size={22} color={c.text} strokeWidth={2.2} /></TileMono>}
         chevron
         onPress={() => nav.push(router, Routes.caballosSinCargar)}
       />,
@@ -174,7 +303,7 @@ export function FilaAlDia({ texto = 'Sin vacunas vencidas ni facturas pendientes
       title="Está todo al día"
       subtitle={texto}
       titleStyle={{ fontWeight: '600' }}
-      left={<IconTile color={c.sys.green} size={44} radius={12}><Check size={24} color="#FFFFFF" strokeWidth={2.8} /></IconTile>}
+      left={<TileMono><Check size={22} color={c.text} strokeWidth={2.6} /></TileMono>}
     />
   );
 }
@@ -220,7 +349,7 @@ export function TarjetaCaballo({ horse, onPress }: { horse: Horse; onPress: () =
       {horse.image_url ? (
         <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: c.brand, alignItems: 'center', justifyContent: 'center' }]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' }]}>
           <View style={{ opacity: 0.35 }}><HorseGlyph size={72} color="#FFFFFF" /></View>
         </View>
       )}
@@ -280,15 +409,20 @@ export function Anillo({ valor, color, size = 40, grosor = 6 }: { valor: number;
   );
 }
 
-/** Tarjeta de contador (Caballos, Gasto, Alertas, Agenda): rótulo + ícono, número grande y bajada. */
+/**
+ * Tarjeta de contador (Caballos, Gasto, Alertas, Agenda): rótulo + ícono
+ * neutro arriba y el número grande abajo. `numeroColor` solo para un estado
+ * (alertas en rojo). La bajada es opcional y de una línea.
+ */
 export function Contador({
-  rotulo, icono, numero, sufijo, bajada, onPress, accessibilityLabel,
+  rotulo, icono, numero, sufijo, bajada, numeroColor, onPress, accessibilityLabel,
 }: {
   rotulo: string;
   icono?: ReactNode;
   numero: string;
   sufijo?: string;
   bajada?: ReactNode;
+  numeroColor?: string;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
@@ -296,34 +430,30 @@ export function Contador({
   return (
     <Card style={st.contador} onPress={onPress}>
       <View style={st.contadorHead} accessibilityLabel={accessibilityLabel}>
-        <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]} numberOfLines={1}>{rotulo}</Text>
+        <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600', flex: 1 }]} numberOfLines={1}>{rotulo}</Text>
         {icono}
       </View>
-      <Text style={[ios.bigNumber, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>
-        {numero}
-        {sufijo ? <Text style={{ fontSize: 20, fontWeight: '600', color: c.textFaint }}> {sufijo}</Text> : null}
-      </Text>
-      {bajada ? (typeof bajada === 'string'
-        ? <Text style={[ios.footnote, { color: c.textMuted }]} numberOfLines={2}>{bajada}</Text>
-        : bajada) : null}
+      <View>
+        <Text style={[ios.bigNumber, { color: numeroColor ?? c.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+          {numero}
+          {sufijo ? <Text style={{ fontSize: 17, fontWeight: '600', letterSpacing: -0.4, color: c.textFaint }}> {sufijo}</Text> : null}
+        </Text>
+        {bajada ? (typeof bajada === 'string'
+          ? <Text style={[ios.footnote, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>{bajada}</Text>
+          : bajada) : null}
+      </View>
     </Card>
   );
 }
 
-/** Círculo de 40 con un ícono (contador de Gasto). */
-export function IconoCirculo({ bg, children }: { bg: string; children: ReactNode }) {
-  return (
-    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      {children}
-    </View>
-  );
+/** Ícono neutro de 36 para los contadores (gris del sistema, ícono del color del texto). */
+export function IconoMono({ children }: { children: ReactNode }) {
+  return <TileMono size={36} radius={18}>{children}</TileMono>;
 }
 
-/** Monto de la tarjeta de Gasto: entero hasta $999.999; desde el millón, "$1,49 M" para que entre. */
-export function montoCorto(n: number | null | undefined): string {
-  const v = n ?? 0;
-  if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(2).replace('.', ',')} M`;
-  return formatMoney(v, 'ARS');
+/** Monto completo, sin abreviar: "$15.100", "$1.490.000" (el contador lo achica si no entra). */
+export function montoCompleto(n: number | null | undefined): string {
+  return formatMoney(n ?? 0, 'ARS');
 }
 
 /* ───────────────────────── Agenda ───────────────────────── */
@@ -334,7 +464,7 @@ export function HojaCalendario({ size = 44 }: { size?: number }) {
   const { dia, numero } = hojaCalendario();
   return (
     <View style={[st.hoja, { width: size, height: size, borderColor: c.border, backgroundColor: c.isDark ? c.elevated : c.surface }]}>
-      <Text style={[st.hojaDia, { color: c.sys.red }]}>{dia}</Text>
+      <Text style={[st.hojaDia, { color: c.textMuted }]}>{dia}</Text>
       <Text style={[st.hojaNumero, { color: c.text }]}>{numero}</Text>
     </View>
   );
@@ -348,8 +478,7 @@ export function AgendaVacia({ puedeAgendar = true }: { puedeAgendar?: boolean })
     <Card style={st.agenda} onPress={() => nav.push(router, Routes.inicioAgenda)}>
       <HojaCalendario />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[ios.headline, { color: c.text }]}>Agenda de hoy</Text>
-        <Text style={[ios.subhead, { color: c.textMuted }]}>No hay turnos</Text>
+        <Text style={[ios.headline, { color: c.text }]} numberOfLines={1}>Sin turnos hoy</Text>
       </View>
       {puedeAgendar ? (
         <Button small kind="secondary" title="Agendar" onPress={() => nav.push(router, Routes.agendaNuevo)} />
@@ -372,7 +501,7 @@ export function FilaEvento({ e, onPress, extra }: { e: Event; onPress: () => voi
       subtitle={bajada}
       subtitleStyle={ios.footnote}
       minHeight={60}
-      left={<TileTipo tipo={e.type} />}
+      left={<TileTipo tipo={e.type} mono />}
       right={e.amount != null ? (
         <View style={st.montoCol}>
           <Text style={[ios.subhead, st.monto, { color: c.text }]}>{formatMoney(e.amount, e.currency ?? 'ARS')}</Text>
@@ -387,13 +516,7 @@ export function FilaEvento({ e, onPress, extra }: { e: Event; onPress: () => voi
   );
 }
 
-/* ───────────────────────── Rutinas (anillos) ───────────────────────── */
-
-export const COLOR_CATEGORIA = (c: ThemeColors): Record<CategoriaTarea, string> => ({
-  comida: c.sys.orange,
-  cuidados: c.sys.teal,
-  trabajo: c.sys.green,
-});
+/* ───────────────────────── Rutinas (barras) ───────────────────────── */
 
 export type ResumenRutinas = {
   hechas: number;
@@ -429,74 +552,27 @@ export function useResumenRutinas(horses: Horse[] | undefined): ResumenRutinas {
   }, [lista, consultas]);
 }
 
-/** Tres anillos concéntricos (Comida, Cuidados, Trabajo) estilo Actividad de iOS. */
-export function AnillosRutina({ resumen, size = 104 }: { resumen: ResumenRutinas; size?: number }) {
-  const { c } = useTheme();
-  const colores = COLOR_CATEGORIA(c);
-  const grosor = 13;
-  const paso = grosor + 3;
-  return (
-    <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-      {CATEGORIAS.map((cat, i) => {
-        const r = size / 2 - grosor / 2 - i * paso;
-        const largo = 2 * Math.PI * r;
-        const { hechas, total } = resumen.porCategoria[cat.key];
-        const pct = total > 0 ? hechas / total : 0;
-        const color = colores[cat.key];
-        return (
-          <G key={cat.key}>
-            <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeOpacity={0.2} strokeWidth={grosor} fill="none" />
-            {pct > 0 ? (
-              <Circle
-                cx={size / 2} cy={size / 2} r={r}
-                stroke={color} strokeWidth={grosor} fill="none" strokeLinecap="round"
-                strokeDasharray={`${largo * pct} ${largo}`}
-              />
-            ) : null}
-          </G>
-        );
-      })}
-    </Svg>
-  );
-}
-
-/** Tarjeta "Rutinas de hoy": anillos + "10 de 21" + leyenda por categoría. */
+/**
+ * Tarjeta "Rutina de hoy": la tarjeta de estado (negra) con "10 de 21" y las
+ * tres barras rotuladas (Comida 8 de 12…). Mientras cargan las rutinas se ve
+ * la misma silueta con "—", sin saltos.
+ */
 export function TarjetaRutinas({ resumen, onPress }: { resumen: ResumenRutinas; onPress?: () => void }) {
   const { c } = useTheme();
-  const colores = COLOR_CATEGORIA(c);
+  const sinDatos = resumen.cargando && resumen.total === 0;
+  const valores = CATEGORIAS
+    .map((cat) => ({ key: cat.key, label: cat.label, ...resumen.porCategoria[cat.key] }))
+    .filter((v) => sinDatos || v.total > 0);
   return (
-    <Card style={st.rutinas} onPress={onPress}>
-      <AnillosRutina resumen={resumen} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Rutinas de hoy</Text>
-        <Text style={[ios.bigNumber, { color: c.text }]}>
-          {resumen.hechas}
-          <Text style={{ fontSize: 20, fontWeight: '600', color: c.textFaint }}> de {resumen.total}</Text>
-        </Text>
-        <View style={{ marginTop: 6, gap: 3 }}>
-          {CATEGORIAS.map((cat) => {
-            const { hechas, total } = resumen.porCategoria[cat.key];
-            return (
-              <View key={cat.key} style={st.leyenda}>
-                <View style={[st.leyendaPunto, { backgroundColor: colores[cat.key] }]} />
-                <Text style={[ios.footnote, { color: c.text, flex: 1 }]}>{cat.label}</Text>
-                <Text style={[ios.footnote, { color: c.text, fontWeight: '600', fontVariant: ['tabular-nums'] }]}>{hechas}/{total}</Text>
-              </View>
-            );
-          })}
-        </View>
-      </View>
-    </Card>
-  );
-}
-
-/** Ícono verde de "todo al día" para el contador de Alertas. */
-export function CirculoOk() {
-  const { c } = useTheme();
-  return (
-    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.sys.green, alignItems: 'center', justifyContent: 'center' }}>
-      <Check size={22} color="#FFFFFF" strokeWidth={3} />
-    </View>
+    <TarjetaEstado
+      rotulo="Rutina de hoy"
+      numero={sinDatos ? '—' : String(resumen.hechas)}
+      sufijo={sinDatos ? undefined : `de ${resumen.total}`}
+      onPress={onPress}
+      accessibilityLabel={sinDatos ? 'Rutina de hoy' : `Rutina de hoy: ${resumen.hechas} de ${resumen.total} tareas hechas`}
+    >
+      <BarrasRutina valores={valores} color={c.onBrand} cargando={sinDatos} />
+    </TarjetaEstado>
   );
 }
 
@@ -504,7 +580,23 @@ export function CirculoOk() {
 const st = StyleSheet.create({
   barra: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: ui.inset },
   badgeCampana: { position: 'absolute', top: 2, right: 1, borderWidth: 2, minWidth: 20, height: 20, borderRadius: 10 },
-  titulo: { paddingHorizontal: 20, paddingTop: 2, paddingBottom: 18, gap: 2 },
+  // La fecha comparte renglón con la campana y el avatar (2 × 44 + separación + margen).
+  fecha: { position: 'absolute', left: 20, right: 132, top: 0, height: 52, justifyContent: 'center' },
+  fechaTexto: { fontWeight: '600' },
+  titulo: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 16 },
+  estado: { borderRadius: ui.groupRadius, padding: 20, gap: 14 },
+  estadoRotulo: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 20 },
+  estadoPunto: { width: 8, height: 8, borderRadius: 4 },
+  estadoRotuloTexto: { flex: 1, fontWeight: '600', opacity: 0.72 },
+  estadoNumero: { fontSize: 56, lineHeight: 60, letterSpacing: -2, fontVariant: ['tabular-nums'] },
+  estadoSufijo: { fontWeight: '600', opacity: 0.6 },
+  estadoFrase: { paddingVertical: 4 },
+  estadoExtra: { marginTop: 2 },
+  estadoDatos: { flexDirection: 'row', gap: 16, paddingTop: 14 },
+  estadoLinea: { position: 'absolute', left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, opacity: 0.28 },
+  estadoDato: { flex: 1, minWidth: 0 },
+  estadoValor: { fontVariant: ['tabular-nums'] },
+  tenue: { opacity: 0.6 },
   bang: {
     position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, borderRadius: 9, borderWidth: 2,
     alignItems: 'center', justifyContent: 'center',
@@ -514,15 +606,12 @@ const st = StyleSheet.create({
   tarjetaChip: { position: 'absolute', top: 10, left: 10 },
   tarjetaPie: { position: 'absolute', left: 16, right: 16, bottom: 14 },
   carrusel: { gap: 12, paddingHorizontal: ui.inset },
-  contador: { flex: 1, minHeight: 148, gap: 12 },
-  contadorHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
+  contador: { flex: 1, gap: 14, justifyContent: 'space-between' },
+  contadorHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 36 },
   hoja: { borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   hojaDia: { fontSize: 9, lineHeight: 11, fontWeight: '700', letterSpacing: 0.4 },
   hojaNumero: { fontSize: 20, lineHeight: 22, fontWeight: '600', letterSpacing: -0.4 },
   agenda: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingLeft: 16, paddingRight: 14 },
   montoCol: { alignItems: 'flex-end', marginLeft: 8 },
   monto: { fontWeight: '600', fontVariant: ['tabular-nums'] },
-  rutinas: { flexDirection: 'row', alignItems: 'center', gap: 20, padding: 18 },
-  leyenda: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  leyendaPunto: { width: 8, height: 8, borderRadius: 4 },
 });

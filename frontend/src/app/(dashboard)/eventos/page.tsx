@@ -4,7 +4,8 @@ import { hoyISO } from '../../../../../packages/shared/src/sanidad';
 import { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useHorses } from '@/hooks/use-horses';
-import { useCreateEvent, useAllEvents, useCreateBulkEvent, useUpdateEvent, useDeleteEvent } from '@/hooks/use-events';
+import { useCreateEvent, useAllEvents, useCreateBulkEvent, useUpdateEvent, useDeleteEvent, cargaMedico, puedeModificarEvento, tiposQueCarga } from '@/hooks/use-events';
+import { rolVeFinanzas } from '../../../../../packages/shared/src/permisos';
 import { useAuth } from '@/lib/auth-context';
 import { accionPrincipal } from '@/lib/navegacion';
 import ImagePicker from '@/components/image-picker';
@@ -30,21 +31,27 @@ import { formatMoney } from '@/lib/currency';
 const TIPOS_CARGABLES = ['salud', 'entrenamiento', 'tarea', 'gasto', 'nota'] as const;
 const typeOptions = TIPOS_CARGABLES.map((value) => ({ value, label: categoriaEvento(value).label }));
 
-// Gating por rol en la UI: jinete solo ve "entrenamiento", peón solo "tarea".
+// Chips de filtro: lo que el rol ve. Jinete solo "entrenamiento", peón solo "tarea";
+// los gastos, solo quien ve finanzas (al resto el servidor ni se los manda).
 function visibleTypeOptions(role?: string) {
   if (role === 'jinete') return typeOptions.filter((t) => t.value === 'entrenamiento');
   if (role === 'peon') return typeOptions.filter((t) => t.value === 'tarea');
-  return typeOptions;
+  return typeOptions.filter((t) => t.value !== 'gasto' || rolVeFinanzas(role ?? ''));
 }
 
-function defaultTypeForRole(role?: string) {
-  if (role === 'jinete') return 'entrenamiento';
-  if (role === 'peon') return 'tarea';
-  return 'salud';
-}
+/** Categorías de gasto (las mismas que la ficha del caballo). */
+const CATEGORIAS_GASTO = [
+  { value: 'alimentacion', label: 'Alimentación' },
+  { value: 'veterinario', label: 'Veterinario' },
+  { value: 'herradero', label: 'Herradero' },
+  { value: 'entrenamiento', label: 'Entrenamiento' },
+  { value: 'mantenimiento', label: 'Mantenimiento' },
+  { value: 'transporte', label: 'Transporte' },
+  { value: 'otros', label: 'Otros' },
+];
 
 type ViewMode = 'calendar' | 'list';
-type HorseLite = Pick<Horse, 'id' | 'name' | 'image_url'>;
+type HorseLite = Pick<Horse, 'id' | 'name' | 'image_url' | 'owner_id' | 'tiene_veterinario' | 'puede_cargar_medico'>;
 
 /** Minúsculas y sin acentos, para buscar "potrero" y encontrar "Potrero". */
 function sinAcentos(s: string): string {
@@ -163,9 +170,11 @@ function CampoDescripcion({ id, value, onChange, placeholder }: { id: string; va
 
 /* ─── Editar ─── */
 
-function EditEventModal({ event, onClose }: { event: Event; onClose: () => void }) {
+function EditEventModal({ event, horse, onClose }: { event: Event; horse?: HorseLite; onClose: () => void }) {
   const { user } = useAuth();
-  const options = visibleTypeOptions(user?.role);
+  // El tipo actual siempre aparece; cambiarlo pide lo mismo que un alta (salud y gasto dependen del rol).
+  const cargables = tiposQueCarga(typeOptions, user?.role, cargaMedico(user?.role, horse));
+  const options = typeOptions.filter((o) => o.value === event.type || cargables.some((c) => c.value === o.value));
   const updateEvent = useUpdateEvent();
   const [type, setType] = useState(event.type as string);
   const [description, setDescription] = useState(event.description);
@@ -218,18 +227,33 @@ function EditEventModal({ event, onClose }: { event: Event; onClose: () => void 
 
 function CreateEventModal({ horses, onClose, initialHorseId, initialType }: { horses: HorseLite[]; onClose: () => void; initialHorseId?: string; initialType?: string }) {
   const { user } = useAuth();
-  const options = visibleTypeOptions(user?.role);
-  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
-    initialHorseId && horses.some((h) => h.id === initialHorseId)
-      ? [initialHorseId]
-      : horses.length === 1 ? [horses[0].id] : [],
-  );
+  // Salud: solo en los caballos donde este usuario carga el historial médico
+  // (el propietario, solo si no tienen veterinario asignado; el encargado, en ninguno).
+  const cargaSaludEn = useCallback((h: HorseLite) => cargaMedico(user?.role, h), [user?.role]);
+  const options = tiposQueCarga(typeOptions, user?.role, horses.some(cargaSaludEn));
+  const elegiblesPara = (t: string) => (t === 'salud' ? horses.filter(cargaSaludEn) : horses);
   const [type, setType] = useState(() =>
-    initialType && options.some((o) => o.value === initialType) ? initialType : defaultTypeForRole(user?.role),
+    initialType && options.some((o) => o.value === initialType) ? initialType : options[0]?.value ?? 'nota',
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const elegibles = elegiblesPara(type);
+    return initialHorseId && elegibles.some((h) => h.id === initialHorseId)
+      ? [initialHorseId]
+      : elegibles.length === 1 ? [elegibles[0].id] : [];
+  });
+  const elegibles = elegiblesPara(type);
+  const cambiarTipo = (t: string) => {
+    setType(t);
+    // Al pasar a Salud se sueltan los caballos donde no puede cargarla.
+    const ids = new Set(elegiblesPara(t).map((h) => h.id));
+    setSelectedIds((sel) => sel.filter((id) => ids.has(id)));
+  };
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(() => hoyISO());
+  const [eventTime, setEventTime] = useState('');
   const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState<'ARS' | 'USD'>('ARS');
+  const [expenseCategory, setExpenseCategory] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
 
   const isSingle = selectedIds.length === 1;
@@ -241,18 +265,19 @@ function CreateEventModal({ horses, onClose, initialHorseId, initialType }: { ho
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedIds.length) return;
-    const amountValue = type === 'gasto' && amount ? amount : undefined;
+    const esGasto = type === 'gasto';
+    // Monto, moneda y categoría solo viajan en un gasto (en la carga masiva, el monto es por caballo).
+    const plata = {
+      amount: esGasto && amount ? amount : undefined,
+      currency: esGasto ? currency : undefined,
+      expense_category: esGasto && expenseCategory ? expenseCategory : undefined,
+      event_time: eventTime || undefined,
+    };
 
     if (isSingle) {
-      await createSingle.mutateAsync({
-        type, description, date, horse_id: selectedIds[0], photos,
-        amount: amountValue,
-      });
+      await createSingle.mutateAsync({ type, description, date, horse_id: selectedIds[0], photos, ...plata });
     } else {
-      await createBulk.mutateAsync({
-        type, description, date, horse_ids: selectedIds,
-        amount: amountValue,
-      });
+      await createBulk.mutateAsync({ type, description, date, horse_ids: selectedIds, ...plata });
     }
     onClose();
   };
@@ -264,19 +289,39 @@ function CreateEventModal({ horses, onClose, initialHorseId, initialType }: { ho
       confirmLabel={selectedIds.length > 1 ? `Crear ${selectedIds.length} eventos` : 'Crear evento'}
       confirmDisabled={!selectedIds.length} confirmLoading={isPending} bodyClassName="px-4 pb-6 pt-2 sm:px-5">
       <form id="form-nuevo-evento" onSubmit={handleSubmit} className="space-y-5">
-        <SelectorTipo options={options} value={type} onChange={setType} />
-        <SelectorCaballos horses={horses} selectedIds={selectedIds} onChange={setSelectedIds} />
+        <SelectorTipo options={options} value={type} onChange={cambiarTipo} />
+        <SelectorCaballos horses={elegibles} selectedIds={selectedIds} onChange={setSelectedIds} />
+        {elegibles.length < horses.length && (
+          <p className="-mt-2 px-5 text-[13px] text-label-2">
+            No aparecen los caballos con veterinario asignado: su historial médico lo carga el veterinario.
+          </p>
+        )}
 
         <FormGroup header="Detalle" footer={isError ? <span className="text-sys-red-text">No se pudo crear el evento. Intentá de nuevo.</span> : undefined}>
           <CampoDescripcion id="nuevo-desc" value={description} onChange={setDescription} placeholder="Qué pasó" />
           <FormRow label="Fecha" htmlFor="nuevo-fecha">
             <input id="nuevo-fecha" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="field-input text-right" />
           </FormRow>
+          <FormRow label="Hora" htmlFor="nuevo-hora">
+            <input id="nuevo-hora" type="time" value={eventTime} onChange={(e) => setEventTime(e.target.value)} className="field-input text-right" />
+          </FormRow>
           {type === 'gasto' && (
-            <FormRow label="Monto ($)" htmlFor="nuevo-monto">
-              <input id="nuevo-monto" type="number" inputMode="decimal" required min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
-                placeholder="0" className="field-input text-right font-semibold" />
-            </FormRow>
+            <>
+              <FormRow label="Moneda">
+                <Segmented ariaLabel="Moneda" value={currency} onChange={setCurrency} className="ml-auto w-[132px]"
+                  options={[{ value: 'ARS', label: 'ARS' }, { value: 'USD', label: 'USD' }]} />
+              </FormRow>
+              <FormRow label={isSingle ? 'Monto' : 'Monto por caballo'} htmlFor="nuevo-monto">
+                <input id="nuevo-monto" type="number" inputMode="decimal" required min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0" className="field-input text-right font-semibold" />
+              </FormRow>
+              <FormRow label="Categoría" htmlFor="nuevo-categoria">
+                <select id="nuevo-categoria" value={expenseCategory} onChange={(e) => setExpenseCategory(e.target.value)} className="field-input text-right">
+                  <option value="">Sin categoría</option>
+                  {CATEGORIAS_GASTO.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </FormRow>
+            </>
           )}
         </FormGroup>
 
@@ -474,7 +519,14 @@ export default function EventosPage() {
   }, [displayEvents]);
 
   const detalle = detalleId ? displayEvents?.find((e) => e.id === detalleId) ?? null : null;
-  const puedeCrear = can('events', 'create');
+  // Los permisos por caballo (`tiene_veterinario`, `puede_cargar_medico`) vienen en el listado de caballos.
+  const caballoDe = (ev: Event): HorseLite | undefined => horses?.find((h) => h.id === ev.horse_id) ?? ev.horse;
+  // Editar o borrar: salud sigue la regla médica (lo suyo, o el dueño sin veterinario); gasto, solo quien ve finanzas.
+  const modificaDetalle = !!detalle && puedeModificarEvento(user, caballoDe(detalle), detalle);
+  const veGastos = rolVeFinanzas(user?.role ?? '');
+  // Sin ningún tipo cargable (p. ej. todavía sin caballos donde cargar) no hay botón.
+  const puedeCrear = can('events', 'create')
+    && tiposQueCarga(typeOptions, user?.role, (horses ?? []).some((h) => cargaMedico(user?.role, h))).length > 0;
   // En el celular el "+" de la barra de pestañas ya carga; si el rol no lo tiene, el botón queda visible.
   const tieneMasEnBarra = !!accionPrincipal(user?.role);
 
@@ -575,7 +627,7 @@ export default function EventosPage() {
             icon={hasFilters || texto ? FilterIcon : EventsIllustration}
             illustration={!hasFilters && !texto}
             title={texto && allEvents?.length ? `Nada coincide con “${texto}”` : hasFilters ? 'Sin eventos con esos filtros' : 'Todavía no hay eventos'}
-            message={hasFilters || texto ? 'Probá con otra búsqueda o limpiá los filtros.' : 'Salud, entrenamiento, gastos y notas van a aparecer acá.'}
+            message={hasFilters || texto ? 'Probá con otra búsqueda o limpiá los filtros.' : (veGastos ? 'Salud, entrenamiento, gastos y notas van a aparecer acá.' : 'Salud, entrenamiento, tareas y notas van a aparecer acá.')}
             action={
               !hasFilters && !texto && puedeCrear
                 ? { label: 'Agregar evento', onClick: () => abrirCarga() }
@@ -643,14 +695,14 @@ export default function EventosPage() {
         <DetalleEvento
           event={detalle}
           onClose={() => setDetalleId(null)}
-          onEdit={can('events', 'update') ? () => setEditingEvent(detalle) : undefined}
-          onDelete={can('events', 'delete') ? () => setDeletingEventId(detalle.id) : undefined}
+          onEdit={can('events', 'update') && modificaDetalle ? () => setEditingEvent(detalle) : undefined}
+          onDelete={can('events', 'delete') && modificaDetalle ? () => setDeletingEventId(detalle.id) : undefined}
         />
       )}
 
       {/* Editar */}
       {editingEvent && (
-        <EditEventModal event={editingEvent} onClose={() => setEditingEvent(null)} />
+        <EditEventModal event={editingEvent} horse={caballoDe(editingEvent)} onClose={() => setEditingEvent(null)} />
       )}
 
       {/* Confirmar eliminar */}

@@ -21,6 +21,7 @@ import { SwipeableRow } from '../../../../components/SwipeableRow';
 import { VetVerifiedBadge, isVetVerified } from '../../../../components/VerifiedBadge';
 import { HojaAsignarVet, HojaAsignarGente, HojaTransferir, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
 import { IconTile, Row, Section, ios, ui } from '../../../../components/ui';
+import { esDuenioOAdmin, gestionaEquipo } from '../../../../components/caballo/permisos';
 
 export default function EquipoScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -33,7 +34,9 @@ export default function EquipoScreen() {
   const { data: horse, isLoading, isError, refetch, isRefetching } = useHorse(id);
   const { data: horseVets, refetch: refetchVets } = useHorseVets(id);
   const removeVet = useRemoveVet(id);
-  const canManageTeam = can('horses', 'update');
+  // El equipo de trabajo lo arma la caballeriza; los veterinarios, solo el dueño (o el admin).
+  const canManageTeam = can('horses', 'update') && gestionaEquipo(user);
+  const titulo = gestionaEquipo(user) ? 'Equipo' : 'Movimientos y propiedad';
   const { data: assignees, refetch: refetchAssignees } = useHorseAssignees(id);
   const removeMember = useRemoveMember(id);
   const { data: movements } = useHorseMovements(id);
@@ -65,7 +68,7 @@ export default function EquipoScreen() {
   if (isError && !horse) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg }}>
-        <ScreenHeader title="Equipo" />
+        <ScreenHeader title={titulo} />
         <ErrorState onRetry={refetch} />
       </View>
     );
@@ -74,7 +77,7 @@ export default function EquipoScreen() {
   if (isLoading || !horse) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
-        <ScreenHeader title="Equipo" />
+        <ScreenHeader title={titulo} />
         <View style={{ paddingHorizontal: ui.inset, paddingTop: 20, gap: 20 }}>
           <Skeleton height={66} borderRadius={ui.groupRadius} />
           <Skeleton height={66 * 3} borderRadius={ui.groupRadius} />
@@ -84,10 +87,11 @@ export default function EquipoScreen() {
   }
 
   const esPropietario = user?.role === 'propietario' && horse.owner_id === user.id;
+  const puedeVets = esDuenioOAdmin(user, horse);
 
   /** Fila deslizable para quitar (solo si puede gestionar); fondo de superficie para que no se vea la acción debajo. */
-  const deslizable = (key: string, nombre: string, quitar: () => void, fila: ReactNode) => (
-    canManageTeam ? (
+  const deslizable = (key: string, nombre: string, quitar: () => void, fila: ReactNode, puede: boolean) => (
+    puede ? (
       <SwipeableRow
         key={key}
         acciones={[{ label: 'Quitar', Icon: UserMinus, color: c.sys.red, onPress: quitar, accessibilityLabel: `Quitar a ${nombre}` }]}
@@ -105,7 +109,7 @@ export default function EquipoScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScreenHeader title="Equipo" />
+      <ScreenHeader title={titulo} />
       <ScrollView
         style={{ flex: 1 }}
         contentInsetAdjustmentBehavior="automatic"
@@ -122,7 +126,7 @@ export default function EquipoScreen() {
         {/* ─── Veterinarios ─── */}
         <Section
           header="Veterinarios"
-          headerRight={canManageTeam ? asignar('Asignar un veterinario', () => setHoja('vet')) : undefined}
+          headerRight={puedeVets ? asignar('Asignar un veterinario', () => setHoja('vet')) : undefined}
           separatorIndent={64}
           footer={!horseVets?.length ? `${horse.name} no tiene veterinarios asignados.` : undefined}
         >
@@ -149,16 +153,18 @@ export default function EquipoScreen() {
                 </View>
               )}
             />,
+            puedeVets,
           )) : (
             <Row
-              title={canManageTeam ? 'Asignar veterinario' : 'Sin veterinarios'}
-              tinted={canManageTeam}
-              onPress={canManageTeam ? () => setHoja('vet') : undefined}
+              title={puedeVets ? 'Asignar veterinario' : 'Sin veterinarios'}
+              tinted={puedeVets}
+              onPress={puedeVets ? () => setHoja('vet') : undefined}
             />
           )}
         </Section>
 
-        {/* ─── Gente a cargo ─── */}
+        {/* ─── Gente a cargo ─── Solo para quien arma el equipo (la caballeriza). */}
+        {gestionaEquipo(user) ? (
         <Section
           header="Gente a cargo"
           headerRight={canManageTeam ? asignar('Asignar gente al caballo', () => setHoja('gente')) : undefined}
@@ -174,6 +180,7 @@ export default function EquipoScreen() {
               subtitle={ROL_EQUIPO[m.user.role] ?? m.user.role}
               left={<Avatar name={m.user.name} size={36} />}
             />,
+            canManageTeam,
           )) : (
             <Row
               title={canManageTeam ? 'Asignar al equipo' : 'Sin personas asignadas'}
@@ -182,6 +189,7 @@ export default function EquipoScreen() {
             />
           )}
         </Section>
+        ) : null}
 
         {/* ─── Dónde está ─── */}
         {horse.establishment?.name ? (
@@ -224,8 +232,8 @@ export default function EquipoScreen() {
         ) : null}
       </ScrollView>
 
-      <HojaAsignarVet horseId={id} visible={hoja === 'vet'} onClose={() => setHoja(null)} />
-      <HojaAsignarGente horseId={id} visible={hoja === 'gente'} onClose={() => setHoja(null)} />
+      {puedeVets ? <HojaAsignarVet horseId={id} visible={hoja === 'vet'} onClose={() => setHoja(null)} /> : null}
+      {canManageTeam ? <HojaAsignarGente horseId={id} visible={hoja === 'gente'} onClose={() => setHoja(null)} /> : null}
       {esPropietario ? (
         <HojaTransferir horseId={id} horseName={horse.name} visible={hoja === 'transferir'} onClose={() => setHoja(null)} />
       ) : null}

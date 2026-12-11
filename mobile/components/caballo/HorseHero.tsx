@@ -13,6 +13,7 @@ import { useVolver } from '../../lib/volver';
 import { GlassButton, PhotoChip, Segmented } from '../ui';
 import { photoScrim } from '../../styles/tokens';
 import type { Horse } from '../../../packages/shared/src';
+import { veFinanzasDelCaballo } from './permisos';
 
 /** Alto de la foto a sangre (incluye la barra de estado). */
 export const HERO_ALTO = 360;
@@ -27,13 +28,19 @@ const ETIQUETA: Record<SeccionCaballo, string> = {
  * Secciones de la ficha según el rol:
  * - Jinete: Ficha y sus entrenamientos (el Historial filtrado). Nada de salud.
  * - Peón: solo la rutina del día (con sus notas). Sin segmentado.
+ * - Finanzas: solo quien ve plata (propietario, establecimiento y admin; lo
+ *   resuelve el servidor por caballo en `puede_ver_finanzas`).
  * - El resto: todo.
  */
-export function seccionesDelRol(rol: string | null | undefined): SeccionCaballo[] {
+export function seccionesDelRol(
+  rol: string | null | undefined,
+  horse?: Pick<Horse, 'puede_ver_finanzas'> | null,
+): SeccionCaballo[] {
   if (rol === 'jinete') return ['ficha', 'historial'];
   // El peón vive en la rutina del día (y sus notas): nada más.
   if (rol === 'peon') return ['rutina'];
-  return ['ficha', 'historial', 'sanidad', 'rutina', 'finanzas'];
+  const todas: SeccionCaballo[] = ['ficha', 'historial', 'sanidad', 'rutina', 'finanzas'];
+  return veFinanzasDelCaballo(rol, horse) ? todas : todas.filter((s) => s !== 'finanzas');
 }
 
 /** Rótulo de la sección: para el jinete, el Historial son sus entrenamientos. */
@@ -58,7 +65,7 @@ export function rutaSeccion(horseId: string, s: SeccionCaballo): string {
 export function HorseHero({
   horse, subtitle, status, actions, onFotos, seccion,
 }: {
-  horse: Pick<Horse, 'id' | 'name' | 'image_url'>;
+  horse: Pick<Horse, 'id' | 'name' | 'image_url' | 'puede_ver_finanzas'>;
   /** "Macho · 8 años · Tordillo". */
   subtitle?: string;
   /** Chip de estado arriba del nombre. */
@@ -73,7 +80,7 @@ export function HorseHero({
   const router = useRouter();
   const { c } = useTheme();
   const { user } = useAuth();
-  const secciones = seccionesDelRol(user?.role);
+  const secciones = seccionesDelRol(user?.role, horse);
 
   const volver = useVolver(Routes.tabsCaballos);
 

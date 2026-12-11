@@ -87,14 +87,15 @@ export function FotoCaballo({ url, name, className, iconSize = 18 }: { url?: str
 export function TarjetaCaballo({
   horse, href, className, conChevron, children,
 }: {
-  horse: Pick<Horse, 'id' | 'name' | 'image_url' | 'sex' | 'birth_date' | 'color' | 'health'>;
+  horse: Pick<Horse, 'id' | 'name' | 'image_url' | 'sex' | 'birth_date' | 'color' | 'health' | 'internal_number'>;
   href?: string;
   className?: string;
   conChevron?: boolean;
   children?: ReactNode;
 }) {
   const chip = chipSanitario(horse.health);
-  const dato = datoCaballo(horse);
+  // Con número interno del haras/stud ("214"), va delante: es por lo que se lo busca.
+  const dato = [horse.internal_number ? `N.º ${horse.internal_number}` : null, datoCaballo(horse)].filter(Boolean).join(' · ');
   const body = (
     <>
       <FotoCaballo url={horse.image_url} name={horse.name} iconSize={64} className="absolute inset-0 h-full w-full" />

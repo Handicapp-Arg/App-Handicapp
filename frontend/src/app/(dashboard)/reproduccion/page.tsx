@@ -19,8 +19,9 @@ import { TONO_ESTADO_YEGUA, type PerfilReproductivo, type TipoPerfil } from '../
 /**
  * Reproducción (docs/HARAS.md): el plantel del haras agrupado en Padrillos,
  * Yeguas y Receptoras con el estado de cada una, la temporada y sus números.
- * La ve el haras, el veterinario con yeguas asignadas y el dueño de una yegua
- * en servicio; carga quien gestiona el haras y el veterinario.
+ * La ven quien gestiona un haras y el veterinario con yeguas asignadas (el
+ * propietario y la caballeriza que no es haras reciben 403 en todo
+ * `/reproduccion/*`: acá no se les pide nada). Cargan los dos.
  */
 
 type Hoja = null | 'servicio' | 'control' | 'parto' | 'temporada' | { agregar: TipoPerfil } | { editar: PerfilReproductivo };
@@ -117,7 +118,7 @@ export default function ReproduccionPage() {
     return (
       <div>
         <PageHeader title="Reproducción" />
-        <EmptyState icon={Dna} title="Sin yeguas en servicio" message="Acá vas a seguir servicios, controles y partos cuando tengas yeguas en un haras." />
+        <EmptyState icon={Dna} title="Reproducción no disponible" message="Los servicios, controles y partos los llevan el haras y el veterinario." />
       </div>
     );
   }

@@ -68,6 +68,10 @@ export function useUpdateHorse() {
       establishment_id?: string | null;
       sex?: Sexo | null;
       color?: string | null;
+      /** Número interno (caravana, manga), campo y lote. */
+      internal_number?: string | null;
+      field_name?: string | null;
+      lot_name?: string | null;
     }) => {
       const { data } = await api.patch(`/horses/${id}`, dto);
       return data as Horse;

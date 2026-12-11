@@ -17,6 +17,9 @@ import { TileTipo, useRotuloTipo } from '../components/hoy/tipos';
 import { diaConAnio } from '../components/hoy/formato';
 import { useCreateEvent, EXPENSE_CATEGORIES } from '../hooks/use-events';
 import { useHorses } from '../hooks/use-horses';
+import { usePermisosMedicos } from '../hooks/use-medical';
+import { mensajeDelServidor } from '../lib/errores';
+import { ROLES_MEDICO_SOLO_LECTURA, rolCargaGastos } from '../../packages/shared/src';
 import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
 import { diaISO, hora } from '../lib/fechas';
@@ -47,12 +50,23 @@ const PLACEHOLDERS: Record<string, string> = {
   nota: 'Contá qué pasó',
 };
 
-// Gating por rol en la UI: jinete solo "entrenamiento", peón solo "tarea".
-function visibleTypeOptions(role?: string): readonly string[] {
+/**
+ * Qué tipos se ofrecen (lo que el servidor rechazaría no se muestra):
+ * - Jinete solo "entrenamiento", peón solo "tarea".
+ * - "gasto": solo quien ve finanzas (propietario, establecimiento y admin).
+ * - "salud": la regla médica (`puedeSalud`). Ni encargado, jinete o peón, ni
+ *   el propietario cuando el caballo elegido tiene veterinario asignado.
+ */
+function visibleTypeOptions(role: string | undefined, puedeSalud: boolean): readonly string[] {
   if (role === 'jinete') return ['entrenamiento'];
   if (role === 'peon') return ['tarea'];
-  return TYPE_OPTIONS;
+  return TYPE_OPTIONS.filter((t) =>
+    (t !== 'gasto' || (!!role && rolCargaGastos(role))) && (t !== 'salud' || puedeSalud));
 }
+
+/** Sin caballo elegido todavía, lo médico se decide solo por el rol. */
+const rolCargaSalud = (role?: string) =>
+  !!role && !(ROLES_MEDICO_SOLO_LECTURA as readonly string[]).includes(role);
 
 function defaultTypeForRole(role?: string): string {
   if (role === 'jinete') return 'entrenamiento';
@@ -76,16 +90,32 @@ export default function NuevoEventoSheet() {
   const rotulo = useRotuloTipo();
   const { width } = useWindowDimensions();
   const anchoTipo = Math.floor((width - ui.inset * 2 - 20) / 3);
-  const typeOpts = visibleTypeOptions(user?.role);
   const { data: horses } = useHorses();
   const createEvent = useCreateEvent();
   const toast = useToast();
 
   const paramHorse = typeof params.horse_id === 'string' ? params.horse_id : '';
+  const [horseId, setHorseId] = useState(paramHorse || horses?.[0]?.id || '');
+
+  // "salud" depende del caballo elegido: manda `puede_cargar_medico` del
+  // servidor y, si no viene, la regla central (`puedeCargarMedico`).
+  const caballo = horses?.find((h) => h.id === horseId);
+  const medico = usePermisosMedicos(user, caballo);
+  const puedeSalud = caballo && medico.listo ? medico.puedeCargar : rolCargaSalud(user?.role);
+  const typeOpts = visibleTypeOptions(user?.role, puedeSalud);
   const paramTipo = typeof params.tipo === 'string' && typeOpts.includes(params.tipo) ? params.tipo : '';
 
-  const [horseId, setHorseId] = useState(paramHorse || horses?.[0]?.id || '');
-  const [type, setType] = useState<string>(() => paramTipo || defaultTypeForRole(user?.role));
+  const [type, setType] = useState<string>(() => {
+    const inicial = paramTipo || defaultTypeForRole(user?.role);
+    return typeOpts.includes(inicial) ? inicial : (typeOpts[0] ?? 'nota');
+  });
+  // Si el tipo elegido deja de ofrecerse (se cambió a un caballo con
+  // veterinario asignado), pasa al primero disponible.
+  const tiposClave = typeOpts.join(',');
+  useEffect(() => {
+    if (typeOpts.length > 0 && !typeOpts.includes(type)) setType(typeOpts[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tiposClave, type]);
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(() => diaISO(new Date()));
   // La hora arranca en "ahora": casi siempre se carga lo que acaba de pasar.
@@ -156,9 +186,10 @@ export default function NuevoEventoSheet() {
       guardadoRef.current = true;
       toast.success('Evento creado');
       router.back();
-    } catch {
+    } catch (err) {
       haptic.error();
-      setError('No se pudo crear el evento. Intentá de nuevo.');
+      // El servidor dice por qué (p. ej. un tipo que este rol no carga).
+      setError(mensajeDelServidor(err, 'No se pudo crear el evento. Intentá de nuevo.'));
     }
   };
 
@@ -209,7 +240,7 @@ export default function NuevoEventoSheet() {
                     key={t}
                     scaleTo={0.96}
                     onPress={() => { if (!activo) { haptic.selection(); setType(t); } }}
-                    style={[st.tipo, { width: anchoTipo, backgroundColor: c.surface, borderColor: activo ? c.brand : 'transparent' }]}
+                    style={[st.tipo, { width: anchoTipo, backgroundColor: c.surface, borderColor: activo ? c.selText : 'transparent' }]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: activo }}
                     accessibilityLabel={rotulo(t)}
@@ -237,7 +268,7 @@ export default function NuevoEventoSheet() {
                 accessibilityState={{ selected: activo }}
                 accessibilityLabel={h.name}
               >
-                <View style={[st.aro, { borderColor: activo ? c.brand : 'transparent' }]}>
+                <View style={[st.aro, { borderColor: activo ? c.selText : 'transparent' }]}>
                   {h.image_url ? (
                     <AppImage source={{ uri: h.image_url }} style={st.foto} contentFit="cover" />
                   ) : (

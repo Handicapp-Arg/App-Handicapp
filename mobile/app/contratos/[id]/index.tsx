@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, X, ShieldCheck } from 'lucide-react-native';
 import { useContracts, useRejectContract, useDeleteContract } from '../../../hooks/use-contracts';
 import { useAuth } from '../../../lib/auth';
+import { SoloParaRol } from '../../../components/SoloParaRol';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { Routes } from '../../../lib/routes';
 import { Skeleton } from '../../../components/Skeleton';
@@ -15,7 +16,7 @@ import { fechaHumana } from '../../../lib/fechas';
 import { useTheme } from '../../../lib/theme';
 import { Section, Row, Card, Button, IconTile, ios, ui } from '../../../components/ui';
 
-export default function ContratoDetailScreen() {
+function ContratoDetailScreenPantalla() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
@@ -210,3 +211,8 @@ const st = StyleSheet.create({
   footer: { flexDirection: 'row', gap: 12, paddingHorizontal: ui.inset, paddingTop: 10 },
   input: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, height: 110, textAlignVertical: 'top' },
 });
+
+/** Contratos: solo propietario, establecimiento y admin (lib/menu-rol). */
+export default function ContratoDetailScreen() {
+  return <SoloParaRol seccion="contratos"><ContratoDetailScreenPantalla /></SoloParaRol>;
+}

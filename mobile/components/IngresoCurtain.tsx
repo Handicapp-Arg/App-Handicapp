@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withRepeat, withSequence,
-  Easing, runOnJS,
+  Easing, runOnJS, cancelAnimation, withDelay,
 } from 'react-native-reanimated';
-import { AppIcon } from './auth-dark';
-import { ios } from './ui/type';
-import { useTheme } from '../lib/theme';
+import { HorseshoeH } from './icons/equine';
 
 /**
  * Cortina de ingreso: el logo girando vive POR ENCIMA de la navegación, así el
@@ -20,7 +18,6 @@ export function mostrarCortina() { listener?.(true); }
 export function ocultarCortina() { listener?.(false); }
 
 export function IngresoCurtain() {
-  const { c } = useTheme();
   const [montada, setMontada] = useState(false);
   const opacity = useSharedValue(0);
   const scale = useSharedValue(1);
@@ -29,6 +26,7 @@ export function IngresoCurtain() {
     listener = (visible) => {
       if (visible) {
         setMontada(true);
+        scale.value = 1;
         opacity.value = withTiming(1, { duration: 180 });
         scale.value = withRepeat(
           withSequence(
@@ -38,10 +36,13 @@ export function IngresoCurtain() {
           -1,
         );
       } else {
-        // Desvanecer suave revelando lo que ya está debajo (el Home).
-        opacity.value = withTiming(0, { duration: 520, easing: Easing.out(Easing.quad) }, (fin) => {
+        // Salida: el isotipo se abre hacia la cámara mientras el negro se
+        // desvanece, y el Inicio (ya acomodado debajo) queda a la vista.
+        cancelAnimation(scale);
+        scale.value = withTiming(2.4, { duration: 560, easing: Easing.in(Easing.cubic) });
+        opacity.value = withDelay(120, withTiming(0, { duration: 440, easing: Easing.out(Easing.quad) }, (fin) => {
           if (fin) runOnJS(setMontada)(false);
-        });
+        }));
       }
     };
     return () => { listener = null; };
@@ -61,14 +62,13 @@ export function IngresoCurtain() {
       style={[
         StyleSheet.absoluteFill,
         rootStyle,
-        { backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
+        { backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
       ]}
       pointerEvents="auto"
     >
       <Animated.View style={logoStyle}>
-        <AppIcon size={96} />
+        <HorseshoeH size={136} color="#FFFFFF" />
       </Animated.View>
-      <Text style={[ios.title2, { color: c.text, marginTop: 20 }]} accessibilityElementsHidden>HandicApp</Text>
     </Animated.View>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react-native';
 
 import { useHorse } from '../../../../hooks/use-horses';
+import { usePermisosMedicos } from '../../../../hooks/use-medical';
 import { useEventsByHorse, useDeleteEvent } from '../../../../hooks/use-events';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '../../../../hooks/use-event-comments';
 import { TrainingMetricsPanel } from '../../../../components/TrainingMetricsPanel';
@@ -26,6 +27,7 @@ import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { claveMes, diaCorto, tituloMes } from '../../../../components/caballo/fechasFicha';
 import { ProgresoJinete } from '../../../../components/campo/ProgresoJinete';
+import { veFinanzasDelCaballo } from '../../../../components/caballo/permisos';
 import { ICONO_TIPO } from '../../../../components/hoy/tipos';
 import { HorseGlyph, IconTile, Row, Section, ios } from '../../../../components/ui';
 import { AppImage } from '../../../../components/AppImage';
@@ -159,7 +161,13 @@ export default function HistorialScreen() {
   const puedeCrear = can('events', 'create');
   // El jinete ve solo entrenamientos: ni salud, ni gastos, ni notas, ni filtros.
   const esJinete = user?.role === 'jinete';
+  // El filtro "Gastos" solo para quien ve finanzas (`puede_ver_finanzas` del servidor).
+  const veGastos = veFinanzasDelCaballo(user?.role, horse);
   const puedeBorrar = can('events', 'delete');
+  // Lo sanitario se borra solo si puede cargar en el historial médico (el
+  // propietario con veterinario asignado lo tiene en lectura).
+  const { puedeCargar: puedeCargarSalud } = usePermisosMedicos(user, horse);
+  const borrable = (ev: Event) => puedeBorrar && (ev.type !== 'salud' || puedeCargarSalud);
 
   /** Eventos filtrados y agrupados por mes (más nuevo primero). */
   const grupos = useMemo<Grupo[]>(() => {
@@ -237,18 +245,18 @@ export default function HistorialScreen() {
             contentContainerStyle={st.chips}
             style={{ flexGrow: 0, marginTop: 16 }}
           >
-            {FILTROS.map((f) => {
+            {FILTROS.filter((f) => f.key !== 'gastos' || veGastos).map((f) => {
               const activo = f.key === filtro;
               return (
                 <Pressable
                   key={f.key}
                   onPress={() => { if (!activo) { haptic.selection(); setFiltro(f.key); } }}
-                  style={[st.chip, { backgroundColor: activo ? c.brand : c.surface }]}
+                  style={[st.chip, { backgroundColor: activo ? c.sel : c.surface }]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: activo }}
                   accessibilityLabel={`Filtrar por ${f.label}`}
                 >
-                  <Text style={[ios.subhead, { color: activo ? c.onBrand : c.text, fontWeight: '600' }]}>{f.label}</Text>
+                  <Text style={[ios.subhead, { color: activo ? c.onSel : c.text, fontWeight: '600' }]}>{f.label}</Text>
                 </Pressable>
               );
             })}
@@ -262,7 +270,7 @@ export default function HistorialScreen() {
               title={esJinete ? 'Sin entrenamientos' : filtro === 'todo' ? 'Sin eventos' : 'Nada en este filtro'}
               message={esJinete
                 ? 'Registrá el primer entrenamiento de este caballo.'
-                : filtro === 'todo' ? 'Cargá entrenamientos, salud y gastos para armar el historial.' : 'Probá con otro filtro.'}
+                : filtro === 'todo' ? (veGastos ? 'Cargá entrenamientos, salud y gastos para armar el historial.' : 'Lo que se cargue del caballo aparece acá.') : 'Probá con otro filtro.'}
               actionLabel={puedeCrear && filtro === 'todo' ? 'Agregar al historial' : undefined}
               onAction={agregar}
             />
@@ -298,7 +306,7 @@ export default function HistorialScreen() {
               ) : (
                 <View key={it.ev.id} style={{ backgroundColor: c.surface }}>
                   <SwipeableRow
-                    acciones={puedeBorrar ? [{
+                    acciones={borrable(it.ev) ? [{
                       label: 'Borrar', Icon: Trash2, color: c.sys.red, onPress: () => borrar(it.ev),
                     }] : []}
                   >

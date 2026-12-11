@@ -207,7 +207,7 @@ export function Toggle({ value, onValueChange, disabled }: { value: boolean; onV
       value={value}
       disabled={disabled}
       onValueChange={(v) => { haptic.selection(); onValueChange(v); }}
-      trackColor={{ true: c.brand, false: c.surfaceAlt }}
+      trackColor={{ true: c.sel, false: c.surfaceAlt }}
       ios_backgroundColor={c.surfaceAlt}
     />
   );

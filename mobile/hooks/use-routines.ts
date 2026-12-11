@@ -22,7 +22,8 @@ export interface DailyRoutine {
   date: string;
   morning_feed: boolean;
   afternoon_feed: boolean;
-  evening_feed: boolean;
+  /** Retirada en dic-2026: un servidor anterior todavía la manda; no se muestra ni cuenta. */
+  evening_feed?: boolean;
   water_ok: boolean;
   paddock: boolean;
   trained: boolean;
@@ -49,7 +50,7 @@ export const ROLES_RUTINA = ['peon', 'jinete', 'encargado', 'establecimiento', '
 function rutinaVacia(date: string): DailyRoutine {
   return {
     id: `local-${date}`, date, observations: null,
-    morning_feed: false, afternoon_feed: false, evening_feed: false, water_ok: false,
+    morning_feed: false, afternoon_feed: false, water_ok: false,
     paddock: false, trained: false, health_check: false, box_cleaned: false, groomed: false,
   };
 }

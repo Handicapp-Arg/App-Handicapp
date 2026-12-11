@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, RefreshControl, ScrollView, Pressable, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
-import { Plus, Receipt, Send, CircleCheck } from 'lucide-react-native';
-import { useBills, useSendBill, STATUS_META, monthLabel, type Bill } from '../../hooks/use-billing';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Plus, Receipt, Send, CircleCheck, Wallet, Users } from 'lucide-react-native';
+import { useBills, useSendBill, monthLabel, estadoFactura, conceptoDe, ETIQUETA_ESTADO, type Bill } from '../../hooks/use-billing';
 import { useHorses } from '../../hooks/use-horses';
 import { formatMoney } from '../../lib/currency';
 
@@ -20,32 +20,37 @@ function textoTotal(t: { ars: number; usd: number }): string {
 }
 import { useAuth } from '../../lib/auth';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { Routes } from '../../lib/routes';
+import { Routes, nav } from '../../lib/routes';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
 import { Avatar } from '../../components/Avatar';
 import { SwipeableRow } from '../../components/SwipeableRow';
 import { haptic } from '../../lib/haptics';
-import { useTheme, type ThemeColors } from '../../lib/theme';
+import { useTheme } from '../../lib/theme';
 import { usePieConBarra } from '../../lib/barra';
-import { Section, Row, Card, IconTile, Segmented, ios, ui } from '../../components/ui';
+import { Section, Row, Card, Segmented, IconTile, ios, ui } from '../../components/ui';
 import { SoloParaRol } from '../../components/SoloParaRol';
 
-/** Color del estado (texto chico debajo del monto). Sale del theme. */
-const tintaEstado = (status: Bill['status'], c: ThemeColors) =>
-  status === 'enviada' ? c.warning
-    : status === 'disputada' ? c.danger
-      : status === 'aprobada' ? c.success
-        : c.textMuted;
+/**
+ * Estados de una factura, vistos desde la pantalla (`estadoFactura`): Borrador,
+ * Enviada, Pagada u Observada. La factura enviada impacta directo en la cuenta
+ * del propietario, que solo puede observarla. Una pagada ya no está observada.
+ */
+const esBorrador = (b: Bill) => estadoFactura(b) === 'borrador';
+const esObservada = (b: Bill) => estadoFactura(b) === 'observada';
+const esEmitida = (b: Bill) => !esBorrador(b) && !esObservada(b);
 
-/** Rótulo del estado: "Observada" se lee mejor que "Disputada"; el propietario ve "Por aprobar". */
-const rotuloEstado = (status: Bill['status'], esEst: boolean) =>
-  status === 'disputada' ? 'Observada'
-    : status === 'enviada' ? (esEst ? 'Enviada' : 'Por aprobar')
-      : STATUS_META[status]?.label ?? '';
+/** Rótulo debajo del monto: todo menos "Enviada", que es lo normal. */
+const rotuloEstado = (b: Bill) => {
+  const e = estadoFactura(b);
+  return e === 'enviada' ? '' : ETIQUETA_ESTADO[e];
+};
 
 const PERIODO = (b: Bill) => b.year * 100 + b.month;
+
+/** El dueño de la factura: `owner_id` llega en el JSON aunque el tipo del hook no lo declare. */
+const duenioDe = (b: Bill): string | undefined => b.owner_id;
 
 /** Foto mini del caballo (40, redonda). La factura no la trae: se cruza con /horses. */
 function FotoCaballo({ nombre, foto }: { nombre?: string; foto?: string | null }) {
@@ -53,16 +58,16 @@ function FotoCaballo({ nombre, foto }: { nombre?: string; foto?: string | null }
 }
 
 function FilaFactura({
-  bill, foto, esEst, onPress, onEnviar,
+  bill, foto, conDetalle, onPress, onEnviar,
 }: {
-  bill: Bill; foto?: string | null; esEst: boolean;
+  bill: Bill; foto?: string | null;
+  /** El establecimiento ve los conceptos en vez del mes (ya está agrupado por mes). */
+  conDetalle?: boolean;
   onPress: (id: string) => void; onEnviar?: (b: Bill) => void;
 }) {
   const { c } = useTheme();
-  const aprobada = bill.status === 'aprobada';
-  const sub = esEst && bill.items?.length
-    ? bill.items.map((i) => i.description).slice(0, 2).join(' y ')
-    : monthLabel(bill.month, bill.year);
+  const rotulo = rotuloEstado(bill);
+  const sub = conDetalle ? conceptoDe(bill) : monthLabel(bill.month, bill.year);
   const fila = (
     <Row
       title={bill.horse?.name ?? 'Factura'}
@@ -70,23 +75,23 @@ function FilaFactura({
       left={<FotoCaballo nombre={bill.horse?.name} foto={foto} />}
       onPress={() => onPress(bill.id)}
       chevron
-      accessibilityLabel={`Factura de ${bill.horse?.name ?? 'caballo'}, ${monthLabel(bill.month, bill.year)}`}
+      accessibilityLabel={`Factura de ${bill.horse?.name ?? 'caballo'}, ${monthLabel(bill.month, bill.year)}${rotulo ? `, ${rotulo.toLowerCase()}` : ''}`}
       style={{ backgroundColor: c.surface }}
       right={
         <View style={{ alignItems: 'flex-end', marginLeft: 8 }}>
-          <Text style={[ios.headline, { color: aprobada ? c.textMuted : c.text, fontWeight: aprobada ? '400' : '700', fontVariant: ['tabular-nums'] }]}>
+          <Text style={[ios.headline, { color: c.text, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>
             {formatMoney(bill.total, bill.currency)}
           </Text>
-          {!aprobada ? (
-            <Text style={[ios.footnote, { color: tintaEstado(bill.status, c), fontWeight: '600' }]}>
-              {rotuloEstado(bill.status, esEst)}
+          {rotulo ? (
+            <Text style={[ios.footnote, { color: esObservada(bill) ? c.danger : c.textMuted, fontWeight: '600' }]}>
+              {rotulo}
             </Text>
           ) : null}
         </View>
       }
     />
   );
-  if (!onEnviar || bill.status !== 'borrador') return fila;
+  if (!onEnviar || !esBorrador(bill)) return fila;
   return (
     <SwipeableRow acciones={[{
       label: 'Enviar', Icon: Send, color: c.brand,
@@ -98,15 +103,39 @@ function FilaFactura({
   );
 }
 
+/** Agrupa una lista por mes (más nuevo primero). */
+function porMes(lista: Bill[]): Bill[][] {
+  const grupos = new Map<number, Bill[]>();
+  for (const b of [...lista].sort((a, z) => PERIODO(z) - PERIODO(a))) {
+    const k = PERIODO(b);
+    grupos.set(k, [...(grupos.get(k) ?? []), b]);
+  }
+  return [...grupos.values()];
+}
+
+type Vista = 'pendientes' | 'enviadas';
+
+/**
+ * Facturación. La factura enviada impacta directo (el propietario no aprueba):
+ * - Establecimiento: lo facturado, las puertas a la cuenta corriente y al cobro
+ *   a varios, y las facturas en "Pendientes" (borradores y observadas) y "Enviadas".
+ * - Propietario (y admin): su cuenta corriente y el listado por mes; puede
+ *   observar desde el detalle.
+ *
+ * Con `?propietario=<id>` son solo las facturas de ese propietario. El saldo y
+ * los pagos viven en la cuenta corriente (`app/cuenta-corriente.tsx`).
+ */
 function FacturacionScreenPantalla() {
   const { user } = useAuth();
   const router = useRouter();
   const pie = usePieConBarra();
   const { c } = useTheme();
-  const { data: bills, isLoading, isError, refetch, isRefetching } = useBills();
+  const rawProp = useLocalSearchParams<{ propietario?: string }>().propietario;
+  const propietarioId = (Array.isArray(rawProp) ? rawProp[0] : rawProp) || null;
+  const { data: todas, isLoading, isError, refetch, isRefetching } = useBills();
   const caballos = useHorses();
   const sendBill = useSendBill();
-  const [vista, setVista] = useState<'pendientes' | 'aprobadas'>('pendientes');
+  const [vistaElegida, setVistaElegida] = useState<Vista | null>(null);
 
   const isEst = user?.role === 'establecimiento';
 
@@ -116,59 +145,87 @@ function FacturacionScreenPantalla() {
     return m;
   }, [caballos.data]);
 
-  // Sin aprobar = todo lo que todavía espera una decisión (borrador, enviada,
-  // observada). Aprobadas = historial. El propietario no ve borradores: todavía
-  // no se los mandaron (el backend tampoco los devuelve).
-  const { pendientes, aprobadas } = useMemo(() => ({
-    pendientes: (bills ?? []).filter((b) => b.status !== 'aprobada' && (isEst || b.status !== 'borrador')),
-    aprobadas: (bills ?? []).filter((b) => b.status === 'aprobada'),
-  }), [bills, isEst]);
-  // Lo que espera la decisión del propietario: solo lo enviado (lo observado ya lo contestó).
-  const porAprobar = useMemo(() => pendientes.filter((b) => b.status === 'enviada'), [pendientes]);
-
-  // Lo que falta que aprueben: lo enviado u observado (el borrador todavía no salió).
-  const esperando = useMemo(() => pendientes.filter((b) => b.status !== 'borrador'), [pendientes]);
-  // `total` es decimal y llega como texto ("1500.00"): sumarlo sin Number()
-  // concatenaba y daba NaN. Pesos y dólares no se suman entre sí.
-  const totalEsperando = sumarPorMoneda(esperando);
-
-  const conteo = useMemo(() => ({
-    enviada: pendientes.filter((b) => b.status === 'enviada').length,
-    disputada: pendientes.filter((b) => b.status === 'disputada').length,
-    borrador: pendientes.filter((b) => b.status === 'borrador').length,
-  }), [pendientes]);
-
-  /** Establecimiento: lo sin aprobar sumado por propietario (dueño del caballo). */
-  const porPropietario = useMemo(() => {
-    if (!isEst) return [];
-    const duenio: Record<string, { id: string; name: string }> = {};
+  /** Dueño de cada caballo (para las facturas que no traen `owner_id` y para el nombre). */
+  const duenios = useMemo(() => {
+    const m: Record<string, { id: string; name: string }> = {};
     for (const h of caballos.data ?? []) {
-      if (h.owner) duenio[h.id] = { id: h.owner_id, name: h.owner.name };
+      if (h.owner) m[h.id] = { id: h.owner_id, name: h.owner.name };
     }
-    const m = new Map<string, { name: string; caballos: Set<string>; total: number; currency: Bill['currency'] }>();
-    for (const b of pendientes) {
-      const d = b.horse ? duenio[b.horse.id] : undefined;
-      if (!d) continue;
-      const fila = m.get(d.id) ?? { name: d.name, caballos: new Set<string>(), total: 0, currency: b.currency };
-      fila.caballos.add(b.horse!.id);
-      fila.total += Number(b.total) || 0;
-      m.set(d.id, fila);
-    }
-    return [...m.entries()].map(([id, v]) => ({ id, ...v }));
-  }, [isEst, caballos.data, pendientes]);
+    return m;
+  }, [caballos.data]);
+  const idDuenio = useCallback(
+    (b: Bill) => duenioDe(b) ?? (b.horse ? duenios[b.horse.id]?.id : undefined),
+    [duenios],
+  );
+  const nombrePropietario = useMemo(
+    () => (propietarioId ? Object.values(duenios).find((d) => d.id === propietarioId)?.name : undefined),
+    [duenios, propietarioId],
+  );
+
+  // Cuenta corriente de un propietario: las mismas facturas, solo las suyas.
+  const bills = useMemo(
+    () => (propietarioId ? (todas ?? []).filter((b) => idDuenio(b) === propietarioId) : todas),
+    [todas, propietarioId, idDuenio],
+  );
+
+  // Pendientes = lo que todavía pide algo del establecimiento (borradores sin
+  // enviar y observadas). Enviadas = lo que ya impactó en la cuenta. El
+  // propietario no ve borradores (el backend tampoco los devuelve).
+  const { pendientes, enviadas, observadas, borradores } = useMemo(() => {
+    const lista = (bills ?? []).filter((b) => isEst || !esBorrador(b));
+    return {
+      pendientes: lista.filter((b) => !esEmitida(b)),
+      enviadas: lista.filter(esEmitida),
+      observadas: lista.filter(esObservada),
+      borradores: lista.filter(esBorrador),
+    };
+  }, [bills, isEst]);
+  const vista: Vista = vistaElegida ?? (pendientes.length > 0 ? 'pendientes' : 'enviadas');
 
   const abrirFactura = useCallback((billId: string) => {
     router.push(Routes.factura(billId) as never);
   }, [router]);
 
   const enviar = useCallback((b: Bill) => {
-    Alert.alert('Enviar factura', `¿Enviás la factura de ${b.horse?.name ?? 'este caballo'} al propietario?`, [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Enviar', onPress: () => { haptic.success(); sendBill.mutate(b.id); } },
-    ]);
+    Alert.alert(
+      'Enviar factura',
+      `¿Enviás la factura de ${b.horse?.name ?? 'este caballo'}? Queda directo en la cuenta del propietario.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Enviar', onPress: () => { haptic.success(); sendBill.mutate(b.id); } },
+      ],
+    );
   }, [sendBill.mutate]);
 
   const nueva = () => { haptic.light(); router.push(Routes.facturacionNueva as never); };
+  const cobroAVarios = () => { haptic.light(); router.push(Routes.facturacionMasiva as never); };
+  const verCuenta = () => nav.push(router, Routes.cuentaCorriente(propietarioId ?? undefined));
+
+  // Las puertas de la sección: la cuenta corriente y, el establecimiento, el cobro a varios.
+  const accesos = (
+    <Section separatorIndent={58} style={{ marginTop: 8 }}>
+      {[
+        <Row
+          key="cuenta"
+          title="Cuenta corriente"
+          subtitle={isEst || user?.role === 'admin' ? (propietarioId ? 'Saldo y pagos' : 'Lo que debe cada propietario') : 'Tu saldo y tus pagos'}
+          left={<IconTile color={c.sys.gray}><Wallet size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+          chevron
+          onPress={verCuenta}
+        />,
+        ...(isEst && !propietarioId ? [
+          <Row
+            key="varios"
+            title="Cobro a varios"
+            subtitle="Pensión o gastos comunes, a todos juntos"
+            left={<IconTile color={c.sys.gray}><Users size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            chevron
+            onPress={cobroAVarios}
+          />,
+        ] : []),
+      ]}
+    </Section>
+  );
 
   const headerRight = isEst ? (
     <Pressable onPress={nueva} hitSlop={10} accessibilityRole="button" accessibilityLabel="Nueva factura">
@@ -176,17 +233,19 @@ function FacturacionScreenPantalla() {
     </Pressable>
   ) : undefined;
 
-  /** Agrupa una lista por mes (más nuevo primero). */
-  const porMes = (lista: Bill[]) => {
-    const grupos = new Map<number, Bill[]>();
-    for (const b of [...lista].sort((a, z) => PERIODO(z) - PERIODO(a))) {
-      const k = PERIODO(b);
-      grupos.set(k, [...(grupos.get(k) ?? []), b]);
-    }
-    return [...grupos.values()];
-  };
+  // `total` es decimal y llega como texto ("1500.00"): se suma con Number().
+  // Pesos y dólares no se suman entre sí.
+  const totalEnviado = sumarPorMoneda(enviadas);
+  const resumen = [
+    enviadas.length ? `${enviadas.length} ${enviadas.length === 1 ? 'enviada' : 'enviadas'}` : '',
+    observadas.length ? `${observadas.length} ${observadas.length === 1 ? 'observada' : 'observadas'}` : '',
+    borradores.length ? `${borradores.length} ${borradores.length === 1 ? 'borrador' : 'borradores'}` : '',
+  ].filter(Boolean).join(' · ');
 
-  const observada = pendientes.find((b) => b.status === 'disputada');
+  const observada = observadas[0];
+  const deVista = vista === 'pendientes' ? pendientes : enviadas;
+  // Propietario: todo en un solo listado por mes, con el último mes resumido arriba.
+  const recibidas = useMemo(() => porMes([...enviadas, ...observadas]), [enviadas, observadas]);
 
   return (
     <ScrollView
@@ -196,7 +255,12 @@ function FacturacionScreenPantalla() {
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
     >
-      <ScreenHeader large title="Facturación" right={headerRight} backTo="/(tabs)/perfil" />
+      <ScreenHeader
+        large
+        title={propietarioId ? 'Facturas' : 'Facturación'}
+        right={headerRight}
+        backTo={propietarioId ? undefined : '/(tabs)/perfil'}
+      />
 
       {isLoading ? (
         <View style={{ paddingHorizontal: ui.inset, paddingTop: 8, gap: 20 }}>
@@ -206,102 +270,68 @@ function FacturacionScreenPantalla() {
       ) : isError && !bills?.length ? (
         <ErrorState onRetry={refetch} />
       ) : !bills?.length ? (
+        <>
+        {accesos}
         <EmptyState
           icon={Receipt}
-          title={isEst ? 'Sin facturas creadas' : 'Sin facturas recibidas'}
-          message={isEst ? 'Creá facturas de pensión para enviar a los propietarios.' : 'Las facturas del establecimiento aparecen acá para que las apruebes.'}
+          title={propietarioId
+            ? `Sin facturas${nombrePropietario ? ` de ${nombrePropietario}` : ''}`
+            : isEst ? 'Sin facturas creadas' : 'Sin facturas recibidas'}
+          message={isEst
+            ? 'Creá facturas de pensión para enviar a los propietarios.'
+            : propietarioId ? 'Todavía no hay facturas de este propietario.' : 'Las facturas del establecimiento aparecen acá.'}
           actionLabel={isEst ? 'Nueva factura' : undefined}
           onAction={isEst ? nueva : undefined}
         />
+        </>
       ) : isEst ? (
         <>
-          {/* Resumen: cuánto falta que te aprueben y en qué estado está. */}
-          {porAprobar.length > 0 ? (
-            <Card style={s.cardInset}>
-              <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Falta que te aprueben</Text>
-              <Text style={[ios.bigNumber, { color: c.text, marginTop: 4 }]}>{textoTotal(totalEsperando)}</Text>
-              <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>
-                {[
-                  conteo.enviada ? `${conteo.enviada} ${conteo.enviada === 1 ? 'enviada' : 'enviadas'}` : '',
-                  conteo.disputada ? `${conteo.disputada} ${conteo.disputada === 1 ? 'observada' : 'observadas'}` : '',
-                  conteo.borrador ? `${conteo.borrador} ${conteo.borrador === 1 ? 'borrador' : 'borradores'}` : '',
-                ].filter(Boolean).join(' · ')}
-              </Text>
-              <View style={s.barraApilada}>
-                {conteo.enviada ? <View style={[s.tramo, { flex: conteo.enviada, backgroundColor: c.sys.orange }]} /> : null}
-                {conteo.disputada ? <View style={[s.tramo, { flex: conteo.disputada, backgroundColor: c.sys.red }]} /> : null}
-                {conteo.borrador ? <View style={[s.tramo, { flex: conteo.borrador, backgroundColor: c.borderStrong }]} /> : null}
-              </View>
-              <View style={s.leyenda}>
-                {[
-                  { label: 'Enviada', color: c.sys.orange },
-                  { label: 'Observada', color: c.sys.red },
-                  { label: 'Borrador', color: c.borderStrong },
-                ].map((l) => (
-                  <View key={l.label} style={s.leyendaItem}>
-                    <View style={[s.punto, { backgroundColor: l.color }]} />
-                    <Text style={[ios.footnote, { color: c.textMuted }]}>{l.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </Card>
-          ) : null}
+          {accesos}
 
-          {porPropietario.length > 0 ? (
-            <>
-              <Text style={[ios.title2, s.titulo, { color: c.text }]} accessibilityRole="header">Por propietario</Text>
-              <Section style={{ marginTop: 0 }} separatorIndent={68}>
-                {porPropietario.map((p) => (
-                  <Row
-                    key={p.id}
-                    title={p.name}
-                    subtitle={p.caballos.size === 1 ? '1 caballo' : `${p.caballos.size} caballos`}
-                    left={<Avatar name={p.name} size={40} />}
-                    right={
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={[ios.headline, { color: c.text, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{formatMoney(p.total, p.currency)}</Text>
-                        <Text style={[ios.footnote, { color: c.textMuted }]}>sin aprobar</Text>
-                      </View>
-                    }
-                  />
-                ))}
-              </Section>
-            </>
-          ) : null}
+          {/* Resumen: lo que ya está en la cuenta de los propietarios. */}
+          <Card style={s.cardBajo}>
+            <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]} numberOfLines={1}>
+              {propietarioId ? (nombrePropietario ?? 'Propietario') : 'Facturado'}
+            </Text>
+            <Text style={[ios.bigNumber, { color: c.text, marginTop: 4 }]}>{textoTotal(totalEnviado)}</Text>
+            {resumen ? <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>{resumen}</Text> : null}
+          </Card>
 
           <View style={s.facturasHead}>
             <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">Facturas</Text>
             <Segmented
               style={{ width: 196 }}
-              options={[{ value: 'pendientes', label: 'Sin aprobar' }, { value: 'aprobadas', label: 'Aprobadas' }] as const}
+              options={[{ value: 'pendientes', label: 'Pendientes' }, { value: 'enviadas', label: 'Enviadas' }] as const}
               value={vista}
-              onChange={setVista}
+              onChange={setVistaElegida}
             />
           </View>
 
-          {(vista === 'pendientes' ? pendientes : aprobadas).length === 0 ? (
+          {deVista.length === 0 ? (
             <EmptyState
               compact
-              icon={vista === 'pendientes' ? Send : CircleCheck}
-              title={vista === 'pendientes' ? 'Nada sin aprobar' : 'Sin facturas aprobadas'}
+              icon={vista === 'pendientes' ? CircleCheck : Send}
+              title={vista === 'pendientes' ? 'Nada pendiente' : 'Sin facturas enviadas'}
               message={vista === 'pendientes'
-                ? 'Los propietarios aprobaron todo lo que enviaste.'
-                : 'Cuando un propietario apruebe una factura, aparece acá.'}
+                ? 'No hay borradores sin enviar ni facturas observadas.'
+                : 'Cuando envíes una factura, aparece acá y en la cuenta del propietario.'}
             />
           ) : (
-            porMes(vista === 'pendientes' ? pendientes : aprobadas).map((grupo, gi, todos) => (
+            porMes(deVista).map((grupo, gi, todos) => (
               <Section
                 key={PERIODO(grupo[0])}
                 header={monthLabel(grupo[0].month, grupo[0].year)}
                 separatorIndent={68}
                 style={{ marginTop: gi === 0 ? 4 : 20 }}
-                footer={gi === todos.length - 1 && vista === 'pendientes' && observada
-                  ? `${observada.horse?.name ? `La de ${observada.horse.name} está observada` : 'Hay una factura observada'}: tocala para ver por qué.`
+                footer={gi === todos.length - 1 && vista === 'pendientes'
+                  ? (observada
+                    ? `${observada.horse?.name ? `La de ${observada.horse.name} está observada` : 'Hay una factura observada'}: tocala para ver por qué.`
+                    : 'Deslizá un borrador para enviarlo.')
                   : undefined}
               >
                 {grupo.map((b) => (
                   <FilaFactura
-                    key={b.id} bill={b} esEst foto={b.horse ? fotos[b.horse.id] : null}
+                    key={b.id} bill={b} conDetalle foto={b.horse ? fotos[b.horse.id] : null}
                     onPress={abrirFactura} onEnviar={enviar}
                   />
                 ))}
@@ -309,38 +339,37 @@ function FacturacionScreenPantalla() {
             ))
           )}
         </>
+      ) : recibidas.length === 0 ? (
+        <>
+          {accesos}
+          <EmptyState icon={Receipt} title="Sin facturas recibidas" message="Las facturas del establecimiento aparecen acá." />
+        </>
       ) : (
         <>
-          {porAprobar.length > 0 ? (
-            <Card style={s.cardInset}>
-              <View style={s.rotuloFila}>
-                <IconTile color={c.sys.orange} size={22} radius={6}>
-                  <Receipt size={14} color="#FFFFFF" strokeWidth={2.4} />
-                </IconTile>
-                <Text style={[ios.subhead, { color: c.warning, fontWeight: '600' }]}>Por aprobar</Text>
-              </View>
-              <Text style={[ios.bigNumber, { color: c.text, marginTop: 8 }]}>{textoTotal(sumarPorMoneda(porAprobar))}</Text>
-              <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>
-                {porAprobar.length === 1 ? '1 factura por aprobar' : `${porAprobar.length} facturas por aprobar`}
-              </Text>
-            </Card>
-          ) : null}
+          {accesos}
+          {/* El último mes, sumado. Lo que se debe está en la cuenta corriente. */}
+          <Card style={s.cardBajo}>
+            <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>
+              {monthLabel(recibidas[0][0].month, recibidas[0][0].year)}
+            </Text>
+            <Text style={[ios.bigNumber, { color: c.text, marginTop: 4 }]}>{textoTotal(sumarPorMoneda(recibidas[0]))}</Text>
+            <Text style={[ios.subhead, { color: c.textMuted, marginTop: 2 }]}>
+              {recibidas[0].length === 1 ? '1 factura' : `${recibidas[0].length} facturas`}
+            </Text>
+          </Card>
 
-          {pendientes.length > 0 ? (
-            <Section header="Sin aprobar" separatorIndent={68} footer="Tocá una factura para ver el detalle y aprobarla u observarla.">
-              {pendientes.map((b) => (
-                <FilaFactura key={b.id} bill={b} esEst={false} foto={b.horse ? fotos[b.horse.id] : null} onPress={abrirFactura} />
+          {recibidas.map((grupo, gi) => (
+            <Section
+              key={PERIODO(grupo[0])}
+              header={monthLabel(grupo[0].month, grupo[0].year)}
+              separatorIndent={68}
+              footer={gi === recibidas.length - 1 ? 'Tocá una factura para ver el detalle. Si algo no cierra, podés observarla.' : undefined}
+            >
+              {grupo.map((b) => (
+                <FilaFactura key={b.id} bill={b} foto={b.horse ? fotos[b.horse.id] : null} onPress={abrirFactura} />
               ))}
             </Section>
-          ) : null}
-
-          {aprobadas.length > 0 ? (
-            <Section header="Aprobadas" separatorIndent={68}>
-              {aprobadas.map((b) => (
-                <FilaFactura key={b.id} bill={b} esEst={false} foto={b.horse ? fotos[b.horse.id] : null} onPress={abrirFactura} />
-              ))}
-            </Section>
-          ) : null}
+          ))}
         </>
       )}
     </ScrollView>
@@ -348,14 +377,7 @@ function FacturacionScreenPantalla() {
 }
 
 const s = StyleSheet.create({
-  cardInset: { marginHorizontal: ui.inset, marginTop: 8 },
-  rotuloFila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  barraApilada: { flexDirection: 'row', gap: 3, height: 8, marginTop: 16, borderRadius: 4, overflow: 'hidden' },
-  tramo: { height: 8, borderRadius: 4 },
-  leyenda: { flexDirection: 'row', gap: 16, marginTop: 10, flexWrap: 'wrap' },
-  leyendaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  punto: { width: 7, height: 7, borderRadius: 4 },
-  titulo: { paddingHorizontal: 20, marginTop: 28, marginBottom: 10 },
+  cardBajo: { marginHorizontal: ui.inset, marginTop: 20 },
   facturasHead: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingLeft: 20, paddingRight: ui.inset, marginTop: 28, marginBottom: 6, gap: 12,

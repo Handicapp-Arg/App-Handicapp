@@ -41,7 +41,7 @@ function GuardiaDeRutas({ user, loading }: { user: User | null; loading: boolean
     const inAuth = segments[0] === '(auth)';
     // La pantalla de invitación es accesible sin sesión (para poder registrarse desde el link).
     const inInvite = segments[0] === 'invitacion';
-    if (!user && !inAuth && !inInvite) { router.replace('/(auth)/login'); return; }
+    if (!user && !inAuth && !inInvite) { router.replace('/(auth)/bienvenida'); return; }
     if (!user) return;
     // Cada rol arranca en su barra de pestañas (lib/pestanas). El superadmin
     // tiene la suya, app/(admin). Peón y jinete no tienen "Hoy": viven en Caballos.

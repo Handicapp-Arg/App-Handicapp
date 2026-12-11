@@ -37,19 +37,37 @@ export interface MedicalRecord {
   document?: { id: string; name: string; url: string } | null;
 }
 
+/** `GET /horses/:horseId/medical/permisos`: lo que este usuario puede hacer con el historial médico. */
+export interface PermisosMedicos {
+  /** Puede cargar registros (a mano o por foto). */
+  puede_cargar_medico: boolean;
+  /** El caballo tiene al menos un veterinario asignado. */
+  tiene_veterinario: boolean;
+  /** Ids de los registros que puede corregir o anular. */
+  editables: string[];
+}
+
 /**
- * Quién puede anular (o corregir) un registro: quien lo cargó, el dueño del
- * caballo o un admin. Jinete y peón nunca. Misma regla que el backend
- * (`puedeModificarRegistro`).
+ * Permisos médicos del caballo. La regla la resuelve el backend (admin, todo;
+ * veterinario y establecimiento, lo suyo; propietario, solo sin veterinario
+ * asignado; encargado, jinete y peón, nada). Si falla, no se ofrece nada.
  */
+export function usePermisosMedicos(horseId: string) {
+  return useQuery<PermisosMedicos>({
+    queryKey: ['medical-permisos', horseId],
+    queryFn: async () => (await api.get(`/horses/${horseId}/medical/permisos`)).data,
+    enabled: !!horseId,
+    retry: false,
+  });
+}
+
+/** ¿Puede corregir o anular este registro? Solo los que el backend marcó como editables y siguen vigentes. */
 export function puedeAnularRegistro(
-  user: { id: string; role: string } | null | undefined,
-  horseOwnerId: string,
-  rec: Pick<MedicalRecord, 'recorded_by' | 'voided_at'>,
+  permisos: Pick<PermisosMedicos, 'editables'> | null | undefined,
+  rec: Pick<MedicalRecord, 'id' | 'voided_at'>,
 ): boolean {
-  if (!user || rec.voided_at) return false;
-  if (user.role === 'jinete' || user.role === 'peon') return false;
-  return user.role === 'admin' || horseOwnerId === user.id || rec.recorded_by === user.id;
+  if (!permisos || rec.voided_at) return false;
+  return permisos.editables.includes(rec.id);
 }
 
 export interface CreateMedicalRecordDto {
@@ -102,6 +120,7 @@ export function useAddMedicalRecord(horseId: string) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-permisos', horseId] });
       toast.success('Registro sanitario agregado');
     },
     onError: (err) => toast.error(getErrorMessage(err)),
@@ -119,6 +138,7 @@ export function useAnularMedicalRecord(horseId: string) {
     },
     onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-permisos', horseId] });
       queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, id] });
       queryClient.invalidateQueries({ queryKey: ['horses'] });
       toast.success('Registro anulado');
@@ -143,6 +163,7 @@ export function useCorregirMedicalRecord(horseId: string) {
     },
     onSuccess: (_data, { original }) => {
       queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      queryClient.invalidateQueries({ queryKey: ['medical-permisos', horseId] });
       queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, original.id] });
       queryClient.invalidateQueries({ queryKey: ['horses'] });
       toast.success('Registro corregido');

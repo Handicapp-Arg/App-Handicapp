@@ -11,7 +11,8 @@ import { cuandoTexto, nombrePadrillo } from './piezas';
  * Reproducción en el Hoy (docs/HARAS.md, Pantallas).
  * - Quien gestiona un haras: servicios de hoy, controles (vencidos, de hoy y
  *   de la semana), próximas a parir, últimos nacimientos y la temporada en números.
- * - Veterinario o propietario con yeguas en servicio: solo las listas, y solo si hay algo.
+ * - Veterinario con yeguas en servicio: solo las listas, y solo si hay algo.
+ * Sin acceso (`ve` de /reproduccion/acceso: propietario, caballeriza que no es haras) no se pide nada.
  */
 
 const hrefYegua = (h: CaballoMini) => `/caballos/${h.id}?tab=reproduccion`;
@@ -88,7 +89,7 @@ export function ReproduccionHoy() {
   if (!acceso?.ve || !r) return null;
 
   const listas = listasDe(r);
-  // Veterinario o propietario: el bloque aparece solo si hay algo que mirar.
+  // Veterinario: el bloque aparece solo si hay algo que mirar.
   if (!gestiona && listas.length === 0) return null;
 
   const t = r.resumen;

@@ -37,11 +37,29 @@ import { Progress, EstadoChip } from '@/components/nativo/controls';
 import { Chevron } from '@/components/nativo/icons';
 import { TarjetaCaballo, FotoCaballo, hoyLargo } from '@/components/nativo/caballo';
 import { useResumenRutina } from '@/components/rutina';
+import { CampoPelaje } from '@/components/pelaje';
 import type { Horse } from '@/types';
+
+interface DatosEdicion {
+  name: string;
+  birth_date: string | null;
+  /** Solo viaja si quien edita puede mudar el caballo (dueño o admin). */
+  establishment_id?: string | null;
+  microchip: string | null;
+  renspa: string | null;
+  breed_id: string | null;
+  activity_id: string | null;
+  sex: 'macho' | 'hembra' | 'castrado' | null;
+  color: string | null;
+  internal_number: string | null;
+  field_name: string | null;
+  lot_name: string | null;
+}
 
 function EditModal({
   horse,
   establishments,
+  puedeMudar,
   breeds,
   activities,
   onClose,
@@ -53,18 +71,12 @@ function EditModal({
 }: {
   horse: Horse;
   establishments?: { id: string; name: string }[];
+  /** Cambiar dónde está el caballo: solo su dueño y el admin. */
+  puedeMudar: boolean;
   breeds?: { id: string; name: string }[];
   activities?: { id: string; name: string }[];
   onClose: () => void;
-  onSave: (data: {
-    name: string;
-    birth_date: string | null;
-    establishment_id: string | null;
-    microchip: string | null;
-    renspa: string | null;
-    breed_id: string | null;
-    activity_id: string | null;
-  }) => Promise<void>;
+  onSave: (data: DatosEdicion) => Promise<void>;
   onImageUpload: (file: File) => void;
   onRemoveImage: () => void;
   isPending: boolean;
@@ -78,6 +90,11 @@ function EditModal({
   const [errorIdent, setErrorIdent] = useState<string | null>(null);
   const [breedId, setBreedId] = useState(horse.breed_id ?? '');
   const [activityId, setActivityId] = useState(horse.activity_id ?? '');
+  const [sex, setSex] = useState<string>(horse.sex ?? '');
+  const [color, setColor] = useState(horse.color ?? '');
+  const [internalNumber, setInternalNumber] = useState(horse.internal_number ?? '');
+  const [fieldName, setFieldName] = useState(horse.field_name ?? '');
+  const [lotName, setLotName] = useState(horse.lot_name ?? '');
   const [imageFiles, setImageFiles] = useState<File[]>([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -90,11 +107,16 @@ function EditModal({
     await onSave({
       name,
       birth_date: birthDate || null,
-      establishment_id: establishmentId || null,
+      ...(puedeMudar ? { establishment_id: establishmentId || null } : {}),
       microchip: microchipParaGuardar(microchip),
       renspa: renspaParaGuardar(renspa),
       breed_id: breedId || null,
       activity_id: activityId || null,
+      sex: (sex || null) as 'macho' | 'hembra' | 'castrado' | null,
+      color: color.trim().toLowerCase() || null,
+      internal_number: internalNumber.trim() || null,
+      field_name: fieldName.trim() || null,
+      lot_name: lotName.trim() || null,
     });
   };
 
@@ -131,10 +153,19 @@ function EditModal({
           <FormRow label="Nombre" htmlFor="ed-nombre">
             <input id="ed-nombre" type="text" required value={name} onChange={(e) => setName(e.target.value)} className="field-input" />
           </FormRow>
+          <FormRow label="Sexo" htmlFor="ed-sexo">
+            <select id="ed-sexo" value={sex} onChange={(e) => setSex(e.target.value)} className="field-input">
+              <option value="">Sin especificar</option>
+              <option value="macho">Macho</option>
+              <option value="hembra">Hembra</option>
+              <option value="castrado">Castrado</option>
+            </select>
+          </FormRow>
+          <CampoPelaje id="ed-pelaje" value={color} onChange={setColor} />
           <FormRow label="Nacimiento" htmlFor="ed-nac">
             <input id="ed-nac" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="field-input" />
           </FormRow>
-          {establishments && establishments.length > 0 && (
+          {puedeMudar && establishments && establishments.length > 0 && (
             <FormRow label="Establecimiento" htmlFor="ed-est">
               <select id="ed-est" value={establishmentId} onChange={(e) => setEstablishmentId(e.target.value)} className="field-input">
                 <option value="">Sin establecimiento</option>
@@ -142,6 +173,18 @@ function EditModal({
               </select>
             </FormRow>
           )}
+        </FormGroup>
+
+        <FormGroup header="Número y ubicación" footer="Opcional. El número no se repite dentro de la caballeriza y sirve para buscarlo.">
+          <FormRow label="Número" htmlFor="ed-numero">
+            <input id="ed-numero" type="text" maxLength={20} value={internalNumber} onChange={(e) => setInternalNumber(e.target.value)} placeholder="Ej. 214" className="field-input" />
+          </FormRow>
+          <FormRow label="Campo" htmlFor="ed-campo">
+            <input id="ed-campo" type="text" maxLength={60} value={fieldName} onChange={(e) => setFieldName(e.target.value)} placeholder="Opcional" className="field-input" />
+          </FormRow>
+          <FormRow label="Lote" htmlFor="ed-lote">
+            <input id="ed-lote" type="text" maxLength={60} value={lotName} onChange={(e) => setLotName(e.target.value)} placeholder="Opcional" className="field-input" />
+          </FormRow>
         </FormGroup>
 
         <FormGroup header="Clasificación">
@@ -244,6 +287,9 @@ export default function CaballosPage() {
   const [activityId, setActivityId] = useState('');
   const [sex, setSex] = useState('');
   const [color, setColor] = useState('');
+  const [internalNumber, setInternalNumber] = useState('');
+  const [fieldName, setFieldName] = useState('');
+  const [lotName, setLotName] = useState('');
 
   const [editingHorse, setEditingHorse] = useState<Horse | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
@@ -306,7 +352,10 @@ export default function CaballosPage() {
         breed_id: breedId || undefined,
         activity_id: activityId || undefined,
         sex: sex || undefined,
-        color: color || undefined,
+        color: color.trim().toLowerCase() || undefined,
+        internal_number: internalNumber.trim() || undefined,
+        field_name: fieldName.trim() || undefined,
+        lot_name: lotName.trim() || undefined,
       });
       if (imageFiles.length > 0) {
         try {
@@ -318,6 +367,7 @@ export default function CaballosPage() {
       }
       setName(''); setBirthDate(''); setImageFiles([]); setEstablishmentId(''); setOwnerId('');
       setMicrochip(''); setRenspa(''); setBreedId(''); setActivityId(''); setSex(''); setColor('');
+      setInternalNumber(''); setFieldName(''); setLotName('');
       setShowForm(false);
     } catch (err) {
       setCreateError(getErrorMessage(err, 'No se pudo crear el caballo'));
@@ -329,15 +379,7 @@ export default function CaballosPage() {
     setCreateError(null);
   };
 
-  const handleSaveEdit = async (data: {
-    name: string;
-    birth_date: string | null;
-    establishment_id: string | null;
-    microchip: string | null;
-    renspa: string | null;
-    breed_id: string | null;
-    activity_id: string | null;
-  }) => {
+  const handleSaveEdit = async (data: DatosEdicion) => {
     if (!editingHorse) return;
     await updateHorse.mutateAsync({ id: editingHorse.id, ...data });
     setEditingHorse(null);
@@ -381,6 +423,7 @@ export default function CaballosPage() {
         h.name.toLowerCase().includes(q) ||
         h.breed?.name.toLowerCase().includes(q) ||
         h.microchip?.includes(q) ||
+        h.internal_number?.toLowerCase().includes(q) ||
         h.owner?.name.toLowerCase().includes(q))
     : base;
 
@@ -426,6 +469,7 @@ export default function CaballosPage() {
         <EditModal
           horse={editingHorse}
           establishments={establishments}
+          puedeMudar={user?.role === 'admin' || editingHorse.owner_id === user?.id}
           breeds={breeds}
           activities={activities}
           onClose={() => setEditingHorse(null)}
@@ -460,9 +504,7 @@ export default function CaballosPage() {
                 <option value="castrado">Castrado</option>
               </select>
             </FormRow>
-            <FormRow label="Pelaje" htmlFor="alta-pelaje">
-              <input id="alta-pelaje" type="text" value={color} onChange={(e) => setColor(e.target.value)} placeholder="Ej. alazana" className="field-input" />
-            </FormRow>
+            <CampoPelaje id="alta-pelaje" value={color} onChange={setColor} />
             <FormRow label="Nacimiento" htmlFor="alta-nac">
               <input id="alta-nac" type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} className="field-input" />
             </FormRow>
@@ -509,6 +551,18 @@ export default function CaballosPage() {
             )}
           </FormGroup>
 
+          <FormGroup header="Número y ubicación" footer="Opcional. El número no se repite dentro de la caballeriza y sirve para buscarlo.">
+            <FormRow label="Número" htmlFor="alta-numero">
+              <input id="alta-numero" type="text" maxLength={20} value={internalNumber} onChange={(e) => setInternalNumber(e.target.value)} placeholder="Ej. 214" className="field-input" />
+            </FormRow>
+            <FormRow label="Campo" htmlFor="alta-campo">
+              <input id="alta-campo" type="text" maxLength={60} value={fieldName} onChange={(e) => setFieldName(e.target.value)} placeholder="Opcional" className="field-input" />
+            </FormRow>
+            <FormRow label="Lote" htmlFor="alta-lote">
+              <input id="alta-lote" type="text" maxLength={60} value={lotName} onChange={(e) => setLotName(e.target.value)} placeholder="Opcional" className="field-input" />
+            </FormRow>
+          </FormGroup>
+
           <div className="rounded-[26px] bg-surface p-4">
             <ImagePicker files={imageFiles} onChange={setImageFiles} single label="Foto del caballo" />
           </div>
@@ -546,7 +600,7 @@ export default function CaballosPage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar"
+              placeholder="Buscar por nombre o número"
               aria-label="Buscar caballos"
               className="h-10 w-full rounded-[12px] bg-fill pl-10 pr-9 text-[17px] text-label placeholder:text-label-3 outline-none focus:ring-2 focus:ring-tint/25"
             />

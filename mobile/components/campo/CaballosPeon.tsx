@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
+import { Check, ChevronRight, Search } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useHorses } from '../../hooks/use-horses';
-import { useRutinasDelDia, hoyISO } from '../../hooks/use-rutina';
+import { useRutinasDelDia, useTildarTarea, hoyISO } from '../../hooks/use-rutina';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { usePieConBarra } from '../../lib/barra';
@@ -13,17 +12,26 @@ import { EmptyState } from '../EmptyState';
 import { HorseIcon } from '../icons/equine';
 import { ErrorState } from '../ErrorState';
 import { Skeleton } from '../Skeleton';
-import { Card, LargeTitle, ProgressBar, ios, ui } from '../ui';
+import { useToast } from '../Toast';
+import { CheckCircle, LargeTitle, ProgressBar, ios, ui } from '../ui';
+import { AccesoRapido, ACCESO_BOTON, ACCESO_BUSCADOR } from './AccesoRapido';
+import { CargaPeon } from './CargaPeon';
 import { BarraCampo, CampanaAvisos, FotoCaballo } from './piezas';
-import { hoyLargo } from './campo-util';
+import { coincideCaballo, etiquetaNumero, hoyLargo } from './campo-util';
+import { useCargaPedida } from './carga-pendiente';
+import { rutinaPeon, type RutinaPeon } from './rutina-peon';
 import type { Horse } from '../../../packages/shared/src';
 
 const FOTO = 84;
 
-/** Lista del peón (render nativo-peon-caballos): rutina de hoy y sus caballos. */
+/**
+ * Lista del peón: arriba, escanear el QR o buscar por nombre o número; abajo,
+ * sus caballos con el avance de hoy. Cada tarjeta tiene un botón grande para
+ * tildar la tarea que sigue sin entrar; tocar el caballo abre la carga rápida
+ * (`CargaPeon`) con las siete tareas, "Algo raro", foto y nota.
+ */
 export function CaballosPeon() {
   const { c } = useTheme();
-  const router = useRouter();
   const qc = useQueryClient();
   const pie = usePieConBarra();
   const hoy = hoyISO();
@@ -31,13 +39,26 @@ export function CaballosPeon() {
   const ids = useMemo(() => (horses ?? []).map((h) => h.id), [horses]);
   const rutinas = useRutinasDelDia(ids, hoy);
   const [refrescando, setRefrescando] = useState(false);
+  const [q, setQ] = useState('');
+  const [abiertoId, setAbiertoId] = useState<string | null>(null);
 
-  // `hechas`/`total`/`siguiente` vienen del servicio de rutina (hooks/use-rutina).
+  // El escáner (QR o número) pide abrir la carga de un caballo y vuelve acá.
+  useCargaPedida(useCallback((id: string) => { setQ(''); setAbiertoId(id); }, []));
+
+  // Avance de cada caballo contando solo las tareas del peón (rutina-peon).
+  const porCaballo = useMemo(() => {
+    const m: Record<string, RutinaPeon | undefined> = {};
+    ids.forEach((id, i) => { m[id] = rutinaPeon(rutinas[i]?.data, horses?.[i]); });
+    return m;
+    // `rutinas` cambia de identidad en cada render: alcanza con cuándo se actualizó cada una.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, rutinas.map((r) => r.dataUpdatedAt).join(',')]);
+
   const resumen = useMemo(() => {
     let hechas = 0; let total = 0;
-    rutinas.forEach((r) => { if (r.data) { hechas += r.data.hechas; total += r.data.total; } });
+    Object.values(porCaballo).forEach((r) => { if (r) { hechas += r.hechas; total += r.total; } });
     return { hechas, total, faltan: total - hechas };
-  }, [rutinas]);
+  }, [porCaballo]);
 
   const refrescar = async () => {
     setRefrescando(true);
@@ -45,90 +66,149 @@ export function CaballosPeon() {
     setRefrescando(false);
   };
 
-  const abrir = (h: Horse) => { haptic.light(); router.push(`/(tabs)/caballos/${h.id}/rutina` as never); };
+  const abrir = useCallback((id: string) => { haptic.light(); setAbiertoId(id); }, []);
+  const cerrar = useCallback(() => setAbiertoId(null), []);
+
+  const visibles = useMemo(() => (horses ?? []).filter((h) => coincideCaballo(h, q)), [horses, q]);
+  const abierto = abiertoId ? (horses ?? []).find((h) => h.id === abiertoId) : undefined;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: c.bg }}
-      contentInsetAdjustmentBehavior="never"
-      contentContainerStyle={{ paddingBottom: pie }}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refrescando} onRefresh={refrescar} tintColor={c.brand} />}
-    >
-      <BarraCampo><CampanaAvisos /></BarraCampo>
-      <LargeTitle title="Caballos" subtitle={hoyLargo(hoy)} />
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{ paddingBottom: pie }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={<RefreshControl refreshing={refrescando} onRefresh={refrescar} tintColor={c.brand} />}
+        // Con la carga abierta, la lista de abajo no existe para el lector de pantalla.
+        importantForAccessibility={abierto ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={!!abierto}
+      >
+        <BarraCampo><CampanaAvisos /></BarraCampo>
+        <LargeTitle title="Caballos" subtitle={hoyLargo(hoy)} />
 
-      {isLoading ? (
-        <View style={{ paddingHorizontal: ui.inset, gap: 12, marginTop: 16 }}>
-          <Skeleton height={130} borderRadius={ui.groupRadius} />
-          {[1, 2, 3].map((i) => <Skeleton key={i} height={116} borderRadius={ui.groupRadius} />)}
-        </View>
-      ) : isError && !horses?.length ? (
-        <ErrorState onRetry={refetch} />
-      ) : !horses?.length ? (
-        <EmptyState icon={HorseIcon} title="Sin caballos asignados" message="Cuando el encargado te asigne uno, aparece acá." />
-      ) : (
-        <>
-          <Card style={st.resumen}>
-            <View style={st.resumenTop}>
-              <Text style={[ios.headline, { color: c.text }]}>Rutina de hoy</Text>
-              <Text style={[ios.headline, { color: resumen.faltan === 0 && resumen.total > 0 ? c.success : c.textMuted }]}>
-                {resumen.total === 0 ? '' : resumen.faltan === 0 ? 'Todo hecho' : `Faltan ${resumen.faltan}`}
-              </Text>
-            </View>
-            <Text style={{ marginTop: 8 }} accessibilityLabel={`${resumen.hechas} de ${resumen.total} tareas hechas`}>
-              <Text style={[ios.bigNumber, { color: c.text }]}>{resumen.hechas}</Text>
-              <Text style={[ios.title3, { color: c.textMuted }]}> de {resumen.total} hechas</Text>
-            </Text>
-            <ProgressBar value={resumen.total ? resumen.hechas / resumen.total : 0} height={10} style={{ marginTop: 12 }} />
-          </Card>
-
-          <Text style={[ios.headline, st.grupo, { color: c.text }]} accessibilityRole="header">Tus caballos</Text>
-          <View style={{ paddingHorizontal: ui.inset, gap: 12 }}>
-            {horses.map((h, i) => {
-              const r = rutinas[i]?.data;
-              return (
-                <PressableScale
-                  key={h.id}
-                  scaleTo={0.98}
-                  onPress={() => abrir(h)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${h.name}${r ? `, ${r.hechas} de ${r.total} hechas` : ''}${r?.siguiente ? `, sigue ${r.siguiente.label}` : ''}`}
-                  style={[st.fila, { backgroundColor: c.surface }]}
-                >
-                  <FotoCaballo uri={h.image_url} nombre={h.name} size={FOTO} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <View style={st.filaTop}>
-                      <Text style={[ios.title2, { color: c.text, flex: 1 }]} numberOfLines={1}>{h.name}</Text>
-                      {r ? (
-                        <Text>
-                          <Text style={[ios.title3, { color: c.text, fontWeight: '700' }]}>{r.hechas}</Text>
-                          <Text style={[ios.body, { color: c.textMuted }]}> de {r.total}</Text>
-                        </Text>
-                      ) : null}
-                    </View>
-                    <ProgressBar value={r && r.total ? r.hechas / r.total : 0} style={{ marginTop: 8 }} />
-                    <Text style={[ios.subhead, { color: r && !r.siguiente ? c.success : c.textMuted, marginTop: 8 }]} numberOfLines={1}>
-                      {!r ? ' ' : r.siguiente ? `Sigue: ${r.siguiente.label.toLowerCase()}` : 'Todo hecho'}
-                    </Text>
-                  </View>
-                  <ChevronRight size={22} color={c.chevron} strokeWidth={2.6} />
-                </PressableScale>
-              );
-            })}
+        {isLoading ? (
+          <View style={{ paddingHorizontal: ui.inset, gap: 10, marginTop: 14 }}>
+            <Skeleton height={ACCESO_BOTON} borderRadius={22} />
+            <Skeleton height={ACCESO_BUSCADOR} borderRadius={22} />
+            {[1, 2, 3].map((i) => <Skeleton key={i} height={190} borderRadius={ui.groupRadius} />)}
           </View>
-          <Text style={[ios.footnote, st.pie, { color: c.textMuted }]}>Tocá un caballo para tildar su rutina.</Text>
-        </>
-      )}
-    </ScrollView>
+        ) : isError && !horses?.length ? (
+          <ErrorState onRetry={refetch} />
+        ) : !horses?.length ? (
+          <EmptyState icon={HorseIcon} title="Sin caballos asignados" message="Cuando el encargado te asigne uno, aparece acá." />
+        ) : (
+          <>
+            <AccesoRapido valor={q} onChange={setQ} style={{ marginTop: 14 }} />
+
+            <View style={st.resumen} accessibilityLabel={`${resumen.hechas} de ${resumen.total} tareas hechas hoy`}>
+              <View style={st.resumenTop}>
+                <Text style={[ios.headline, { color: c.text }]}>Hoy</Text>
+                <Text style={[ios.headline, { color: resumen.faltan === 0 && resumen.total > 0 ? c.success : c.textMuted }]}>
+                  {resumen.total === 0 ? '' : resumen.faltan === 0 ? 'Todo hecho' : `Faltan ${resumen.faltan}`}
+                </Text>
+              </View>
+              <ProgressBar value={resumen.total ? resumen.hechas / resumen.total : 0} height={10} style={{ marginTop: 8 }} />
+            </View>
+
+            <View style={{ paddingHorizontal: ui.inset, gap: 12 }}>
+              {visibles.map((h) => (
+                <TarjetaPeon key={h.id} horse={h} rutina={porCaballo[h.id]} hoy={hoy} onAbrir={abrir} />
+              ))}
+              {!visibles.length ? (
+                <EmptyState compact icon={Search} title="Sin resultados" message="Probá con otro nombre o número." />
+              ) : null}
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      {abierto ? <CargaPeon key={abierto.id} horse={abierto} onCerrar={cerrar} /> : null}
+    </View>
   );
 }
 
+/**
+ * Un caballo del peón: foto grande, nombre, número y avance (abre la carga) y,
+ * debajo, un botón grande que tilda la tarea que sigue.
+ */
+const TarjetaPeon = memo(function TarjetaPeon({ horse, rutina, hoy, onAbrir }: {
+  horse: Horse; rutina: RutinaPeon | undefined; hoy: string; onAbrir: (id: string) => void;
+}) {
+  const { c } = useTheme();
+  const toast = useToast();
+  const tildar = useTildarTarea(horse.id, hoy);
+  const numero = etiquetaNumero(horse);
+  const sigue = rutina?.siguiente;
+  const todoHecho = !!rutina && rutina.total > 0 && !sigue;
+
+  const tildarSiguiente = () => {
+    if (!sigue || !rutina) return;
+    if (rutina.hechas + 1 === rutina.total) haptic.success(); else haptic.medium();
+    tildar.mutate(
+      { tarea: sigue.key, hecha: true },
+      {
+        onSuccess: (res) => { if (res.resultado === 'en_cola') toast.info('Sin señal: se manda sola cuando vuelva'); },
+        onError: () => { haptic.error(); toast.error('No se pudo guardar. Probá de nuevo.'); },
+      },
+    );
+  };
+
+  return (
+    <View style={[st.tarjeta, { backgroundColor: c.surface }]}>
+      <PressableScale
+        scaleTo={0.98}
+        onPress={() => onAbrir(horse.id)}
+        accessibilityRole="button"
+        accessibilityLabel={`${horse.name}${numero ? `, ${numero}` : ''}${rutina ? `, ${rutina.hechas} de ${rutina.total} hechas` : ''}. Abrir sus tareas`}
+        style={st.fila}
+      >
+        <FotoCaballo uri={horse.image_url} nombre={horse.name} size={FOTO} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[ios.title2, { color: c.text }]} numberOfLines={1}>{horse.name}</Text>
+          <View style={st.filaDato}>
+            {numero ? <Text style={[ios.headline, { color: c.textMuted }]} numberOfLines={1}>{numero}</Text> : null}
+            {rutina ? (
+              <Text style={[ios.headline, { color: todoHecho ? c.success : c.text, fontVariant: ['tabular-nums'] }]}>
+                {rutina.hechas} de {rutina.total}
+              </Text>
+            ) : null}
+          </View>
+          <ProgressBar value={rutina && rutina.total ? rutina.hechas / rutina.total : 0} style={{ marginTop: 8 }} />
+        </View>
+        <ChevronRight size={24} color={c.chevron} strokeWidth={2.6} />
+      </PressableScale>
+
+      {todoHecho ? (
+        <View style={[st.rapido, { backgroundColor: c.successSoft }]} accessibilityLabel="Todo hecho">
+          <Check size={24} color={c.success} strokeWidth={3} />
+          <Text style={[st.rapidoTexto, { color: c.success }]}>Todo hecho</Text>
+        </View>
+      ) : (
+        <PressableScale
+          scaleTo={0.97}
+          onPress={tildarSiguiente}
+          disabled={!sigue}
+          accessibilityRole="button"
+          accessibilityLabel={sigue ? `Tildar ${sigue.label} de ${horse.name}` : 'Cargando tareas'}
+          style={[st.rapido, { backgroundColor: c.surfaceAlt }]}
+        >
+          <CheckCircle done={false} size={36} />
+          <Text style={[st.rapidoTexto, { color: c.text }]} numberOfLines={1}>{sigue ? sigue.label : ' '}</Text>
+        </PressableScale>
+      )}
+    </View>
+  );
+});
+
 const st = StyleSheet.create({
-  resumen: { marginHorizontal: ui.inset, marginTop: 16, padding: 20 },
+  resumen: { paddingHorizontal: 20, marginTop: 20, marginBottom: 14 },
   resumenTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  grupo: { paddingHorizontal: 20, marginTop: 28, marginBottom: 10 },
-  fila: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 116, paddingVertical: 14, paddingLeft: 16, paddingRight: 14, borderRadius: ui.groupRadius },
-  filaTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  pie: { paddingHorizontal: 20, marginTop: 12 },
+  tarjeta: { borderRadius: ui.groupRadius, padding: 12, gap: 10 },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 92, paddingLeft: 2, paddingRight: 2 },
+  filaDato: { flexDirection: 'row', alignItems: 'baseline', gap: 12, marginTop: 2 },
+  rapido: { height: 64, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 14 },
+  rapidoTexto: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.4, flex: 1 },
 });

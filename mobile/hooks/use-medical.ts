@@ -37,19 +37,94 @@ export interface MedicalRecord {
   document?: { id: string; name: string; url: string } | null;
 }
 
+/** Lo que hace falta del caballo para decidir los permisos sanitarios. */
+export type CaballoParaPermisoMedico = {
+  owner_id: string;
+  /** Lo resuelve el backend; si viene, manda sobre el cálculo del cliente. */
+  puede_cargar_medico?: boolean | null;
+};
+
 /**
- * Quién puede anular (o corregir) un registro: quien lo cargó, el dueño del
- * caballo o un admin. Jinete y peón nunca. Misma regla que el backend
- * (`puedeModificarRegistro`).
+ * LA regla de quién carga en el historial médico de un caballo (Agregar,
+ * Certificar, Cargar desde foto). Fuente única en el móvil:
+ *
+ * - Si el servidor manda `puede_cargar_medico` en el caballo, se usa eso.
+ * - Veterinario, establecimiento y admin: cargan.
+ * - Propietario: solo si el caballo NO tiene veterinario asignado. Con un
+ *   veterinario, la libreta la lleva él y el dueño la lee.
+ * - Encargado, jinete y peón: solo lectura.
+ *
+ * `vetsAsignados` = cuántos veterinarios tiene el caballo (`useHorseVets`).
+ * Sin ese dato todavía (cargando), el propietario queda en lectura.
+ */
+export function puedeCargarMedico(
+  user: { id: string; role: string } | null | undefined,
+  horse: CaballoParaPermisoMedico | null | undefined,
+  vetsAsignados: number | null | undefined,
+): boolean {
+  if (!user || !horse) return false;
+  if (typeof horse.puede_cargar_medico === 'boolean') return horse.puede_cargar_medico;
+  switch (user.role) {
+    case 'admin':
+    case 'veterinario':
+    case 'establecimiento':
+      return true;
+    case 'propietario':
+      return vetsAsignados === 0;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Quién puede corregir o anular un registro:
+ * - Admin: cualquiera.
+ * - Veterinario y establecimiento: solo lo que cargaron ellos.
+ * - Propietario: si puede cargar (caballo sin veterinario), lo suyo y, siendo
+ *   el dueño, cualquiera. Con veterinario asignado, nada.
+ * - Encargado, jinete y peón: nunca.
+ *
+ * `puedeCargar` es el resultado de `puedeCargarMedico` para ese caballo.
  */
 export function puedeAnularRegistro(
   user: { id: string; role: string } | null | undefined,
-  horseOwnerId: string,
+  horse: CaballoParaPermisoMedico,
   rec: Pick<MedicalRecord, 'recorded_by' | 'voided_at'>,
+  puedeCargar: boolean,
 ): boolean {
   if (!user || rec.voided_at) return false;
-  if (user.role === 'jinete' || user.role === 'peon') return false;
-  return user.role === 'admin' || horseOwnerId === user.id || rec.recorded_by === user.id;
+  if (user.role === 'admin') return true;
+  if (!puedeCargar) return false;
+  if (user.role === 'veterinario' || user.role === 'establecimiento') return rec.recorded_by === user.id;
+  if (user.role === 'propietario') return horse.owner_id === user.id || rec.recorded_by === user.id;
+  return false;
+}
+
+/**
+ * Permisos sanitarios del usuario sobre un caballo, listos para la pantalla.
+ * `listo` avisa cuándo ya se puede confiar en `puedeCargar` (para no echar a
+ * nadie de una pantalla mientras cargan los veterinarios del caballo).
+ */
+export function usePermisosMedicos(
+  user: { id: string; role: string } | null | undefined,
+  horse: CaballoParaPermisoMedico | null | undefined,
+) {
+  const horseId = (horse as { id?: string } | null | undefined)?.id ?? '';
+  const delServidor = typeof horse?.puede_cargar_medico === 'boolean';
+  // Solo el propietario depende de los veterinarios asignados.
+  const hacenFaltaVets = !delServidor && user?.role === 'propietario';
+  const { data: vets } = useQuery<{ id: string }[]>({
+    queryKey: ['horses', horseId, 'vets'],
+    queryFn: async () => (await api.get(`/horses/${horseId}/vets`)).data,
+    enabled: !!horseId && hacenFaltaVets,
+  });
+  const puedeCargar = puedeCargarMedico(user, horse, vets ? vets.length : null);
+  return {
+    puedeCargar,
+    listo: !!user && !!horse && (!hacenFaltaVets || !!vets),
+    puedeModificar: (rec: Pick<MedicalRecord, 'recorded_by' | 'voided_at'>) =>
+      !!horse && puedeAnularRegistro(user, horse, rec, puedeCargar),
+  };
 }
 
 export interface CreateMedicalRecordDto {

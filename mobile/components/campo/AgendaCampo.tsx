@@ -162,9 +162,9 @@ export function AgendaCampo() {
                 accessibilityLabel={format(d, "EEEE d 'de' MMMM", { locale: es })}
                 style={st.dia}
               >
-                <Text style={[ios.caption, { fontWeight: '600', color: esHoy ? c.brand : c.textMuted }]}>{INICIALES[i]}</Text>
-                <View style={[st.num, sel || (!esJinete && esHoy) ? { backgroundColor: c.brand } : null]}>
-                  <Text style={[st.numTxt, { color: sel || (!esJinete && esHoy) ? c.onBrand : pasado ? c.textMuted : c.text, fontWeight: esHoy ? '700' : '500' }]}>
+                <Text style={[ios.caption, { fontWeight: '600', color: esHoy ? c.selText : c.textMuted }]}>{INICIALES[i]}</Text>
+                <View style={[st.num, sel || (!esJinete && esHoy) ? { backgroundColor: c.sel } : null]}>
+                  <Text style={[st.numTxt, { color: sel || (!esJinete && esHoy) ? c.onSel : pasado ? c.textMuted : c.text, fontWeight: esHoy ? '700' : '500' }]}>
                     {format(d, 'd')}
                   </Text>
                 </View>

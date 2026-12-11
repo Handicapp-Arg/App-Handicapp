@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Linking, ActivityIndicator } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, Linking, ActivityIndicator, Keyboard } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -8,7 +8,7 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import Animated, {
   FadeIn, useAnimatedStyle, useSharedValue, withRepeat, withTiming,
 } from 'react-native-reanimated';
-import { X, QrCode, ScanLine, Lightbulb, ChevronRight } from 'lucide-react-native';
+import { X, QrCode, ScanLine, Lightbulb, ChevronRight, Hash } from 'lucide-react-native';
 
 import { haptic } from '../lib/haptics';
 import { Routes, nav } from '../lib/routes';
@@ -20,6 +20,10 @@ import { space, radius, touch } from '../styles/tokens';
 import { ios } from '../components/ui/type';
 import { duration, easing } from '../styles/motion';
 import api from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { useHorses } from '../hooks/use-horses';
+import { buscarPorNumero, etiquetaNumero } from '../components/campo/campo-util';
+import { pedirCarga } from '../components/campo/carga-pendiente';
 
 // El QR de cada caballo apunta a la web pública: https://app.handicapp.com.ar/caballo/{public_token}
 // Acá extraemos el token y navegamos a la ficha del caballo dentro de la app.
@@ -59,6 +63,17 @@ export default function EscanearScreen() {
   const procesadoRef = useRef(false);
   const [resolviendo, setResolviendo] = useState(false);
 
+  // "Ingresar número": busca entre los caballos que el usuario ya ve.
+  const { user } = useAuth();
+  const { data: horses } = useHorses();
+  const [modoNumero, setModoNumero] = useState(false);
+  const [numero, setNumero] = useState('');
+  const [sinNumero, setSinNumero] = useState(false);
+  const hallados = useMemo(() => {
+    const r = buscarPorNumero(horses ?? [], numero);
+    return (r.exactos.length ? r.exactos : r.parecidos).slice(0, 4);
+  }, [horses, numero]);
+
   // Barrido continuo de arriba a abajo. `true` en el reverse hace que baje y
   // suba con la misma curva, sin el salto que deja reiniciar la animación.
   const barrido = useSharedValue(0);
@@ -90,6 +105,57 @@ export default function EscanearScreen() {
   const volver = useVolver(Routes.tabsCaballos);
   const cerrar = () => { haptic.light(); volver(); };
 
+  /**
+   * Adónde lleva un caballo encontrado (por QR, por número o "el último"):
+   * - Peón, con un caballo suyo: su carga rápida de la rutina, sobre su lista.
+   * - Jinete, con un caballo suyo: la carga del entrenamiento.
+   * - El resto (y un caballo ajeno): la ficha, como siempre.
+   */
+  const abrirCaballo = (horseId: string) => {
+    const esMio = (horses ?? []).some((h) => h.id === horseId);
+    if (esMio && user?.role === 'peon') {
+      pedirCarga(horseId);
+      volver();
+    } else if (esMio && user?.role === 'jinete') {
+      nav.replace(router, `/nuevo-entrenamiento?horse_id=${horseId}`);
+    } else {
+      nav.replace(router, Routes.caballo(horseId));
+    }
+  };
+
+  const recordar = (id: string, name: string) => {
+    void setItemAsync(ULTIMO_KEY, JSON.stringify({ id, name })).catch(() => {});
+  };
+
+  const abrirNumero = () => {
+    haptic.light();
+    procesadoRef.current = true;   // con el teclado abierto no se leen QR
+    setError('');
+    setNumero('');
+    setSinNumero(false);
+    setModoNumero(true);
+  };
+
+  const cerrarNumero = () => {
+    haptic.light();
+    Keyboard.dismiss();
+    setModoNumero(false);
+    procesadoRef.current = false;
+  };
+
+  const elegirHallado = (h: { id: string; name: string }) => {
+    haptic.success();
+    Keyboard.dismiss();
+    recordar(h.id, h.name);
+    abrirCaballo(h.id);
+  };
+
+  /** "Abrir": si hay uno solo, entra directo; si hay varios, se elige de la lista. */
+  const confirmarNumero = () => {
+    if (hallados.length === 1) { elegirHallado(hallados[0]); return; }
+    if (!hallados.length) { haptic.error(); setSinNumero(true); }
+  };
+
   const handleBarcodeScanned = async (result: BarcodeScanningResult) => {
     if (procesadoRef.current) return;
 
@@ -114,10 +180,8 @@ export default function EscanearScreen() {
       const horse = data?.horse ?? data;
       const horseId = horse?.id;
       if (!horseId) throw new Error('sin id');
-      if (horse?.name) {
-        void setItemAsync(ULTIMO_KEY, JSON.stringify({ id: horseId, name: horse.name })).catch(() => {});
-      }
-      nav.replace(router, Routes.caballo(horseId));
+      if (horse?.name) recordar(horseId, horse.name);
+      abrirCaballo(horseId);
     } catch {
       haptic.error();
       setError('No encontramos ese caballo. Puede que el código ya no sea válido.');
@@ -138,7 +202,7 @@ export default function EscanearScreen() {
   const abrirUltimo = () => {
     if (!ultimo) return;
     haptic.light();
-    nav.replace(router, Routes.caballo(ultimo.id));
+    abrirCaballo(ultimo.id);
   };
 
   const concedido = !!permission?.granted;
@@ -147,7 +211,7 @@ export default function EscanearScreen() {
     <View style={s.root}>
       <StatusBar style="light" />
 
-      {concedido && (
+      {concedido && !modoNumero && (
         <CameraView
           style={StyleSheet.absoluteFillObject}
           facing="back"
@@ -172,7 +236,7 @@ export default function EscanearScreen() {
           <X size={20} color={AUTH_DARK.text} strokeWidth={2.1} />
         </PressableScale>
 
-        {concedido && (
+        {concedido && !modoNumero && (
           <PressableScale
             style={[s.botonVidrio, linterna && s.botonVidrioOn]}
             onPress={alternarLinterna}
@@ -186,7 +250,51 @@ export default function EscanearScreen() {
         )}
       </View>
 
-      {concedido ? (
+      {modoNumero ? (
+        <View style={s.numeroCaja}>
+          <Text style={s.numeroTitulo} accessibilityRole="header">Número del caballo</Text>
+          <TextInput
+            value={numero}
+            onChangeText={(t) => { setNumero(t); setSinNumero(false); }}
+            placeholder="0"
+            placeholderTextColor={AUTH_DARK.textFaint}
+            keyboardType="number-pad"
+            keyboardAppearance="dark"
+            autoFocus
+            maxLength={12}
+            selectionColor={AUTH_DARK.brand}
+            style={s.numeroInput}
+            accessibilityLabel="Número del caballo"
+            onSubmitEditing={confirmarNumero}
+          />
+
+          {hallados.map((h) => (
+            <PressableScale
+              key={h.id}
+              scaleTo={0.97}
+              style={s.hallado}
+              onPress={() => elegirHallado(h)}
+              accessibilityRole="button"
+              accessibilityLabel={`Abrir ${h.name}, ${etiquetaNumero(h) ?? ''}`}
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={s.halladoNombre} numberOfLines={1}>{h.name}</Text>
+                <Text style={s.ultimoEtiqueta} numberOfLines={1}>{etiquetaNumero(h)}</Text>
+              </View>
+              <ChevronRight size={22} color={AUTH_DARK.textMuted} strokeWidth={2.6} />
+            </PressableScale>
+          ))}
+
+          {numero.trim() && !hallados.length ? (
+            <Text style={sinNumero ? s.mensajeError : s.mensajeSub}>Ningún caballo tuyo tiene ese número.</Text>
+          ) : null}
+
+          <PressableScale style={s.botonVidrioAncho} onPress={cerrarNumero} accessibilityRole="button" accessibilityLabel="Volver a escanear el QR">
+            <QrCode size={22} color={AUTH_DARK.text} strokeWidth={2.2} />
+            <Text style={s.botonVidrioTexto}>Escanear QR</Text>
+          </PressableScale>
+        </View>
+      ) : concedido ? (
         <View style={s.centro} pointerEvents="box-none">
           <View style={s.mira}>
             <View style={[s.esquina, s.esquinaTL]} />
@@ -214,6 +322,18 @@ export default function EscanearScreen() {
               <Text style={s.mensajeSub}>Se abre su ficha, aunque no sea tuyo.</Text>
             </View>
           )}
+
+          {!resolviendo ? (
+            <PressableScale
+              style={s.botonVidrioAncho}
+              onPress={abrirNumero}
+              accessibilityRole="button"
+              accessibilityLabel="Ingresar el número del caballo"
+            >
+              <Hash size={22} color={AUTH_DARK.text} strokeWidth={2.4} />
+              <Text style={s.botonVidrioTexto}>Ingresar número</Text>
+            </PressableScale>
+          ) : null}
         </View>
       ) : (
         <View style={s.permiso}>
@@ -239,10 +359,19 @@ export default function EscanearScreen() {
               {permission && !permission.canAskAgain ? 'Abrir Ajustes' : 'Permitir cámara'}
             </Text>
           </PressableScale>
+          <PressableScale
+            style={s.botonVidrioAncho}
+            onPress={abrirNumero}
+            accessibilityRole="button"
+            accessibilityLabel="Ingresar el número del caballo"
+          >
+            <Hash size={22} color={AUTH_DARK.text} strokeWidth={2.4} />
+            <Text style={s.botonVidrioTexto}>Ingresar número</Text>
+          </PressableScale>
         </View>
       )}
 
-      {concedido && ultimo && (
+      {concedido && ultimo && !modoNumero && (
         <Animated.View
           entering={FadeIn.duration(duration.enter).easing(easing.outQuart.factory())}
           style={[s.pie, { paddingBottom: insets.bottom + space[5] }]}
@@ -289,7 +418,28 @@ const s = StyleSheet.create({
   },
   botonVidrioOn: { backgroundColor: AUTH_DARK.text },
 
-  centro: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space[8] },
+  centro: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space[6] },
+
+  // Botón ancho de vidrio (64 de alto): "Ingresar número" / "Escanear QR".
+  botonVidrioAncho: {
+    height: 64, minWidth: 248, paddingHorizontal: space[6], borderRadius: 22,
+    backgroundColor: VIDRIO, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[3],
+    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)',
+  },
+  botonVidrioTexto: { ...ios.title3, color: AUTH_DARK.text },
+
+  // "Ingresar número": arriba, para que el teclado no lo tape.
+  numeroCaja: { flex: 1, alignItems: 'stretch', paddingHorizontal: space[5], paddingTop: space[6], gap: space[3] },
+  numeroTitulo: { ...ios.title2, color: AUTH_DARK.text, textAlign: 'center' },
+  numeroInput: {
+    height: 84, borderRadius: 22, backgroundColor: VIDRIO, color: AUTH_DARK.text,
+    fontSize: 44, fontWeight: '700', textAlign: 'center', paddingVertical: 0, fontVariant: ['tabular-nums'],
+  },
+  hallado: {
+    minHeight: 72, borderRadius: 22, backgroundColor: PANEL, flexDirection: 'row', alignItems: 'center',
+    gap: space[3], paddingHorizontal: space[5], paddingVertical: space[3],
+  },
+  halladoNombre: { ...ios.title2, color: AUTH_DARK.text },
 
   mira: { width: LADO, height: LADO },
   esquina: { position: 'absolute', width: ESQUINA, height: ESQUINA, borderColor: AUTH_DARK.brand },

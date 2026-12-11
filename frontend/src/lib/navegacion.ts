@@ -3,6 +3,7 @@ import {
   CalendarClock, FileText, Receipt, Building2, Library, CreditCard, BarChart3,
   ClipboardList, Bell, Dna,
 } from 'lucide-react';
+import { rolVeFinanzas } from '../../../packages/shared/src/permisos';
 import {
   IconCaballo, IconHoy, IconAgenda, IconPerfil, IconPanel, IconOrganizaciones, IconPlanes, IconPermisos,
 } from '@/components/nativo/icons';
@@ -36,7 +37,7 @@ export interface NavItem {
   match?: string;
   /** Solo aparece con cobros activos (COBROS_ACTIVOS del backend): Mi plan. */
   cobros?: boolean;
-  /** Solo aparece si GET /reproduccion/acceso dice que lo ve (haras, su veterinario, dueño de yegua en servicio). */
+  /** Solo aparece si GET /reproduccion/acceso dice que lo ve (quien gestiona un haras y el veterinario). */
   reproduccion?: boolean;
   /** Solo aparece si el plan del usuario incluye esta feature. */
   planFeature?: string;
@@ -73,7 +74,8 @@ const NAV_ITEMS: readonly NavItem[] = [
   /* ─── Gestión ─── */
   { key: 'facturacion', href: '/facturacion', label: 'Facturación', icon: Receipt, roles: ['propietario', 'establecimiento', 'admin'], seccion: 'gestion', atajo: 'g f' },
   { key: 'contratos', href: '/contratos', label: 'Contratos', icon: FileText, roles: ['propietario', 'establecimiento', 'admin'], seccion: 'gestion' },
-  { key: 'caballeriza', href: '/organizacion', label: 'Caballeriza', icon: Building2, roles: ['establecimiento'], seccion: 'gestion', atajo: 'g o', keywords: ['organizacion', 'equipo'] },
+  // Propietario y veterinario entran para unirse con el código (como "Unirme" en el móvil) o ver la suya.
+  { key: 'caballeriza', href: '/organizacion', label: 'Caballeriza', icon: Building2, roles: ['establecimiento', 'propietario', 'veterinario'], seccion: 'gestion', atajo: 'g o', keywords: ['organizacion', 'equipo', 'unirme', 'codigo'] },
   { key: 'reportes', href: '/reportes', label: 'Reportes', icon: BarChart3, roles: ['propietario', 'establecimiento'], seccion: 'gestion', planFeature: 'reportes' },
   { key: 'mi-plan', href: '/perfil?tab=plan', match: '/perfil', label: 'Mi plan', icon: CreditCard, roles: ['propietario', 'establecimiento', 'veterinario', 'admin'], seccion: 'gestion', cobros: true, keywords: ['plan', 'suscripcion'] },
 
@@ -167,14 +169,19 @@ export function rutaDeInicio(role: string | undefined): string {
   return role === 'jinete' || role === 'peon' ? '/caballos' : '/panel';
 }
 
+/** Secciones de plata: solo quien ve finanzas (propietario, establecimiento, admin). */
+const SECCIONES_FINANZAS: readonly string[] = ['facturacion', 'contratos', 'reportes'];
+
 /**
- * Guardia de ruta para el modo de campo: jinete y peón no entran por URL a
- * secciones que el menú no les muestra (facturación, reportes, reproducción…).
+ * Guardia de ruta. Modo de campo: jinete y peón no entran por URL a secciones
+ * que el menú no les muestra (facturación, reportes, reproducción…).
  * Organización queda abierta: por ahí se suman a una caballeriza con el código.
+ * Veterinario y encargado: no entran a las secciones de plata (dic-2026).
  */
 export function rutaVedada(pathname: string, role: string | undefined): boolean {
-  if (role !== 'jinete' && role !== 'peon') return false;
+  if (!role) return false;
   const item = itemActivo(NAV_ITEMS, pathname);
   if (!item || item.key === 'caballeriza') return false;
-  return !item.roles.includes(role);
+  if (role === 'jinete' || role === 'peon') return !item.roles.includes(role);
+  return SECCIONES_FINANZAS.includes(item.key) && !rolVeFinanzas(role);
 }

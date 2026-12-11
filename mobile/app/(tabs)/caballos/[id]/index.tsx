@@ -1,11 +1,17 @@
 import { useMemo, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, Alert, Linking, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Plus, FileText, Network, Trash2, Phone, ShieldCheck, Share as ShareIcon, Braces, Sheet, Sprout } from 'lucide-react-native';
+import {
+  Plus, FileText, Network, Trash2, Phone, Mail, Home, Receipt, ShieldCheck, Share as ShareIcon, Braces, Sheet, Sprout,
+} from 'lucide-react-native';
 
 import {
-  useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, labelSexo,
+  useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, useUpdateHorse, labelSexo,
 } from '../../../../hooks/use-horses';
+import { useEstablecimientos } from '../../../../hooks/use-establecimientos';
+import { rolVe } from '../../../../lib/menu-rol';
+import { mensajeDelServidor } from '../../../../lib/errores';
+import { esDuenioOAdmin, gestionaEquipo, veCuentaDelDuenio } from '../../../../components/caballo/permisos';
 import { useAuth } from '../../../../lib/auth';
 import { haptic } from '../../../../lib/haptics';
 import { Routes, nav } from '../../../../lib/routes';
@@ -18,20 +24,33 @@ import { VetVerifiedBadge, isVetVerified } from '../../../../components/Verified
 import { Section, Row, IconTile, Button, ios } from '../../../../components/ui';
 import { consultarRenspaEnSenasa, origenMicrochip, avisoSinMicrochip } from '../../../../lib/identificacion';
 import { useExportarLibreta } from '../../../../hooks/use-auditoria';
-import { ActionSheet } from '../../../../components/ActionSheet';
+import { ActionSheet, type Accion } from '../../../../components/ActionSheet';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { HojaAsignarVet, HojaAsignarGente, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
 import { fechaDia } from '../../../../components/caballo/fechas';
+import { textoEstadoCuenta } from '../../../../hooks/use-billing';
 import { useAccesoReproduccion, useFichaReproduccion, tieneDatosReproductivos } from '../../../../hooks/use-reproduccion';
 import { Estado } from '../../../../components/reproduccion/piezas';
-import { ESTADO_YEGUA_TEXTO, TONO_ESTADO_YEGUA, TIPO_PERFIL_TEXTO } from '../../../../../packages/shared/src';
+import { ESTADO_YEGUA_TEXTO, TONO_ESTADO_YEGUA, TIPO_PERFIL_TEXTO, type Horse } from '../../../../../packages/shared/src';
 
 const mayuscula = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+/** "Campo La Loma": antepone el rótulo salvo que el dato ya lo traiga escrito. */
+function conRotulo(rotulo: string, valor: string | null | undefined): string | null {
+  const v = valor?.trim();
+  if (!v) return null;
+  return v.toLowerCase().startsWith(rotulo.toLowerCase()) ? v : `${rotulo} ${v}`;
+}
+
 /**
- * Ficha del caballo (sección "Ficha"): datos, tenencia, veterinarios, equipo
- * y archivo, en listas agrupadas debajo de la foto a sangre.
+ * Ficha del caballo (sección "Ficha"): datos, tenencia, veterinarios, dónde
+ * está, equipo y archivo, en listas agrupadas debajo de la foto a sangre.
+ *
+ * Qué ve cada uno (reglas en `components/caballo/permisos.ts`):
+ * - Dueño y admin: asignan o quitan el veterinario y eligen dónde está.
+ * - Propietario: sin la sección "Equipo" (la arma la caballeriza).
+ * - Establecimiento y admin: contacto del dueño y su cuenta corriente.
  */
 export default function HorseDetailScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -48,9 +67,11 @@ export default function HorseDetailScreen() {
   const { data: assignees } = useHorseAssignees(id);
   const removeVet = useRemoveVet(id);
   const removeMember = useRemoveMember(id);
-  // Reproducción: solo si el usuario ve la sección y el caballo tiene datos (perfil o ciclos).
+  // Reproducción: solo si el rol la tiene (haras y veterinario), el usuario ve
+  // la sección y el caballo tiene datos (perfil o ciclos).
   const { acceso } = useAccesoReproduccion();
-  const { data: repro } = useFichaReproduccion(id, !!acceso?.ve);
+  const veRepro = rolVe(user?.role, 'reproduccion') && !!acceso?.ve;
+  const { data: repro } = useFichaReproduccion(id, veRepro);
 
   const [asignarVet, setAsignarVet] = useState(false);
   const [asignarGente, setAsignarGente] = useState(false);
@@ -74,6 +95,13 @@ export default function HorseDetailScreen() {
   const base = Routes.caballo(horse.id);
   const goto = (path: string) => nav.push(router, `${base}/${path}`);
   const esDuenio = user?.role === 'propietario' && horse.owner_id === user.id;
+  // Veterinario y "Dónde está": solo el dueño del caballo y el admin (al resto el servidor le da 403).
+  const puedeVets = esDuenioOAdmin(user, horse);
+  // El equipo de trabajo lo arma la caballeriza: el propietario no ve la sección.
+  const veEquipo = user?.role !== 'propietario';
+  const puedeEquipo = puedeEditar && gestionaEquipo(user);
+  // Establecimiento y admin: contacto del dueño y su cuenta corriente.
+  const veCuenta = veCuentaDelDuenio(user);
   // Jinete y peón: la ficha sin lo sanitario ni lo reproductivo (veterinarios,
   // libreta, reproducción). Ven los datos, la identificación, el equipo y el archivo.
   const deCampo = user?.role === 'jinete' || user?.role === 'peon';
@@ -106,6 +134,10 @@ export default function HorseDetailScreen() {
     haptic.light();
     Linking.openURL(`tel:${phone.replace(/[^\d+]/g, '')}`).catch(() => toast.error('No se pudo abrir el teléfono.'));
   };
+  const escribir = (email: string) => {
+    haptic.light();
+    Linking.openURL(`mailto:${email}`).catch(() => toast.error('No se pudo abrir el correo.'));
+  };
 
   const vets = horseVets ?? [];
   const gente = assignees ?? [];
@@ -119,6 +151,22 @@ export default function HorseDetailScreen() {
   const exportarEn = (formato: 'json' | 'csv') => {
     exportar(formato).catch(() => { haptic.error(); toast.error('No se pudo exportar la libreta.'); });
   };
+
+  // Contacto del dueño: lo manda el servidor a quien le factura (`owner_contact`);
+  // si todavía no viene, lo que traiga `horse.owner`.
+  const contacto = {
+    nombre: horse.owner_contact?.name ?? horse.owner?.name ?? 'el propietario',
+    phone: horse.owner_contact?.phone ?? horse.owner?.phone ?? null,
+    email: horse.owner_contact?.email ?? horse.owner?.email ?? null,
+  };
+  // "Al día" o "Debe $15.100", si el servidor mandó el saldo del dueño.
+  const estadoCuenta = textoEstadoCuenta(horse.owner_balance);
+  // "N.º 214 · Campo La Loma · Lote 3": solo lo que esté cargado.
+  const enElCampo = [
+    horse.internal_number ? `N.º ${horse.internal_number}` : null,
+    conRotulo('Campo', horse.field_name),
+    conRotulo('Lote', horse.lot_name),
+  ].filter(Boolean).join(' · ');
 
   // Datos: solo las filas que tienen algo que decir.
   const datos: { t: string; v: string }[] = [
@@ -142,12 +190,22 @@ export default function HorseDetailScreen() {
         <CabeceraFicha horse={horse} seccion="ficha" />
 
         {/* ─── Datos ─── */}
+        {enElCampo ? (
+          <Text
+            style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 36, marginTop: 14, marginBottom: -8, fontVariant: ['tabular-nums'] }]}
+            numberOfLines={2}
+            accessibilityLabel={enElCampo}
+          >
+            {enElCampo}
+          </Text>
+        ) : null}
+
         <Section header="Datos">
           {datos.map((d) => <Row key={d.t} title={d.t} value={d.v} />)}
         </Section>
 
         {/* ─── Reproducción (haras) ─── */}
-        {!deCampo && repro && tieneDatosReproductivos(repro) ? (
+        {!deCampo && veRepro && repro && tieneDatosReproductivos(repro) ? (
           <Section header="Reproducción" separatorIndent={58}>
             <Row
               title={repro.perfil ? TIPO_PERFIL_TEXTO[repro.perfil.kind] : 'Ciclo reproductivo'}
@@ -204,6 +262,43 @@ export default function HorseDetailScreen() {
                   valueStyle={{ color: c.text, fontWeight: '700' }}
                 />
               )),
+              // Contacto del dueño: solo si el servidor manda el dato.
+              ...(veCuenta && contacto.phone ? [
+                <Row
+                  key="tel"
+                  title="Llamar"
+                  subtitle={contacto.phone}
+                  left={<IconTile color={c.sys.gray}><Phone size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+                  chevron
+                  onPress={() => llamar(contacto.phone as string)}
+                  accessibilityLabel={`Llamar a ${contacto.nombre}`}
+                />,
+              ] : []),
+              ...(veCuenta && contacto.email ? [
+                <Row
+                  key="mail"
+                  title="Escribir"
+                  subtitle={contacto.email}
+                  left={<IconTile color={c.sys.gray}><Mail size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+                  chevron
+                  onPress={() => escribir(contacto.email as string)}
+                  accessibilityLabel={`Escribirle a ${contacto.nombre}`}
+                />,
+              ] : []),
+              ...(veCuenta ? [
+                <Row
+                  key="cuenta"
+                  title="Cuenta corriente"
+                  left={<IconTile color={c.sys.gray}><Receipt size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+                  value={estadoCuenta || undefined}
+                  valueStyle={horse.owner_balance && !horse.owner_balance.al_dia
+                    ? { color: c.text, fontWeight: '700', fontVariant: ['tabular-nums'] }
+                    : undefined}
+                  chevron
+                  onPress={() => nav.push(router, Routes.cuentaCorriente(horse.owner_contact?.id ?? horse.owner_id))}
+                  accessibilityLabel={`Cuenta corriente${estadoCuenta ? `, ${estadoCuenta}` : ''}`}
+                />,
+              ] : []),
               ...(esDuenio ? [
                 <Row key="mov" title="Movimientos y propiedad" chevron onPress={() => goto('equipo')} />,
               ] : []),
@@ -211,12 +306,17 @@ export default function HorseDetailScreen() {
           </Section>
         ) : null}
 
+        {/* ─── Dónde está: el dueño lo asocia a una caballeriza o haras ─── */}
+        {puedeVets ? <DondeEsta horse={horse} /> : null}
+
         {/* ─── Veterinarios ─── */}
         {deCampo ? null : (
         <Section
           header="Veterinarios"
           separatorIndent={64}
-          footer={vets.length === 0 ? `${horse.name} no tiene veterinarios asignados.` : undefined}
+          footer={vets.length === 0
+            ? `${horse.name} no tiene veterinarios asignados.`
+            : puedeVets ? 'Deslizá a un veterinario para quitarlo.' : undefined}
         >
           {[
             ...vets.map((v) => {
@@ -245,7 +345,7 @@ export default function HorseDetailScreen() {
                   )}
                 />
               );
-              return puedeEditar ? (
+              return puedeVets ? (
                 <SwipeableRow
                   key={v.id}
                   acciones={[{ label: 'Quitar', Icon: Trash2, color: c.sys.red, onPress: () => quitarVet(v.user_id, v.user.name) }]}
@@ -254,7 +354,7 @@ export default function HorseDetailScreen() {
                 </SwipeableRow>
               ) : fila;
             }),
-            ...(puedeEditar ? [
+            ...(puedeVets ? [
               <Row
                 key="asignar"
                 title="Asignar veterinario"
@@ -263,15 +363,16 @@ export default function HorseDetailScreen() {
                 onPress={() => setAsignarVet(true)}
               />,
             ] : []),
-            ...(!puedeEditar && vets.length === 0 ? [<Row key="nadie" title="Sin veterinarios" titleStyle={{ color: c.textMuted }} />] : []),
+            ...(!puedeVets && vets.length === 0 ? [<Row key="nadie" title="Sin veterinarios" titleStyle={{ color: c.textMuted }} />] : []),
           ]}
         </Section>
         )}
 
-        {/* ─── Equipo ─── */}
+        {/* ─── Equipo ─── El propietario no la ve: la arma la caballeriza. */}
+        {veEquipo ? (
         <Section
           header="Equipo"
-          headerRight={puedeEditar && gente.length > 0 ? (
+          headerRight={puedeEquipo && gente.length > 0 ? (
             <Pressable onPress={() => { haptic.selection(); setAsignarGente(true); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Asignar al equipo">
               <Text style={[ios.subhead, { color: c.brand, fontWeight: '600' }]}>Asignar</Text>
             </Pressable>
@@ -279,10 +380,10 @@ export default function HorseDetailScreen() {
           separatorIndent={64}
           footer={gente.length === 0
             ? 'Jinetes y peones solo ven los caballos que les asignes.'
-            : puedeEditar ? 'Deslizá a una persona para quitarla del equipo.' : undefined}
+            : puedeEquipo ? 'Deslizá a una persona para quitarla del equipo.' : undefined}
         >
           {gente.length === 0 ? (
-            puedeEditar
+            puedeEquipo
               ? <Row title="Asignar al equipo" tinted left={<CirculoMas />} onPress={() => setAsignarGente(true)} />
               : <Row title="Nadie asignado" titleStyle={{ color: c.textMuted }} />
           ) : gente.map((m) => {
@@ -295,7 +396,7 @@ export default function HorseDetailScreen() {
                 left={<Avatar name={m.user.name} size={36} />}
               />
             );
-            return puedeEditar ? (
+            return puedeEquipo ? (
               <SwipeableRow
                 key={m.id}
                 acciones={[{ label: 'Quitar', Icon: Trash2, color: c.sys.red, onPress: () => quitarPersona(m.user_id, m.user.name) }]}
@@ -305,6 +406,7 @@ export default function HorseDetailScreen() {
             ) : fila;
           })}
         </Section>
+        ) : null}
 
         {/* ─── Archivo ─── */}
         <Section header="Archivo" separatorIndent={58}>
@@ -351,14 +453,69 @@ export default function HorseDetailScreen() {
         ]}
       />
 
-      {puedeEditar ? (
-        <>
-          <HojaAsignarVet
- horseId={horse.id} visible={asignarVet} onClose={() => setAsignarVet(false)} />
-          <HojaAsignarGente horseId={horse.id} visible={asignarGente} onClose={() => setAsignarGente(false)} />
-        </>
+      {puedeVets ? <HojaAsignarVet horseId={horse.id} visible={asignarVet} onClose={() => setAsignarVet(false)} /> : null}
+      {veEquipo && puedeEquipo ? (
+        <HojaAsignarGente horseId={horse.id} visible={asignarGente} onClose={() => setAsignarGente(false)} />
       ) : null}
     </View>
+  );
+}
+
+/**
+ * "Dónde está": el dueño (o el admin) asocia el caballo a una caballeriza o
+ * haras, o lo saca. Una fila y una hoja con los establecimientos; nada más.
+ */
+function DondeEsta({ horse }: { horse: Horse }) {
+  const { c } = useTheme();
+  const toast = useToast();
+  const [abierta, setAbierta] = useState(false);
+  const { data: establecimientos } = useEstablecimientos();
+  const updateHorse = useUpdateHorse();
+  const actual = horse.establishment?.name ?? establecimientos?.find((e) => e.id === horse.establishment_id)?.name;
+
+  const mudar = (destino: { id: string; name: string } | null) => {
+    const guardar = () => updateHorse.mutate(
+      { id: horse.id, establishment_id: destino?.id ?? null },
+      {
+        onSuccess: () => { haptic.success(); toast.success(destino ? `${horse.name} está en ${destino.name}` : 'Listo'); },
+        onError: (err) => { haptic.error(); toast.error(mensajeDelServidor(err, 'No se pudo cambiar. Probá de nuevo.')); },
+      },
+    );
+    Alert.alert(
+      destino ? `¿${horse.name} está en ${destino.name}?` : `¿Sacás a ${horse.name} de ${actual ?? 'la caballeriza'}?`,
+      destino ? 'Van a poder ver su ficha y cargar la rutina y la sanidad.' : 'Dejan de ver su ficha.',
+      [{ text: 'Cancelar', style: 'cancel' }, { text: 'Confirmar', onPress: guardar }],
+    );
+  };
+  const lugares: Accion[] = [
+    ...(establecimientos ?? [])
+      .filter((e) => e.id !== horse.establishment_id)
+      .map((e): Accion => ({ label: e.name, onPress: () => mudar(e) })),
+    ...(horse.establishment_id ? [{ label: 'Sacarlo de acá', destructiva: true, onPress: () => mudar(null) }] : []),
+  ];
+
+  return (
+    <>
+      <Section
+        header="Dónde está"
+        separatorIndent={58}
+        footer={horse.establishment_id ? undefined : 'Asocialo a su caballeriza o haras para que lleven la rutina.'}
+      >
+        <Row
+          title={actual ?? 'En ningún establecimiento'}
+          titleStyle={actual ? { fontWeight: '600' } : { color: c.textMuted }}
+          subtitle={actual ? 'Caballeriza o haras' : undefined}
+          left={<IconTile color={c.sys.gray}><Home size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+          value={updateHorse.isPending ? 'Guardando…' : actual ? 'Cambiar' : 'Elegir'}
+          valueStyle={{ color: c.brand }}
+          chevron
+          disabled={updateHorse.isPending}
+          onPress={() => { haptic.light(); setAbierta(true); }}
+          accessibilityLabel={actual ? `Está en ${actual}. Cambiar` : 'Elegir dónde está'}
+        />
+      </Section>
+      <ActionSheet visible={abierta} onClose={() => setAbierta(false)} title="Dónde está" acciones={lugares} />
+    </>
   );
 }
 

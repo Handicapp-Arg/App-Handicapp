@@ -2,16 +2,10 @@ import { useState } from 'react';
 import { ActionSheet, type Accion } from '../ActionSheet';
 import { CampoElegir, CampoTexto } from './Campos';
 
-/**
- * Pelajes del caballo criollo / argentino, en el orden en que se usan más.
- * Se guardan en minúscula ("zaino colorado"), como venían escribiéndose; la
- * ficha los muestra con mayúscula inicial.
- */
-export const PELAJES = [
-  'alazán', 'alazán tostado', 'zaino', 'zaino colorado', 'zaino negro', 'tordillo',
-  'tordillo mora', 'moro', 'oscuro', 'negro', 'colorado', 'bayo', 'gateado', 'lobuno',
-  'overo', 'tobiano', 'rosillo', 'picazo', 'ruano', 'pangaré', 'doradillo', 'blanco',
-] as const;
+import { PELAJES } from '../../../packages/shared/src/pelajes';
+
+/** La lista vive en `packages/shared/src/pelajes` (la misma que usa la web). */
+export { PELAJES };
 
 const mayuscula = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 

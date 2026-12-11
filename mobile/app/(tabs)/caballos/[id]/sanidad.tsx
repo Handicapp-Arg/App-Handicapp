@@ -9,7 +9,7 @@ import { EmptyState } from '../../../../components/EmptyState';
 import Svg, { Path, Circle } from 'react-native-svg';
 
 import {
-  useMedicalRecords, useAnularMedicalRecord, puedeAnularRegistro, useDownloadMedicalPdf, useDownloadHealthCertificate,
+  useMedicalRecords, useAnularMedicalRecord, usePermisosMedicos, useDownloadMedicalPdf, useDownloadHealthCertificate,
   MEDICAL_TYPE_LABELS, ETIQUETA_RESULTADO, resolverLibreta, healthStatusFromNextDue, type FilaLibreta,
 } from '../../../../hooks/use-medical';
 import { useHorse, useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
@@ -102,6 +102,9 @@ export default function SanidadScreen() {
   const isApprovedVet = user?.role === 'veterinario' && user?.vet_license_status === 'approved';
   const canCertify = isApprovedVet && tieneFeature(planStatus, 'libreta_digital');
 
+  // Quién carga, corrige y anula en el historial médico: regla única (use-medical).
+  const permisos = usePermisosMedicos(user, horse);
+
   const { data: weightRecords } = useWeightRecords(id);
   const addWeight = useAddWeightRecord(id);
 
@@ -138,7 +141,10 @@ export default function SanidadScreen() {
   if (isLoading) return <FichaCargando />;
   if (!horse) return <FichaNoEncontrada onRetry={refetch} />;
 
-  const puedeEditar = can('horses', 'update');
+  // Historial médico y libreta: Agregar, Certificar y Cargar desde foto.
+  const puedeEditar = permisos.puedeCargar;
+  // El peso es operativo, pero el encargado no carga nada en Sanidad.
+  const puedePesar = can('horses', 'update') && user?.role !== 'encargado';
 
   // El registro médico es una pantalla empujada (./sanidad-nuevo.tsx).
   const irANuevoRegistro = (prefill?: { type: string; name: string }) => {
@@ -183,7 +189,7 @@ export default function SanidadScreen() {
     haptic.light();
     nav.push(router, `${Routes.caballoSanidadNuevo(id)}?editar=${encodeURIComponent(rid)}`);
   };
-  const algunoAnulable = (medicalRecords ?? []).some((r) => puedeAnularRegistro(user, horse.owner_id, r));
+  const algunoAnulable = (medicalRecords ?? []).some((r) => permisos.puedeModificar(r));
 
   const ultimo = weightRecords?.[0];
   const primero = weightRecords && weightRecords.length > 1 ? weightRecords[Math.min(weightRecords.length, 7) - 1] : undefined;
@@ -297,7 +303,7 @@ export default function SanidadScreen() {
         {/* ─── Peso ─── */}
         <SectionTitle
           title="Peso"
-          action={puedeEditar ? 'Agregar' : undefined}
+          action={puedePesar ? 'Agregar' : undefined}
           onAction={() => setShowAddWeight(true)}
         />
         <Section style={{ marginTop: 0 }}>
@@ -368,7 +374,7 @@ export default function SanidadScreen() {
                 rec.notes,
                 diaCorto(rec.date),
               ].filter(Boolean).join(' · ');
-            const anulable = puedeAnularRegistro(user, horse.owner_id, rec);
+            const anulable = permisos.puedeModificar(rec);
             // Un análisis con resultado lo muestra a la derecha, en color del sistema.
             const resultado = !anulado && rec.type === 'analisis' ? rec.result ?? null : null;
             const colorValor = anulado ? c.textMuted
@@ -406,7 +412,7 @@ export default function SanidadScreen() {
       <DetalleRegistroMedico
         rec={detalle}
         horseId={id}
-        puedeModificar={!!detalle && puedeAnularRegistro(user, horse.owner_id, detalle)}
+        puedeModificar={!!detalle && permisos.puedeModificar(detalle)}
         onClose={() => setDetalleId(null)}
         onCorregir={(rec) => trasCerrarDetalle(() => corregirRegistro(rec.id))}
         onAnular={(rec) => trasCerrarDetalle(() => pedirAnulacion(rec))}

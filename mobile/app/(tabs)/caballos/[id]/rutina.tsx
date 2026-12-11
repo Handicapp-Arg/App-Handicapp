@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Check } from 'lucide-react-native';
@@ -11,7 +11,7 @@ import {
   type RutinaDelDia, type TareaDelDia,
 } from '../../../../hooks/use-rutina';
 import { useAuth } from '../../../../lib/auth';
-import { ROLES_RUTINA } from '../../../../hooks/use-routines';
+import { TAREAS_RUTINA_RETIRADAS } from '../../../../../packages/shared/src';
 import { useTheme } from '../../../../lib/theme';
 import { haptic } from '../../../../lib/haptics';
 import { usePieConBarra } from '../../../../lib/barra';
@@ -20,13 +20,35 @@ import { ErrorState } from '../../../../components/ErrorState';
 import { Skeleton } from '../../../../components/Skeleton';
 import { HERO_ALTO } from '../../../../components/caballo/HorseHero';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { puedeTildarRutina, tareasQueTildaEn } from '../../../../components/caballo/permisos';
 import { Card, ProgressBar, Row, Section, ios, ui } from '../../../../components/ui';
 import { FilaTarea, SANGRIA_TAREA } from '../../../../components/campo/piezas';
 import { AccionesPeon } from '../../../../components/campo/AccionesPeon';
 import { capitalizar, hoyLargo } from '../../../../components/campo/campo-util';
 
-/** Roles que hacen la rutina: tildan directo. El propietario entra con "Editar"; el veterinario no tilda (ROLES_RUTINA). */
+/**
+ * Roles que hacen la rutina: tildan directo. El propietario entra con "Editar",
+ * y solo si el caballo no está en una caballeriza o haras (si está, mira lo que
+ * se va haciendo). El veterinario no tilda. Si puede y qué tareas lo dice el
+ * servidor por caballo (`puede_tildar_rutina`, `tareas_rutina`).
+ */
 const TILDAN_DIRECTO = ['peon', 'jinete', 'encargado', 'establecimiento', 'admin'];
+
+/** Tareas retiradas: no se muestran aunque un servidor anterior todavía las mande. */
+const TAREAS_OCULTAS: readonly string[] = TAREAS_RUTINA_RETIRADAS;
+
+/** La rutina sin las tareas ocultas, con el avance recalculado (no depende de cuántas haya). */
+function visible<T extends RutinaDelDia>(r: T): T {
+  const tareas = r.tareas.filter((t) => !TAREAS_OCULTAS.includes(t.key));
+  if (tareas.length === r.tareas.length) return r;
+  return {
+    ...r,
+    tareas,
+    hechas: tareas.filter((t) => t.hecha).length,
+    total: tareas.length,
+    siguiente: tareas.find((t) => !t.hecha),
+  };
+}
 
 /**
  * Rutina del caballo (para todos los roles). Renders: nativo-caballo-rutina
@@ -46,17 +68,24 @@ export default function RutinaScreen() {
 
   const { data: horse, isLoading, isError, refetch } = useHorse(id);
 
-  const { data: rutina, isLoading: cargandoRutina } = useRutinaDelDia(id, hoy);
-  const { data: ultimos } = useRutinaUltimosDias(id);
+  const { data: rutinaCruda, isLoading: cargandoRutina } = useRutinaDelDia(id, hoy);
+  const { data: ultimosCrudos } = useRutinaUltimosDias(id);
+  const rutina = useMemo(() => (rutinaCruda ? visible(rutinaCruda) : rutinaCruda), [rutinaCruda]);
+  const ultimos = useMemo(() => ultimosCrudos?.map((d) => visible(d)), [ultimosCrudos]);
   const tildar = useTildarTarea(id, hoy);
 
-  const directo = TILDAN_DIRECTO.includes(rol);
-  const puedeEditar = ROLES_RUTINA.includes(rol);
+  const tilda = puedeTildarRutina(user, horse);
+  const tareasPropias = tareasQueTildaEn(user, horse);
+  const directo = tilda && TILDAN_DIRECTO.includes(rol);
+  // El propietario con el caballo en un establecimiento: sin "Editar" ni tildes.
+  const soloMira = rol === 'propietario' && !tilda;
+  const puedeEditar = tilda && !directo;
   const [editando, setEditando] = useState(false);
-  const puedeTildar = directo || editando;
+  const puedeTildar = directo || (puedeEditar && editando);
+  const tildable = (t: TareaDelDia) => puedeTildar && tareasPropias.includes(t.key);
 
   const onTildar = (t: TareaDelDia) => {
-    if (!puedeTildar || !rutina) return;
+    if (!tildable(t) || !rutina) return;
     const hecha = !t.hecha;
     if (hecha && rutina.hechas + 1 === rutina.total) haptic.success(); else haptic.selection();
     tildar.mutate(
@@ -149,17 +178,20 @@ export default function RutinaScreen() {
       {cargandoRutina || !rutina ? (
         <View style={{ paddingHorizontal: ui.inset, marginTop: 20 }}><Skeleton height={220} borderRadius={ui.groupRadius} /></View>
       ) : (
-        CATEGORIAS.map((cat, i) => {
-          const tareas = rutina.tareas.filter((t) => t.categoria === cat.key);
-          if (!tareas.length) return null;
-          const ultimo = i === CATEGORIAS.length - 1;
+        CATEGORIAS
+          .map((cat) => ({ cat, tareas: rutina.tareas.filter((t) => t.categoria === cat.key) }))
+          .filter((g) => g.tareas.length > 0)
+          .map(({ cat, tareas }, i, grupos) => {
+          const ultimo = i === grupos.length - 1;
           return (
             <Section
               key={cat.key}
               header={cat.label}
               separatorIndent={SANGRIA_TAREA}
               footer={ultimo
-                ? (directo ? 'Tocá para tildar. Cada tilde se guarda sola, con quién la hizo y la hora.' : 'Cada tilde se guarda sola, con quién la hizo y la hora.')
+                ? (directo ? 'Tocá para tildar. Cada tilde se guarda sola, con quién la hizo y la hora.'
+                  : soloMira ? 'La rutina la tilda la caballeriza. Acá ves lo que se va haciendo.'
+                    : 'Cada tilde se guarda sola, con quién la hizo y la hora.')
                 : undefined}
             >
               {tareas.map((t) => (
@@ -169,7 +201,7 @@ export default function RutinaScreen() {
                   hecha={t.hecha}
                   detalle={t.hecha ? [t.autor, t.hora].filter(Boolean).join(' · ') || undefined : undefined}
                   onPress={() => onTildar(t)}
-                  bloqueada={!puedeTildar}
+                  bloqueada={!tildable(t)}
                 />
               ))}
             </Section>

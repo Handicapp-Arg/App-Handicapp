@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check, ShieldCheck } from 'lucide-react-native';
 import { useContracts, useSignContract } from '../../../hooks/use-contracts';
 import { useAuth } from '../../../lib/auth';
+import { SoloParaRol } from '../../../components/SoloParaRol';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { Skeleton } from '../../../components/Skeleton';
 import { haptic } from '../../../lib/haptics';
@@ -14,7 +15,7 @@ import { useTheme } from '../../../lib/theme';
 import { useToast } from '../../../components/Toast';
 import { Card, Button, ios, ui } from '../../../components/ui';
 
-export default function FirmarContratoScreen() {
+function FirmarContratoScreenPantalla() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const router = useRouter();
@@ -175,3 +176,8 @@ const st = StyleSheet.create({
   padLinea: { height: StyleSheet.hairlineWidth, marginHorizontal: 24 },
   padNombre: { height: 44, marginHorizontal: 12, paddingHorizontal: 12 },
 });
+
+/** Contratos: solo propietario, establecimiento y admin (lib/menu-rol). */
+export default function FirmarContratoScreen() {
+  return <SoloParaRol seccion="contratos"><FirmarContratoScreenPantalla /></SoloParaRol>;
+}

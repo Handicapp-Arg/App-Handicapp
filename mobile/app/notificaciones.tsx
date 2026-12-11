@@ -1,12 +1,12 @@
-import { useCallback, useMemo, memo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, memo, startTransition } from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import {
   FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Home, Trophy,
   Award, Lock, Bell, Stethoscope, UserPlus, CalendarDays, Camera, ListChecks,
   Users, ArrowUp, Check, Activity, Trash2, Sprout, type LucideIcon, Inbox } from 'lucide-react-native';
 import { Skeleton } from '../components/Skeleton';
-import { useNotifications, type NotificationItem } from '../lib/notifications';
+import { useNotifications, limpiarTitulo, type Aviso, type NotificationItem } from '../lib/notifications';
 import { hora, rotuloDia } from '../lib/fechas';
 import { haptic } from '../lib/haptics';
 import { Routes, nav } from '../lib/routes';
@@ -26,6 +26,14 @@ import { useAuth } from '../lib/auth';
 const TILE = 36;
 /** Sangría del separador: hasta el texto (16 + tile + 12). */
 const SANGRIA = 16 + TILE + 12;
+/**
+ * Filas que se dibujan antes de que la pantalla entre (algo más de una
+ * pantalla). El resto se monta al terminar la transición: cada fila lleva su
+ * deslizable y su ícono, y montar las 50 de una frenaba el toque de la campana.
+ */
+const PRIMERAS = 12;
+/** Dos toques seguidos sobre una fila abren una sola pantalla. */
+const ANTIRREBOTE_MS = 700;
 
 /**
  * Tipo de aviso → ícono y color de categoría (los del sistema, como los tiles
@@ -93,24 +101,6 @@ function accionesDe(n: NotificationItem): Array<{ accion: Accion; label: string;
 }
 
 /**
- * Un aviso por caballo y por tema (SPEC, decisión 4). El backend todavía
- * puede mandar el mismo recordatorio un día tras otro: en la UI se agrupan por
- * caballo + tipo + registro y se muestra solo el más nuevo. Los avisos viejos
- * sin caballo se agrupan por tipo + título + registro (el título ya trae el
- * nombre del caballo: "Recordatorio de salud — Malbec").
- */
-type Aviso = { item: NotificationItem; ids: string[]; sinLeer: boolean };
-
-/**
- * Título sin los emojis que el backend ponía adelante ("✅ Solicitud
- * aceptada"): los avisos viejos los siguen trayendo.
- */
-const EMOJIS_AL_INICIO = /^(?:[☀-➿⭐⏰️‍]|[\uD83C-\uD83E][\uDC00-\uDFFF])+\s*/;
-function limpiarTitulo(titulo: string): string {
-  return titulo.replace(EMOJIS_AL_INICIO, '');
-}
-
-/**
  * Texto del aviso sin repetir el caballo (que ya es el título: "Malbec:
  * turno mañana…") y sin el punto doble que deja el "a. m." del backend.
  */
@@ -119,25 +109,6 @@ function limpiarTexto(texto: string, caballo?: string | null): string {
   if (caballo && t.toLowerCase().startsWith(`${caballo.toLowerCase()}:`)) t = t.slice(caballo.length + 1).trim();
   t = t.replace(/\.{2,}$/, '.');
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
-}
-
-function agrupar(lista: NotificationItem[]): Aviso[] {
-  const ordenados = [...lista].sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
-  const porClave = new Map<string, Aviso>();
-  const salida: Aviso[] = [];
-  for (const n of ordenados) {
-    const clave = `${n.horse_id ?? limpiarTitulo(n.title)}|${n.type}|${n.ref_id ?? ''}|${n.event_id ?? ''}`;
-    const previo = porClave.get(clave);
-    if (previo) {
-      previo.ids.push(n.id);
-      if (!n.read) previo.sinLeer = true;
-      continue;
-    }
-    const aviso: Aviso = { item: n, ids: [n.id], sinLeer: !n.read };
-    porClave.set(clave, aviso);
-    salida.push(aviso);
-  }
-  return salida;
 }
 
 /** "Ahora", "Hace 5 min", "8:00" si es de hoy; "Ayer", "Lunes" o "1 sep" si no. */
@@ -238,7 +209,14 @@ const FilaAviso = memo(function FilaAviso({
       </Pressable>
     </SwipeableRow>
   );
-});
+}, (a, b) => (
+  // `agrupar` arma objetos nuevos en cada cambio de la lista: la fila solo se
+  // vuelve a dibujar si cambió SU aviso (no las 50 al marcar una leída).
+  a.aviso.item === b.aviso.item && a.aviso.sinLeer === b.aviso.sinLeer
+  && a.aviso.ids.length === b.aviso.ids.length && a.c === b.c
+  && a.onPress === b.onPress && a.onMarkRead === b.onMarkRead
+  && a.onRemove === b.onRemove && a.onAccion === b.onAccion
+));
 
 /* ─── Pantalla ─── */
 export default function NotificacionesScreen() {
@@ -246,54 +224,82 @@ export default function NotificacionesScreen() {
   const { user } = useAuth();
   const pie = usePieConBarra();
   const toast = useToast();
-  const { notifications, loading, isError, refresh, markAllRead, markOneRead, removeOne } = useNotifications();
+  const { avisos, loading, isError, refresh, refreshIfStale, markAllRead, markRead, removeMany } = useNotifications();
   const { c } = useTheme();
+  const navigation = useNavigation();
   const aceptarInvitacion = useAcceptInvitation();
 
   // El badge del ícono NO se limpia al abrir la pantalla: sigue al total sin
   // leer (efecto en `lib/notifications`) y baja solo cuando algo se marca leído.
 
-  const avisos = useMemo(() => agrupar(notifications), [notifications]);
+  // Al abrir (y al volver de un aviso) se muestra lo que ya hay y se pide la
+  // lista en segundo plano: nunca se espera a la red para dibujar.
+  useFocusEffect(useCallback(() => { refreshIfStale(); }, [refreshIfStale]));
+
+  // Primero lo que entra en pantalla; el resto al terminar de entrar.
+  const [completo, setCompleto] = useState(false);
+  useEffect(() => {
+    const mostrarTodo = () => startTransition(() => setCompleto(true));
+    const sub = (navigation as unknown as {
+      addListener: (evento: string, cb: (e: { data?: { closing?: boolean } }) => void) => () => void;
+    }).addListener('transitionEnd', (e) => { if (!e.data?.closing) mostrarTodo(); });
+    // Por si la pantalla se abrió sin transición (link directo, push).
+    const t = setTimeout(mostrarTodo, 500);
+    return () => { sub(); clearTimeout(t); };
+  }, [navigation]);
+
   const nuevos = useMemo(() => avisos.filter((a) => a.sinLeer), [avisos]);
   const anteriores = useMemo(() => avisos.filter((a) => !a.sinLeer), [avisos]);
+  const nuevosVisibles = completo ? nuevos : nuevos.slice(0, PRIMERAS);
+  const anterioresVisibles = completo ? anteriores : anteriores.slice(0, Math.max(0, PRIMERAS - nuevos.length));
 
-  /** Marca leído el aviso visible y sus repeticiones escondidas. */
-  const marcarAviso = useCallback((a: Aviso) => {
-    const pendientes = notifications.filter((n) => a.ids.includes(n.id) && !n.read);
-    for (const n of pendientes) void markOneRead(n.id);
-  }, [notifications, markOneRead]);
+  /** Marca leído el aviso visible y sus repeticiones escondidas, en un solo pedido. */
+  const marcarAviso = useCallback((a: Aviso) => { void markRead(a.ids); }, [markRead]);
+
+  // Un toque doble (o tocar de nuevo porque la pantalla tarda en entrar)
+  // apilaba dos veces el destino, y "atrás" mostraba lo mismo.
+  const ultimoIr = useRef(0);
+  const ir = useCallback((path: string) => {
+    const ahora = Date.now();
+    if (ahora - ultimoIr.current < ANTIRREBOTE_MS) return;
+    ultimoIr.current = ahora;
+    nav.push(router, path);
+  }, [router]);
 
   const handlePress = useCallback((a: Aviso) => {
     const n = a.item;
     if (a.sinLeer) marcarAviso(a);
-    // Remates y solicitudes de pensión no están en la v1: esos avisos viejos
-    // no llevan a ninguna parte (se quedan marcados como leídos).
-    if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid', 'boarding_request'].includes(n.type)) {
+    // Remates no está en la v1: esos avisos viejos no llevan a ninguna parte
+    // (se quedan marcados como leídos).
+    if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid'].includes(n.type)) {
       return;
     } else if (n.type === 'reproduccion' && n.horse_id) {
       // Servicio, control, parto o recordatorio del ciclo: la ficha reproductiva de la yegua.
-      nav.push(router, Routes.reproduccionCaballo(n.horse_id));
+      ir(Routes.reproduccionCaballo(n.horse_id));
     } else if (n.type === 'appointment_reminder' && n.ref_id) {
-      nav.push(router, Routes.agendaEditar(n.ref_id));
+      ir(Routes.agendaEditar(n.ref_id));
     } else if (['join_request', 'join_approved', 'join_rejected', 'invitation_accepted'].includes(n.type)) {
-      nav.push(router, Routes.organizacion);
+      ir(Routes.organizacion);
     } else if (n.type === 'invitation_received' && n.ref_id) {
-      nav.push(router, Routes.invitacion(n.ref_id));
+      ir(Routes.invitacion(n.ref_id));
     } else if (n.type === 'contract_signed' || n.type === 'contract_rejected') {
-      nav.push(router, n.ref_id ? Routes.contrato(n.ref_id) : Routes.contratos);
+      ir(n.ref_id ? Routes.contrato(n.ref_id) : Routes.contratos);
     } else if ((n.type === 'bill_created' || n.type === 'bill_disputed') && n.ref_id) {
-      nav.push(router, Routes.factura(n.ref_id));
+      ir(Routes.factura(n.ref_id));
     } else if (n.horse_id) {
-      nav.push(router, Routes.caballo(n.horse_id));
+      // Incluye las solicitudes de pensión (`boarding_request`): la pantalla de
+      // solicitudes no está en la v1, pero el aviso habla de un caballo y antes
+      // tocarlo no hacía nada.
+      ir(Routes.caballo(n.horse_id));
     } else if (n.event_id) {
-      nav.push(router, Routes.tabsEventos);
+      ir(Routes.tabsEventos);
     }
-  }, [marcarAviso, router]);
+  }, [marcarAviso, ir]);
 
   const borrarAviso = useCallback((a: Aviso) => {
     haptic.medium();
-    for (const id of a.ids) void removeOne(id);
-  }, [removeOne]);
+    void removeMany(a.ids);
+  }, [removeMany]);
 
   /**
    * Resolver el aviso desde la fila. Lo que navega (libreta, turno) se marca
@@ -305,12 +311,12 @@ export default function NotificacionesScreen() {
     const n = a.item;
     if (n.type === 'health_reminder' && n.horse_id) {
       marcarAviso(a);
-      nav.push(router, accion === 'libreta' ? Routes.caballoSanidad(n.horse_id) : Routes.agendaNuevoPara(n.horse_id));
+      ir(accion === 'libreta' ? Routes.caballoSanidad(n.horse_id) : Routes.agendaNuevoPara(n.horse_id));
       return;
     }
     if (accion === 'verSolicitud') {
       marcarAviso(a);
-      nav.push(router, Routes.organizacion);
+      ir(Routes.organizacion);
       return;
     }
     if (!n.ref_id) return;
@@ -328,9 +334,17 @@ export default function NotificacionesScreen() {
       haptic.error();
       toast.error('No se pudo resolver el aviso. Probá de nuevo.');
     }
-  }, [marcarAviso, router, toast, aceptarInvitacion]);
+  }, [marcarAviso, ir, toast, aceptarInvitacion]);
 
   const marcarTodos = useCallback(() => { haptic.success(); void markAllRead(); }, [markAllRead]);
+
+  // El indicador de "tirar para actualizar" solo cuando lo pidió el usuario:
+  // los refrescos en segundo plano no mueven la lista.
+  const [tirando, setTirando] = useState(false);
+  const alTirar = useCallback(() => {
+    setTirando(true);
+    void refresh().finally(() => setTirando(false));
+  }, [refresh]);
 
   const subtitulo = nuevos.length > 0
     ? (nuevos.length === 1 ? '1 sin leer' : `${nuevos.length} sin leer`)
@@ -354,11 +368,11 @@ export default function NotificacionesScreen() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: pie, flexGrow: 1 }}
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={loading && notifications.length > 0} onRefresh={refresh} tintColor={c.brand} colors={[c.brand]} />}
+      refreshControl={<RefreshControl refreshing={tirando} onRefresh={alTirar} tintColor={c.brand} colors={[c.brand]} />}
     >
       <ScreenHeader title="Avisos" large subtitle={subtitulo} />
 
-      {loading && notifications.length === 0 ? (
+      {loading && avisos.length === 0 ? (
         <Section>
           {[0, 1, 2, 3].map((i) => (
             <View key={i} style={st.fila}>
@@ -370,9 +384,9 @@ export default function NotificacionesScreen() {
             </View>
           ))}
         </Section>
-      ) : isError && notifications.length === 0 ? (
+      ) : isError && avisos.length === 0 ? (
         <ErrorState onRetry={() => refresh()} />
-      ) : notifications.length === 0 ? (
+      ) : avisos.length === 0 ? (
         <EmptyState
           icon={Inbox}
           title="Estás al día"
@@ -393,12 +407,12 @@ export default function NotificacionesScreen() {
               )}
               footer={anteriores.length === 0 ? PIE : undefined}
             >
-              {filas(nuevos)}
+              {filas(nuevosVisibles)}
             </Section>
           ) : null}
-          {anteriores.length > 0 ? (
+          {anterioresVisibles.length > 0 ? (
             <Section header="Anteriores" separatorIndent={SANGRIA} footer={PIE}>
-              {filas(anteriores)}
+              {filas(anterioresVisibles)}
             </Section>
           ) : null}
         </>

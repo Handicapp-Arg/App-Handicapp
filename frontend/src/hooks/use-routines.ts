@@ -2,10 +2,12 @@ import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { ZONA_HORARIA, hoyISO } from '../../../packages/shared/src/sanidad';
+import { rolTildaRutina } from '../../../packages/shared/src/permisos';
 import {
   TAREAS_RUTINA,
   TAREA_INFO,
   CATEGORIAS_RUTINA,
+  tareasQueTilda,
   type CategoriaRutina,
   type RegistroTildes,
   type SupervisionRutina,
@@ -20,7 +22,6 @@ export interface DailyRoutine {
   date: string;
   morning_feed: boolean;
   afternoon_feed: boolean;
-  evening_feed: boolean;
   water_ok: boolean;
   paddock: boolean;
   trained: boolean;
@@ -110,7 +111,7 @@ export function useRoutineSupervision(date?: string, enabled = true) {
 /* ═══════════════════════════════════════════════════════════════
    useRoutine — TODA la lógica de datos de la rutina de un caballo.
    Las pantallas (ficha, peón, jinete, encargado) solo consumen esto:
-   las 9 tareas del catálogo compartido (packages/shared/src/rutina.ts)
+   las tareas del catálogo compartido (packages/shared/src/rutina.ts)
    con su estado, autor y hora (desde `task_log`), avance, historial y
    `tildar(key)`, que pega al PUT por tarea.
    ═══════════════════════════════════════════════════════════════ */
@@ -131,8 +132,20 @@ export interface TareaDelDia {
 const horaAR = (iso: string) =>
   new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: ZONA_HORARIA });
 
-/** Roles que tildan la rutina (el backend valida que esté asignado al caballo). El veterinario no. */
-export const ROLES_RUTINA = ['peon', 'jinete', 'encargado', 'establecimiento', 'propietario', 'admin'];
+/**
+ * Quién tilda qué, cuando el caballo todavía no trajo `puede_tildar_rutina` /
+ * `tareas_rutina` (los resuelve el backend por caballo): el veterinario nunca,
+ * el jinete solo Entrenamiento. El propietario con el caballo en un
+ * establecimiento ajeno solo lo sabe el servidor.
+ */
+export function permisoRutina(
+  role: string | undefined,
+  horse?: { puede_tildar_rutina?: boolean; tareas_rutina?: string[] } | null,
+): { puedeTildar: boolean; tareas: readonly string[] } {
+  const puedeTildar = horse?.puede_tildar_rutina ?? rolTildaRutina(role ?? '', false);
+  const tareas = horse?.tareas_rutina ?? tareasQueTilda(role ?? '');
+  return { puedeTildar: puedeTildar && tareas.length > 0, tareas: puedeTildar ? tareas : [] };
+}
 
 export function useRoutine(horseId: string, { dias = 7 }: { dias?: number } = {}) {
   const query = useRoutines(horseId, dias);

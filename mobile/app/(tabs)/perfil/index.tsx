@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import {
   User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, Shield, FileText,
   ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BadgeCheck, Sprout,
-  ChevronRight, IdCard, type LucideIcon,
+  ChevronRight, IdCard, Wallet, type LucideIcon,
 } from 'lucide-react-native';
 import { formatearCuit } from '../../../../packages/shared/src/cuit';
 import { useAuth } from '../../../lib/auth';
@@ -73,6 +73,7 @@ const DIA_A_DIA: Fila[] = [
 /** Gestión (propietario/establecimiento) o Trabajo (veterinario). */
 const GESTION: Fila[] = [
   { seccion: 'facturacion', label: 'Facturación', Icon: Receipt, color: (c) => c.sys.green, path: Routes.tabsFacturacion },
+  { seccion: 'cuentaCorriente', label: 'Cuenta corriente', Icon: Wallet, color: (c) => c.sys.gray, path: Routes.cuentaCorriente() },
   { seccion: 'contratos', label: 'Contratos', Icon: FilePen, color: (c) => c.sys.orange, path: Routes.contratos },
   { seccion: 'reportes', label: 'Reportes', Icon: ChartColumn, color: (c) => c.sys.purple, path: Routes.reportes },
   { seccion: 'unirme', label: 'Unirme a una caballeriza', Icon: KeyRound, color: (c) => c.sys.orange, path: Routes.unirme },
@@ -149,7 +150,8 @@ export default function PerfilScreen() {
         left={<Tile Icon={f.Icon} color={f.color(c)} />}
         right={f.seccion === 'avisos' && unread > 0 ? <CountBadge count={unread} /> : undefined}
         chevron
-        onPress={() => ir(f.path)}
+        // Avisos no se apila sobre sí misma (también se abre desde la campana).
+        onPress={() => (f.seccion === 'avisos' ? nav.abrir(router, f.path) : ir(f.path))}
       />
     );
   };

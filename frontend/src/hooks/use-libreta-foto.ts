@@ -88,6 +88,7 @@ export function useConfirmarLibretaFoto(horseId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['medical', horseId] });
+      qc.invalidateQueries({ queryKey: ['medical-permisos', horseId] });
       qc.invalidateQueries({ queryKey: ['horses'] });
       qc.invalidateQueries({ queryKey: ['horses', horseId, 'documents'] });
     },

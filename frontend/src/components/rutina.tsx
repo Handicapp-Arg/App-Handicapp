@@ -47,8 +47,18 @@ function FilaTarea({ tarea, puede, onTildar }: { tarea: TareaDelDia; puede: bool
   );
 }
 
-export function RutinaDeHoy({ horseId, puedeTildar, conHistorial = true }: { horseId: string; puedeTildar: boolean; conHistorial?: boolean }) {
+export function RutinaDeHoy({ horseId, puedeTildar, tareasPermitidas, motivoSoloLectura, conHistorial = true }: {
+  horseId: string;
+  puedeTildar: boolean;
+  /** Tareas que este usuario puede tildar (el jinete, solo Entrenamiento). Sin lista = todas. */
+  tareasPermitidas?: readonly string[];
+  /** Por qué no puede tildar (p. ej. el caballo está en un establecimiento). */
+  motivoSoloLectura?: string;
+  conHistorial?: boolean;
+}) {
   const r = useRoutine(horseId);
+  const puede = (key: string) => puedeTildar && (!tareasPermitidas || tareasPermitidas.includes(key));
+  const algunas = puedeTildar && !!tareasPermitidas && r.tareas.some((t) => !tareasPermitidas.includes(t.key));
 
   if (r.isLoading) {
     return <div className="h-40 animate-pulse rounded-[26px] bg-surface" aria-busy="true" />;
@@ -98,14 +108,18 @@ export function RutinaDeHoy({ horseId, puedeTildar, conHistorial = true }: { hor
             <h3 className="mb-2 pl-5 text-[17px] font-semibold text-label">{g.label}</h3>
             <ul className="overflow-hidden rounded-[26px] bg-surface">
               {tareas.map((t) => (
-                <FilaTarea key={t.key} tarea={t} puede={puedeTildar} onTildar={() => r.tildar(t.key)} />
+                <FilaTarea key={t.key} tarea={t} puede={puede(t.key)} onTildar={() => r.tildar(t.key)} />
               ))}
             </ul>
           </section>
         );
       })}
       <p className="-mt-3 px-5 text-[13px] leading-[18px] text-label-2">
-        {puedeTildar ? 'Tocá para tildar. Cada tilde se guarda sola, con tu nombre y la hora.' : 'Cada tilde muestra quién la hizo y a qué hora.'}
+        {!puedeTildar
+          ? (motivoSoloLectura ?? 'Cada tilde muestra quién la hizo y a qué hora.')
+          : algunas
+            ? `Vos tildás ${r.tareas.filter((t) => puede(t.key)).map((t) => t.label.toLowerCase()).join(', ')}. El resto lo carga el equipo.`
+            : 'Tocá para tildar. Cada tilde se guarda sola, con tu nombre y la hora.'}
       </p>
 
       {conHistorial && r.historial.length > 0 && (

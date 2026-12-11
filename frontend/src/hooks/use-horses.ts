@@ -55,6 +55,9 @@ export function useCreateHorse() {
       activity_id?: string;
       sex?: string;
       color?: string;
+      internal_number?: string;
+      field_name?: string;
+      lot_name?: string;
     }) => {
       const { data } = await api.post('/horses', dto);
       return data as CreateHorseResult;
@@ -84,6 +87,11 @@ export function useUpdateHorse() {
       renspa?: string | null;
       breed_id?: string | null;
       activity_id?: string | null;
+      sex?: 'macho' | 'hembra' | 'castrado' | null;
+      color?: string | null;
+      internal_number?: string | null;
+      field_name?: string | null;
+      lot_name?: string | null;
     }) => {
       const { data } = await api.patch(`/horses/${id}`, dto);
       return data;
@@ -196,7 +204,9 @@ export function useAssignVet(horseId: string) {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['horses', horseId, 'vets'] });
+      // Con o sin veterinario cambia quién carga el historial médico.
+      queryClient.invalidateQueries({ queryKey: ['horses'] });
+      queryClient.invalidateQueries({ queryKey: ['medical-permisos', horseId] });
     },
   });
 }
@@ -208,7 +218,9 @@ export function useRemoveVet(horseId: string) {
       await api.delete(`/horses/${horseId}/vets/${vetUserId}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['horses', horseId, 'vets'] });
+      // Con o sin veterinario cambia quién carga el historial médico.
+      queryClient.invalidateQueries({ queryKey: ['horses'] });
+      queryClient.invalidateQueries({ queryKey: ['medical-permisos', horseId] });
     },
   });
 }

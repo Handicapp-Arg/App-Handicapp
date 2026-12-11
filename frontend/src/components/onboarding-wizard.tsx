@@ -80,7 +80,7 @@ const STEPS_BY_ROLE: Record<string, OnboardingStep[]> = {
     {
       illustration: ContractIllustration,
       eyebrow: 'Paso 4',
-      title: 'Firmá contratos y aprobá facturas',
+      title: 'Firmá contratos y seguí tus facturas',
       body: 'Firmás digitalmente desde el celular.',
     },
   ],

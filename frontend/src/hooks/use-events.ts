@@ -4,6 +4,49 @@ import type { Event } from '@/types';
 import { useToast } from '@/lib/toast-context';
 import { getErrorMessage } from '@/lib/errors';
 
+import { puedeModificarMedico, rolCargaGastos, rolCargaMedico } from '../../../packages/shared/src/permisos';
+
+/* ─── Quién carga y modifica qué (mismas reglas que el backend, dic-2026) ─── */
+
+type CaballoPermisos = { owner_id: string; tiene_veterinario?: boolean; puede_cargar_medico?: boolean };
+
+/** ¿Puede cargar eventos de salud (y registros médicos) en este caballo? */
+export function cargaMedico(role: string | undefined, horse?: Pick<CaballoPermisos, 'tiene_veterinario' | 'puede_cargar_medico'> | null): boolean {
+  return horse?.puede_cargar_medico ?? rolCargaMedico(role ?? '', horse?.tiene_veterinario ?? false);
+}
+
+/**
+ * Tipos de evento que el rol puede cargar: el jinete solo entrenamiento, el
+ * peón solo tarea; el gasto, solo quien ve finanzas; la salud, solo quien
+ * carga el historial médico (`medico`: si puede en el o los caballos elegidos).
+ */
+export function tiposQueCarga<T extends { value: string }>(opciones: readonly T[], role: string | undefined, medico: boolean): T[] {
+  if (role === 'jinete') return opciones.filter((t) => t.value === 'entrenamiento');
+  if (role === 'peon') return opciones.filter((t) => t.value === 'tarea');
+  return opciones.filter((t) =>
+    (t.value !== 'gasto' || rolCargaGastos(role ?? '')) && (t.value !== 'salud' || medico));
+}
+
+/**
+ * ¿Puede editar o borrar ESTE evento? Salud: la regla médica (admin, todo;
+ * veterinario y establecimiento, lo suyo; el dueño, solo sin veterinario
+ * asignado). Gasto: solo quien ve finanzas. Va encima del permiso base del rol.
+ */
+export function puedeModificarEvento(
+  user: { id: string; role: string } | null | undefined,
+  horse: CaballoPermisos | null | undefined,
+  ev: Pick<Event, 'type' | 'author_id'>,
+): boolean {
+  if (!user) return false;
+  if (ev.type === 'gasto') return rolCargaGastos(user.role);
+  if (ev.type === 'salud') {
+    if (user.role === 'admin') return true;
+    if (!horse) return false;
+    return puedeModificarMedico(user, horse, { autor_id: ev.author_id }, horse.tiene_veterinario ?? false);
+  }
+  return true;
+}
+
 interface EventFilters {
   type?: string;
   date_from?: string;
@@ -49,7 +92,13 @@ export function useCreateBulkEvent() {
       description: string;
       date: string;
       horse_ids: string[];
+      /** Monto POR CABALLO. */
       amount?: string;
+      currency?: 'ARS' | 'USD';
+      /** Solo se guarda si el tipo es gasto. */
+      expense_category?: string;
+      /** HH:MM. */
+      event_time?: string;
     }) => {
       const { data } = await api.post('/events/bulk', payload);
       return data as Event[];
@@ -73,6 +122,7 @@ export function useCreateEvent(horseId: string) {
       date: string;
       horse_id: string;
       amount?: string;
+      currency?: 'ARS' | 'USD';
       expense_category?: string;
       is_public?: boolean;
       event_time?: string;
@@ -86,6 +136,7 @@ export function useCreateEvent(horseId: string) {
       formData.append('date', payload.date);
       formData.append('horse_id', payload.horse_id);
       if (payload.amount) formData.append('amount', payload.amount);
+      if (payload.currency) formData.append('currency', payload.currency);
       if (payload.expense_category) formData.append('expense_category', payload.expense_category);
       if (payload.is_public !== undefined) formData.append('is_public', String(payload.is_public));
       if (payload.event_time) formData.append('event_time', payload.event_time);

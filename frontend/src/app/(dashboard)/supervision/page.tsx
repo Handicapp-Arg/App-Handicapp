@@ -103,10 +103,12 @@ export default function SupervisionPage() {
   const hoy = useHoy();
   const { isLoading, isError, refetch } = esEst ? hoy : dash;
 
-  const allowed = user?.role === 'encargado' || user?.role === 'establecimiento' || user?.role === 'admin';
+  // El superadmin no tiene caballeriza propia: acá no hay nada suyo para mostrar
+  // (antes entraba por URL y veía "Panel no disponible").
+  const allowed = user?.role === 'encargado' || user?.role === 'establecimiento';
 
   useEffect(() => {
-    if (user && !allowed) router.replace('/caballos');
+    if (user && !allowed) router.replace(user.role === 'admin' ? '/superadmin/panel' : '/caballos');
   }, [user, allowed, router]);
 
   if (!user || !allowed) return null;

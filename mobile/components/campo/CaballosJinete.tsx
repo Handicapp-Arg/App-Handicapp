@@ -1,31 +1,37 @@
-import { memo, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TextInput, Pressable } from 'react-native';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Check, ChevronRight, Search, X } from 'lucide-react-native';
+import { Check, ChevronRight, Search, TriangleAlert } from 'lucide-react-native';
 import { useHorses } from '../../hooks/use-horses';
 import { useCampoEntrenamientos, hoyCampo } from '../../hooks/use-campo-entrenamientos';
 import type { TrainingHistoryItem } from '../../hooks/use-training-metrics';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { usePieConBarra } from '../../lib/barra';
-import { photoScrim } from '../../styles/tokens';
-import { AppImage } from '../AppImage';
 import { PressableScale } from '../PressableScale';
 import { EmptyState } from '../EmptyState';
 import { HorseIcon } from '../icons/equine';
 import { ErrorState } from '../ErrorState';
 import { Skeleton } from '../Skeleton';
-import { HorseGlyph, LargeTitle, ios, ui } from '../ui';
-import { BarraCampo, CampanaAvisos } from './piezas';
-import { horaCorta, necesitaAtencion } from './campo-util';
-import { subtituloCaballo } from '../caballo/CabeceraFicha';
+import { LargeTitle, Row, Section, ios, ui } from '../ui';
+import { ActionSheet, type Accion } from '../ActionSheet';
+import { AccesoRapido, ACCESO_BOTON, ACCESO_BUSCADOR } from './AccesoRapido';
+import { BarraCampo, CampanaAvisos, FotoCaballo } from './piezas';
+import { coincideCaballo, etiquetaNumero, horaCorta, respuestaDe } from './campo-util';
 import type { Horse } from '../../../packages/shared/src';
 
-type Filtro = 'todos' | 'pendientes' | 'atencion';
-const ALTO_TARJETA = 256;
+const FOTO = 84;
+const ALTO_FILA = 112;
 
-/** Lista del jinete (render nativo-jinete-caballos). */
+/**
+ * Lista del jinete: lo que tiene que hacer hoy. Arriba, escanear el QR o buscar
+ * por nombre o número; abajo, los caballos que le falta trabajar y, después,
+ * los que ya trabajó. Tocar un caballo abre la carga del entrenamiento
+ * (`/nuevo-entrenamiento`). Nada de rutinas de limpieza ni de sanidad.
+ *
+ * Al pie, una sola fila "Mis entrenamientos": lleva al historial del caballo
+ * (con "Tu progreso"), sin sumar botones a cada fila.
+ */
 export function CaballosJinete() {
   const { c } = useTheme();
   const router = useRouter();
@@ -35,26 +41,37 @@ export function CaballosJinete() {
   const ids = useMemo(() => (horses ?? []).map((h) => h.id), [horses]);
   const ent = useCampoEntrenamientos(ids);
   const [q, setQ] = useState('');
-  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const [elegirHistorial, setElegirHistorial] = useState(false);
 
-  const ultimaDeHoy = (id: string): TrainingHistoryItem | undefined => ent.delDia(id, hoy)[0];
   const lista = horses ?? [];
-  const entrenadosHoy = lista.filter((h) => ultimaDeHoy(h.id)).length;
-  const sinEntrenar = lista.length - entrenadosHoy;
-  const atencion = lista.filter((h) => necesitaAtencion(h.health)).length;
+  const ultimaDeHoy = (id: string): TrainingHistoryItem | undefined => ent.delDia(id, hoy)[0];
+  const visibles = lista.filter((h) => coincideCaballo(h, q));
+  const pendientes = visibles.filter((h) => !ultimaDeHoy(h.id));
+  const hechos = visibles.filter((h) => !!ultimaDeHoy(h.id));
+  const faltan = lista.filter((h) => !ultimaDeHoy(h.id)).length;
 
-  const visibles = lista.filter((h) => {
-    if (q.trim() && !h.name.toLowerCase().includes(q.trim().toLowerCase())) return false;
-    if (filtro === 'pendientes') return !ultimaDeHoy(h.id);
-    if (filtro === 'atencion') return necesitaAtencion(h.health);
-    return true;
-  });
+  const cargar = useCallback((id: string) => {
+    haptic.light();
+    router.push(`/nuevo-entrenamiento?horse_id=${id}` as never);
+  }, [router]);
 
-  const filtros: { key: Filtro; label: string; n: number; punto?: string }[] = [
-    { key: 'todos', label: 'Todos', n: lista.length },
-    { key: 'pendientes', label: 'Sin entrenar hoy', n: sinEntrenar, punto: c.sys.gray },
-    { key: 'atencion', label: 'Necesitan atención', n: atencion, punto: c.sys.red },
-  ];
+  // El historial es por caballo: con uno solo se entra directo; con varios, se elige.
+  const verHistorial = useCallback((id: string) => {
+    router.push(`/(tabs)/caballos/${id}/historial` as never);
+  }, [router]);
+  const misEntrenamientos = () => {
+    if (lista.length === 1) verHistorial(lista[0].id);
+    else setElegirHistorial(true);
+  };
+  const caballosHistorial: Accion[] = useMemo(() => (horses ?? []).map((h) => ({
+    label: [h.name, etiquetaNumero(h)].filter(Boolean).join(' · '),
+    onPress: () => verHistorial(h.id),
+  })), [horses, verHistorial]);
+  const cerrarHistorial = useCallback(() => setElegirHistorial(false), []);
+
+  const subtitulo = !lista.length ? undefined
+    : faltan === 0 ? 'Ya trabajaste todos'
+      : `${faltan === 1 ? 'Falta' : 'Faltan'} ${faltan} de ${lista.length}`;
 
   return (
     <ScrollView
@@ -67,14 +84,13 @@ export function CaballosJinete() {
       refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); ent.refetch(); }} tintColor={c.brand} />}
     >
       <BarraCampo><CampanaAvisos /></BarraCampo>
-      <LargeTitle
-        title="Caballos"
-        subtitle={lista.length ? `${lista.length} ${lista.length === 1 ? 'asignado' : 'asignados'} · ${entrenadosHoy} de ${lista.length} entrenados hoy` : undefined}
-      />
+      <LargeTitle title="Hoy" subtitle={subtitulo} />
 
       {isLoading ? (
-        <View style={{ paddingHorizontal: ui.inset, gap: 12, marginTop: 16 }}>
-          {[1, 2].map((i) => <Skeleton key={i} height={ALTO_TARJETA} borderRadius={28} />)}
+        <View style={{ paddingHorizontal: ui.inset, gap: 10, marginTop: 14 }}>
+          <Skeleton height={ACCESO_BOTON} borderRadius={22} />
+          <Skeleton height={ACCESO_BUSCADOR} borderRadius={22} />
+          {[1, 2, 3].map((i) => <Skeleton key={i} height={ALTO_FILA} borderRadius={ui.groupRadius} />)}
         </View>
       ) : isError && !lista.length ? (
         <ErrorState onRetry={refetch} />
@@ -82,135 +98,92 @@ export function CaballosJinete() {
         <EmptyState icon={HorseIcon} title="Sin caballos asignados" message="Cuando el encargado te asigne uno, aparece acá." />
       ) : (
         <>
-          <View style={[st.buscador, { backgroundColor: c.surfaceAlt }]}>
-            <Search size={18} color={c.textMuted} strokeWidth={2.2} />
-            <TextInput
-              value={q}
-              onChangeText={setQ}
-              placeholder="Buscar"
-              placeholderTextColor={c.textFaint}
-              style={[ios.body, { flex: 1, color: c.text, paddingVertical: 0 }]}
-              returnKeyType="search"
-              accessibilityLabel="Buscar caballo"
-            />
-            {q ? (
-              <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Borrar búsqueda">
-                <X size={18} color={c.textMuted} strokeWidth={2.2} />
-              </Pressable>
-            ) : null}
-          </View>
+          <AccesoRapido valor={q} onChange={setQ} style={{ marginTop: 14 }} />
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.filtros}>
-            {filtros.map((f) => {
-              const sel = filtro === f.key;
-              return (
-                <Pressable
-                  key={f.key}
-                  onPress={() => { haptic.selection(); setFiltro(f.key); }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: sel }}
-                  accessibilityLabel={`${f.label}, ${f.n}`}
-                  style={[st.filtro, { backgroundColor: sel ? c.brand : c.surface }]}
-                >
-                  {f.punto && !sel ? <View style={[st.punto, { backgroundColor: f.punto }]} /> : null}
-                  <Text style={[ios.subhead, { fontWeight: '600', color: sel ? c.onBrand : c.text }]}>{f.label}</Text>
-                  <Text style={[ios.subhead, { fontWeight: '600', color: sel ? c.onBrand : c.textMuted, opacity: sel ? 0.85 : 1 }]}>{f.n}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          {pendientes.length ? (
+            <>
+              <Text style={[ios.headline, st.grupo, { color: c.text }]} accessibilityRole="header">Para trabajar</Text>
+              <View style={st.lista}>
+                {pendientes.map((h) => <FilaJinete key={h.id} horse={h} onCargar={cargar} />)}
+              </View>
+            </>
+          ) : null}
 
-          <View style={{ paddingHorizontal: ui.inset, gap: 12 }}>
-            {visibles.map((h) => (
-              <TarjetaJinete
-                key={h.id}
-                horse={h}
-                monta={ultimaDeHoy(h.id)}
-                onAbrir={() => { haptic.light(); router.push(`/(tabs)/caballos/${h.id}/historial` as never); }}
-                onRegistrar={() => { haptic.light(); router.push(`/nuevo-entrenamiento?horse_id=${h.id}` as never); }}
-              />
-            ))}
-            {!visibles.length ? (
-              q.trim()
-                ? <EmptyState compact icon={Search} title="Sin resultados" message="Ningún caballo con ese nombre." />
-                : filtro === 'pendientes'
-                  ? <EmptyState compact icon={Check} title="Ya entrenaste a todos" message="No queda ningún caballo sin entrenar hoy." />
-                  : <EmptyState compact icon={Check} title="Todos están bien" message="Ningún caballo necesita atención." />
-            ) : null}
-          </View>
-          <Text style={[ios.footnote, { color: c.textMuted, paddingHorizontal: 20, marginTop: 12 }]}>Ves los caballos que te asignaron.</Text>
+          {hechos.length ? (
+            <>
+              <Text style={[ios.headline, st.grupo, { color: c.textMuted }]} accessibilityRole="header">Ya trabajados</Text>
+              <View style={st.lista}>
+                {hechos.map((h) => <FilaJinete key={h.id} horse={h} monta={ultimaDeHoy(h.id)} onCargar={cargar} />)}
+              </View>
+            </>
+          ) : null}
+
+          {!visibles.length ? (
+            <EmptyState compact icon={Search} title="Sin resultados" message="Probá con otro nombre o número." />
+          ) : null}
+
+          {/* Acceso discreto al historial y a "Tu progreso". */}
+          {!q.trim() ? (
+            <Section style={{ marginTop: 28 }}>
+              <Row title="Mis entrenamientos" chevron onPress={misEntrenamientos} accessibilityLabel="Mis entrenamientos: historial y progreso" />
+            </Section>
+          ) : null}
         </>
       )}
+
+      <ActionSheet
+        visible={elegirHistorial}
+        onClose={cerrarHistorial}
+        title="Mis entrenamientos"
+        acciones={caballosHistorial}
+      />
     </ScrollView>
   );
 }
 
-/** Tarjeta de foto a sangre con el entrenamiento de hoy (el jinete no ve salud). */
-const TarjetaJinete = memo(function TarjetaJinete({ horse, monta, onAbrir, onRegistrar }: {
-  horse: Horse; monta?: TrainingHistoryItem; onAbrir: () => void; onRegistrar: () => void;
+/** Fila alta de un caballo: foto, nombre, número y cómo viene hoy. Toda la fila carga el entrenamiento. */
+const FilaJinete = memo(function FilaJinete({ horse, monta, onCargar }: {
+  horse: Horse; monta?: TrainingHistoryItem; onCargar: (id: string) => void;
 }) {
   const { c } = useTheme();
-  const sub = subtituloCaballo(horse);
+  const numero = etiquetaNumero(horse);
+  // "Algo raro" no se lee como un trabajo más: va con aviso, no con el tilde verde.
+  const raro = respuestaDe(monta?.description) === 'Algo raro';
   const textoMonta = monta
-    ? ['Hoy' + (monta.event_time ? ` ${horaCorta(monta.event_time)}` : ''), monta.discipline, monta.duration_min != null ? `${monta.duration_min} min` : null]
-      .filter(Boolean).join(' · ')
-    : 'Entrenamiento pendiente';
+    ? [monta.discipline, monta.duration_min != null ? `${monta.duration_min} min` : null, respuestaDe(monta.description), monta.event_time ? horaCorta(monta.event_time) : null]
+      .filter(Boolean).join(' · ') || 'Hecho'
+    : 'Cargar trabajo';
   return (
     <PressableScale
       scaleTo={0.98}
-      onPress={onAbrir}
+      onPress={() => onCargar(horse.id)}
       accessibilityRole="button"
-      accessibilityLabel={`${horse.name}. ${textoMonta}`}
-      style={[st.tarjeta, { backgroundColor: c.surfaceAlt }]}
+      accessibilityLabel={`${horse.name}${numero ? `, ${numero}` : ''}. ${monta ? `Ya trabajado: ${textoMonta}. Cargar otro trabajo` : 'Cargar trabajo'}`}
+      style={[st.fila, { backgroundColor: c.surface }]}
     >
-      {horse.image_url
-        ? <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} />
-        : <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}><HorseGlyph size={72} color={c.textFaint} /></View>}
-      <LinearGradient colors={[...photoScrim]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0.35 }} end={{ x: 0, y: 1 }} />
-      <View style={st.pieTarjeta}>
-        <Text style={st.nombre} numberOfLines={1}>{horse.name}</Text>
-        {sub ? <Text style={st.sub} numberOfLines={1}>{sub}</Text> : null}
-        <View style={st.filaPie}>
-          {monta ? (
-            <View style={st.pildora} accessibilityLabel={textoMonta}>
-              <View style={[st.tildeChica, { backgroundColor: c.sys.green }]}><Check size={12} color="#fff" strokeWidth={3.4} /></View>
-              <Text style={st.pildoraTexto} numberOfLines={1}>{textoMonta}</Text>
-            </View>
-          ) : (
-            <Pressable
-              onPress={onRegistrar}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`Registrar entrenamiento de ${horse.name}`}
-              style={({ pressed }) => [st.pildora, pressed && { opacity: 0.7 }]}
-            >
-              <View style={st.aro} />
-              <Text style={st.pildoraTexto} numberOfLines={1}>Entrenamiento pendiente</Text>
-            </Pressable>
-          )}
-          <View style={st.flecha}><ChevronRight size={18} color="#fff" strokeWidth={2.6} /></View>
+      <FotoCaballo uri={horse.image_url} nombre={horse.name} size={FOTO} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[ios.title2, { color: c.text }]} numberOfLines={1}>{horse.name}</Text>
+        {numero ? <Text style={[ios.headline, { color: c.textMuted }]} numberOfLines={1}>{numero}</Text> : null}
+        <View style={st.estado}>
+          {raro ? <TriangleAlert size={18} color={c.warning} strokeWidth={2.6} />
+            : monta ? <Check size={18} color={c.success} strokeWidth={3.2} /> : null}
+          <Text style={[ios.callout, { color: raro ? c.warning : monta ? c.success : c.textMuted, fontWeight: '600', flexShrink: 1 }]} numberOfLines={1}>
+            {textoMonta}
+          </Text>
         </View>
       </View>
+      <ChevronRight size={24} color={c.chevron} strokeWidth={2.6} />
     </PressableScale>
   );
 });
 
 const st = StyleSheet.create({
-  buscador: { marginHorizontal: ui.inset, marginTop: 12, height: 40, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
-  filtros: { paddingHorizontal: ui.inset, gap: 8, paddingVertical: 14 },
-  filtro: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 999 },
-  punto: { width: 8, height: 8, borderRadius: 4 },
-  tarjeta: { height: ALTO_TARJETA, borderRadius: 28, overflow: 'hidden' },
-  pieTarjeta: { position: 'absolute', left: 18, right: 14, bottom: 14 },
-  nombre: { color: '#fff', fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.44 },
-  sub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, lineHeight: 18, fontWeight: '500' },
-  filaPie: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 10 },
-  pildora: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: 999, flexShrink: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.45)',
+  grupo: { paddingHorizontal: 20, marginTop: 24, marginBottom: 10 },
+  lista: { paddingHorizontal: ui.inset, gap: 12 },
+  fila: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: ALTO_FILA,
+    paddingVertical: 14, paddingLeft: 14, paddingRight: 14, borderRadius: ui.groupRadius,
   },
-  pildoraTexto: { color: '#fff', fontSize: 15, fontWeight: '600', flexShrink: 1 },
-  tildeChica: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  aro: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#fff' },
-  flecha: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
+  estado: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
 });

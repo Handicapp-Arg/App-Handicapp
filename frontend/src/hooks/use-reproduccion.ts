@@ -25,7 +25,11 @@ import type {
 
 const RAIZ = ['reproduccion'] as const;
 
-/** Lo que el usuario puede hacer: menú lateral y acciones de carga (jinete/peón nunca). */
+/**
+ * Lo que el usuario puede hacer: menú lateral, pestaña de la ficha y acciones
+ * de carga. Solo quien gestiona un haras y el veterinario; el resto recibe
+ * `ve: false` (y 403 en cualquier otro endpoint de `/reproduccion`).
+ */
 export function useAccesoReproduccion(enabled = true) {
   return useQuery<AccesoReproduccion>({
     queryKey: [...RAIZ, 'acceso'],
@@ -52,8 +56,9 @@ export function usePlantel(orgId?: string | null, enabled = true) {
 }
 
 /**
- * Ficha reproductiva de un caballo. Un 403 (jinete, peón, caballo ajeno) no es
- * un error para la pantalla: la pestaña simplemente no aparece.
+ * Ficha reproductiva de un caballo. Se pide solo si `/reproduccion/acceso`
+ * dice que el usuario ve el módulo (`enabled`). Un 403 igual no es un error
+ * para la pantalla: la pestaña simplemente no aparece.
  */
 export function useFichaReproduccion(horseId: string | null | undefined, enabled = true) {
   return useQuery<FichaReproduccion | null>({

@@ -19,10 +19,15 @@ import type { AccesoReproduccion } from '../../packages/shared/src';
  * Mi plan solo aparece con los cobros prendidos (`cobros_activos`); Reportes,
  * si el plan la incluye (con cobros apagados, siempre).
  *
- * Reproducción (docs/HARAS.md) existe para propietario, establecimiento,
- * veterinario y encargado, pero solo se muestra si `GET /reproduccion/acceso`
- * dice que la ve (administra un haras, o atiende o es dueño de una yegua con
- * datos reproductivos). Se pasa como `acceso` (`useAccesoReproduccion`).
+ * Reproducción (docs/HARAS.md) es solo del establecimiento que es haras y del
+ * veterinario: propietario, admin y encargado no la ven. Además del rol, solo
+ * se muestra si `GET /reproduccion/acceso` dice que la ve (administra un haras
+ * o atiende una yegua con datos reproductivos). Se pasa como `acceso`
+ * (`useAccesoReproduccion`).
+ *
+ * Facturación, Cuenta corriente y Contratos: solo propietario,
+ * establecimiento y admin (el propietario ve su cuenta; el establecimiento y
+ * el admin, la de cada propietario).
  *
  * Jinete y peón no pasan por acá: viven en su modo de campo (ADR 0001). El
  * superadmin es solo web: no tiene ninguna puerta en el móvil.
@@ -32,6 +37,8 @@ export type Seccion =
   | 'eventos'
   | 'avisos'
   | 'facturacion'
+  // La cuenta corriente va con Facturación: mismos roles.
+  | 'cuentaCorriente'
   | 'contratos'
   | 'organizacion'
   | 'unirme'
@@ -43,17 +50,17 @@ export type Seccion =
   | 'reportes';
 
 const PROPIETARIO: readonly Seccion[] = [
-  'eventos', 'avisos', 'reproduccion', 'facturacion', 'contratos', 'unirme', 'escanear', 'miPlan', 'reportes',
+  'eventos', 'avisos', 'facturacion', 'cuentaCorriente', 'contratos', 'unirme', 'escanear', 'miPlan', 'reportes',
 ];
 
 const SECCIONES_POR_ROL: Record<string, readonly Seccion[]> = {
   propietario: PROPIETARIO,
   admin: PROPIETARIO,
   establecimiento: [
-    'supervision', 'eventos', 'avisos', 'reproduccion', 'facturacion', 'contratos', 'organizacion', 'escanear', 'miPlan', 'reportes',
+    'supervision', 'eventos', 'avisos', 'reproduccion', 'facturacion', 'cuentaCorriente', 'contratos', 'organizacion', 'escanear', 'miPlan', 'reportes',
   ],
   veterinario: ['eventos', 'avisos', 'reproduccion', 'unirme', 'escanear', 'miPlan'],
-  encargado: ['supervision', 'eventos', 'avisos', 'reproduccion', 'escanear'],
+  encargado: ['supervision', 'eventos', 'avisos', 'escanear'],
 };
 
 /**

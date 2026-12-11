@@ -29,8 +29,9 @@ import type { Hoy } from '../../../../packages/shared/src';
  * "Nativo" pide con los hooks que la app ya tiene (caballos, plan, gasto del
  * mes, rutinas, actividad). Las variantes viven en `components/hoy/`.
  *
- * Barra propia (sin header nativo): campana de vidrio con el número de avisos
- * y avatar → Perfil, y el título grande "Hoy" con la fecha. La ruta sigue
+ * Barra propia (sin header nativo): la fecha chica, campana de vidrio con el
+ * número de avisos y avatar → Perfil; debajo el saludo grande ("Hola, Alejo")
+ * y la tarjeta de estado del rol. La ruta sigue
  * llamándose `inicio` (renombrarla tocaría todo lo que navega ahí).
  */
 
@@ -41,16 +42,13 @@ function Variante({ data }: { data: Hoy }) {
   return <HoyPropietario data={data} />;
 }
 
-/** Misma silueta que el contenido real: lista de atención + carrusel + contadores. */
+/** Misma silueta que el contenido real: tarjeta de estado + título de sección + lista. */
 function HoySkeleton() {
   return (
     <View style={{ paddingHorizontal: 16, gap: 12 }}>
-      <Skeleton height={190} borderRadius={26} />
-      <Skeleton width={160} height={24} borderRadius={8} style={{ marginTop: 18, marginLeft: 4 }} />
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Skeleton width={172} height={228} borderRadius={28} />
-        <Skeleton width={172} height={228} borderRadius={28} />
-      </View>
+      <Skeleton height={196} borderRadius={26} />
+      <Skeleton width={150} height={24} borderRadius={8} style={{ marginTop: 18, marginLeft: 4 }} />
+      <Skeleton height={198} borderRadius={26} />
     </View>
   );
 }
@@ -88,7 +86,7 @@ export default function HoyTab() {
           <RefreshControl refreshing={hoy.isRefetching} onRefresh={refrescar} tintColor={c.brand} />
         }
       >
-        <HoyBarra nombre={user?.name} unread={unread} />
+        <HoyBarra nombre={user?.name} unread={unread} nombreCompleto={user?.role === 'establecimiento'} />
 
         {hoy.isLoading ? (
           <HoySkeleton />

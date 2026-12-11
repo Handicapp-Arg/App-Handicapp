@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TextInput, StyleSheet, View } from 'react-native';
+import { Text, TextInput, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, PencilLine, TriangleAlert } from 'lucide-react-native';
 import { useCreateEvent } from '../../hooks/use-events';
@@ -10,14 +10,16 @@ import { haptic } from '../../lib/haptics';
 import { useToast } from '../Toast';
 import { ActionSheet } from '../ActionSheet';
 import { BottomSheet } from '../BottomSheet';
-import { Button, IconTile, Row, Section, ios } from '../ui';
+import { PressableScale } from '../PressableScale';
+import { Button, ios, ui } from '../ui';
 
 const RAZONES = ['Está rengo', 'Tiene una herida', 'No comió', 'Otra cosa'];
 
 /**
  * Acciones del peón en la rutina (las que tenía el Modo Peón): avisar "algo
  * raro" (evento `aviso`), dejar la nota del día y sacar una foto de la tarea
- * (la hora la estampa el servidor). Todas a uno o dos toques.
+ * (la hora la estampa el servidor). Todas a uno o dos toques, como tres botones
+ * grandes en fila.
  */
 export function AccionesPeon({ horseId, nota }: { horseId: string; nota: string | null }) {
   const { c } = useTheme();
@@ -69,41 +71,35 @@ export function AccionesPeon({ horseId, nota }: { horseId: string; nota: string 
     }
   };
 
-  const titulo = { fontSize: 19, lineHeight: 24, fontWeight: '500' as const };
+  const botones = [
+    { key: 'raro', label: 'Algo raro', ayuda: 'Avisa al encargado', Icon: TriangleAlert, onPress: () => setRaroAbierto(true), ocupado: createEvent.isPending, color: c.warning },
+    { key: 'foto', label: uploadPhoto.isPending ? 'Subiendo…' : 'Foto', ayuda: 'Se guarda con la hora', Icon: Camera, onPress: sacarFoto, ocupado: uploadPhoto.isPending, color: c.text },
+    { key: 'nota', label: 'Nota', ayuda: nota ? `Nota de hoy: ${nota}` : 'Escribí algo para el encargado', Icon: PencilLine, onPress: abrirNota, ocupado: guardarNota.isPending, color: c.text },
+  ];
 
   return (
     <>
-      <Section header="Avisar" separatorIndent={64}>
-        <Row
-          title="Sacar foto de la tarea"
-          subtitle={uploadPhoto.isPending ? 'Subiendo…' : 'Se guarda con la hora'}
-          left={<IconTile color={c.sys.blue} size={36}><Camera size={20} color="#fff" strokeWidth={2.2} /></IconTile>}
-          onPress={sacarFoto}
-          disabled={uploadPhoto.isPending}
-          minHeight={72}
-          titleStyle={titulo}
-          chevron
-        />
-        <Row
-          title="Algo raro"
-          subtitle="Avisa al encargado"
-          left={<IconTile color={c.sys.orange} size={36}><TriangleAlert size={20} color="#fff" strokeWidth={2.2} /></IconTile>}
-          onPress={() => setRaroAbierto(true)}
-          disabled={createEvent.isPending}
-          minHeight={72}
-          titleStyle={titulo}
-          chevron
-        />
-        <Row
-          title="Nota del día"
-          subtitle={nota ? nota : 'Escribí algo para el encargado'}
-          left={<IconTile color={c.sys.gray} size={36}><PencilLine size={20} color="#fff" strokeWidth={2.2} /></IconTile>}
-          onPress={abrirNota}
-          minHeight={72}
-          titleStyle={titulo}
-          chevron
-        />
-      </Section>
+      {/* Tres botones grandes, uno al lado del otro: se tocan con guantes. */}
+      <View style={st.botones}>
+        {botones.map((b) => (
+          <PressableScale
+            key={b.key}
+            scaleTo={0.96}
+            onPress={() => { haptic.light(); b.onPress(); }}
+            disabled={b.ocupado}
+            accessibilityRole="button"
+            accessibilityLabel={`${b.label}. ${b.ayuda}`}
+            accessibilityState={{ disabled: b.ocupado, busy: b.ocupado }}
+            style={[st.boton, { backgroundColor: c.surface, opacity: b.ocupado ? 0.55 : 1 }]}
+          >
+            <b.Icon size={30} color={b.color} strokeWidth={2.2} />
+            <Text style={[st.botonTexto, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit>{b.label}</Text>
+          </PressableScale>
+        ))}
+      </View>
+      {nota ? (
+        <Text style={[ios.subhead, st.nota, { color: c.textMuted }]} numberOfLines={2}>Nota: {nota}</Text>
+      ) : null}
 
       <ActionSheet
         visible={raroAbierto}
@@ -133,5 +129,9 @@ export function AccionesPeon({ horseId, nota }: { horseId: string; nota: string 
 }
 
 const st = StyleSheet.create({
+  botones: { flexDirection: 'row', gap: 10, paddingHorizontal: ui.inset, marginTop: 20 },
+  boton: { flex: 1, height: 104, borderRadius: 22, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 6 },
+  botonTexto: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.4 },
+  nota: { paddingHorizontal: 20, marginTop: 10 },
   input: { borderRadius: 16, padding: 14, minHeight: 120, fontSize: 19, lineHeight: 25 },
 });

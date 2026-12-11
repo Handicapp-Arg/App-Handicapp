@@ -221,13 +221,13 @@ export default function EventosScreen() {
             <Pressable
               key={t || 'todos'}
               onPress={() => { if (!activo) { haptic.selection(); setTipo(t); } }}
-              style={[st.chip, { backgroundColor: activo ? c.brand : c.surface }]}
+              style={[st.chip, { backgroundColor: activo ? c.sel : c.surface }]}
               accessibilityRole="button"
               accessibilityState={{ selected: activo }}
               accessibilityLabel={`Ver ${label.toLowerCase()}`}
             >
-              {t ? <View style={[st.punto, { backgroundColor: activo ? c.onBrand : (tipos[t]?.solid ?? c.sys.gray) }]} /> : null}
-              <Text style={[ios.subhead, { color: activo ? c.onBrand : c.text, fontWeight: '600' }]}>{label}</Text>
+              {t ? <View style={[st.punto, { backgroundColor: activo ? c.onSel : (tipos[t]?.solid ?? c.sys.gray) }]} /> : null}
+              <Text style={[ios.subhead, { color: activo ? c.onSel : c.text, fontWeight: '600' }]}>{label}</Text>
               {activo && total > 0 ? (
                 <Text style={[ios.subhead, { color: c.onBrand, opacity: 0.8 }]}>{total}</Text>
               ) : null}

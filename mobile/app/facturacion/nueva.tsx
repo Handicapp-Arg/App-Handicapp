@@ -1,14 +1,17 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Alert, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Plus, Check, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react-native';
-import { useCreateBill } from '../../hooks/use-billing';
+import { Plus, Trash2 } from 'lucide-react-native';
+import { useCreateBill, CATEGORIAS, labelCategoria, type CategoriaFactura } from '../../hooks/use-billing';
+import { DatePicker } from '../../components/DatePicker';
+import { CampoFila } from '../../components/caballo/CampoFila';
+import { diaISO } from '../../lib/fechas';
+import { mensajeDelServidor } from '../../lib/errores';
 import { useHorses } from '../../hooks/use-horses';
 import { formatMoney, numeroAR } from '../../lib/currency';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { FormSheet } from '../../components/FormSheet';
-import { BottomSheet } from '../../components/BottomSheet';
 import { ActionSheet, type Accion } from '../../components/ActionSheet';
 import { SwipeableRow } from '../../components/SwipeableRow';
 import { Routes } from '../../lib/routes';
@@ -19,71 +22,12 @@ import { useToast } from '../../components/Toast';
 import { Section, Row, Button, IconTile, ios, ui } from '../../components/ui';
 import { SoloParaRol } from '../../components/SoloParaRol';
 
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-
 const CURRENCY_LABELS: Record<'ARS' | 'USD', string> = {
   ARS: 'Pesos ($)',
   USD: 'Dólares (US$)',
 };
 
 interface DraftItem { description: string; quantity: number; unit_price: number }
-
-/** Hoja de período: flechas de año arriba y grilla de meses con tilde en el elegido. */
-function PeriodoSheet({ visible, onClose, month, year, onChangeMonth, onChangeYear }: {
-  visible: boolean;
-  onClose: () => void;
-  month: number;
-  year: number;
-  onChangeMonth: (m: number) => void;
-  onChangeYear: (y: number) => void;
-}) {
-  const { c } = useTheme();
-  return (
-    <BottomSheet visible={visible} onClose={onClose} title="Período">
-      <View style={st.yearRow}>
-        <Pressable
-          style={st.yearBtn}
-          onPress={() => { haptic.selection(); onChangeYear(year - 1); }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Año anterior"
-        >
-          <ChevronLeft size={22} color={c.brand} strokeWidth={2.4} />
-        </Pressable>
-        <Text style={[ios.headline, { color: c.text, minWidth: 64, textAlign: 'center', fontVariant: ['tabular-nums'] }]}>{year}</Text>
-        <Pressable
-          style={st.yearBtn}
-          onPress={() => { haptic.selection(); onChangeYear(year + 1); }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Año siguiente"
-        >
-          <ChevronRight size={22} color={c.brand} strokeWidth={2.4} />
-        </Pressable>
-      </View>
-      <View style={st.mesGrid}>
-        {MESES.map((m, idx) => {
-          const activo = idx + 1 === month;
-          return (
-            <Pressable
-              key={m}
-              style={st.mesCelda}
-              onPress={() => { haptic.selection(); onChangeMonth(idx + 1); onClose(); }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activo }}
-              accessibilityLabel={m}
-            >
-              <View style={[st.mesPill, activo && { backgroundColor: c.brandSoft }]}>
-                {activo ? <Check size={15} color={c.brand} strokeWidth={2.6} /> : null}
-                <Text style={[ios.body, { color: activo ? c.brand : c.text, fontWeight: activo ? '600' : '400' }]}>{m.slice(0, 3)}</Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-    </BottomSheet>
-  );
-}
 
 /** Hoja chica para agregar un ítem: campos dentro de una lista agrupada. */
 function AddItemSheet({ visible, onClose, onAdd }: {
@@ -185,13 +129,15 @@ function NuevaFacturaScreenPantalla() {
   );
 
   const [horseId, setHorseId] = useState('');
-  const [month, setMonth] = useState(() => new Date().getMonth() + 1);
-  const [year, setYear] = useState(() => new Date().getFullYear());
+  // La fecha de la factura: de ella salen el mes y el año del período.
+  const [fecha, setFecha] = useState(() => diaISO(new Date()));
+  const [concepto, setConcepto] = useState('');
+  const [categoria, setCategoria] = useState<CategoriaFactura | null>(null);
   const [currency, setCurrency] = useState<'ARS' | 'USD'>('ARS');
   const [items, setItems] = useState<DraftItem[]>([]);
   const [notes, setNotes] = useState('');
   const [addingItem, setAddingItem] = useState(false);
-  const [sheet, setSheet] = useState<'caballo' | 'periodo' | 'moneda' | null>(null);
+  const [sheet, setSheet] = useState<'caballo' | 'categoria' | 'moneda' | null>(null);
 
   const selectedHorse = boardedHorses.find((h) => h.id === horseId);
   const ownerId = selectedHorse?.owner_id ?? '';
@@ -200,12 +146,14 @@ function NuevaFacturaScreenPantalla() {
 
   const total = items.reduce((sum, i) => sum + i.quantity * i.unit_price, 0);
   const canSubmit = !!horseId && !!ownerId && items.length > 0 && !createBill.isPending;
-  const isDirty = !!horseId || items.length > 0 || !!notes.trim();
+  const isDirty = !!horseId || items.length > 0 || !!notes.trim() || !!concepto.trim();
+  // Al crear con éxito salimos sin preguntar por los cambios.
+  const creada = useRef(false);
 
   // Confirma al salir (atrás, gesto o botón físico) solo si hay cambios.
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty) return;
+      if (!isDirty || creada.current) return;
       e.preventDefault();
       Alert.alert('¿Descartar cambios?', 'Vas a perder lo que cargaste.', [
         { text: 'Seguir editando', style: 'cancel' },
@@ -215,25 +163,45 @@ function NuevaFacturaScreenPantalla() {
     return unsubscribe;
   }, [navigation, isDirty]);
 
-  const handleSubmit = async () => {
+  const crear = async (enviar: boolean) => {
     if (!canSubmit) return;
     haptic.medium();
+    const [anio, mes] = fecha.split('-').map(Number);
     try {
       const bill = await createBill.mutateAsync({
         horse_id: horseId,
         owner_id: ownerId,
-        month,
-        year,
+        month: mes,
+        year: anio,
         currency,
         items,
         notes: notes.trim() || undefined,
+        concept: concepto.trim() || undefined,
+        category: categoria ?? undefined,
+        date: fecha,
+        send: enviar || undefined,
       });
       haptic.success();
+      creada.current = true;
+      toast.success(bill.status === 'borrador' ? 'Borrador guardado' : 'Factura enviada');
       router.replace(Routes.factura(bill.id) as never);
-    } catch {
+    } catch (err) {
       haptic.error();
-      toast.error('No se pudo crear la factura. Intentá de nuevo.');
+      toast.error(mensajeDelServidor(err, 'No se pudo crear la factura. Intentá de nuevo.'));
     }
+  };
+
+  /** Enviar impacta directo en la cuenta del propietario: se confirma antes. */
+  const enviarAhora = () => {
+    if (!canSubmit) return;
+    Alert.alert(
+      'Enviar factura',
+      `${formatMoney(total, currency)} a ${selectedHorse?.owner?.name ?? 'el propietario'}. Queda directo en su cuenta.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Enviar', onPress: () => { void crear(true); } },
+      ],
+    );
   };
 
   return (
@@ -257,12 +225,23 @@ function NuevaFacturaScreenPantalla() {
             chevron
             onPress={() => { if (boardedHorses.length > 0) setSheet('caballo'); }}
           />
-          <Row title="Período" value={`${MESES[month - 1]} ${year}`} chevron onPress={() => setSheet('periodo')} />
+          <DatePicker label="Fecha" value={fecha} onChange={setFecha} />
           <Row title="Moneda" value={CURRENCY_LABELS[currency]} chevron onPress={() => setSheet('moneda')} />
           <Row
             title="Propietario"
             value={selectedHorse?.owner?.name ?? 'Sale del caballo'}
             valueStyle={selectedHorse?.owner?.name ? undefined : { color: c.textFaint }}
+          />
+        </Section>
+
+        <Section>
+          <CampoFila label="Concepto" value={concepto} onChange={setConcepto} placeholder="Opcional" maxLength={200} returnKeyType="done" />
+          <Row
+            title="Categoría"
+            value={labelCategoria(categoria) ?? 'Sin definir'}
+            valueStyle={categoria ? undefined : { color: c.textFaint }}
+            chevron
+            onPress={() => setSheet('categoria')}
           />
         </Section>
 
@@ -318,7 +297,10 @@ function NuevaFacturaScreenPantalla() {
           <Text style={[ios.subhead, { color: c.textMuted, fontWeight: '600' }]}>Total</Text>
           <Text style={[ios.title2, { color: c.text, fontVariant: ['tabular-nums'] }]}>{formatMoney(total, currency)}</Text>
         </View>
-        <Button title="Crear borrador" onPress={() => { void handleSubmit(); }} disabled={!canSubmit} loading={createBill.isPending} />
+        <View style={st.botones}>
+          <Button title="Guardar borrador" kind="gray" onPress={() => { void crear(false); }} disabled={!canSubmit} style={{ flex: 1 }} />
+          <Button title="Enviar" onPress={enviarAhora} disabled={!canSubmit} loading={createBill.isPending} style={{ flex: 1 }} />
+        </View>
       </View>
 
       <AddItemSheet
@@ -342,24 +324,21 @@ function NuevaFacturaScreenPantalla() {
           onPress: () => setCurrency(cur),
         }))}
       />
-      <PeriodoSheet
-        visible={sheet === 'periodo'}
+      <ActionSheet
+        visible={sheet === 'categoria'}
         onClose={() => setSheet(null)}
-        month={month}
-        year={year}
-        onChangeMonth={setMonth}
-        onChangeYear={setYear}
+        title="Categoría"
+        acciones={[
+          { label: 'Sin definir', onPress: () => setCategoria(null) },
+          ...CATEGORIAS.map((cat): Accion => ({ label: cat.label, onPress: () => setCategoria(cat.value) })),
+        ]}
       />
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  yearRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, paddingVertical: 4 },
-  yearBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  mesGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingBottom: 8 },
-  mesCelda: { width: '25%', height: 52, alignItems: 'center', justifyContent: 'center' },
-  mesPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: 36, borderRadius: 18 },
+  botones: { flexDirection: 'row', gap: 10 },
   grupoHoja: { borderRadius: ui.groupRadius, overflow: 'hidden' },
   campoInput: { minHeight: ui.rowMin, paddingHorizontal: 16 },
   campoFila: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingLeft: 16 },

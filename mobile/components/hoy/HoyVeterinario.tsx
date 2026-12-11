@@ -7,7 +7,7 @@ import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { vence } from '../../lib/fechas';
 import { useDashboard } from '../../hooks/use-dashboard';
-import { filasAtencion, FilaAlDia, AgendaVacia, FilaEvento } from './piezas';
+import { filasAtencion, AgendaVacia, FilaEvento, TarjetaEstado } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
 import { BloqueReproduccion } from './BloqueReproduccion';
 import type { Hoy } from '../../../packages/shared/src';
@@ -15,9 +15,10 @@ import type { Hoy } from '../../../packages/shared/src';
 const MAX_ACTIVIDAD = 5;
 
 /**
- * Hoy del veterinario (render `nativo-vet-hoy`): lo vencido o por vencer de los
- * caballos que atiende (con "Certificar" a mano), los turnos de hoy y la
- * actividad sanitaria reciente.
+ * Hoy del veterinario (render `nativo-vet-hoy`): la tarjeta de estado (cuántas
+ * vencidas, o "Todo al día"), lo vencido o por vencer de los caballos que
+ * atiende (con "Certificar" a mano), los turnos de hoy y la actividad
+ * sanitaria reciente.
  */
 export function HoyVeterinario({ data }: { data: Hoy }) {
   const router = useRouter();
@@ -57,17 +58,31 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
   ));
 
   const todas = [...filas, ...proximos];
+  const vencidas = data.atencion.filas.length + data.atencion.mas;
+  const porVencer = venc?.items.length ?? 0;
 
   return (
     <View>
-      <Section
-        header="Vencido o por vencer"
-        separatorIndent={72}
-        style={{ marginTop: 0 }}
-        footer={venc && venc.items.length === 0 && todas.length > 0 ? 'Nada más vence en los próximos 15 días.' : undefined}
-      >
-        {todas.length > 0 ? todas : <FilaAlDia texto="Nada vence en los próximos 15 días." />}
-      </Section>
+      <View style={{ paddingHorizontal: 16 }}>
+        <TarjetaEstado
+          rotulo="Sanidad"
+          numero={vencidas > 0 ? String(vencidas) : undefined}
+          titulo={vencidas > 0 ? (vencidas === 1 ? 'vencida' : 'vencidas') : 'Todo al día'}
+          datos={[
+            { label: 'Por vencer', valor: String(porVencer) },
+            { label: 'Turnos hoy', valor: String(data.agenda_hoy.length), onPress: () => nav.push(router, Routes.inicioAgenda) },
+          ]}
+          onPress={vencidas > 0 ? () => nav.push(router, Routes.caballosAtencion) : undefined}
+          accessibilityLabel={vencidas > 0 ? `${vencidas} ${vencidas === 1 ? 'vencida' : 'vencidas'}` : 'Todo al día'}
+        />
+      </View>
+
+      {todas.length > 0 ? (
+        <>
+          <SectionTitle title="Vencido o por vencer" style={{ marginTop: 30, marginBottom: 12 }} />
+          <Section separatorIndent={72} style={{ marginTop: 0 }}>{todas}</Section>
+        </>
+      ) : null}
 
       {/* ─── Reproducción: sus controles cerca (solo si atiende yeguas en servicio) ─── */}
       <BloqueReproduccion />

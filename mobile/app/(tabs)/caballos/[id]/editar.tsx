@@ -24,6 +24,7 @@ import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader'
 import { PressableScale } from '../../../../components/PressableScale';
 import { CampoPelaje } from '../../../../components/caballo/Pelaje';
 import { CampoFila } from '../../../../components/caballo/CampoFila';
+import { esDuenioOAdmin } from '../../../../components/caballo/permisos';
 import { Row, Section, ios, ui } from '../../../../components/ui';
 import { SegmentoOpcional } from '../../../../components/caballo/Campos';
 import { usePieConBarra } from '../../../../lib/barra';
@@ -45,7 +46,7 @@ export default function EditarCaballoScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const pie = usePieConBarra();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
   const toast = useToast();
@@ -67,6 +68,10 @@ export default function EditarCaballoScreen() {
   const [sex, setSex] = useState<Sexo | null>(null);
   const [color, setColor] = useState('');
   const [establishmentId, setEstablishmentId] = useState<string | null>(null);
+  // Datos de campo: número interno (caravana, manga), campo y lote.
+  const [numero, setNumero] = useState('');
+  const [campo, setCampo] = useState('');
+  const [lote, setLote] = useState('');
   const [hoja, setHoja] = useState<Hoja>(null);
   const [error, setError] = useState('');
   const [precargado, setPrecargado] = useState(false);
@@ -84,6 +89,9 @@ export default function EditarCaballoScreen() {
     setSex(horse.sex ?? null);
     setColor(horse.color ?? '');
     setEstablishmentId(horse.establishment_id ?? null);
+    setNumero(horse.internal_number ?? '');
+    setCampo(horse.field_name ?? '');
+    setLote(horse.lot_name ?? '');
     setPrecargado(true);
   }, [horse, precargado]);
 
@@ -96,7 +104,12 @@ export default function EditarCaballoScreen() {
     establecimientos?.find((e) => e.id === establishmentId)?.name
     ?? (establishmentId && establishmentId === horse?.establishment_id ? horse?.establishment?.name : undefined);
 
+  const cambioNumero = !!horse && numero.trim() !== (horse.internal_number ?? '');
+  const cambioCampo = !!horse && campo.trim() !== (horse.field_name ?? '');
+  const cambioLote = !!horse && lote.trim() !== (horse.lot_name ?? '');
+
   const isDirty = !!horse && precargado && (
+    cambioNumero || cambioCampo || cambioLote ||
     name !== horse.name ||
     birthDate !== (horse.birth_date ?? '') ||
     microchip !== (horse.microchip ?? '') ||
@@ -136,7 +149,13 @@ export default function EditarCaballoScreen() {
         activity_id: activityId,
         sex,
         color: color.trim() || null,
-        establishment_id: establishmentId,
+        // Mudar el caballo lo decide el dueño (o el admin): el resto no lo manda.
+        ...(esDuenioOAdmin(user, horse) ? { establishment_id: establishmentId } : {}),
+        // Número, campo y lote viajan solo si cambiaron (un servidor anterior
+        // al campo rechazaría la clave).
+        ...(cambioNumero ? { internal_number: numero.trim() || null } : {}),
+        ...(cambioCampo ? { field_name: campo.trim() || null } : {}),
+        ...(cambioLote ? { lot_name: lote.trim() || null } : {}),
       });
       haptic.success();
       toast.success('Cambios guardados');
@@ -217,6 +236,7 @@ export default function EditarCaballoScreen() {
   }
 
   const puedeEliminar = can('horses', 'delete');
+  const puedeMudar = esDuenioOAdmin(user, horse);
 
   return (
     <View style={s.root}>
@@ -280,7 +300,18 @@ export default function EditarCaballoScreen() {
           <DatePicker label="Nacimiento" value={birthDate} onChange={setBirthDate} placeholder="Opcional" maxDate={new Date()} />
           <CampoPelaje value={color} onChange={setColor} />
           <Row title="Disciplina" value={disciplinaLabel ?? 'Sin definir'} chevron onPress={() => setHoja('disciplina')} />
-          <Row title="Dónde está" value={dondeLabel ?? 'Sin definir'} chevron onPress={() => setHoja('donde')} />
+          {puedeMudar ? (
+            <Row title="Dónde está" value={dondeLabel ?? 'Sin definir'} chevron onPress={() => setHoja('donde')} />
+          ) : dondeLabel ? (
+            <Row title="Dónde está" value={dondeLabel} />
+          ) : null}
+        </Section>
+
+        {/* ─── En el campo: número interno, campo y lote ─── */}
+        <Section header="En el campo">
+          <CampoFila label="Número" value={numero} onChange={setNumero} placeholder="Opcional" autoCapitalize="characters" autoCorrect={false} maxLength={20} returnKeyType="done" />
+          <CampoFila label="Campo" value={campo} onChange={setCampo} placeholder="Opcional" autoCapitalize="words" maxLength={60} returnKeyType="done" />
+          <CampoFila label="Lote" value={lote} onChange={setLote} placeholder="Opcional" autoCapitalize="words" maxLength={60} returnKeyType="done" />
         </Section>
 
         {/* ─── Identificación oficial ─── */}

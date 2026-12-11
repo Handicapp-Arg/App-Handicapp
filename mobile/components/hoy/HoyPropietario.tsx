@@ -2,7 +2,7 @@ import { View, Text } from 'react-native';
 import { useRouter } from 'expo-router';
 import { DollarSign, Plus } from 'lucide-react-native';
 
-import { Card, Section, SectionTitle, HorseGlyph, ios } from '../ui';
+import { Card, Section, SectionTitle, ios } from '../ui';
 import { EmptyState } from '../EmptyState';
 import { HorseIcon } from '../icons/equine';
 import { useTheme } from '../../lib/theme';
@@ -13,8 +13,8 @@ import { useHorses } from '../../hooks/use-horses';
 import { useDashboard } from '../../hooks/use-dashboard';
 import { usePlanStatus, cobrosActivos } from '../../hooks/use-plan';
 import {
-  filasAtencion, FilaAlDia, CarruselCaballos, Contador, Anillo, IconoCirculo, montoCorto,
-  AgendaVacia, FilaEvento,
+  filasAtencion, CarruselCaballos, Contador, Anillo, IconoMono, montoCompleto,
+  AgendaVacia, FilaEvento, TarjetaEstado,
 } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
 import { BloqueReproduccion } from './BloqueReproduccion';
@@ -25,10 +25,11 @@ import type { Hoy } from '../../../packages/shared/src';
 const MAX_ACTIVIDAD = 5;
 
 /**
- * Hoy del propietario (render `nativo-hoy-propietario`): Requiere atención,
- * Tus caballos, contadores (Caballos del plan y Gasto del mes), Agenda de hoy
- * y Actividad. Atención y agenda salen de `GET /dashboard/hoy`; los caballos,
- * el gasto y la actividad de los hooks que ya usa la app.
+ * Hoy del propietario (render `nativo-hoy-propietario`): la tarjeta de estado
+ * (cuánto hay para atender, o "Todo al día"), Requiere atención, Tus caballos,
+ * contadores (plan y Gasto del mes), Agenda de hoy y Actividad. Atención y
+ * agenda salen de `GET /dashboard/hoy`; los caballos, el gasto y la actividad
+ * de los hooks que ya usa la app.
  */
 export function HoyPropietario({ data }: { data: Hoy }) {
   const router = useRouter();
@@ -40,35 +41,56 @@ export function HoyPropietario({ data }: { data: Hoy }) {
 
   const atencion = data.atencion;
   const filas = filasAtencion({ atencion, router, c });
+  // La fila "Vacunas sin cargar" también es algo para atender: si se lista, cuenta.
+  const paraAtender = atencion.filas.length + atencion.mas + (atencion.sin_cargar_caballos > 0 ? 1 : 0);
   const actividad = (dash?.recent_events ?? []).slice(0, MAX_ACTIVIDAD);
   const verFinanzas = puedeVer(user?.role, 'facturacion') && dash?.monthly_spend != null;
 
-  // Con los cobros apagados (v1) el contador es solo la cantidad: sin tope ni plan.
+  // Con los cobros apagados (v1) no hay tope ni plan: la cantidad ya va en la tarjeta de estado.
   const conPlanes = cobrosActivos(plan);
   const limite = conPlanes ? plan?.horse_limit ?? null : null;
-  const cantidad = plan?.horse_count ?? horses?.length ?? 0;
-  const lleno = limite != null && cantidad >= limite;
+  const cantidad = plan?.horse_count ?? horses?.length;
+  const lleno = limite != null && cantidad != null && cantidad >= limite;
+  const turnos = data.agenda_hoy;
+  const sinCaballos = !!horses && horses.length === 0 && filas.length === 0;
 
   return (
     <View>
-      {/* ─── Requiere atención (o, sin caballos, el primer paso) ─── */}
-      {horses && horses.length === 0 && filas.length === 0 ? (
+      {/* ─── Estado del día (o, sin caballos, el primer paso) ─── */}
+      {sinCaballos ? (
         <Card style={{ marginHorizontal: 16 }}>
           <EmptyState
             compact
             icon={HorseIcon}
             title="Sumá tu primer caballo"
-            message="Con su libreta y su historial, acá ves lo que necesita cada día."
             actionLabel={can('horses', 'create') ? 'Agregar caballo' : undefined}
             actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
             onAction={() => nav.push(router, '/agregar-caballo')}
           />
         </Card>
       ) : (
-        <Section header={filas.length > 0 ? 'Requiere atención' : undefined} separatorIndent={72} style={{ marginTop: 0 }}>
-          {filas.length > 0 ? filas : <FilaAlDia />}
-        </Section>
+        <View style={{ paddingHorizontal: 16 }}>
+          <TarjetaEstado
+            rotulo="Atención"
+            numero={paraAtender > 0 ? String(paraAtender) : undefined}
+            titulo={paraAtender > 0 ? 'para atender' : 'Todo al día'}
+            datos={[
+              { label: 'Caballos', valor: cantidad != null ? String(cantidad) : '—', onPress: () => nav.push(router, Routes.tabsCaballos) },
+              { label: 'Turnos hoy', valor: String(turnos.length), onPress: () => nav.push(router, Routes.inicioAgenda) },
+            ]}
+            onPress={paraAtender > 0 ? () => nav.push(router, Routes.caballosAtencion) : undefined}
+            accessibilityLabel={paraAtender > 0 ? `${paraAtender} para atender` : 'Todo al día'}
+          />
+        </View>
       )}
+
+      {/* ─── Requiere atención (solo si hay algo) ─── */}
+      {filas.length > 0 ? (
+        <>
+          <SectionTitle title="Requiere atención" style={{ marginTop: 30, marginBottom: 12 }} />
+          <Section separatorIndent={72} style={{ marginTop: 0 }}>{filas}</Section>
+        </>
+      ) : null}
 
       {/* ─── Tus caballos ─── */}
       {horses && horses.length > 0 ? (
@@ -86,41 +108,42 @@ export function HoyPropietario({ data }: { data: Hoy }) {
       {/* ─── Reproducción: su yegua en servicio (solo si hay algo cerca) ─── */}
       <BloqueReproduccion />
 
-      {/* ─── Contadores ─── */}
-      <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 16 }}>
-        <Contador
-          rotulo="Caballos"
-          icono={limite != null
-            ? <Anillo valor={limite > 0 ? cantidad / limite : 0} color={lleno ? c.sys.orange : c.brand} />
-            : <IconoCirculo bg={c.surfaceAlt}><HorseGlyph size={20} color={c.text} /></IconoCirculo>}
-          numero={String(cantidad)}
-          sufijo={limite != null ? `de ${limite}` : undefined}
-          bajada={conPlanes && plan ? (
-            <Text style={[ios.footnote, { color: c.textMuted }]} numberOfLines={2}>
-              {lleno ? `Plan ${plan.label} completo` : `Plan ${plan.label}`}
-              {lleno && puedeVer(user?.role, 'miPlan', plan) ? (
-                <Text style={{ color: c.brand, fontWeight: '600' }}> · Mejorar</Text>
-              ) : null}
-            </Text>
-          ) : undefined}
-          onPress={puedeVer(user?.role, 'miPlan', plan) ? () => nav.push(router, Routes.miPlan) : () => nav.push(router, Routes.tabsCaballos)}
-        />
-        {verFinanzas ? (
-          <Contador
-            rotulo={`Gasto · ${mesCortoActual()}`}
-            icono={<IconoCirculo bg={c.infoSoft}><DollarSign size={20} color={c.info} strokeWidth={2.4} /></IconoCirculo>}
-            numero={montoCorto(dash?.monthly_spend)}
-            bajada={dash?.monthly_spend ? 'En lo que va del mes' : 'Sin gastos este mes'}
-            onPress={() => nav.push(router, Routes.tabsFacturacion)}
-          />
-        ) : null}
-      </View>
+      {/* ─── Contadores: uso del plan (si hay planes) y gasto del mes ─── */}
+      {limite != null || verFinanzas ? (
+        <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 16 }}>
+          {limite != null ? (
+            <Contador
+              rotulo="Plan"
+              icono={<Anillo valor={limite > 0 ? (cantidad ?? 0) / limite : 0} color={lleno ? c.warning : c.text} size={36} grosor={5} />}
+              numero={String(cantidad ?? 0)}
+              sufijo={`de ${limite}`}
+              bajada={plan ? (
+                <Text style={[ios.footnote, { color: c.textMuted, marginTop: 2 }]} numberOfLines={1}>
+                  {plan.label}
+                  {lleno && puedeVer(user?.role, 'miPlan', plan) ? (
+                    <Text style={{ color: c.text, fontWeight: '600' }}> · Mejorar</Text>
+                  ) : null}
+                </Text>
+              ) : undefined}
+              onPress={puedeVer(user?.role, 'miPlan', plan) ? () => nav.push(router, Routes.miPlan) : () => nav.push(router, Routes.tabsCaballos)}
+            />
+          ) : null}
+          {verFinanzas ? (
+            <Contador
+              rotulo={`Gasto · ${mesCortoActual()}`}
+              icono={<IconoMono><DollarSign size={18} color={c.text} strokeWidth={2.2} /></IconoMono>}
+              numero={montoCompleto(dash?.monthly_spend)}
+              onPress={() => nav.push(router, Routes.tabsFacturacion)}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
       {/* ─── Agenda de hoy ─── */}
-      {data.agenda_hoy.length === 0 ? (
+      {turnos.length === 0 ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><AgendaVacia /></View>
       ) : (
-        <TurnosHoy turnos={data.agenda_hoy} titulo="Agenda de hoy" />
+        <TurnosHoy turnos={turnos} titulo="Agenda de hoy" />
       )}
 
       {/* ─── Actividad ─── */}
@@ -142,4 +165,3 @@ export function HoyPropietario({ data }: { data: Hoy }) {
     </View>
   );
 }
-

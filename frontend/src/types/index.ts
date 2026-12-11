@@ -49,6 +49,33 @@ export interface Horse {
   organizacion_renspa?: string | null;
   /** Solo en el listado del jinete: el Entrenamiento de hoy no está tildado. */
   entrenamiento_pendiente?: boolean;
+  /** Número o código interno del haras/stud ("214", "A-12"). */
+  internal_number?: string | null;
+  /** Campo donde está. */
+  field_name?: string | null;
+  /** Lote donde está. */
+  lot_name?: string | null;
+  /*
+   * Lo que ESTE usuario puede hacer con el caballo. Lo resuelve el backend en
+   * `GET /horses` y `GET /horses/:id` (espejo de packages/shared/src/types.ts).
+   */
+  /** Tiene al menos un veterinario asignado. */
+  tiene_veterinario?: boolean;
+  /** Puede cargar registros médicos (libreta, carga por foto, eventos de salud). */
+  puede_cargar_medico?: boolean;
+  /** Ve gastos y finanzas del caballo. */
+  puede_ver_finanzas?: boolean;
+  /** Puede tildar la rutina diaria de este caballo. */
+  puede_tildar_rutina?: boolean;
+  /** Tareas de la rutina que puede tildar ([] si ninguna). */
+  tareas_rutina?: string[];
+  /** Solo en la ficha y solo para establecimiento/admin: contacto del dueño. */
+  owner_contact?: { id: string; name: string | null; phone: string | null; email: string | null } | null;
+  /** Solo en la ficha y solo para establecimiento/admin: saldo resumido del dueño. */
+  owner_balance?: {
+    al_dia: boolean;
+    saldos: { currency: 'ARS' | 'USD'; facturado: number; pagado: number; observado: number; debe: number }[];
+  } | null;
   breed_id: string | null;
   activity_id: string | null;
   registration_number: string | null;

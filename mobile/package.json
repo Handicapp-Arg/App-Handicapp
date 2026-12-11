@@ -11,6 +11,7 @@
     "update:production": "cross-env EXPO_NO_DOTENV=1 EXPO_PUBLIC_API_URL=https://app.handicapp.com.ar/api EXPO_PUBLIC_APP_URL=https://app.handicapp.com.ar npx eas-cli update --branch production --platform ios --clear-cache"
   },
   "dependencies": {
+    "@expo-google-fonts/archivo": "^0.4.2",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo/metro-runtime": "~6.1.2",
     "@expo/ngrok": "^4.1.0",
