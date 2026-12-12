@@ -7,7 +7,7 @@ import { useContracts, useRejectContract, useDeleteContract } from '../../../hoo
 import { useAuth } from '../../../lib/auth';
 import { SoloParaRol } from '../../../components/SoloParaRol';
 import { ScreenHeader } from '../../../components/ScreenHeader';
-import { Routes } from '../../../lib/routes';
+import { Routes, nav } from '../../../lib/routes';
 import { Skeleton } from '../../../components/Skeleton';
 import { FormSheet } from '../../../components/FormSheet';
 import { AppImage } from '../../../components/AppImage';
@@ -165,7 +165,7 @@ function ContratoDetailScreenPantalla() {
           ) : null}
           <Button
             title="Firmar"
-            onPress={() => router.push(Routes.contratoFirmar(contract.id) as never)}
+            onPress={() => nav.push(router, Routes.contratoFirmar(contract.id))}
             style={{ flex: 1 }}
           />
         </View>

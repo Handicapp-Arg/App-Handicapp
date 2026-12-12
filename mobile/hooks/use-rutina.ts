@@ -132,6 +132,11 @@ export function useRutinasDelDia(horseIds: string[], fecha: string = hoyISO()) {
       queryKey: ['routines', id],
       queryFn: () => traerRutinas(id),
       enabled: !!id,
+      // Es UN pedido por caballo (no hay endpoint que traiga todas juntas).
+      // Con los 30 s por defecto, cada vuelta a Hoy, a Supervisión o a la
+      // lista del peón volvía a disparar los N pedidos. Las tildes propias
+      // ya actualizan la caché al toque; tirar para refrescar las pide igual.
+      staleTime: 2 * 60_000,
       select: (lista: DailyRoutine[]) => adaptar(fecha, delDia(lista, fecha)),
     })),
   });

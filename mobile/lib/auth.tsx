@@ -23,6 +23,35 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 /**
+ * El usuario de la última sesión, guardado en el teléfono. Al abrir la app se
+ * muestra con eso y `/auth/me` se confirma por detrás: antes la app quedaba en
+ * una pantalla vacía hasta que contestaba el servidor (y con mala señal, hasta
+ * 7 segundos de reintentos para terminar en la bienvenida, como si no hubiera
+ * sesión). Se borra al cerrar sesión o si el servidor la rechaza.
+ */
+const CLAVE_USUARIO = 'usuario';
+
+async function leerUsuarioGuardado(): Promise<User | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(CLAVE_USUARIO);
+    const u = raw ? (JSON.parse(raw) as User) : null;
+    return u && typeof u === 'object' && u.id && u.role ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarUsuario(u: User | null) {
+  // Sin esperar y sin fallar: si no se puede guardar, la próxima apertura
+  // simplemente espera al servidor como antes.
+  const tarea = u ? SecureStore.setItemAsync(CLAVE_USUARIO, JSON.stringify(u)) : SecureStore.deleteItemAsync(CLAVE_USUARIO);
+  tarea.catch(() => {});
+}
+
+/** Piso del overlay de ingreso: lo justo para que no sea un parpadeo. */
+const PISO_INGRESO_MS = 900;
+
+/**
  * Guardia de rutas: manda a cada uno adonde le corresponde (login, la barra de
  * su rol). Vive en un componente aparte que no dibuja nada, A PROPÓSITO:
  * `useSegments` re-renderiza a quien lo usa en CADA navegación. Cuando estaba
@@ -63,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const forceLogout = useCallback(() => {
+    guardarUsuario(null);
     setUser(null);
     router.replace('/(auth)/login');
   }, [router]);
@@ -71,15 +101,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthFailureCallback(forceLogout);
   }, [forceLogout]);
 
-  const fetchUser = useCallback(async () => {
-    const token = await getToken();
+  const fetchUser = useCallback(async (conGuardado = false) => {
+    const [token, guardado] = await Promise.all([
+      getToken(),
+      conGuardado ? leerUsuarioGuardado() : Promise.resolve(null),
+    ]);
     if (!token) { setLoading(false); return; }
+    // Apertura de la app con sesión: se entra ya con el usuario guardado y el
+    // servidor confirma (o corrige) por detrás.
+    if (guardado) { setUser(guardado); setLoading(false); }
     // Solo una sesión rechazada (401/403) cierra la sesión. Un 429, un 5xx o
     // un corte de red (mala señal en el campo) se reintentan.
     for (let intento = 0; ; intento++) {
       try {
         const { data } = await api.get('/auth/me');
-        setUser(data);
+        // Si es igual al que ya está en pantalla se conserva el objeto: no se
+        // re-renderiza todo lo que usa `useAuth` por una confirmación.
+        const texto = JSON.stringify(data);
+        setUser((prev) => (prev && JSON.stringify(prev) === texto ? prev : data));
+        guardarUsuario(data);
         // Registrar push token en background al cargar el usuario
         registerForPushNotifications()
           .then((pushToken) => { if (pushToken) savePushToken(pushToken); })
@@ -87,7 +127,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         break;
       } catch (err) {
         const status = (err as { response?: { status?: number } })?.response?.status;
-        if (status === 401 || status === 403) { await clearToken(); break; }
+        if (status === 401 || status === 403) {
+          await clearToken();
+          guardarUsuario(null);
+          setUser(null);
+          break;
+        }
         if (intento >= 3) break;
         await new Promise((r) => setTimeout(r, 1000 * 2 ** intento));
       }
@@ -95,16 +140,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(false);
   }, []);
 
-  useEffect(() => { fetchUser(); }, [fetchUser]);
+  useEffect(() => { fetchUser(true); }, [fetchUser]);
 
   const login = useCallback(async (email: string, password: string) => {
     // El overlay de ingreso (logo respirando) necesita su momento: si el
-    // servidor contesta en 200ms el efecto ni se ve. Piso de 3.3s (tres vueltas del logo a 1.1s c/u) antes de
-    // publicar el usuario (que es lo que dispara la entrada a la app).
+    // servidor contesta en 200ms se ve como un parpadeo. Piso corto antes de
+    // publicar el usuario (que es lo que dispara la entrada a la app). Era de
+    // 3,3 s: tres segundos de espera fija en cada ingreso, con el servidor ya
+    // contestado.
     const t0 = Date.now();
     const { data } = await api.post('/auth/login', { email, password });
     await saveToken(data.accessToken, data.refreshToken);
-    const restante = 3300 - (Date.now() - t0);
+    const restante = PISO_INGRESO_MS - (Date.now() - t0);
     if (restante > 0) await new Promise((r) => setTimeout(r, restante));
     await fetchUser();
   }, [fetchUser]);
@@ -127,6 +174,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const updateProfile = useCallback(async (data: { name?: string; email?: string; currentPassword?: string; avatar_color?: string | null; phone?: string | null; cuit?: string | null }) => {
     const { data: updated } = await api.patch('/auth/profile', data);
     setUser(updated);
+    guardarUsuario(updated);
     // Si cambió el email y había Face ID, se guarda el nuevo con la contraseña recién verificada.
     if (data.email && data.currentPassword && data.email !== user?.email) {
       await actualizarEmailBiometrico(data.email, data.currentPassword);
@@ -145,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshUser = useCallback(async () => {
     const { data } = await api.get('/auth/me');
     setUser(data);
+    guardarUsuario(data);
   }, []);
 
   const logout = useCallback(async () => {
@@ -152,6 +201,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (rt) api.post('/auth/logout', { refreshToken: rt }).catch(() => {});
     await clearToken();
     await borrarCredencialesBiometricas();
+    guardarUsuario(null);
     setUser(null);
     router.replace('/(auth)/login');
   }, [router]);

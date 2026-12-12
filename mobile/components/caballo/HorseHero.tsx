@@ -10,7 +10,7 @@ import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { Routes } from '../../lib/routes';
 import { useVolver } from '../../lib/volver';
-import { GlassButton, PhotoChip, Segmented } from '../ui';
+import { GlassButton, PhotoChip } from '../ui';
 import { photoScrim } from '../../styles/tokens';
 import type { Horse } from '../../../packages/shared/src';
 import { veFinanzasDelCaballo } from './permisos';
@@ -54,20 +54,24 @@ export function rutaSeccion(horseId: string, s: SeccionCaballo): string {
 }
 
 /**
- * Cabecera de la ficha del caballo (SPEC "Nativo"): foto a sangre con degradé,
- * botón atrás de vidrio, acciones de vidrio a la derecha, chip de estado,
- * nombre 34/700 en blanco, dato en blanco 85 % y botón "Fotos".
- * Debajo, el control segmentado Ficha · Historial · Sanidad · Rutina · Finanzas.
+ * Cabecera de la ficha del caballo: foto a sangre con degradé, botón atrás de
+ * vidrio, acciones de vidrio a la derecha, chip de estado, el nombre en
+ * Archivo grande, los datos clave en una línea ("Macho · 8 años · Tordillo"),
+ * debajo dónde está en el campo si se cargó, y el botón "Fotos".
+ * Debajo, las pestañas Ficha · Historial · Sanidad · Rutina · Finanzas, con la
+ * elegida en marrón claro.
  *
- * La usan las cinco pantallas de la ficha: el segmentado reemplaza la pantalla
+ * La usan las cinco pantallas de la ficha: la pestaña reemplaza la pantalla
  * (sin animación) por la hermana, así cada sección conserva su código y datos.
  */
 export function HorseHero({
-  horse, subtitle, status, actions, onFotos, seccion,
+  horse, subtitle, detalle, status, actions, onFotos, seccion,
 }: {
   horse: Pick<Horse, 'id' | 'name' | 'image_url' | 'puede_ver_finanzas'>;
   /** "Macho · 8 años · Tordillo". */
   subtitle?: string;
+  /** Segunda línea, más tenue: "N.º 214 · Campo La Loma · Lote 3". */
+  detalle?: string;
   /** Chip de estado arriba del nombre. */
   status?: { label: string; tone: 'ok' | 'danger' | 'warn' | 'none' } | null;
   /** Botones de vidrio arriba a la derecha (editar, menú "…"). */
@@ -95,7 +99,8 @@ export function HorseHero({
         {horse.image_url
           ? <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} accessibilityLabel={`Foto de ${horse.name}`} />
           : (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: c.brand, alignItems: 'center', justifyContent: 'center' }]}>
+            // Sin foto: grafito fijo (como una foto, no sigue el tema) y la inicial de marca de agua.
+            <View style={[StyleSheet.absoluteFill, st.sinFoto]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <Text style={st.initial}>{horse.name?.[0]?.toUpperCase() ?? '?'}</Text>
             </View>
           )}
@@ -112,13 +117,15 @@ export function HorseHero({
         <View style={st.bottom}>
           <View style={{ flex: 1, minWidth: 0 }}>
             {status ? <PhotoChip label={status.label} tone={status.tone} style={{ marginBottom: 8 }} /> : null}
-            <Text style={st.name} numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">{horse.name}</Text>
+            <Text style={st.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} accessibilityRole="header">{horse.name}</Text>
             {subtitle ? <Text style={st.sub} numberOfLines={1}>{subtitle}</Text> : null}
+            {detalle ? <Text style={st.detalle} numberOfLines={1}>{detalle}</Text> : null}
           </View>
           {onFotos ? (
             <Pressable
               onPress={() => { haptic.light(); onFotos(); }}
               style={st.fotos}
+              hitSlop={6}
               accessibilityRole="button"
               accessibilityLabel="Ver fotos"
             >
@@ -130,12 +137,33 @@ export function HorseHero({
       </View>
 
       {seccion && secciones.length > 1 ? (
-        <Segmented
-          style={st.seg}
-          options={secciones.map((s) => ({ value: s, label: etiquetaSeccion(s, user?.role) }))}
-          value={seccion}
-          onChange={irA}
-        />
+        <View style={[st.seg, { backgroundColor: c.surfaceAlt }]} accessibilityRole="tablist">
+          {secciones.map((s) => {
+            const sel = s === seccion;
+            const label = etiquetaSeccion(s, user?.role);
+            return (
+              <Pressable
+                key={s}
+                style={[st.segItem, sel ? { backgroundColor: c.sel } : null]}
+                // La pista mide 36: el margen de toque la lleva a 44.
+                hitSlop={{ top: 4, bottom: 4 }}
+                onPress={() => { if (!sel) { haptic.selection(); irA(s); } }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: sel }}
+                accessibilityLabel={label}
+              >
+                <Text
+                  style={[st.segText, { color: sel ? c.onSel : c.text, fontWeight: sel ? '700' : '500' }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       ) : null}
     </View>
   );
@@ -144,16 +172,21 @@ export function HorseHero({
 const st = StyleSheet.create({
   hero: { width: '100%', overflow: 'hidden', backgroundColor: '#000' },
   topScrim: { position: 'absolute', left: 0, right: 0, top: 0 },
-  initial: { color: '#fff', fontSize: 96, fontWeight: '700' },
+  sinFoto: { backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' },
+  initial: { fontFamily: 'Archivo_800ExtraBold', color: 'rgba(255,255,255,0.12)', fontSize: 220, lineHeight: 230 },
   topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   actions: { flexDirection: 'row', gap: 10 },
   bottom: { position: 'absolute', left: 20, right: 16, bottom: 18, flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  name: { color: '#fff', fontSize: 34, lineHeight: 40, fontWeight: '800', letterSpacing: -0.9 },
-  sub: { color: 'rgba(255,255,255,0.85)', fontSize: 15, lineHeight: 20, fontWeight: '500', marginTop: 2 },
+  name: { fontFamily: 'Archivo_800ExtraBold', color: '#fff', fontSize: 40, lineHeight: 46, letterSpacing: -1.4 },
+  sub: { color: 'rgba(255,255,255,0.9)', fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: 2 },
+  detalle: { color: 'rgba(255,255,255,0.7)', fontSize: 13, lineHeight: 18, fontWeight: '500', marginTop: 2, fontVariant: ['tabular-nums'] },
   fotos: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 999,
-    backgroundColor: 'rgba(60,40,30,0.55)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)',
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.35)',
   },
   fotosText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  seg: { marginHorizontal: 16, marginTop: 16 },
+  // Misma medida que el esqueleto de `EstadosFicha` (36 de alto, margen 16): no salta al cargar.
+  seg: { flexDirection: 'row', height: 36, borderRadius: 999, padding: 2, marginHorizontal: 16, marginTop: 16 },
+  segItem: { flex: 1, height: 32, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  segText: { fontSize: 14, letterSpacing: -0.1 },
 });

@@ -20,6 +20,7 @@ import { hora } from '../../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
 import { usePieConBarra } from '../../../../lib/barra';
 import { nav } from '../../../../lib/routes';
+import { useListaProgresiva, recortarGrupos } from '../../../../lib/lista-progresiva';
 import { EmptyState } from '../../../../components/EmptyState';
 import { FormSheet } from '../../../../components/FormSheet';
 import { SwipeableRow } from '../../../../components/SwipeableRow';
@@ -47,7 +48,8 @@ const FILTROS: { key: string; label: string; tipos: string[] | null }[] = [
 ];
 
 type Item = { kind: 'evento'; ev: Event } | { kind: 'alta'; fecha: string };
-type Grupo = { clave: string; titulo: string; items: Item[] };
+/** `total`: cuántos eventos tiene el mes, aunque todavía no estén todos dibujados. */
+type Grupo = { clave: string; titulo: string; items: Item[]; total?: number };
 
 /* ─── Comentarios del evento (dentro de la hoja de detalle) ─── */
 function Comentarios({ eventId, currentUserId, c }: { eventId: string; currentUserId?: string; c: ThemeColors }) {
@@ -189,6 +191,18 @@ export default function HistorialScreen() {
     return out;
   }, [events, filtro, horse?.created_at, esJinete]);
 
+  // Un caballo con años de historial tiene cientos de filas (cada una con su
+  // gesto de deslizar): se dibujan de a tandas a medida que se scrollea.
+  const totalFilas = useMemo(() => grupos.reduce((n, g) => n + g.items.length, 0), [grupos]);
+  const progresiva = useListaProgresiva(totalFilas, filtro);
+  const gruposVisibles = useMemo(
+    () => recortarGrupos(
+      grupos, progresiva.limite, (g) => g.items.length,
+      (g, n) => ({ ...g, items: g.items.slice(0, n), total: g.items.length }),
+    ),
+    [grupos, progresiva.limite],
+  );
+
   const borrar = (ev: Event) => {
     Alert.alert('Borrar evento', '¿Borrás este evento del historial?', [
       { text: 'Cancelar', style: 'cancel' },
@@ -225,6 +239,8 @@ export default function HistorialScreen() {
         contentInsetAdjustmentBehavior="never"
         contentContainerStyle={{ paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
+        onScroll={progresiva.completa ? undefined : progresiva.onScroll}
+        scrollEventThrottle={100}
         refreshControl={(
           <RefreshControl
             refreshing={isRefetching}
@@ -276,14 +292,14 @@ export default function HistorialScreen() {
             />
           </View>
         ) : (
-          grupos.map((g, gi) => (
+          gruposVisibles.map((g, gi) => (
             <Section
               key={g.clave}
               header={g.titulo}
               headerRight={(
                 <View style={st.headerRight}>
                   <Text style={[ios.subhead, { color: c.textMuted }]}>
-                    {g.items.length} {g.items.length === 1 ? 'evento' : 'eventos'}
+                    {g.total ?? g.items.length} {(g.total ?? g.items.length) === 1 ? 'evento' : 'eventos'}
                   </Text>
                   {gi === 0 && puedeCrear ? (
                     <Pressable onPress={agregar} hitSlop={10} accessibilityRole="button" accessibilityLabel="Agregar al historial">
@@ -293,7 +309,7 @@ export default function HistorialScreen() {
                 </View>
               )}
               separatorIndent={58}
-              footer={gi === grupos.length - 1 && puedeBorrar && hayEventos ? 'Deslizá un evento para borrarlo.' : undefined}
+              footer={progresiva.completa && gi === gruposVisibles.length - 1 && puedeBorrar && hayEventos ? 'Deslizá un evento para borrarlo.' : undefined}
             >
               {g.items.map((it) => (it.kind === 'alta' ? (
                 <Row

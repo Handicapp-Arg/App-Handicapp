@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, SectionList, RefreshControl, ScrollView, ActivityIndicator, Pressable, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { nav } from '../../lib/routes';
 import { useScrollToTop } from '@react-navigation/native';
 import { Trash2, ListFilter, Plus, Search, Activity } from 'lucide-react-native';
 
@@ -157,10 +158,10 @@ export default function EventosScreen() {
 
   const irANuevo = useCallback(() => {
     haptic.medium();
-    router.push({ pathname: '/nuevo-evento', params: horseId ? { horse_id: horseId, ...(tipo ? { tipo } : {}) } : (tipo ? { tipo } : {}) } as never);
+    nav.push(router, { pathname: '/nuevo-evento', params: horseId ? { horse_id: horseId, ...(tipo ? { tipo } : {}) } : (tipo ? { tipo } : {}) });
   }, [router, horseId, tipo]);
 
-  const abrir = useCallback((e: Event) => router.push(`/eventos/${e.id}` as never), [router]);
+  const abrir = useCallback((e: Event) => nav.push(router, `/eventos/${e.id}`), [router]);
   const borrar = useCallback((id: string) => { deleteEvent.mutate(id); }, [deleteEvent.mutate]);
 
   const accionesCaballo: Accion[] = useMemo(() => [

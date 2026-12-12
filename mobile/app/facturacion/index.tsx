@@ -21,6 +21,7 @@ function textoTotal(t: { ars: number; usd: number }): string {
 import { useAuth } from '../../lib/auth';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { Routes, nav } from '../../lib/routes';
+import { useListaProgresiva, recortarGrupos } from '../../lib/lista-progresiva';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
@@ -183,7 +184,7 @@ function FacturacionScreenPantalla() {
   const vista: Vista = vistaElegida ?? (pendientes.length > 0 ? 'pendientes' : 'enviadas');
 
   const abrirFactura = useCallback((billId: string) => {
-    router.push(Routes.factura(billId) as never);
+    nav.push(router, Routes.factura(billId));
   }, [router]);
 
   const enviar = useCallback((b: Bill) => {
@@ -197,8 +198,8 @@ function FacturacionScreenPantalla() {
     );
   }, [sendBill.mutate]);
 
-  const nueva = () => { haptic.light(); router.push(Routes.facturacionNueva as never); };
-  const cobroAVarios = () => { haptic.light(); router.push(Routes.facturacionMasiva as never); };
+  const nueva = () => { haptic.light(); nav.push(router, Routes.facturacionNueva); };
+  const cobroAVarios = () => { haptic.light(); nav.push(router, Routes.facturacionMasiva); };
   const verCuenta = () => nav.push(router, Routes.cuentaCorriente(propietarioId ?? undefined));
 
   // Las puertas de la sección: la cuenta corriente y, el establecimiento, el cobro a varios.
@@ -247,12 +248,25 @@ function FacturacionScreenPantalla() {
   // Propietario: todo en un solo listado por mes, con el último mes resumido arriba.
   const recibidas = useMemo(() => porMes([...enviadas, ...observadas]), [enviadas, observadas]);
 
+  // Con meses de facturas son cientos de filas: se dibujan de a tandas a
+  // medida que se scrollea, en vez de montarlas todas al entrar.
+  const gruposDeVista = useMemo(() => porMes(deVista), [deVista]);
+  const gruposLista = isEst ? gruposDeVista : recibidas;
+  const totalFilas = useMemo(() => gruposLista.reduce((n, g) => n + g.length, 0), [gruposLista]);
+  const progresiva = useListaProgresiva(totalFilas, `${vista}|${propietarioId ?? ''}`);
+  const gruposVisibles = useMemo(
+    () => recortarGrupos(gruposLista, progresiva.limite, (g) => g.length, (g, n) => g.slice(0, n)),
+    [gruposLista, progresiva.limite],
+  );
+
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: pie }}
       showsVerticalScrollIndicator={false}
+      onScroll={progresiva.completa ? undefined : progresiva.onScroll}
+      scrollEventThrottle={100}
       refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
     >
       <ScreenHeader
@@ -317,13 +331,13 @@ function FacturacionScreenPantalla() {
                 : 'Cuando envíes una factura, aparece acá y en la cuenta del propietario.'}
             />
           ) : (
-            porMes(deVista).map((grupo, gi, todos) => (
+            gruposVisibles.map((grupo, gi, todos) => (
               <Section
                 key={PERIODO(grupo[0])}
                 header={monthLabel(grupo[0].month, grupo[0].year)}
                 separatorIndent={68}
                 style={{ marginTop: gi === 0 ? 4 : 20 }}
-                footer={gi === todos.length - 1 && vista === 'pendientes'
+                footer={progresiva.completa && gi === todos.length - 1 && vista === 'pendientes'
                   ? (observada
                     ? `${observada.horse?.name ? `La de ${observada.horse.name} está observada` : 'Hay una factura observada'}: tocala para ver por qué.`
                     : 'Deslizá un borrador para enviarlo.')
@@ -358,12 +372,12 @@ function FacturacionScreenPantalla() {
             </Text>
           </Card>
 
-          {recibidas.map((grupo, gi) => (
+          {gruposVisibles.map((grupo, gi) => (
             <Section
               key={PERIODO(grupo[0])}
               header={monthLabel(grupo[0].month, grupo[0].year)}
               separatorIndent={68}
-              footer={gi === recibidas.length - 1 ? 'Tocá una factura para ver el detalle. Si algo no cierra, podés observarla.' : undefined}
+              footer={progresiva.completa && gi === gruposVisibles.length - 1 ? 'Tocá una factura para ver el detalle. Si algo no cierra, podés observarla.' : undefined}
             >
               {grupo.map((b) => (
                 <FilaFactura key={b.id} bill={b} foto={b.horse ? fotos[b.horse.id] : null} onPress={abrirFactura} />

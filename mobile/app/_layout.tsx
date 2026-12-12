@@ -7,7 +7,7 @@ aplicarFuenteGlobal();
 import * as Sentry from '@sentry/react-native';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 if (process.env.EXPO_PUBLIC_SENTRY_DSN) {
   Sentry.init({
@@ -80,9 +80,20 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       // Con señal intermitente, un solo reintento inmediato casi nunca alcanza.
-      retry: 2,
+      // Pero lo que el servidor rechazó (404 no existe, 403 sin permiso) no se
+      // arregla reintentando: con `retry: 2` fijo la pantalla quedaba ~6 s en
+      // esqueleto antes de mostrar "no encontrado". 408 y 429 sí se reintentan.
+      retry: (fallos, err) => {
+        const s = (err as { response?: { status?: number } } | null)?.response?.status;
+        if (s && s >= 400 && s < 500 && s !== 408 && s !== 429) return false;
+        return fallos < 2;
+      },
       retryDelay: (intento) => Math.min(1000 * 2 ** intento, 8000),
       staleTime: 30_000,
+      // Lo que se vio en la última media hora sigue en memoria: volver a una
+      // ficha muestra el dato guardado al instante y refresca por detrás, en
+      // vez de borrarlo a los 5 minutos y arrancar otra vez del esqueleto.
+      gcTime: 30 * 60_000,
       refetchOnReconnect: true,
     },
   },
@@ -95,6 +106,13 @@ function InnerLayout() {
   // reconfigurar todas las pantallas montadas.
   const opciones = useMemo(() => stackOptions(c), [c]);
   const hoja = useMemo(() => sheetOptions(c), [c]);
+  // Al cerrar sesión o cambiar de cuenta se vacía la caché: lo que quedó en
+  // memoria es de otra persona y no se le muestra a la siguiente.
+  const anterior = useRef(user?.id);
+  useEffect(() => {
+    if (anterior.current && anterior.current !== user?.id) queryClient.clear();
+    anterior.current = user?.id;
+  }, [user?.id]);
   return (
     <ToastProvider>
       <NotificationsProvider userId={user?.id}>

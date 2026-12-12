@@ -5,7 +5,7 @@ import { FileSignature, Check, X, Plus, FilePen } from 'lucide-react-native';
 import { useContracts, type Contract } from '../../hooks/use-contracts';
 import { useAuth } from '../../lib/auth';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { Routes } from '../../lib/routes';
+import { Routes, nav } from '../../lib/routes';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
@@ -96,7 +96,7 @@ function ContratosScreenPantalla() {
   const historial = useMemo(() => contracts?.filter((ct) => ct.status !== 'pending') ?? [], [contracts]);
 
   const abrirContrato = useCallback((id: string) => {
-    router.push(Routes.contrato(id) as never);
+    nav.push(router, Routes.contrato(id));
   }, [router]);
 
   /** Texto de ayuda del primer pendiente, según quién falta. */
@@ -111,7 +111,7 @@ function ContratosScreenPantalla() {
 
   const right = isEstab ? (
     <Pressable
-      onPress={() => { haptic.medium(); router.push(Routes.contratoNuevo as never); }}
+      onPress={() => { haptic.medium(); nav.push(router, Routes.contratoNuevo); }}
       hitSlop={10}
       accessibilityRole="button"
       accessibilityLabel="Nuevo contrato"
@@ -143,7 +143,7 @@ function ContratosScreenPantalla() {
           title="Sin contratos"
           message={isEstab ? 'Creá un contrato para que el propietario lo firme desde la app.' : 'No tenés contratos pendientes.'}
           actionLabel={isEstab ? 'Nuevo contrato' : undefined}
-          onAction={isEstab ? () => router.push(Routes.contratoNuevo as never) : undefined}
+          onAction={isEstab ? () => nav.push(router, Routes.contratoNuevo) : undefined}
         />
       ) : (
         <>

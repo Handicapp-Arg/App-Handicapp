@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
+import { nav } from '../../lib/routes';
 import { Check, ChevronRight, Search, TriangleAlert } from 'lucide-react-native';
 import { useHorses } from '../../hooks/use-horses';
 import { useCampoEntrenamientos, hoyCampo } from '../../hooks/use-campo-entrenamientos';
@@ -52,12 +53,12 @@ export function CaballosJinete() {
 
   const cargar = useCallback((id: string) => {
     haptic.light();
-    router.push(`/nuevo-entrenamiento?horse_id=${id}` as never);
+    nav.push(router, `/nuevo-entrenamiento?horse_id=${id}`);
   }, [router]);
 
   // El historial es por caballo: con uno solo se entra directo; con varios, se elige.
   const verHistorial = useCallback((id: string) => {
-    router.push(`/(tabs)/caballos/${id}/historial` as never);
+    nav.push(router, `/(tabs)/caballos/${id}/historial`);
   }, [router]);
   const misEntrenamientos = () => {
     if (lista.length === 1) verHistorial(lista[0].id);

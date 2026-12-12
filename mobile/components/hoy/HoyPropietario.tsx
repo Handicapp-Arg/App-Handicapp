@@ -157,7 +157,7 @@ export function HoyPropietario({ data }: { data: Hoy }) {
           />
           <Section separatorIndent={64} style={{ marginTop: 0 }}>
             {actividad.map((e) => (
-              <FilaEvento key={e.id} e={e} onPress={() => router.push(`/eventos/${e.id}` as never)} />
+              <FilaEvento key={e.id} e={e} onPress={() => nav.push(router, `/eventos/${e.id}`)} />
             ))}
           </Section>
         </>

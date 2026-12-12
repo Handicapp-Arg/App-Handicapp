@@ -35,7 +35,7 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
       <Button
         small
         title="Certificar"
-        onPress={() => router.push({ pathname: '/certificar', params: { horse_id: fila.horse_id! } } as never)}
+        onPress={() => nav.push(router, { pathname: '/certificar', params: { horse_id: fila.horse_id! } })}
         accessibilityLabel={`Certificar ${fila.horse_name ?? ''}`}
         style={{ marginLeft: 8 }}
       />
@@ -103,7 +103,7 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
           />
           <Section separatorIndent={64} style={{ marginTop: 0 }}>
             {actividad.map((e) => (
-              <FilaEvento key={e.id} e={e} onPress={() => router.push(`/eventos/${e.id}` as never)} />
+              <FilaEvento key={e.id} e={e} onPress={() => nav.push(router, `/eventos/${e.id}`)} />
             ))}
           </Section>
         </>

@@ -1,4 +1,4 @@
-import { useLayoutEffect, type ReactNode } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Text, Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ChevronLeft, type LucideIcon } from 'lucide-react-native';
@@ -6,6 +6,35 @@ import { useTheme } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { ios } from './ui/type';
 import { tieneAtras, useVolver } from '../lib/volver';
+
+/**
+ * Lo que va a la derecha de la barra, fuera de las opciones del stack.
+ *
+ * Casi todas las pantallas pasan `right={<HeaderButton … />}`: un elemento
+ * NUEVO en cada render. Como iba directo a `navigation.setOptions`, cada render
+ * de la pantalla (cada letra tipeada en un formulario) reconfiguraba la barra
+ * nativa y re-renderizaba el stack entero. Ahora las opciones solo cambian si
+ * la acción aparece o desaparece; su contenido se actualiza acá adentro.
+ */
+type Derecha = {
+  get: () => ReactNode;
+  set: (n: ReactNode) => void;
+  subscribe: (f: () => void) => () => void;
+};
+
+function crearDerecha(): Derecha {
+  let nodo: ReactNode = null;
+  const oyentes = new Set<() => void>();
+  return {
+    get: () => nodo,
+    set: (n) => { if (n !== nodo) { nodo = n; oyentes.forEach((f) => f()); } },
+    subscribe: (f) => { oyentes.add(f); return () => { oyentes.delete(f); }; },
+  };
+}
+
+function AccionDerecha({ derecha }: { derecha: Derecha }) {
+  return <>{useSyncExternalStore(derecha.subscribe, derecha.get, derecha.get)}</>;
+}
 
 interface ScreenHeaderProps {
   title: string;
@@ -43,6 +72,11 @@ export function ScreenHeader({ title, subtitle, right, large, backTo }: ScreenHe
   const route = useRoute();
   const volver = useVolver(backTo);
   const { c } = useTheme();
+  const [derecha] = useState(crearDerecha);
+  const hayDerecha = !!right;
+
+  // Antes que el efecto de abajo: cuando la barra pide la acción, ya está.
+  useLayoutEffect(() => { derecha.set(right); }, [derecha, right]);
 
   useLayoutEffect(() => {
     // El atrás es SIEMPRE el propio, nunca la flecha nativa de la barra. En
@@ -57,10 +91,10 @@ export function ScreenHeader({ title, subtitle, right, large, backTo }: ScreenHe
       headerShown: true,
       title,
       headerLargeTitle: !!large,
-      headerRight: right ? () => right : undefined,
+      headerRight: hayDerecha ? () => <AccionDerecha derecha={derecha} /> : undefined,
       headerLeft: atrasPropio ? () => <BotonAtras onPress={volver} color={c.text} /> : undefined,
     } as never);
-  }, [navigation, route.key, title, large, right, volver, c.text]);
+  }, [navigation, route.key, title, large, hayDerecha, derecha, volver, c.text]);
 
   if (!subtitle) return null;
   return (

@@ -45,6 +45,22 @@ export function subtituloCaballo(horse: Pick<Horse, 'sex' | 'birth_date' | 'colo
   ].filter(Boolean).join(' · ');
 }
 
+/** "Campo La Loma": antepone el rótulo salvo que el dato ya lo traiga escrito. */
+function conRotulo(rotulo: string, valor: string | null | undefined): string | null {
+  const v = valor?.trim();
+  if (!v) return null;
+  return v.toLowerCase().startsWith(rotulo.toLowerCase()) ? v : `${rotulo} ${v}`;
+}
+
+/** "N.º 214 · Campo La Loma · Lote 3": solo lo que esté cargado ('' si no hay nada). */
+export function ubicacionCaballo(horse: Pick<Horse, 'internal_number' | 'field_name' | 'lot_name'>): string {
+  return [
+    horse.internal_number ? `N.º ${horse.internal_number}` : null,
+    conRotulo('Campo', horse.field_name),
+    conRotulo('Lote', horse.lot_name),
+  ].filter(Boolean).join(' · ');
+}
+
 type Tono = 'ok' | 'danger' | 'warn' | 'none';
 
 /**
@@ -61,7 +77,8 @@ export function chipSanitario(h: Pick<ResumenSanitario, 'status' | 'name' | 'fal
 
 /**
  * Cabecera común de las secciones de la ficha (Ficha, Historial, Sanidad,
- * Finanzas): `HorseHero` con el chip sanitario, el lápiz de editar y el menú
+ * Finanzas): `HorseHero` con el chip sanitario, los datos clave (sexo · edad ·
+ * pelaje y, si se cargó, N.º · campo · lote), el lápiz de editar y el menú
  * "…" con todas las acciones del caballo (transferir, compartir, QR, foto,
  * gasto, turno, venta, eliminar). Incluye las hojas del QR y de transferir.
  */
@@ -195,6 +212,7 @@ export function CabeceraFicha({ horse, seccion }: { horse: Horse; seccion: Secci
       <HorseHero
         horse={horse}
         subtitle={subtituloCaballo(horse)}
+        detalle={ubicacionCaballo(horse) || undefined}
         status={status}
         seccion={seccion}
         onFotos={() => nav.push(router, `${base}/fotos`)}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
+import { nav } from '../../lib/routes';
 import { addDays, addWeeks, format, isSameDay, startOfWeek } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Activity, CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react-native';
@@ -105,8 +106,8 @@ export function AgendaCampo() {
   }, [ent.porCaballo, isoSemana]);
 
   const caballoDe = (id: string): Horse | undefined => horses?.find((h) => h.id === id);
-  const abrirCaballo = (id: string) => router.push((esJinete ? `/(tabs)/caballos/${id}/historial` : `/(tabs)/caballos/${id}/rutina`) as never);
-  const registrar = (id: string) => router.push(`/nuevo-entrenamiento?horse_id=${id}` as never);
+  const abrirCaballo = (id: string) => nav.push(router, (esJinete ? `/(tabs)/caballos/${id}/historial` : `/(tabs)/caballos/${id}/rutina`));
+  const registrar = (id: string) => nav.push(router, `/nuevo-entrenamiento?horse_id=${id}`);
 
   const irAHoy = () => { setSemana(startOfWeek(new Date(), { weekStartsOn: 1 })); setDia(hoy); };
   const mover = (n: number) => { haptic.selection(); setSemana((s) => addWeeks(s, n)); };

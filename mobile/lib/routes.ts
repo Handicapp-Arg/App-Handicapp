@@ -70,9 +70,32 @@ export const Routes = {
   escanear:            '/escanear',
 } as const;
 
+/**
+ * Doble toque: dos `push` del MISMO destino separados por menos de esto son un
+ * solo gesto (el dedo rebotó, o la pantalla tardó en responder y se tocó de
+ * nuevo). Sin esto se apilaban dos copias de la ficha y "atrás" mostraba lo
+ * mismo: parecía que no volvía.
+ */
+const VENTANA_DOBLE_TOQUE_MS = 700;
+let ultimoDestino = '';
+let ultimoPush = 0;
+
+/** Destino de un `push`: una ruta o `{ pathname, params }`. */
+export type Destino = string | { pathname: string; params?: Record<string, string | number | undefined> };
+
+function esRepetido(destino: Destino): boolean {
+  const clave = typeof destino === 'string' ? destino : JSON.stringify(destino);
+  const ahora = Date.now();
+  const repetido = clave === ultimoDestino && ahora - ultimoPush < VENTANA_DOBLE_TOQUE_MS;
+  ultimoDestino = clave;
+  ultimoPush = ahora;
+  return repetido;
+}
+
 /** Wrappers tipados para no esparcir `as never` por la app. */
 export const nav = {
-  push:    (r: Router, path: string) => r.push(path as never),
+  /** Apila la pantalla. Ignora el segundo toque seguido al mismo destino. */
+  push:    (r: Router, path: Destino) => { if (!esRepetido(path)) r.push(path as never); },
   /**
    * Como `push`, pero si esa pantalla ya es la de arriba no apila otra copia.
    * Para la campana: un toque doble abría Avisos dos veces y "atrás" volvía a

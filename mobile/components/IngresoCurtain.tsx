@@ -19,12 +19,16 @@ export function ocultarCortina() { listener?.(false); }
 
 export function IngresoCurtain() {
   const [montada, setMontada] = useState(false);
+  // Mientras se desvanece ya no frena los toques: la app de abajo responde
+  // desde que empieza la salida, no medio segundo después.
+  const [saliendo, setSaliendo] = useState(false);
   const opacity = useSharedValue(0);
   const scale = useSharedValue(1);
 
   useEffect(() => {
     listener = (visible) => {
       if (visible) {
+        setSaliendo(false);
         setMontada(true);
         scale.value = 1;
         opacity.value = withTiming(1, { duration: 180 });
@@ -38,6 +42,7 @@ export function IngresoCurtain() {
       } else {
         // Salida: el isotipo se abre hacia la cámara mientras el negro se
         // desvanece, y el Inicio (ya acomodado debajo) queda a la vista.
+        setSaliendo(true);
         cancelAnimation(scale);
         scale.value = withTiming(2.4, { duration: 560, easing: Easing.in(Easing.cubic) });
         opacity.value = withDelay(120, withTiming(0, { duration: 440, easing: Easing.out(Easing.quad) }, (fin) => {
@@ -64,7 +69,7 @@ export function IngresoCurtain() {
         rootStyle,
         { backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
       ]}
-      pointerEvents="auto"
+      pointerEvents={saliendo ? 'none' : 'auto'}
     >
       <Animated.View style={logoStyle}>
         <HorseshoeH size={136} color="#FFFFFF" />

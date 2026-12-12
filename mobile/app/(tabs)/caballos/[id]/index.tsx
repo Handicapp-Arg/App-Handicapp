@@ -3,10 +3,11 @@ import { View, Text, ScrollView, RefreshControl, Alert, Linking, Pressable } fro
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Plus, FileText, Network, Trash2, Phone, Mail, Home, Receipt, ShieldCheck, Share as ShareIcon, Braces, Sheet, Sprout,
+  type LucideIcon,
 } from 'lucide-react-native';
 
 import {
-  useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, useUpdateHorse, labelSexo,
+  useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, useUpdateHorse,
 } from '../../../../hooks/use-horses';
 import { useEstablecimientos } from '../../../../hooks/use-establecimientos';
 import { rolVe } from '../../../../lib/menu-rol';
@@ -34,18 +35,16 @@ import { useAccesoReproduccion, useFichaReproduccion, tieneDatosReproductivos } 
 import { Estado } from '../../../../components/reproduccion/piezas';
 import { ESTADO_YEGUA_TEXTO, TONO_ESTADO_YEGUA, TIPO_PERFIL_TEXTO, type Horse } from '../../../../../packages/shared/src';
 
-const mayuscula = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-
-/** "Campo La Loma": antepone el rótulo salvo que el dato ya lo traiga escrito. */
-function conRotulo(rotulo: string, valor: string | null | undefined): string | null {
-  const v = valor?.trim();
-  if (!v) return null;
-  return v.toLowerCase().startsWith(rotulo.toLowerCase()) ? v : `${rotulo} ${v}`;
+/** Tile neutro de la ficha: gris del sistema e ícono del color del texto (un solo color). */
+function Tile({ Icon }: { Icon: LucideIcon }) {
+  const { c } = useTheme();
+  return <IconTile color={c.surfaceAlt}><Icon size={17} color={c.text} strokeWidth={2.2} /></IconTile>;
 }
 
 /**
  * Ficha del caballo (sección "Ficha"): datos, tenencia, veterinarios, dónde
  * está, equipo y archivo, en listas agrupadas debajo de la foto a sangre.
+ * Sexo, edad, pelaje y N.º · campo · lote van en la cabecera (no se repiten acá).
  *
  * Qué ve cada uno (reglas en `components/caballo/permisos.ts`):
  * - Dueño y admin: asignan o quitan el veterinario y eligen dónde está.
@@ -161,21 +160,13 @@ export default function HorseDetailScreen() {
   };
   // "Al día" o "Debe $15.100", si el servidor mandó el saldo del dueño.
   const estadoCuenta = textoEstadoCuenta(horse.owner_balance);
-  // "N.º 214 · Campo La Loma · Lote 3": solo lo que esté cargado.
-  const enElCampo = [
-    horse.internal_number ? `N.º ${horse.internal_number}` : null,
-    conRotulo('Campo', horse.field_name),
-    conRotulo('Lote', horse.lot_name),
-  ].filter(Boolean).join(' · ');
-
-  // Datos: solo las filas que tienen algo que decir.
+  // Datos: solo las filas que tienen algo que decir. Sexo y pelaje ya están en
+  // la cabecera; el lugar, en "Dónde está" para quien ve ese bloque.
   const datos: { t: string; v: string }[] = [
     { t: 'Nacimiento', v: fechaDia(horse.birth_date) },
-    { t: 'Sexo', v: labelSexo(horse.sex) ?? '' },
-    { t: 'Pelaje', v: horse.color ? mayuscula(horse.color) : '' },
     { t: 'Raza', v: horse.breed?.name ?? '' },
     { t: 'Actividad', v: horse.activity?.name ?? '' },
-    { t: 'Lugar', v: horse.establishment?.name ?? '' },
+    { t: 'Lugar', v: puedeVets ? '' : horse.establishment?.name ?? '' },
     { t: 'Registrado', v: fechaDia(horse.created_at) },
   ].filter((d) => d.v);
 
@@ -190,26 +181,18 @@ export default function HorseDetailScreen() {
         <CabeceraFicha horse={horse} seccion="ficha" />
 
         {/* ─── Datos ─── */}
-        {enElCampo ? (
-          <Text
-            style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 36, marginTop: 14, marginBottom: -8, fontVariant: ['tabular-nums'] }]}
-            numberOfLines={2}
-            accessibilityLabel={enElCampo}
-          >
-            {enElCampo}
-          </Text>
+        {datos.length > 0 ? (
+          <Section header="Datos">
+            {datos.map((d) => <Row key={d.t} title={d.t} value={d.v} />)}
+          </Section>
         ) : null}
-
-        <Section header="Datos">
-          {datos.map((d) => <Row key={d.t} title={d.t} value={d.v} />)}
-        </Section>
 
         {/* ─── Reproducción (haras) ─── */}
         {!deCampo && veRepro && repro && tieneDatosReproductivos(repro) ? (
           <Section header="Reproducción" separatorIndent={58}>
             <Row
               title={repro.perfil ? TIPO_PERFIL_TEXTO[repro.perfil.kind] : 'Ciclo reproductivo'}
-              left={<IconTile color={c.brand}><Sprout size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+              left={<Tile Icon={Sprout} />}
               right={repro.estado && repro.perfil?.kind !== 'padrillo' ? <Estado texto={ESTADO_YEGUA_TEXTO[repro.estado]} tono={TONO_ESTADO_YEGUA[repro.estado]} /> : undefined}
               chevron
               onPress={() => nav.push(router, Routes.caballoReproduccion(horse.id))}
@@ -218,10 +201,7 @@ export default function HorseDetailScreen() {
         ) : null}
 
         {/* ─── Identificación oficial: microchip y RENSPA ─── */}
-        <Section
-          header="Identificación oficial"
-          footer="Abre la consulta de SENASA con el RENSPA ya copiado."
-        >
+        <Section header="Identificación">
           <Row
             title="Microchip"
             subtitle={origenMicrochip(horse.microchip) ?? aviso ?? undefined}
@@ -240,7 +220,8 @@ export default function HorseDetailScreen() {
               <Button
                 small
                 kind="secondary"
-                title="Consultar en SENASA"
+                title="SENASA"
+                accessibilityLabel="Consultar el RENSPA en SENASA"
                 onPress={() => { consultarRenspaEnSenasa(renspaVigente).catch(() => toast.error('No se pudo abrir SENASA.')); }}
               />
             )}
@@ -249,14 +230,13 @@ export default function HorseDetailScreen() {
 
         {/* ─── Tenencia ─── */}
         {tenencia.length > 0 ? (
-          <Section header="Tenencia" separatorIndent={64}>
+          <Section header="Propietarios" separatorIndent={64}>
             {[
               ...tenencia.map((t) => (
                 <Row
                   key={t.id}
                   title={t.id === user?.id ? `${t.nombre} (vos)` : t.nombre}
                   titleStyle={{ fontWeight: '600' }}
-                  subtitle="Propietario"
                   left={<Avatar name={t.nombre} size={36} />}
                   value={t.pct != null ? `${Number(t.pct)} %` : undefined}
                   valueStyle={{ color: c.text, fontWeight: '700' }}
@@ -268,7 +248,7 @@ export default function HorseDetailScreen() {
                   key="tel"
                   title="Llamar"
                   subtitle={contacto.phone}
-                  left={<IconTile color={c.sys.gray}><Phone size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+                  left={<Tile Icon={Phone} />}
                   chevron
                   onPress={() => llamar(contacto.phone as string)}
                   accessibilityLabel={`Llamar a ${contacto.nombre}`}
@@ -279,7 +259,7 @@ export default function HorseDetailScreen() {
                   key="mail"
                   title="Escribir"
                   subtitle={contacto.email}
-                  left={<IconTile color={c.sys.gray}><Mail size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+                  left={<Tile Icon={Mail} />}
                   chevron
                   onPress={() => escribir(contacto.email as string)}
                   accessibilityLabel={`Escribirle a ${contacto.nombre}`}
@@ -289,7 +269,7 @@ export default function HorseDetailScreen() {
                 <Row
                   key="cuenta"
                   title="Cuenta corriente"
-                  left={<IconTile color={c.sys.gray}><Receipt size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+                  left={<Tile Icon={Receipt} />}
                   value={estadoCuenta || undefined}
                   valueStyle={horse.owner_balance && !horse.owner_balance.al_dia
                     ? { color: c.text, fontWeight: '700', fontVariant: ['tabular-nums'] }
@@ -314,9 +294,7 @@ export default function HorseDetailScreen() {
         <Section
           header="Veterinarios"
           separatorIndent={64}
-          footer={vets.length === 0
-            ? `${horse.name} no tiene veterinarios asignados.`
-            : puedeVets ? 'Deslizá a un veterinario para quitarlo.' : undefined}
+          footer={vets.length > 0 && puedeVets ? 'Deslizá para quitar.' : undefined}
         >
           {[
             ...vets.map((v) => {
@@ -378,9 +356,8 @@ export default function HorseDetailScreen() {
             </Pressable>
           ) : undefined}
           separatorIndent={64}
-          footer={gente.length === 0
-            ? 'Jinetes y peones solo ven los caballos que les asignes.'
-            : puedeEquipo ? 'Deslizá a una persona para quitarla del equipo.' : undefined}
+          footer={!puedeEquipo ? undefined
+            : gente.length === 0 ? 'Jinetes y peones solo ven los caballos que les asignes.' : 'Deslizá para quitar.'}
         >
           {gente.length === 0 ? (
             puedeEquipo
@@ -412,22 +389,22 @@ export default function HorseDetailScreen() {
         <Section header="Archivo" separatorIndent={58}>
           <Row
             title="Documentos"
-            value={docs === 0 ? 'Sin adjuntos' : `${docs} ${docs === 1 ? 'archivo' : 'archivos'}`}
-            left={<IconTile color={c.sys.gray}><FileText size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            value={docs === 0 ? undefined : String(docs)}
+            left={<Tile Icon={FileText} />}
             chevron
             onPress={() => goto('documentos')}
           />
           <Row
             title="Genealogía"
-            left={<IconTile color={c.sys.indigo}><Network size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            left={<Tile Icon={Network} />}
             chevron
             onPress={() => goto('pedigree')}
           />
           {deCampo ? null : (
           <Row
             title="Exportar libreta"
-            value={exportando ? 'Preparando…' : 'JSON o CSV'}
-            left={<IconTile color={c.sys.green}><ShareIcon size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            value={exportando ? 'Preparando…' : undefined}
+            left={<Tile Icon={ShareIcon} />}
             chevron
             onPress={exportando ? undefined : () => { haptic.light(); setExportarAbierto(true); }}
           />
@@ -435,7 +412,7 @@ export default function HorseDetailScreen() {
           {veAuditoria ? (
             <Row
               title="Auditoría"
-              left={<IconTile color={c.sys.gray}><ShieldCheck size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+              left={<Tile Icon={ShieldCheck} />}
               chevron
               onPress={() => goto('auditoria')}
             />
@@ -504,8 +481,7 @@ function DondeEsta({ horse }: { horse: Horse }) {
         <Row
           title={actual ?? 'En ningún establecimiento'}
           titleStyle={actual ? { fontWeight: '600' } : { color: c.textMuted }}
-          subtitle={actual ? 'Caballeriza o haras' : undefined}
-          left={<IconTile color={c.sys.gray}><Home size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+          left={<Tile Icon={Home} />}
           value={updateHorse.isPending ? 'Guardando…' : actual ? 'Cambiar' : 'Elegir'}
           valueStyle={{ color: c.brand }}
           chevron
