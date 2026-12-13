@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming,
   Easing, runOnJS, cancelAnimation,
 } from 'react-native-reanimated';
 import { HorseshoeH } from './icons/equine';
+import { MARRON } from './auth-dark';
 
 /**
  * Cortina de ingreso: el logo girando vive POR ENCIMA de la navegación, así el
@@ -24,6 +25,8 @@ export function IngresoCurtain() {
   const [saliendo, setSaliendo] = useState(false);
   const opacity = useSharedValue(0);
   const scale = useSharedValue(1);
+  // Barra de carga: una línea marrón que se llena bajo el logo mientras entra.
+  const barra = useSharedValue(0);
 
   useEffect(() => {
     listener = (visible) => {
@@ -33,6 +36,8 @@ export function IngresoCurtain() {
         // Logo quieto: sin latido. El ingreso es un fundido, nada que salte.
         scale.value = 1;
         opacity.value = withTiming(1, { duration: 180 });
+        barra.value = 0;
+        barra.value = withTiming(1, { duration: 900, easing: Easing.inOut(Easing.cubic) });
       } else {
         // Salida: solo se desvanece el negro y queda el Inicio, ya acomodado debajo.
         setSaliendo(true);
@@ -53,6 +58,8 @@ export function IngresoCurtain() {
     ],
   }));
 
+  const barraStyle = useAnimatedStyle(() => ({ width: 44 * barra.value }));
+
   if (!montada) return null;
 
   return (
@@ -67,6 +74,9 @@ export function IngresoCurtain() {
       <Animated.View style={logoStyle}>
         <HorseshoeH size={136} color="#FFFFFF" />
       </Animated.View>
+      <View style={{ width: 44, height: 2, marginTop: 26 }}>
+        <Animated.View style={[{ height: 2, borderRadius: 2, backgroundColor: MARRON }, barraStyle]} />
+      </View>
     </Animated.View>
   );
 }

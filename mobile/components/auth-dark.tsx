@@ -141,7 +141,7 @@ export function PieLegal({ prefijo = 'Al continuar aceptás los' }: { prefijo?: 
 /* ───────────── Piezas del acceso 2026: negro pleno, Archivo, detalle marrón ───────────── */
 
 /** Marrón claro de marca. En el acceso va SOLO como detalle (punto, línea, foco). */
-export const MARRON = '#C4A388';
+export const MARRON = '#B8906C';
 
 /** Título de marca: Archivo extra negrita, apretado. */
 export const titulo = {
@@ -217,11 +217,11 @@ export const CampoLinea = forwardRef<TextInput, TextInputProps & { nombre: strin
   },
 );
 
-/** Medio isotipo gigante, apenas visible, que se sale por la derecha de la pantalla. */
+/** Isotipo de fondo cortado por el borde derecho justo al medio: se ve medio escudo y media H. */
 export function MarcaDeAgua() {
   return (
     <View pointerEvents="none" style={acc.marcaDeAgua} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <HorseshoeH size={720} color="rgba(255,255,255,0.06)" />
+      <HorseshoeH size={580} color="rgba(255,255,255,0.08)" />
     </View>
   );
 }
@@ -234,5 +234,5 @@ const acc = StyleSheet.create({
   flecha: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center' },
   campo: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 22 },
   campoTexto: { flex: 1, color: '#FFFFFF', fontSize: 21, fontWeight: '500', letterSpacing: -0.2, padding: 0 },
-  marcaDeAgua: { position: 'absolute', left: '42%', top: 40 },
+  marcaDeAgua: { position: 'absolute', right: -290, top: 180 },
 });
