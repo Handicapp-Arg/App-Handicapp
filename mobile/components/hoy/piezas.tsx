@@ -7,7 +7,6 @@ import { Bell, FileText, Syringe, Check, ArrowUpRight } from 'lucide-react-nativ
 
 import { Row, Card, GlassButton, CountBadge, PhotoChip, IconTile, Button, HorseGlyph, ios, ui } from '../ui';
 import { AppImage } from '../AppImage';
-import { Avatar } from '../Avatar';
 import { PressableScale } from '../PressableScale';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
@@ -23,8 +22,8 @@ import type { Horse, Event, HoyAtencion, HoyAtencionFila } from '../../../packag
 /* ───────────────────────── Barra propia + título ───────────────────────── */
 
 /**
- * Barra de Hoy (sin header nativo): campana de vidrio con el número de avisos
- * y el avatar con iniciales que lleva a Perfil. A la izquierda la fecha, chica,
+ * Barra de Hoy (sin header nativo): solo la campana de vidrio con el número de
+ * avisos (Perfil ya está en las pestañas). A la izquierda la fecha, chica,
  * y debajo el saludo en Archivo grande ("Hola, Alejo").
  */
 export function HoyBarra({ nombre, unread, subtitulo, nombreCompleto = false }: {
@@ -50,14 +49,6 @@ export function HoyBarra({ nombre, unread, subtitulo, nombreCompleto = false }: 
           </GlassButton>
           <CountBadge count={unread} style={[st.badgeCampana, { borderColor: c.bg }]} />
         </View>
-        <Pressable
-          onPress={() => { haptic.selection(); router.navigate('/(tabs)/perfil' as never); }}
-          accessibilityRole="button"
-          accessibilityLabel="Tu perfil"
-          hitSlop={4}
-        >
-          <Avatar name={nombre} size={44} />
-        </Pressable>
       </View>
       {/* La fecha, chica, a la altura de los botones de la barra. */}
       <View style={st.fecha} pointerEvents="none">
@@ -581,7 +572,7 @@ const st = StyleSheet.create({
   barra: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: ui.inset },
   badgeCampana: { position: 'absolute', top: 2, right: 1, borderWidth: 2, minWidth: 20, height: 20, borderRadius: 10 },
   // La fecha comparte renglón con la campana y el avatar (2 × 44 + separación + margen).
-  fecha: { position: 'absolute', left: 20, right: 132, top: 0, height: 52, justifyContent: 'center' },
+  fecha: { position: 'absolute', left: 20, right: 80, top: 0, height: 52, justifyContent: 'center' },
   fechaTexto: { fontWeight: '600' },
   titulo: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 16 },
   estado: { borderRadius: ui.groupRadius, padding: 20, gap: 14 },
