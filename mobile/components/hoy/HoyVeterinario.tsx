@@ -113,6 +113,6 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
 }
 
 const st = StyleSheet.create({
-  foto: { width: 44, height: 44, borderRadius: 22 },
+  foto: { width: 44, height: 44, borderRadius: 12 },
 });
 

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloParaRol } from '../components/SoloParaRol';
-import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { ChevronsUpDown, ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, ScanText, type LucideIcon } from 'lucide-react-native';
 
 import { SheetHeader, Section, Row, IconTile, HorseGlyph, ios, ui } from '../components/ui';
 import { CampoFila } from '../components/gestion/Campos';
+import { SelectorCaballo } from '../components/SelectorCaballo';
 import { AppImage } from '../components/AppImage';
 import { ActionSheet } from '../components/ActionSheet';
 import { DatePicker } from '../components/DatePicker';
@@ -136,34 +137,15 @@ function CertificarPantalla() {
 
         {/* Fila de fotos para elegir el caballo */}
         {(horses?.length ?? 0) > 1 || !horse ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.fotos}>
-            {cargandoCaballos ? (
-              <Text style={[ios.subhead, { color: c.textMuted }]}>Cargando caballos…</Text>
-            ) : (horses ?? []).length === 0 ? (
-              <Text style={[ios.subhead, { color: c.textMuted }]}>No tenés caballos asignados.</Text>
-            ) : (horses ?? []).map((h) => {
-              const activo = h.id === horseId;
-              return (
-                <Pressable
-                  key={h.id}
-                  onPress={() => { haptic.selection(); setHorseId(h.id); setError(''); }}
-                  style={s.fotoItem}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: activo }}
-                  accessibilityLabel={h.name}
-                >
-                  <View style={[s.aro, { borderColor: activo ? c.selText : 'transparent' }]}>
-                    {h.image_url
-                      ? <AppImage source={{ uri: h.image_url }} style={[s.fotoChica, { backgroundColor: c.surfaceAlt }]} />
-                      : <View style={[s.fotoChica, s.fotoVacia, { backgroundColor: c.surface }]}><HorseGlyph size={22} color={c.textMuted} /></View>}
-                  </View>
-                  <Text style={[ios.caption, { color: activo ? c.selText : c.textMuted, fontWeight: activo ? '600' : '400', marginTop: 4 }]} numberOfLines={1}>
-                    {h.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          cargandoCaballos ? (
+            <Text style={[ios.subhead, s.aviso, { color: c.textMuted }]}>Cargando caballos…</Text>
+          ) : (horses ?? []).length === 0 ? (
+            <Text style={[ios.subhead, s.aviso, { color: c.textMuted }]}>No tenés caballos asignados.</Text>
+          ) : (
+            <View style={s.fotos}>
+              <SelectorCaballo caballos={horses ?? []} elegido={horseId} onElegir={(id) => { setHorseId(id); setError(''); }} size={56} />
+            </View>
+          )
         ) : null}
 
         {fotoDisponible && horse ? (
@@ -267,12 +249,10 @@ function CertificarPantalla() {
 
 const s = StyleSheet.create({
   caballo: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 4 },
-  foto: { width: 52, height: 52, borderRadius: 26 },
+  foto: { width: 52, height: 52, borderRadius: 15 },
   fotoVacia: { alignItems: 'center', justifyContent: 'center' },
-  fotos: { paddingHorizontal: ui.inset, paddingTop: 16, gap: 12 },
-  fotoItem: { alignItems: 'center', width: 64 },
-  aro: { borderWidth: 2.5, borderRadius: 32, padding: 2 },
-  fotoChica: { width: 52, height: 52, borderRadius: 26 },
+  fotos: { paddingTop: 12 },
+  aviso: { paddingHorizontal: 20, paddingTop: 16 },
   tipoValor: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });
 

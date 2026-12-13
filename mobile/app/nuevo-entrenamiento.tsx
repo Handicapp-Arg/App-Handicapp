@@ -4,7 +4,7 @@ import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, type StylePro
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, Check, ChevronDown, Star, X } from 'lucide-react-native';
+import { Camera, ChevronDown, Star, X } from 'lucide-react-native';
 
 import { useHorses } from '../hooks/use-horses';
 import { useCreateEvent } from '../hooks/use-events';
@@ -17,6 +17,7 @@ import { useToast } from '../components/Toast';
 import { AppImage } from '../components/AppImage';
 import { Skeleton } from '../components/Skeleton';
 import { Row, Section, SheetHeader, ios, ui } from '../components/ui';
+import { SelectorCaballo } from '../components/SelectorCaballo';
 import { PressableScale } from '../components/PressableScale';
 import { FotoCaballo } from '../components/campo/piezas';
 import { etiquetaNumero, horaCorta } from '../components/campo/campo-util';
@@ -188,37 +189,21 @@ function NuevoEntrenamientoPantalla() {
           </View>
         ) : isLoading ? (
           <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: ui.inset, marginTop: 12 }}>
-            {[1, 2, 3].map((i) => <Skeleton key={i} width={FOTO} height={FOTO} borderRadius={FOTO / 2} />)}
+            {[1, 2, 3].map((i) => <Skeleton key={i} width={FOTO} height={FOTO} borderRadius={Math.round(FOTO * 0.28)} />)}
           </View>
         ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.caballos}>
-            {(horses ?? []).map((h) => {
-              const sel = h.id === horseId;
+          <SelectorCaballo
+            caballos={horses ?? []}
+            elegido={horseId}
+            onElegir={setHorseId}
+            size={FOTO}
+            debajo={(h) => {
               const monta = ent.delDia(h.id, hoy)[0];
-              const estado = monta ? `Hecho${monta.event_time ? ` ${horaCorta(monta.event_time)}` : ''}` : 'Pendiente';
-              return (
-                <Pressable
-                  key={h.id}
-                  onPress={() => { haptic.selection(); setHorseId(h.id); }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: sel }}
-                  accessibilityLabel={`${h.name}, ${estado}`}
-                  style={st.caballo}
-                >
-                  <View style={[st.aro, { borderColor: sel ? c.selText : 'transparent' }]}>
-                    <FotoCaballo uri={h.image_url} nombre={h.name} size={FOTO} />
-                    {sel ? (
-                      <View style={[st.selBadge, { backgroundColor: c.sel, borderColor: c.bg }]}>
-                        <Check size={12} color={c.onSel} strokeWidth={3.4} />
-                      </View>
-                    ) : null}
-                  </View>
-                  <Text style={[ios.footnote, { color: sel ? c.text : c.textMuted, fontWeight: sel ? '700' : '500', marginTop: 6 }]} numberOfLines={1}>{h.name}</Text>
-                  <Text style={[ios.caption, { color: monta ? c.success : c.textMuted, fontWeight: monta ? '600' : '400' }]} numberOfLines={1}>{estado}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+              return monta
+                ? { texto: `Hecho${monta.event_time ? ` ${horaCorta(monta.event_time)}` : ''}`, color: c.success, fuerte: true }
+                : { texto: 'Pendiente' };
+            }}
+          />
         )}
 
         {/* ─── Qué trabajo ─── */}
@@ -306,7 +291,7 @@ function NuevoEntrenamientoPantalla() {
                         accessibilityState={{ selected: lleno }}
                         style={st.estrella}
                       >
-                        <Star size={28} color={lleno ? c.selText : c.borderStrong} fill={lleno ? c.sel : 'transparent'} strokeWidth={2} />
+                        <Star size={28} color={lleno ? c.text : c.borderStrong} fill={lleno ? c.text : 'transparent'} strokeWidth={2} />
                       </Pressable>
                     );
                   })}
@@ -369,7 +354,7 @@ function NuevoEntrenamientoPantalla() {
   );
 }
 
-/** Opción como botón grande (64 de alto): marrón claro solo la elegida. */
+/** Opción como botón grande (64 de alto): la elegida con borde y texto fuerte, sin marrón. */
 function Opcion({ label, sel, onPress, accesible, style }: {
   label: string; sel: boolean; onPress: () => void; accesible?: string; style?: StyleProp<ViewStyle>;
 }) {
@@ -381,9 +366,9 @@ function Opcion({ label, sel, onPress, accesible, style }: {
       accessibilityRole="radio"
       accessibilityState={{ selected: sel }}
       accessibilityLabel={accesible ?? label}
-      style={[st.opcion, { backgroundColor: sel ? c.sel : c.surface }, style]}
+      style={[st.opcion, { backgroundColor: c.surface, borderColor: sel ? c.text : 'transparent' }, style]}
     >
-      <Text style={[st.opcionTexto, { color: sel ? c.onSel : c.text }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
+      <Text style={[st.opcionTexto, { color: c.text, fontWeight: sel ? '700' : '600' }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
     </PressableScale>
   );
 }
@@ -391,14 +376,10 @@ function Opcion({ label, sel, onPress, accesible, style }: {
 const st = StyleSheet.create({
   cabeza: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, marginTop: 8 },
   etiqueta: { paddingHorizontal: 20, marginTop: 22, marginBottom: 10 },
-  caballos: { paddingHorizontal: ui.inset, gap: 14, paddingTop: 8 },
-  caballo: { width: 84, alignItems: 'center' },
-  aro: { padding: 3, borderRadius: (FOTO + 10) / 2, borderWidth: 2 },
-  selBadge: { position: 'absolute', right: 0, bottom: 0, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   grilla: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: ui.inset },
   tercio: { flexBasis: '30%' },
   fila: { flexDirection: 'row', gap: 10, paddingHorizontal: ui.inset },
-  opcion: { flex: 1, flexGrow: 1, height: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  opcion: { flex: 1, flexGrow: 1, height: 64, borderRadius: 18, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   opcionTexto: { fontSize: 19, lineHeight: 24, fontWeight: '600', letterSpacing: -0.4 },
   otra: {
     flexDirection: 'row', alignItems: 'center', gap: 10, height: 64, borderRadius: 18,

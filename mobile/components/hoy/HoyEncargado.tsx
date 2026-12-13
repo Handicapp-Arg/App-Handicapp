@@ -162,5 +162,5 @@ const st = StyleSheet.create({
   },
   tituloIzq: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   cifra: { fontVariant: ['tabular-nums'] },
-  foto: { width: 44, height: 44, borderRadius: 22 },
+  foto: { width: 44, height: 44, borderRadius: 12 },
 });

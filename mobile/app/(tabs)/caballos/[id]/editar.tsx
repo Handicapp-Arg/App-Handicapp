@@ -386,7 +386,7 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: c.bg },
   fotoWrap: { alignItems: 'center', paddingTop: 12 },
   foto: {
-    width: FOTO, height: FOTO, borderRadius: FOTO / 2, overflow: 'hidden',
+    width: FOTO, height: FOTO, borderRadius: Math.round(FOTO * 0.28), overflow: 'hidden',
     backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center',
   },
   fotoCargando: { backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },

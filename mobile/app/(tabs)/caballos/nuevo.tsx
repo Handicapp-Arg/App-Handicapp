@@ -331,7 +331,7 @@ export default function NuevoCaballoScreen() {
 const st = StyleSheet.create({
   fotoWrap: { alignItems: 'center', paddingTop: 8 },
   foto: {
-    width: FOTO, height: FOTO, borderRadius: FOTO / 2, overflow: 'hidden',
+    width: FOTO, height: FOTO, borderRadius: Math.round(FOTO * 0.28), overflow: 'hidden',
     alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth,
   },
   rotulo: { fontWeight: '600', paddingLeft: 20, marginBottom: 8 },

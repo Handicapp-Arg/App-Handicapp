@@ -265,7 +265,7 @@ const s = StyleSheet.create({
   stat: { flex: 1, alignItems: 'center' },
   statDiv: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
   grupo: { marginHorizontal: ui.inset, borderRadius: ui.groupRadius, overflow: 'hidden' },
-  foto: { width: 44, height: 44, borderRadius: 22 },
+  foto: { width: 44, height: 44, borderRadius: 12 },
   fotoVacia: { alignItems: 'center', justifyContent: 'center' },
   filaPad: { paddingHorizontal: 16 },
 });

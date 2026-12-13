@@ -182,15 +182,15 @@ export function TileMono({ children, size = 44, radius }: { children: ReactNode;
 
 /* ───────────────────────── Atención ───────────────────────── */
 
-/** Foto redonda del caballo con el badge rojo "!" abajo a la derecha. */
+/** Foto del caballo (cuadrado redondeado, como en toda la app) con el badge rojo "!" abajo a la derecha. */
 export function FotoConAlerta({ uri, size = 44 }: { uri: string | null | undefined; size?: number }) {
   const { c } = useTheme();
   return (
     <View style={{ width: size, height: size }}>
       {uri ? (
-        <AppImage source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2 }} contentFit="cover" />
+        <AppImage source={{ uri }} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }} contentFit="cover" />
       ) : (
-        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
           <HorseGlyph size={size * 0.5} color={c.textFaint} />
         </View>
       )}

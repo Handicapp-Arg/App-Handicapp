@@ -18,7 +18,7 @@ import { haptic } from '../../lib/haptics';
 export function FotoCaballo({ uri, nombre, size, style }: { uri?: string | null; nombre: string; size: number; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   return (
-    <View style={[{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, style]}>
+    <View style={[{ width: size, height: size, borderRadius: Math.round(size * 0.28), overflow: 'hidden', backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, style]}>
       {uri
         ? <AppImage source={{ uri }} style={StyleSheet.absoluteFill} accessibilityLabel={`Foto de ${nombre}`} />
         : <HorseGlyph size={size * 0.5} color={c.textFaint} />}

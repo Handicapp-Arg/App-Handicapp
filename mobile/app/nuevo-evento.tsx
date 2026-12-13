@@ -6,10 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useNavigation, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Camera, Check, ChevronsUpDown, X } from 'lucide-react-native';
+import { Camera, ChevronsUpDown, X } from 'lucide-react-native';
 
-import { SheetHeader, Section, Row, Segmented, HorseGlyph, ios, ui } from '../components/ui';
+import { SheetHeader, Section, Row, Segmented, ios, ui } from '../components/ui';
 import { AppImage } from '../components/AppImage';
+import { SelectorCaballo } from '../components/SelectorCaballo';
 import { PressableScale } from '../components/PressableScale';
 import { ActionSheet, type Accion } from '../components/ActionSheet';
 import { useToast } from '../components/Toast';
@@ -240,7 +241,7 @@ export default function NuevoEventoSheet() {
                     key={t}
                     scaleTo={0.96}
                     onPress={() => { if (!activo) { haptic.selection(); setType(t); } }}
-                    style={[st.tipo, { width: anchoTipo, backgroundColor: c.surface, borderColor: activo ? c.selText : 'transparent' }]}
+                    style={[st.tipo, { width: anchoTipo, backgroundColor: c.surface, borderColor: activo ? c.text : 'transparent' }]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: activo }}
                     accessibilityLabel={rotulo(t)}
@@ -256,42 +257,7 @@ export default function NuevoEventoSheet() {
 
         {/* ─── Caballo ─── */}
         <Text style={[ios.subhead, st.rotulo, { color: c.text }]} accessibilityRole="header">Caballo</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.caballos}>
-          {(horses ?? []).map((h) => {
-            const activo = horseId === h.id;
-            return (
-              <Pressable
-                key={h.id}
-                onPress={() => { if (!activo) { haptic.selection(); setHorseId(h.id); } }}
-                style={st.caballo}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: activo }}
-                accessibilityLabel={h.name}
-              >
-                <View style={[st.aro, { borderColor: activo ? c.selText : 'transparent' }]}>
-                  {h.image_url ? (
-                    <AppImage source={{ uri: h.image_url }} style={st.foto} contentFit="cover" />
-                  ) : (
-                    <View style={[st.foto, { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }]}>
-                      <HorseGlyph size={28} color={c.textFaint} />
-                    </View>
-                  )}
-                  {activo ? (
-                    <View style={[st.tilde, { backgroundColor: c.brand, borderColor: c.bg }]}>
-                      <Check size={12} color={c.onBrand} strokeWidth={3.2} />
-                    </View>
-                  ) : null}
-                </View>
-                <Text
-                  style={[ios.footnote, { color: activo ? c.text : c.textMuted, fontWeight: activo ? '600' : '500', maxWidth: 76 }]}
-                  numberOfLines={1}
-                >
-                  {h.name}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <SelectorCaballo caballos={horses ?? []} elegido={horseId} onElegir={setHorseId} />
 
         {/* ─── Detalle ─── */}
         <Section header="Detalle">
@@ -416,14 +382,6 @@ const st = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 4,
   },
   tipoTexto: { fontSize: 13, lineHeight: 16, fontWeight: '600' },
-  caballos: { gap: 18, paddingHorizontal: 20, paddingTop: 4 },
-  caballo: { alignItems: 'center', gap: 7 },
-  aro: { width: 70, height: 70, borderRadius: 35, borderWidth: 2.5, padding: 2.5, alignItems: 'center', justifyContent: 'center' },
-  foto: { width: 60, height: 60, borderRadius: 30 },
-  tilde: {
-    position: 'absolute', right: -3, bottom: -3, width: 24, height: 24, borderRadius: 12, borderWidth: 2,
-    alignItems: 'center', justifyContent: 'center',
-  },
   descripcion: { minHeight: 74, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 11 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: ui.rowMin, paddingHorizontal: 16, paddingVertical: 8 },
   pill: { height: 34, paddingHorizontal: 11, borderRadius: 8, justifyContent: 'center' },

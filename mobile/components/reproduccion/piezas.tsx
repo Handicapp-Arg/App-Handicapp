@@ -65,12 +65,12 @@ export function SelloCertificado() {
   );
 }
 
-/** Foto redonda del caballo (o el caballito gris si no tiene). */
+/** Foto del caballo en cuadrado redondeado (o el caballito gris si no tiene). */
 export function FotoCaballo({ uri, size = 44 }: { uri: string | null | undefined; size?: number }) {
   const { c } = useTheme();
-  if (uri) return <AppImage source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2 }} contentFit="cover" />;
+  if (uri) return <AppImage source={{ uri }} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }} contentFit="cover" />;
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
       <HorseGlyph size={size * 0.5} color={c.textFaint} />
     </View>
   );
