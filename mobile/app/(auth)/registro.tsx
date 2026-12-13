@@ -92,8 +92,17 @@ export default function RegistroScreen() {
     if (password.length >= 10) n++;
     if (/\d/.test(password)) n++;
     if (/[^a-zA-Z0-9]/.test(password) || (/[a-z]/.test(password) && /[A-Z]/.test(password))) n++;
-    return n;
+    // Por debajo del mínimo nunca pasa de «débil», tenga lo que tenga.
+    return password.length < 6 ? Math.min(n, 1) : n;
   }, [password]);
+  // Semáforo como en cualquier app: rojo, naranja, amarillo, verde.
+  const NIVEL = [
+    { color: LINEA, texto: '' },
+    { color: '#FF453A', texto: 'Débil' },
+    { color: '#FF9F0A', texto: 'Regular' },
+    { color: '#FFD60A', texto: 'Buena' },
+    { color: '#30D158', texto: 'Fuerte' },
+  ][password ? Math.max(fuerza, 1) : 0];
 
   const datosValidos = () => {
     if (!nombreCompleto) { setError('Escribí tu nombre'); haptic.error(); return false; }
@@ -221,12 +230,13 @@ export default function RegistroScreen() {
                   </Pressable>
                 }
               />
-              {/* Fuerza: cuatro tramos finos; el relleno es el único marrón del bloque. */}
-              <View style={s.fuerza} accessibilityLabel={`Fuerza de la contraseña: ${fuerza} de 4`}>
+              {/* Fuerza: cuatro tramos que se pintan según el nivel (rojo a verde). */}
+              <View style={s.fuerza} accessibilityLabel={NIVEL.texto ? `Contraseña ${NIVEL.texto.toLowerCase()}` : 'Fuerza de la contraseña'}>
                 {[0, 1, 2, 3].map((i) => (
-                  <View key={i} style={[s.fuerzaTramo, { backgroundColor: i < fuerza ? '#FFFFFF' : LINEA }]} />
+                  <View key={i} style={[s.fuerzaTramo, { backgroundColor: password && i < Math.max(fuerza, 1) ? NIVEL.color : LINEA }]} />
                 ))}
               </View>
+              <Text style={[s.fuerzaTexto, { color: NIVEL.color }]}>{NIVEL.texto}</Text>
             </Animated.View>
             </>
             ) : null}
@@ -326,7 +336,8 @@ const s = StyleSheet.create({
   invitacionFuerte: { color: '#FFFFFF', fontWeight: '600' },
   bloqueado: { color: GRIS },
   fuerza: { flexDirection: 'row', gap: 4, marginTop: 12 },
-  fuerzaTramo: { flex: 1, height: 2, borderRadius: 1 },
+  fuerzaTramo: { flex: 1, height: 3, borderRadius: 2 },
+  fuerzaTexto: { marginTop: 8, fontSize: 13, fontWeight: '600', minHeight: 18 },
   roles: { marginTop: 6 },
   rol: {
     flexDirection: 'row', alignItems: 'center', gap: 14, height: ALTO_ROL,
