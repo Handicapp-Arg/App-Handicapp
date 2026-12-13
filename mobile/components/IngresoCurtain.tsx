@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, withRepeat, withSequence,
-  Easing, runOnJS, cancelAnimation, withDelay,
+  useSharedValue, useAnimatedStyle, withTiming,
+  Easing, runOnJS, cancelAnimation,
 } from 'react-native-reanimated';
 import { HorseshoeH } from './icons/equine';
 
@@ -30,24 +30,17 @@ export function IngresoCurtain() {
       if (visible) {
         setSaliendo(false);
         setMontada(true);
+        // Logo quieto: sin latido. El ingreso es un fundido, nada que salte.
         scale.value = 1;
         opacity.value = withTiming(1, { duration: 180 });
-        scale.value = withRepeat(
-          withSequence(
-            withTiming(1.06, { duration: 620, easing: Easing.inOut(Easing.quad) }),
-            withTiming(1, { duration: 620, easing: Easing.inOut(Easing.quad) }),
-          ),
-          -1,
-        );
       } else {
-        // Salida: el isotipo se abre hacia la cámara mientras el negro se
-        // desvanece, y el Inicio (ya acomodado debajo) queda a la vista.
+        // Salida: solo se desvanece el negro y queda el Inicio, ya acomodado debajo.
         setSaliendo(true);
         cancelAnimation(scale);
-        scale.value = withTiming(2.4, { duration: 560, easing: Easing.in(Easing.cubic) });
-        opacity.value = withDelay(120, withTiming(0, { duration: 440, easing: Easing.out(Easing.quad) }, (fin) => {
+        scale.value = 1;
+        opacity.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.quad) }, (fin) => {
           if (fin) runOnJS(setMontada)(false);
-        }));
+        });
       }
     };
     return () => { listener = null; };

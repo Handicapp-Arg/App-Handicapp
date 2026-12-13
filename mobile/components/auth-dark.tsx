@@ -1,6 +1,6 @@
 import { useEffect, useState, forwardRef, type ReactNode } from 'react';
 import {
-  View, Text, TextInput, StyleSheet, ActivityIndicator,
+  View, Text, TextInput, StyleSheet, ActivityIndicator, Pressable,
   type StyleProp, type ViewStyle, type TextStyle, type TextInputProps,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -12,7 +12,6 @@ import Animated, {
   useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming, Easing,
 } from 'react-native-reanimated';
 import { HorseshoeH } from './icons/equine';
-import { GlassButton } from './ui';
 import { PressableScale } from './PressableScale';
 import { haptic } from '../lib/haptics';
 import { ios } from './ui/type';
@@ -102,18 +101,26 @@ export function BrandMark({ size = 96 }: { size?: number }) {
  * Barra propia de las pantallas de acceso empujadas: botón atrás circular de
  * vidrio a la izquierda (el stack de acceso no usa header nativo).
  */
-export function AuthBackBar({ fallback = '/(auth)/login' }: { fallback?: string }) {
+export function AuthBackBar({ fallback = '/(auth)/login', onBack }: { fallback?: string; onBack?: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { c } = useTheme();
+  // Flecha sola, sin círculo de vidrio: sobre negro el vidrio dibujaba un aro blanco.
   return (
-    <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 16, height: insets.top + 52, justifyContent: 'center' }}>
-      <GlassButton
-        onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback as never))}
+    <View style={{ paddingTop: insets.top + 4, paddingHorizontal: 12, height: insets.top + 52, justifyContent: 'center' }}>
+      <Pressable
+        onPress={() => {
+          haptic.light();
+          if (onBack) onBack();
+          else if (router.canGoBack()) router.back();
+          else router.replace(fallback as never);
+        }}
+        hitSlop={10}
+        accessibilityRole="button"
         accessibilityLabel="Volver"
+        style={({ pressed }) => ({ width: 44, height: 44, justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}
       >
-        <ChevronLeft size={24} color={c.text} strokeWidth={2.4} style={{ marginLeft: -2 }} />
-      </GlassButton>
+        <ChevronLeft size={28} color="#FFFFFF" strokeWidth={2.2} />
+      </Pressable>
     </View>
   );
 }
@@ -138,16 +145,16 @@ export const MARRON = '#C4A388';
 
 /** Título de marca: Archivo extra negrita, apretado. */
 export const titulo = {
-  hero: { fontFamily: 'Archivo_800ExtraBold', fontSize: 56, lineHeight: 56, letterSpacing: -2, color: '#FFFFFF' } as TextStyle,
-  pantalla: { fontFamily: 'Archivo_800ExtraBold', fontSize: 44, lineHeight: 48, letterSpacing: -1.6, color: '#FFFFFF' } as TextStyle,
+  hero: { fontFamily: 'Archivo_800ExtraBold', fontSize: 46, lineHeight: 48, letterSpacing: -1.6, color: '#FFFFFF' } as TextStyle,
+  pantalla: { fontFamily: 'Archivo_800ExtraBold', fontSize: 32, lineHeight: 37, letterSpacing: -1, color: '#FFFFFF' } as TextStyle,
   marca: { fontFamily: 'Archivo_800ExtraBold', fontSize: 18, letterSpacing: -0.2, color: '#FFFFFF' } as TextStyle,
 } as const;
 
-/** Título con el punto final en marrón: "Ingresá." */
+/** Título de pantalla del acceso. Sin punto final ni color: el nombre quedó por los usos. */
 export function TituloPunto({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
   return (
     <Text style={[titulo.pantalla, style]} accessibilityRole="header">
-      {children}<Text style={{ color: MARRON }}>.</Text>
+      {children}
     </Text>
   );
 }
@@ -185,19 +192,19 @@ export function BotonAcceso({ title, onPress, loading, contorno, style }: {
 
 /**
  * Campo del acceso: texto grande sobre una línea. El nombre del campo es el
- * placeholder (no se repite en una etiqueta); con foco, la línea pasa a marrón.
+ * placeholder (no se repite en una etiqueta); con foco, la línea pasa a blanco.
  */
 export const CampoLinea = forwardRef<TextInput, TextInputProps & { nombre: string; right?: ReactNode }>(
   function CampoLinea({ nombre, right, onFocus, onBlur, style, ...props }, ref) {
     const [foco, setFoco] = useState(false);
     return (
-      <View style={[acc.campo, { borderBottomColor: foco ? MARRON : '#3A3A3C', borderBottomWidth: foco ? 2 : 1, paddingBottom: foco ? 15 : 16 }]}>
+      <View style={[acc.campo, { borderBottomColor: foco ? '#FFFFFF' : '#3A3A3C', borderBottomWidth: foco ? 2 : 1, paddingBottom: foco ? 15 : 16 }]}>
         <TextInput
           ref={ref}
           placeholder={nombre}
           accessibilityLabel={nombre}
           placeholderTextColor="#6E6E73"
-          selectionColor={MARRON}
+          selectionColor="#FFFFFF"
           keyboardAppearance="dark"
           onFocus={(e) => { setFoco(true); onFocus?.(e); }}
           onBlur={(e) => { setFoco(false); onBlur?.(e); }}
@@ -210,11 +217,11 @@ export const CampoLinea = forwardRef<TextInput, TextInputProps & { nombre: strin
   },
 );
 
-/** Isotipo gigante, apenas visible, de fondo en la bienvenida. */
+/** Medio isotipo gigante, apenas visible, que se sale por la derecha de la pantalla. */
 export function MarcaDeAgua() {
   return (
     <View pointerEvents="none" style={acc.marcaDeAgua} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <HorseshoeH size={640} color="rgba(255,255,255,0.07)" />
+      <HorseshoeH size={720} color="rgba(255,255,255,0.06)" />
     </View>
   );
 }
@@ -227,5 +234,5 @@ const acc = StyleSheet.create({
   flecha: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center' },
   campo: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 22 },
   campoTexto: { flex: 1, color: '#FFFFFF', fontSize: 21, fontWeight: '500', letterSpacing: -0.2, padding: 0 },
-  marcaDeAgua: { position: 'absolute', left: -150, top: 70 },
+  marcaDeAgua: { position: 'absolute', left: '42%', top: 40 },
 });

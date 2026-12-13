@@ -4,7 +4,7 @@ import {
   KeyboardAvoidingView, Platform, ScrollView, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Check, Eye, EyeOff, Home, Stethoscope } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../lib/auth';
@@ -30,7 +30,7 @@ function IconoRol({ rol, color }: { rol: string; color: string }) {
 }
 
 /** Entrada escalonada de los bloques, igual que en Ingresar. */
-const entra = (orden: number) => FadeInDown.delay(140 + orden * 70).duration(480);
+const entra = (orden: number) => FadeIn.delay(40 + orden * 40).duration(260);
 
 /** Alto de cada opción de rol: también reserva el lugar mientras llegan los roles. */
 const ALTO_ROL = 72;
@@ -53,20 +53,23 @@ export default function RegistroScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [verPassword, setVerPassword] = useState(false);
-  const [role, setRole] = useState('propietario');
+  // Sin opción marcada de entrada: la persona elige; no se preselecciona un rol.
+  const [role, setRole] = useState('');
   const [esHaras, setEsHaras] = useState(false);
   const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
   // Solo presentación: mientras llegan los roles se reserva su lugar (sin salto).
   const [rolesListos, setRolesListos] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Dos pasos: primero los datos, después qué hacés. Con invitación el rol ya viene: un solo paso.
+  const [paso, setPaso] = useState<1 | 2>(1);
+  const dosPasos = !invitationToken;
 
   useEffect(() => {
     if (invitationToken) return;
     api.get('/roles').then(({ data }) => {
       const visible = data.filter((r: { name: string }) => r.name !== 'admin');
       setRoles(visible);
-      if (visible.length > 0) setRole(visible[0].name);
     }).catch(() => {}).finally(() => setRolesListos(true));
   }, [invitationToken]);
 
@@ -74,6 +77,9 @@ export default function RegistroScreen() {
   useEffect(() => {
     if (invitation?.email) setEmail(invitation.email);
   }, [invitation?.email]);
+
+  // El aviso de error se va apenas la persona corrige algo.
+  useEffect(() => { setError(''); }, [nombre, apellido, email, password, role]);
 
   const emailBloqueado = Boolean(invitation);
   const nombreCompleto = [nombre.trim(), apellido.trim()].filter(Boolean).join(' ');
@@ -89,18 +95,30 @@ export default function RegistroScreen() {
     return n;
   }, [password]);
 
+  const datosValidos = () => {
+    if (!nombreCompleto) { setError('Escribí tu nombre'); haptic.error(); return false; }
+    if (!/\S+@\S+\.\S+/.test(email)) { setError('Revisá el email'); haptic.error(); return false; }
+    if (password.length < 6) { setError('La contraseña necesita al menos 6 caracteres'); haptic.error(); return false; }
+    return true;
+  };
+
+  const continuar = () => {
+    Keyboard.dismiss();
+    if (!datosValidos()) return;
+    setError('');
+    setPaso(2);
+  };
+
   const handleRegister = async () => {
     Keyboard.dismiss();
-    if (!nombreCompleto) { setError('Escribí tu nombre'); haptic.error(); return; }
-    if (!/\S+@\S+\.\S+/.test(email)) { setError('Revisá el email'); haptic.error(); return; }
-    if (password.length < 6) { setError('La contraseña necesita al menos 6 caracteres'); haptic.error(); return; }
-    if (!role) { setError('Elegí qué hacés con caballos'); haptic.error(); return; }
+    if (!datosValidos()) { setPaso(1); return; }
+    if (!role && !invitationToken) { setError('Elegí una opción'); haptic.error(); return; }
     setError('');
     setLoading(true);
     try {
       // Con invitación el backend deriva el rol de la invitación; role va como fallback.
       await register(
-        email.trim().toLowerCase(), password, nombreCompleto, role, invitationToken || undefined,
+        email.trim().toLowerCase(), password, nombreCompleto, role || 'propietario', invitationToken || undefined,
         role === 'establecimiento' && esHaras && !invitationToken ? 'haras' : undefined,
       );
       haptic.success();
@@ -123,11 +141,11 @@ export default function RegistroScreen() {
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
         >
-          <AuthBackBar fallback="/(auth)/bienvenida" />
+          <AuthBackBar fallback="/(auth)/bienvenida" onBack={paso === 2 ? () => { setError(''); setPaso(1); } : undefined} />
 
           <View style={s.cuerpo}>
             <Animated.View entering={entra(0)}>
-              <TituloPunto style={s.titulo}>Creá tu cuenta</TituloPunto>
+              <TituloPunto style={s.titulo}>{paso === 2 ? '¿Qué hacés?' : 'Creá tu cuenta'}</TituloPunto>
               {invitation ? (
                 <Text style={s.invitacion} numberOfLines={3}>
                   Te unís a <Text style={s.invitacionFuerte}>{invitation.organization.name}</Text> como{' '}
@@ -136,6 +154,8 @@ export default function RegistroScreen() {
               ) : null}
             </Animated.View>
 
+            {paso === 1 ? (
+            <>
             <Animated.View entering={entra(1)}>
               <CampoLinea
                 nombre="Nombre"
@@ -181,7 +201,7 @@ export default function RegistroScreen() {
               />
               <CampoLinea
                 ref={passwordRef}
-                nombre="Contraseña (6 o más)"
+                nombre="Contraseña"
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!verPassword}
@@ -204,15 +224,16 @@ export default function RegistroScreen() {
               {/* Fuerza: cuatro tramos finos; el relleno es el único marrón del bloque. */}
               <View style={s.fuerza} accessibilityLabel={`Fuerza de la contraseña: ${fuerza} de 4`}>
                 {[0, 1, 2, 3].map((i) => (
-                  <View key={i} style={[s.fuerzaTramo, { backgroundColor: i < fuerza ? MARRON : LINEA }]} />
+                  <View key={i} style={[s.fuerzaTramo, { backgroundColor: i < fuerza ? '#FFFFFF' : LINEA }]} />
                 ))}
               </View>
             </Animated.View>
+            </>
+            ) : null}
 
-            {/* Rol (sin invitación) */}
-            {!invitationToken && (!rolesListos || rolesVisibles.length > 0) ? (
-              <Animated.View entering={entra(3)} style={s.roles}>
-                <Text style={s.rotulo}>¿Qué hacés?</Text>
+            {/* Paso 2: rol (sin invitación) */}
+            {paso === 2 && (!rolesListos || rolesVisibles.length > 0) ? (
+              <Animated.View entering={entra(1)} style={s.roles}>
                 {rolesVisibles.length === 0 ? (
                   // Lugar reservado para las tres opciones mientras llegan.
                   <View style={{ height: ALTO_ROL * 3 }} />
@@ -267,8 +288,15 @@ export default function RegistroScreen() {
                   {error}
                 </Animated.Text>
               ) : null}
-              <BotonAcceso title="Crear cuenta" onPress={() => { void handleRegister(); }} loading={loading} />
-              <PieLegal prefijo="Al crearla aceptás los" />
+              {dosPasos && paso === 1 ? (
+                <BotonAcceso title="Continuar" onPress={continuar} />
+              ) : (
+                <>
+                  <BotonAcceso title="Crear cuenta" onPress={() => { void handleRegister(); }} loading={loading} />
+                  <PieLegal prefijo="Al crearla aceptás los" />
+                </>
+              )}
+              {paso === 1 ? (
               <Pressable
                 onPress={() => { haptic.selection(); router.canGoBack() ? router.back() : router.replace('/(auth)/login'); }}
                 style={s.yaTengo}
@@ -277,6 +305,7 @@ export default function RegistroScreen() {
               >
                 <Text style={s.yaTengoTexto}>Ya tengo cuenta</Text>
               </Pressable>
+              ) : null}
             </Animated.View>
           </View>
         </ScrollView>
@@ -298,8 +327,7 @@ const s = StyleSheet.create({
   bloqueado: { color: GRIS },
   fuerza: { flexDirection: 'row', gap: 4, marginTop: 12 },
   fuerzaTramo: { flex: 1, height: 2, borderRadius: 1 },
-  roles: { marginTop: 34 },
-  rotulo: { color: GRIS, fontSize: 13, lineHeight: 18, fontWeight: '600', marginBottom: 4 },
+  roles: { marginTop: 6 },
   rol: {
     flexDirection: 'row', alignItems: 'center', gap: 14, height: ALTO_ROL,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: LINEA,
@@ -318,6 +346,6 @@ const s = StyleSheet.create({
   yaTengo: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   yaTengoTexto: {
     color: '#FFFFFF', fontSize: 15, fontWeight: '600',
-    textDecorationLine: 'underline', textDecorationColor: MARRON,
+    textDecorationLine: 'underline', textDecorationColor: 'rgba(255,255,255,0.45)',
   },
 });

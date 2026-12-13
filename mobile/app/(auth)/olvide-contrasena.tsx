@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, Keyboard, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import api from '../../lib/api';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
-import { AuthBackBar, BotonAcceso, CampoLinea, TituloPunto, MARRON } from '../../components/auth-dark';
+import { AuthBackBar, BotonAcceso, CampoLinea, TituloPunto } from '../../components/auth-dark';
 import { ios } from '../../components/ui';
 
 /** Entrada escalonada de los bloques, igual que en Ingresar. */
-const entra = (orden: number) => FadeInDown.delay(140 + orden * 70).duration(480);
+const entra = (orden: number) => FadeIn.delay(40 + orden * 40).duration(260);
 
 export default function OlvideContrasenaScreen() {
   const router = useRouter();
@@ -122,13 +122,13 @@ const s = StyleSheet.create({
   bajada: { color: GRIS, fontSize: 17, lineHeight: 23, letterSpacing: -0.3 },
   fuerte: { color: '#FFFFFF', fontWeight: '600' },
   nota: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 28 },
-  notaLinea: { width: 28, height: 2, borderRadius: 2, backgroundColor: MARRON },
+  notaLinea: { width: 28, height: 2, borderRadius: 2, backgroundColor: '#3A3A3C' },
   notaTexto: { flex: 1, color: GRIS, fontSize: 15, lineHeight: 20 },
   // marginTop auto: el botón queda abajo y sube con el teclado.
   botones: { marginTop: 'auto', paddingTop: 24, gap: 6 },
   volver: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   volverTexto: {
     color: '#FFFFFF', fontSize: 15, fontWeight: '600',
-    textDecorationLine: 'underline', textDecorationColor: MARRON,
+    textDecorationLine: 'underline', textDecorationColor: 'rgba(255,255,255,0.45)',
   },
 });

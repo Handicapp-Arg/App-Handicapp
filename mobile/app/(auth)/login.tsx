@@ -4,13 +4,13 @@ import {
   KeyboardAvoidingView, Platform, ScrollView, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Eye, EyeOff, ScanFace } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
-import { AuthBackBar, BotonAcceso, CampoLinea, TituloPunto, MARRON } from '../../components/auth-dark';
+import { AuthBackBar, BotonAcceso, CampoLinea, TituloPunto } from '../../components/auth-dark';
 import { mostrarCortina, ocultarCortina } from '../../components/IngresoCurtain';
 import { loginBiometrico, mensajeBiometrico, guardarCredencialesBiometricas, hayCredencialesGuardadas, biometriaDisponible } from '../../lib/biometria';
 import { BottomSheet } from '../../components/BottomSheet';
@@ -235,7 +235,7 @@ export default function LoginScreen() {
 }
 
 /** Entrada escalonada de los bloques al llegar desde la bienvenida. */
-const entra = (orden: number) => FadeInDown.delay(140 + orden * 70).duration(480);
+const entra = (orden: number) => FadeIn.delay(40 + orden * 40).duration(260);
 
 const s = StyleSheet.create({
   scroll: { flexGrow: 1 },
@@ -243,7 +243,7 @@ const s = StyleSheet.create({
   olvide: { alignSelf: 'flex-start', paddingVertical: 16 },
   olvideTexto: {
     color: '#FFFFFF', fontSize: 15, fontWeight: '600',
-    textDecorationLine: 'underline', textDecorationColor: MARRON,
+    textDecorationLine: 'underline', textDecorationColor: 'rgba(255,255,255,0.45)',
   },
   // marginTop auto: el botón queda abajo y sube con el teclado.
   botones: { marginTop: 'auto', gap: 12, paddingTop: 24 },
