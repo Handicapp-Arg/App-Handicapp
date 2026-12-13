@@ -221,7 +221,7 @@ export const CampoLinea = forwardRef<TextInput, TextInputProps & { nombre: strin
 export function MarcaDeAgua() {
   return (
     <View pointerEvents="none" style={acc.marcaDeAgua} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <HorseshoeH size={580} color="rgba(255,255,255,0.08)" />
+      <HorseshoeH size={580} color="rgba(255,255,255,0.1)" />
     </View>
   );
 }
@@ -234,5 +234,5 @@ const acc = StyleSheet.create({
   flecha: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#000000', alignItems: 'center', justifyContent: 'center' },
   campo: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 22 },
   campoTexto: { flex: 1, color: '#FFFFFF', fontSize: 21, fontWeight: '500', letterSpacing: -0.2, padding: 0 },
-  marcaDeAgua: { position: 'absolute', right: -290, top: 180 },
+  marcaDeAgua: { position: 'absolute', right: -290, top: '46%', marginTop: -290 },
 });
