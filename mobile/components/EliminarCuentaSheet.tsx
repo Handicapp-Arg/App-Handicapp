@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { FormSheet } from './FormSheet';
 import { mostrarCortina, ocultarCortina } from './IngresoCurtain';
 import { useToast } from './Toast';
@@ -20,6 +21,7 @@ import { useTheme, type ThemeColors } from '../lib/theme';
  */
 export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { logout } = useAuth();
+  const qc = useQueryClient();
   const router = useRouter();
   const toast = useToast();
   const { c } = useTheme();
@@ -57,9 +59,12 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
     mostrarCortina();
     onClose();
     try {
+      // Sin consultas en vuelo: un 401 de la cuenta ya borrada dispararía el
+      // cierre forzado, que manda a Ingresar en vez de la Bienvenida.
+      await qc.cancelQueries();
       // `logout` deja la app en Ingresar; la cuenta ya no existe, así que se
       // sigue a la Bienvenida en el mismo tic (la cortina tapa el cambio).
-      await logout();
+      await logout().catch(() => {});
       router.replace('/(auth)/bienvenida');
     } finally {
       setTimeout(() => {

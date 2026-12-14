@@ -116,7 +116,7 @@ export function useAllEvents(params?: { type?: string; horse_id?: string }) {
     // el estado vacío en pantalla). La página 1 reemplaza lo acumulado.
     refetch: () => {
       setPage(1);
-      void qc.invalidateQueries({ queryKey: ['events', 'all'] });
+      return qc.invalidateQueries({ queryKey: ['events', 'all'] });
     },
     total: query.data?.total ?? 0,
   };
