@@ -5,7 +5,7 @@ import {
   ArrowUp, X, Activity, StickyNote, Trash2,
 } from 'lucide-react-native';
 
-import { useHorse } from '../../../../hooks/use-horses';
+import { useCaballoFicha } from '../../../../components/caballo/useCaballoFicha';
 import { usePermisosMedicos } from '../../../../hooks/use-medical';
 import { useEventsByHorse, useDeleteEvent } from '../../../../hooks/use-events';
 import { useEventComments, useAddEventComment, useDeleteEventComment } from '../../../../hooks/use-event-comments';
@@ -167,7 +167,7 @@ export default function HistorialScreen() {
   const [filtro, setFiltro] = useState('todo');
   const [abierto, setAbierto] = useState<Event | null>(null);
 
-  const { data: horse, isLoading, refetch, isRefetching } = useHorse(id);
+  const { horse, isLoading, refetch, isRefetching } = useCaballoFicha(id);
   const { data: events, refetch: refetchEvents } = useEventsByHorse(id);
   const deleteEvent = useDeleteEvent();
 

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { View, ScrollView, RefreshControl, Alert } from 'react-native';
+import { useRefrescoManual } from '../../components/hoy/useRefrescoManual';
 import { useRouter } from 'expo-router';
 import { Plus, Sprout, Trash2 } from 'lucide-react-native';
 
@@ -38,8 +39,9 @@ function Plantel() {
   const { acceso } = useAccesoReproduccion();
   const orgs = acceso?.organizaciones ?? [];
   const [orgId, setOrgId] = useState<string | undefined>(undefined);
-  const { data, isLoading, isError, refetch, isRefetching } = usePlantel(true, orgs.length > 1 ? orgId ?? orgs[0]?.id : undefined);
+  const { data, isLoading, isError, refetch } = usePlantel(true, orgs.length > 1 ? orgId ?? orgs[0]?.id : undefined);
   const quitar = useQuitarDelPlantel();
+  const { refrescando, onRefresh } = useRefrescoManual(refetch);
 
   const gestiona = !!data?.nivel.gestiona;
   const t = data?.temporada;
@@ -86,7 +88,7 @@ function Plantel() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: pie }}
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} />}
+      refreshControl={<RefreshControl refreshing={refrescando} onRefresh={onRefresh} tintColor={c.textMuted} />}
     >
       <ScreenHeader
         title="Reproducción"

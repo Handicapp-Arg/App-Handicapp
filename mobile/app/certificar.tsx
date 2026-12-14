@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloParaRol } from '../components/SoloParaRol';
 import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { ScanText } from 'lucide-react-native';
 
 import { SheetHeader, Section, Row, IconTile, ios } from '../components/ui';
@@ -59,21 +60,20 @@ function CertificarPantalla() {
   const permisos = usePermisosMedicos(user, horse);
   const sinPermiso = !!horse && permisos.listo && !permisos.puedeCargar;
   const isDirty = registroNuevoSucio(form, initialName);
-  const canSubmit = !!horseId && !sinPermiso && !!form.name.trim() && !addMedical.isPending;
+  const canSubmit = !!horseId && !sinPermiso && !!form.name.trim();
 
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty || guardado.current) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar el registro?', 'Vas a perder lo que escribiste.', [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja o
+  // volver con el borde): la pantalla rebota y aparece la pregunta.
+  usePreventRemove(isDirty, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar el registro?', 'Vas a perder lo que escribiste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const handleSubmit = async () => {
+    if (addMedical.isPending) return;
     if (!horseId) { setError('Elegí el caballo.'); haptic.error(); return; }
     if (sinPermiso) { setError(`No podés cargar en la libreta de ${horse?.name ?? 'este caballo'}.`); haptic.error(); return; }
     if (!form.name.trim()) { setError('Escribí el nombre o producto.'); haptic.error(); return; }

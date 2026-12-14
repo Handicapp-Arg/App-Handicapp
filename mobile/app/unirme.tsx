@@ -11,6 +11,7 @@ import { Section, Row, Button, ios, ui } from '../components/ui';
 import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
 import { useAuth } from '../lib/auth';
+import { mensajeDelServidor } from '../lib/errores';
 
 /** El backend genera códigos de 8 caracteres (organizations/join-code.util.ts). */
 const LARGO_CODIGO = 8;
@@ -56,7 +57,10 @@ export default function UnirmeScreen() {
   // teclado y el pegado funcionen sin pelear con ocho campos encadenados.
   const inputRef = useRef<TextInput>(null);
 
-  const canSubmit = code.trim().length > 0 && !requestJoin.isPending;
+  const mensajeRef = useRef<TextInput>(null);
+  // El botón se habilita recién con el código completo: con menos, el
+  // servidor siempre lo rechaza.
+  const canSubmit = code.trim().length === LARGO_CODIGO && !requestJoin.isPending;
 
   const handleSubmit = () => {
     if (!canSubmit) return;
@@ -68,9 +72,9 @@ export default function UnirmeScreen() {
           toast.success('Pedido enviado');
           router.back();
         },
-        onError: () => {
+        onError: (err) => {
           haptic.error();
-          toast.error('No se pudo enviar. Revisá el código.');
+          toast.error(mensajeDelServidor(err, 'No se pudo enviar. Revisá el código.'));
         },
       },
     );
@@ -123,11 +127,15 @@ export default function UnirmeScreen() {
             autoFocus
             maxLength={LARGO_CODIGO}
             keyboardType="default"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => mensajeRef.current?.focus()}
           />
         </Pressable>
 
         <Section header="Mensaje (opcional)">
           <TextInput
+            ref={mensajeRef}
             style={[ios.body, s.mensaje, { color: c.text }]}
             value={message}
             onChangeText={setMessage}

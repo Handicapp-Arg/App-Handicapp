@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Check, Plus } from 'lucide-react-native';
@@ -31,8 +32,20 @@ export function SelectorCaballo({ caballos, elegido, onElegir, debajo, size = 64
 }) {
   const { c } = useTheme();
   const radio = Math.round(size * 0.28);
+  // Si se entró con un caballo ya elegido que queda fuera de pantalla (muchos
+  // caballos), la fila arranca corrida hasta él: que se vea qué está elegido.
+  const ref = useRef<ScrollView>(null);
+  const centrado = useRef(false);
+  const indice = caballos.findIndex((h) => h.id === elegido);
+  useEffect(() => {
+    if (centrado.current || indice < 0) return;
+    centrado.current = true;
+    if (indice < 3) return;
+    const paso = size + 20 + st.fila.gap;
+    requestAnimationFrame(() => ref.current?.scrollTo({ x: Math.max(0, (indice - 1) * paso), animated: false }));
+  }, [indice, size]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.fila} accessibilityRole="radiogroup">
+    <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.fila} accessibilityRole="radiogroup">
       {caballos.map((h) => {
         const activo = h.id === elegido;
         const extra = debajo?.(h) ?? null;

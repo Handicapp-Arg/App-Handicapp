@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSegments } from 'expo-router';
 import { NativeTabs, Icon, Label, Badge } from 'expo-router/unstable-native-tabs';
 import { useAuth } from '../../lib/auth';
@@ -32,9 +32,14 @@ export default function TabsLayout() {
   const { user } = useAuth();
   const { c } = useTheme();
   const { unread } = useNotifications();
-  const visibles = pestanasDelRol(user?.role);
+  // Al cerrar sesión `user` pasa a null ANTES de que la barra se desmonte: sin
+  // recordar el rol, durante el fundido a Ingresar la barra de un peón o un
+  // jinete mostraba de golpe Hoy, Agenda y "+". Se sigue con el último rol.
+  const ultimoRol = useRef(user?.role);
+  if (user?.role) ultimoRol.current = user.role;
+  const visibles = pestanasDelRol(ultimoRol.current);
   // El contador va en Perfil solo si ahí está la fila Avisos (peón y jinete no la tienen).
-  const contadorEnPerfil = unread > 0 && puedeVer(user?.role, 'avisos');
+  const contadorEnPerfil = unread > 0 && puedeVer(ultimoRol.current, 'avisos');
 
   const ver = (p: Pestana) => !visibles.includes(p);
 

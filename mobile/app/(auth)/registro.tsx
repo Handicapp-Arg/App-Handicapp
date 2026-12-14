@@ -14,6 +14,28 @@ import { AuthBackBar, BotonAcceso, CampoLinea, PieLegal, TituloPunto } from '../
 import { HorseGlyph, Toggle, ios } from '../../components/ui';
 import { useInvitationByToken, ROLE_LABELS } from '../../hooks/use-organizations';
 import api from '../../lib/api';
+import { mostrarCortina, ocultarCortina } from '../../components/IngresoCurtain';
+
+/** La misma regla que el servidor (backend/src/auth/dto/password.decorator):
+ *  8 a 72 caracteres, con al menos una letra y un número. */
+function problemaPassword(p: string): string | null {
+  if (p.length < 8) return 'La contraseña necesita al menos 8 caracteres';
+  if (p.length > 72) return 'La contraseña no puede superar 72 caracteres';
+  if (!/[A-Za-z]/.test(p)) return 'La contraseña necesita al menos una letra';
+  if (!/\d/.test(p)) return 'La contraseña necesita al menos un número';
+  return null;
+}
+
+/** Mensaje claro según lo que contestó el servidor al crear la cuenta. */
+function mensajeRegistro(err: unknown): string {
+  const res = (err as { response?: { status?: number; data?: { message?: string | string[] } } }).response;
+  if (!res) return 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.';
+  const msg = Array.isArray(res.data?.message) ? res.data?.message[0] : res.data?.message;
+  if (res.status === 409) return 'Ya hay una cuenta con ese email. Ingresá con tu contraseña.';
+  if (res.status === 400 && msg) return msg;
+  if (res.status === 429) return 'Demasiados intentos. Esperá un minuto y probá de nuevo.';
+  return 'No pudimos crear la cuenta. Probá de nuevo en un momento.';
+}
 
 /** Cómo se presenta cada rol en la elección: se habla de lo que hace la
  *  persona, no del nombre técnico del rol. */
@@ -90,16 +112,14 @@ export default function RegistroScreen() {
   const emailBloqueado = Boolean(invitation);
   const nombreCompleto = [nombre.trim(), apellido.trim()].filter(Boolean).join(' ');
 
-  /** Fuerza de la contraseña, 0 a 4: solo indicador visual; la validación
-   *  real sigue siendo la de siempre (mínimo 6 caracteres). */
+  /** Fuerza de la contraseña, 1 a 4: solo indicador visual. Mientras no
+   *  cumpla la regla del servidor (`problemaPassword`) queda en «débil». */
   const fuerza = useMemo(() => {
-    let n = 0;
-    if (password.length >= 6) n++;
-    if (password.length >= 10) n++;
-    if (/\d/.test(password)) n++;
+    if (problemaPassword(password)) return 1;
+    let n = 2;
+    if (password.length >= 12) n++;
     if (/[^a-zA-Z0-9]/.test(password) || (/[a-z]/.test(password) && /[A-Z]/.test(password))) n++;
-    // Por debajo del mínimo nunca pasa de «débil», tenga lo que tenga.
-    return password.length < 6 ? Math.min(n, 1) : n;
+    return n;
   }, [password]);
   // Semáforo como en cualquier app: rojo, naranja, amarillo, verde.
   const NIVEL = [
@@ -113,7 +133,8 @@ export default function RegistroScreen() {
   const datosValidos = () => {
     if (!nombreCompleto) { setError('Escribí tu nombre'); haptic.error(); return false; }
     if (!/\S+@\S+\.\S+/.test(email)) { setError('Revisá el email'); haptic.error(); return false; }
-    if (password.length < 6) { setError('La contraseña necesita al menos 6 caracteres'); haptic.error(); return false; }
+    const problema = problemaPassword(password);
+    if (problema) { setError(problema); haptic.error(); return false; }
     return true;
   };
 
@@ -130,6 +151,8 @@ export default function RegistroScreen() {
     if (!role && !invitationToken) { setError('Elegí una opción'); haptic.error(); return; }
     setError('');
     setLoading(true);
+    // Misma entrada que Ingresar: la cortina negra tapa el paso a la app.
+    mostrarCortina();
     try {
       // Con invitación el backend deriva el rol de la invitación; role va como fallback.
       await register(
@@ -137,9 +160,15 @@ export default function RegistroScreen() {
         role === 'establecimiento' && esHaras && !invitationToken ? 'haras' : undefined,
       );
       haptic.success();
-    } catch {
-      setError('No se pudo crear la cuenta. El email puede estar en uso o no coincidir con la invitación.');
+      // La guardia de rutas ya llevó al inicio del rol: se revela con calma.
+      setTimeout(ocultarCortina, 250);
+    } catch (err) {
+      ocultarCortina();
+      const msg = mensajeRegistro(err);
+      setError(msg);
       haptic.error();
+      // Si el problema es del email o la contraseña, se vuelve a esos campos.
+      if (dosPasos && /email|contraseña|invitaci/i.test(msg)) setPaso(1);
     } finally {
       setLoading(false);
     }
@@ -159,7 +188,7 @@ export default function RegistroScreen() {
           <AuthBackBar fallback="/(auth)/bienvenida" onBack={paso === 2 ? () => { setError(''); setPaso(1); } : undefined} />
 
           <View style={s.cuerpo}>
-            <Animated.View entering={entra(0)}>
+            <Animated.View key={`titulo-${paso}`} entering={paso === 1 ? entra(0) : FadeIn.duration(220)}>
               <TituloPunto style={s.titulo}>{paso === 2 ? '¿Qué hacés?' : 'Creá tu cuenta'}</TituloPunto>
               {invitation ? (
                 <Text style={s.invitacion} numberOfLines={3}>
@@ -169,8 +198,15 @@ export default function RegistroScreen() {
               ) : null}
             </Animated.View>
 
-            {paso === 1 ? (
-            <>
+            {/* Los campos del paso 1 siguen montados (ocultos) en el paso 2: así
+                iOS ofrece «¿Guardar contraseña?» recién al crear la cuenta, con
+                el email como usuario, y no al tocar Continuar. */}
+            <View
+              style={paso === 2 ? s.oculto : undefined}
+              pointerEvents={paso === 2 ? 'none' : 'auto'}
+              accessibilityElementsHidden={paso === 2}
+              importantForAccessibility={paso === 2 ? 'no-hide-descendants' : 'auto'}
+            >
             <Animated.View entering={entra(1)}>
               <CampoLinea
                 nombre="Nombre"
@@ -208,8 +244,10 @@ export default function RegistroScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
+                // «username» (no emailAddress): es lo que iOS guarda como
+                // usuario junto a la contraseña nueva en el llavero.
+                textContentType="username"
+                autoComplete="username"
                 returnKeyType="next"
                 onSubmitEditing={() => passwordRef.current?.focus()}
                 submitBehavior="submit"
@@ -224,7 +262,10 @@ export default function RegistroScreen() {
                 autoCorrect={false}
                 textContentType="newPassword"
                 autoComplete="new-password"
-                returnKeyType="done"
+                passwordRules="minlength: 8; maxlength: 72; required: lower; required: digit;"
+                returnKeyType={dosPasos ? 'next' : 'go'}
+                onSubmitEditing={() => (dosPasos ? continuar() : void handleRegister())}
+                submitBehavior="blurAndSubmit"
                 right={
                   <Pressable
                     onPress={() => { haptic.selection(); setVerPassword((v) => !v); }}
@@ -242,10 +283,11 @@ export default function RegistroScreen() {
                   <View key={i} style={[s.fuerzaTramo, { backgroundColor: password && i < Math.max(fuerza, 1) ? NIVEL.color : LINEA }]} />
                 ))}
               </View>
-              <Text style={[s.fuerzaTexto, { color: NIVEL.color }]}>{NIVEL.texto}</Text>
+              <Text style={[s.fuerzaTexto, NIVEL.texto ? { color: NIVEL.color } : s.fuerzaAyuda]}>
+                {NIVEL.texto || 'Mínimo 8 caracteres, con letras y números'}
+              </Text>
             </Animated.View>
-            </>
-            ) : null}
+            </View>
 
             {/* Paso 2: rol (sin invitación) */}
             {paso === 2 && (!rolesListos || rolesVisibles.length > 0) ? (
@@ -357,6 +399,9 @@ const s = StyleSheet.create({
   fuerza: { flexDirection: 'row', gap: 4, marginTop: 12 },
   fuerzaTramo: { flex: 1, height: 3, borderRadius: 2 },
   fuerzaTexto: { marginTop: 8, fontSize: 13, fontWeight: '600', minHeight: 18 },
+  fuerzaAyuda: { color: GRIS, fontWeight: '400' },
+  // Paso 2: los campos del paso 1 quedan montados pero fuera de la vista.
+  oculto: { position: 'absolute', left: 24, right: 24, top: 0, opacity: 0 },
   roles: { marginTop: 6 },
   rol: {
     flexDirection: 'row', alignItems: 'center', gap: 14, height: ALTO_ROL,

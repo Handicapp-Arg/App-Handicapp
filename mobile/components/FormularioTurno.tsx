@@ -17,6 +17,7 @@ import {
   View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert,
 } from 'react-native';
 import { useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import {
   Stethoscope, Hammer, Trophy, Bug, Syringe, Dumbbell, MoreHorizontal, Check, Search,
   type LucideIcon,
@@ -168,17 +169,15 @@ export function FormularioTurno({
   const guardadoRef = useRef(false);
 
   // Confirmar descarte solo si el formulario está sucio.
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty || guardadoRef.current) return;
-      e.preventDefault();
-      Alert.alert(descarte.titulo, descarte.mensaje, [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty, descarte]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja o
+  // volver con el borde): la pantalla rebota y aparece la pregunta.
+  usePreventRemove(isDirty, ({ data }) => {
+    if (guardadoRef.current) { navigation.dispatch(data.action); return; }
+    Alert.alert(descarte.titulo, descarte.mensaje, [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const handleSubmit = async () => {
     if (!horseId || !fechaArmada) { setError('Elegí el caballo y el día'); haptic.error(); return; }

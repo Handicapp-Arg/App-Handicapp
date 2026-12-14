@@ -97,7 +97,10 @@ export function HorseHero({
     <View>
       <View style={[st.hero, { height: HERO_ALTO }]}>
         {horse.image_url
-          ? <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} accessibilityLabel={`Foto de ${horse.name}`} />
+          // Sin fundido: cada pestaña (Ficha, Sanidad…) vuelve a montar la cabecera
+          // y la foto ya está en caché (la bajó la tarjeta de la lista). Con
+          // fundido, cada cambio de pestaña "parpadeaba" desde negro.
+          ? <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} transition={0} accessibilityLabel={`Foto de ${horse.name}`} />
           : (
             // Sin foto: grafito fijo (como una foto, no sigue el tema) y la inicial de marca de agua.
             <View style={[StyleSheet.absoluteFill, st.sinFoto]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

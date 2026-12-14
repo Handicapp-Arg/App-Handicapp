@@ -62,6 +62,7 @@ export function Avatar({
     return (
       <AppImage
         source={{ uri: avatarUrl }}
+        transition={150}
         style={[
           { width: px, height: px, borderRadius: radius, backgroundColor: c.surfaceAlt },
           ringStyle,

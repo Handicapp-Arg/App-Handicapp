@@ -207,6 +207,18 @@ export default function EscanearScreen() {
   };
 
   const concedido = !!permission?.granted;
+  // Primera vez: se pide el permiso de una (el cartel de iOS ya explica para
+  // qué); la pantalla propia queda solo para "denegado" o si el usuario cerró
+  // el cartel. Mientras se consulta el estado no se muestra nada (sin parpadeo).
+  const pedido = useRef(false);
+  useEffect(() => {
+    if (!permission || permission.granted || pedido.current) return;
+    if (permission.status === 'undetermined' && permission.canAskAgain) {
+      pedido.current = true;
+      void requestPermission();
+    }
+  }, [permission, requestPermission]);
+  const consultando = !permission || (!permission.granted && permission.status === 'undetermined' && !pedido.current);
 
   return (
     <View style={s.root}>
@@ -336,6 +348,8 @@ export default function EscanearScreen() {
             </PressableScale>
           ) : null}
         </View>
+      ) : consultando ? (
+        <View style={{ flex: 1 }} />
       ) : (
         <View style={s.permiso}>
           <View style={s.permisoIcono}>

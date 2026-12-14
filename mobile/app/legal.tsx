@@ -21,7 +21,7 @@ function TextoLegal({ texto, c, onDoc }: { texto: string; c: ThemeColors; onDoc:
           return (
             <Text
               key={i}
-              style={{ color: c.brand }}
+              style={{ color: c.text, fontWeight: '600', textDecorationLine: 'underline' }}
               accessibilityRole="link"
               onPress={() => { haptic.selection(); Linking.openURL(`mailto:${CORREO_LEGAL}`).catch(() => {}); }}
             >
@@ -33,7 +33,7 @@ function TextoLegal({ texto, c, onDoc }: { texto: string; c: ThemeColors; onDoc:
         if (link) {
           const clave = link[2] as ClaveLegal;
           return (
-            <Text key={i} style={{ color: c.brand }} accessibilityRole="link" onPress={() => { haptic.selection(); onDoc(clave); }}>
+            <Text key={i} style={{ color: c.text, fontWeight: '600', textDecorationLine: 'underline' }} accessibilityRole="link" onPress={() => { haptic.selection(); onDoc(clave); }}>
               {link[1]}
             </Text>
           );

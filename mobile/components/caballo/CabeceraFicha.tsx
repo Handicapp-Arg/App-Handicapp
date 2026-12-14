@@ -26,6 +26,7 @@ import { Button, GlassButton, ios } from '../ui';
 import { HorseHero, rutaSeccion, seccionesDelRol, type SeccionCaballo } from './HorseHero';
 import { HojaTransferir } from './HojasEquipo';
 import { veFinanzasDelCaballo } from './permisos';
+import { esFechaReal } from './fechas';
 
 // Base URL del enlace público (QR). Configurable con EXPO_PUBLIC_APP_URL.
 export const PUBLIC_BASE = process.env.EXPO_PUBLIC_APP_URL ?? 'https://app.handicapp.com.ar';
@@ -37,7 +38,8 @@ const mayuscula = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /** "Macho · 8 años · Tordillo". */
 export function subtituloCaballo(horse: Pick<Horse, 'sex' | 'birth_date' | 'color'>): string {
-  const edad = textoEdad(horse.birth_date);
+  // Un nacimiento nulo serializado como época 0 daba "56 años".
+  const edad = esFechaReal(horse.birth_date) ? textoEdad(horse.birth_date) : null;
   return [
     labelSexo(horse.sex),
     edad,

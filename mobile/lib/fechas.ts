@@ -31,7 +31,8 @@ function aFecha(iso: string | null | undefined): Date | null {
   if (!iso) return null;
   const soloFecha = /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const d = new Date(soloFecha ? `${iso}T12:00:00` : iso);
-  return isNaN(d.getTime()) ? null : d;
+  // Antes de 1971 es una fecha vacía guardada como época 0, no una real.
+  return isNaN(d.getTime()) || d.getFullYear() < 1971 ? null : d;
 }
 
 /**

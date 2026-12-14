@@ -322,6 +322,9 @@ export default function EventoDetalleScreen() {
         onPress: async () => {
           try {
             await deleteEvent.mutateAsync(ev.id);
+            // Que desaparezca también de Inicio (actividad) y de la ficha.
+            void qc.invalidateQueries({ queryKey: ['dashboard'] });
+            void qc.invalidateQueries({ queryKey: ['activity-photos'] });
             haptic.success();
             toast.success('Evento eliminado');
             router.back();
@@ -356,7 +359,8 @@ export default function EventoDetalleScreen() {
   const pdfs = (ev.photos ?? []).filter((p) => p.file_type === 'pdf');
   const categoria = ev.expense_category ? EXPENSE_CATEGORIES.find((x) => x.value === ev.expense_category)?.label ?? ev.expense_category : null;
   const anchoFoto = width - ui.inset * 2;
-  const fecha = [diaCompleto(ev.date), ev.event_time].filter(Boolean).join(', ');
+  // La hora llega como "HH:MM:SS" (columna time): se muestra "08:30".
+  const fecha = [diaCompleto(ev.date), ev.event_time ? String(ev.event_time).slice(0, 5) : null].filter(Boolean).join(', ') || 'Sin fecha';
 
   return (
     <>

@@ -99,12 +99,15 @@ export function soloDia(fecha: string | Date | null | undefined): string | null 
   if (fecha == null || fecha === '') return null;
   if (fecha instanceof Date) {
     if (Number.isNaN(fecha.getTime())) return null;
+    // Antes de 1971 es un "sin fecha" guardado como época 0 (1970-01-01), no
+    // un vencimiento real: pintaba "vencida desde el 31 dic 1969".
+    if (fecha.getFullYear() < 1971) return null;
     const mm = String(fecha.getMonth() + 1).padStart(2, '0');
     const dd = String(fecha.getDate()).padStart(2, '0');
     return `${fecha.getFullYear()}-${mm}-${dd}`;
   }
   const dia = String(fecha).slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia >= '1971' ? dia : null;
 }
 
 function utcDe(diaISO: string): number {

@@ -26,6 +26,12 @@ import { Routes, nav } from '../../../lib/routes';
 type Grupo = { clave: string; titulo: string; turnos: ServiceAppointment[] };
 
 const ymd = (iso: string) => diaISO(new Date(iso));
+/**
+ * Turno con fecha usable. Uno sin `scheduled_at` (o en la época 0, 1970) haría
+ * tirar a `diaISO` o aparecería como "jueves 1 de enero": se deja afuera.
+ */
+const conFecha = (a: ServiceAppointment | null | undefined): a is ServiceAppointment =>
+  !!a && !!a.scheduled_at && new Date(a.scheduled_at).getTime() > 86_400_000;
 const capital = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
 /** Botón de ícono para la barra nativa (en iOS 26 la barra lo pone sobre vidrio). */
@@ -77,7 +83,7 @@ function AgendaScreen() {
   const grupos = useMemo<Grupo[]>(() => {
     const salida: Grupo[] = [];
     for (const a of lista.data ?? []) {
-      if (!a) continue;
+      if (!conFecha(a)) continue;
       const clave = ymd(a.scheduled_at);
       const ultimo = salida[salida.length - 1];
       if (ultimo?.clave === clave) { ultimo.turnos.push(a); continue; }
@@ -86,19 +92,22 @@ function AgendaScreen() {
     return salida;
   }, [lista.data]);
 
+  const validos = useMemo(() => (todos.data ?? []).filter(conFecha), [todos.data]);
   const markedDays = useMemo(
-    () => new Set((todos.data ?? []).filter(Boolean).map((a) => ymd(a.scheduled_at))),
-    [todos.data],
+    () => new Set(validos.map((a) => ymd(a.scheduled_at))),
+    [validos],
   );
   const delDia = useMemo(
-    () => (todos.data ?? []).filter((a) => !!a && ymd(a.scheduled_at) === selectedDay),
-    [todos.data, selectedDay],
+    () => validos
+      .filter((a) => ymd(a.scheduled_at) === selectedDay)
+      .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
+    [validos, selectedDay],
   );
-  const cantProximos = (proximos.data ?? []).filter((a) => a && !a.completed).length;
+  const cantProximos = (proximos.data ?? []).filter((a) => conFecha(a) && !a.completed).length;
   // Turnos de hoy cuya hora ya pasó y nadie marcó como hechos: "Próximos" no
   // los trae, así que sin esto la Agenda diría "sin turnos" con uno pendiente.
-  const sinMarcarHoy = (todos.data ?? []).filter(
-    (a) => !!a && !a.completed && ymd(a.scheduled_at) === hoy && new Date(a.scheduled_at).getTime() < Date.now(),
+  const sinMarcarHoy = validos.filter(
+    (a) => !a.completed && ymd(a.scheduled_at) === hoy && new Date(a.scheduled_at).getTime() < Date.now(),
   ).length;
   const subtitulo = cantProximos > 0
     ? `${cantProximos} turno${cantProximos === 1 ? '' : 's'} próximo${cantProximos === 1 ? '' : 's'}`
@@ -142,7 +151,13 @@ function AgendaScreen() {
   const irANuevo = () => { haptic.medium(); nav.push(router, Routes.agendaNuevo); };
   const irAEditar = useCallback((appt: ServiceAppointment) => nav.push(router, Routes.agendaEditar(appt.id)), [router]);
 
-  const refrescar = () => { void proximos.refetch(); void todos.refetch(); };
+  // El spinner solo cuando lo pidió quien tiró para abajo: con `isRefetching`
+  // aparecía solo cada vez que se marcaba o borraba un turno (invalidación).
+  const [refrescando, setRefrescando] = useState(false);
+  const refrescar = () => {
+    setRefrescando(true);
+    Promise.allSettled([proximos.refetch(), todos.refetch()]).finally(() => setRefrescando(false));
+  };
 
   const elegirDia = (dia: string) => {
     setSelectedDay(dia);
@@ -201,7 +216,13 @@ function AgendaScreen() {
       </View>
 
       {/* El día elegido (por defecto, hoy). */}
-      {todos.isLoading ? null : delDia.length ? (
+      {todos.isLoading ? (
+        // Lugar reservado mientras carga: el día no aparece de golpe empujando la lista.
+        <View style={{ marginTop: 20, paddingHorizontal: ui.inset, gap: 8 }}>
+          <Skeleton width={60} height={15} style={{ marginLeft: 16 }} />
+          <Skeleton height={66} borderRadius={ui.groupRadius} />
+        </View>
+      ) : delDia.length ? (
         <Section header={tituloDia}>
           {delDia.map(fila)}
         </Section>
@@ -282,7 +303,7 @@ function AgendaScreen() {
         contentContainerStyle={{ paddingBottom: pie }}
         refreshControl={(
           <RefreshControl
-            refreshing={proximos.isRefetching || todos.isRefetching}
+            refreshing={refrescando}
             onRefresh={refrescar}
             tintColor={c.brand}
             colors={[c.brand]}

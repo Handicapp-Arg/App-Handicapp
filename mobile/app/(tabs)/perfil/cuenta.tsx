@@ -51,7 +51,7 @@ function AvatarColorSection({ user, c, s }: {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.colorScroll}>
           <Pressable
             onPress={() => choose(null)}
-            style={[s.colorDotWrap, current === null && { borderColor: c.brand }]}
+            style={[s.colorDotWrap, current === null && { borderColor: c.text }]}
             accessibilityRole="button"
             accessibilityLabel={current === null ? 'Color automático, seleccionado' : 'Elegir color automático'}
           >
@@ -67,7 +67,7 @@ function AvatarColorSection({ user, c, s }: {
               <Pressable
                 key={p.id}
                 onPress={() => choose(p.id)}
-                style={[s.colorDotWrap, active && { borderColor: c.brand }]}
+                style={[s.colorDotWrap, active && { borderColor: c.text }]}
                 accessibilityRole="button"
                 accessibilityLabel={active ? `Color ${p.id}, seleccionado` : `Elegir color ${p.id}`}
               >

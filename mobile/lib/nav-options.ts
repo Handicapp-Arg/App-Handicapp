@@ -14,7 +14,24 @@ import type { ThemeColors } from './theme';
  *   `<ScreenHeader title=… />` (components/ScreenHeader), que configura la
  *   barra nativa en vez de dibujar una propia.
  */
+// Un objeto por tema (claro/oscuro): los `_layout` de sección llaman
+// `stackOptions(c)` en cada render, y un objeto nuevo cada vez obliga al stack
+// nativo a reconfigurar todas sus pantallas montadas.
+const cacheStack = new WeakMap<ThemeColors, NativeStackNavigationOptions>();
+const cacheHoja = new WeakMap<ThemeColors, NativeStackNavigationOptions>();
+
 export function stackOptions(c: ThemeColors, extra?: NativeStackNavigationOptions): NativeStackNavigationOptions {
+  if (!extra) {
+    const guardadas = cacheStack.get(c);
+    if (guardadas) return guardadas;
+    const nuevas = crearStackOptions(c);
+    cacheStack.set(c, nuevas);
+    return nuevas;
+  }
+  return crearStackOptions(c, extra);
+}
+
+function crearStackOptions(c: ThemeColors, extra?: NativeStackNavigationOptions): NativeStackNavigationOptions {
   return {
     headerShown: false,
     headerTransparent: false,
@@ -46,10 +63,14 @@ export function stackOptions(c: ThemeColors, extra?: NativeStackNavigationOption
  * tiene la rayita (grabber) arriba.
  */
 export function sheetOptions(c: ThemeColors): NativeStackNavigationOptions {
-  return {
+  const guardadas = cacheHoja.get(c);
+  if (guardadas) return guardadas;
+  const nuevas: NativeStackNavigationOptions = {
     presentation: 'modal',
     headerShown: false,
     contentStyle: { backgroundColor: c.bg },
     gestureEnabled: true,
   };
+  cacheHoja.set(c, nuevas);
+  return nuevas;
 }

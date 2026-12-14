@@ -140,6 +140,12 @@ export default function EventosScreen() {
   }, [horseId, tipo]);
   const { events, isLoading, isError, isFetchingMore, hasMore, loadMore, refetch, total } = useAllEvents(params);
   const deleteEvent = useDeleteEvent();
+  // Con `refreshing={false}` fijo el spinner rebotaba sin mostrar que cargaba.
+  const [refrescando, setRefrescando] = useState(false);
+  const refrescar = useCallback(() => {
+    setRefrescando(true);
+    Promise.resolve(refetch()).finally(() => setRefrescando(false));
+  }, [refetch]);
   const toast = useToast();
   const listRef = useRef<SectionList<Event, Grupo>>(null);
   useScrollToTop(listRef as never);
@@ -324,7 +330,7 @@ export default function EventosScreen() {
         contentContainerStyle={{ paddingBottom: pie }}
         onEndReached={() => { if (hasMore) loadMore(); }}
         onEndReachedThreshold={0.3}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={refetch} tintColor={c.brand} colors={[c.brand]} />}
+        refreshControl={<RefreshControl refreshing={refrescando} onRefresh={refrescar} tintColor={c.brand} colors={[c.brand]} />}
         showsVerticalScrollIndicator={false}
         initialNumToRender={12}
         maxToRenderPerBatch={8}

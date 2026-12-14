@@ -12,13 +12,13 @@ import { biometriaDisponible, hayCredencialesGuardadas, borrarCredencialesBiomet
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 
 /**
- * Fuerza de la contraseña. Son PISTAS, no requisitos: el mínimo real que valida
- * el back son 6 caracteres, y no lo endurecemos desde la UI porque dejaría
- * afuera a gente que ya tiene su clave puesta.
+ * Fuerza de la contraseña. Los dos primeros son la regla del servidor
+ * (backend/src/auth/dto/password.decorator: 8+ caracteres, letras y números);
+ * los otros dos son pistas para que quede más segura.
  */
 const REQUISITOS = [
   { key: 'largo', label: 'Ocho caracteres o más', test: (v: string) => v.length >= 8 },
-  { key: 'numero', label: 'Con un número', test: (v: string) => /\d/.test(v) },
+  { key: 'numero', label: 'Con letras y números', test: (v: string) => /\d/.test(v) && /[A-Za-z]/.test(v) },
   { key: 'mayus', label: 'Con una mayúscula', test: (v: string) => /[A-ZÁÉÍÓÚÑ]/.test(v) },
   { key: 'extra', label: 'Doce o más, mejor todavía', test: (v: string) => v.length >= 12 },
 ];
@@ -79,7 +79,8 @@ export default function CambiarContrasenaScreen() {
   const handleSave = async () => {
     if (saving) return;
     if (!current || !newPass || !confirm) { setError('Completá todos los campos'); haptic.error(); return; }
-    if (newPass.length < 6) { setError('La nueva contraseña debe tener al menos 6 caracteres'); haptic.error(); return; }
+    if (newPass.length < 8) { setError('La nueva necesita al menos 8 caracteres'); haptic.error(); return; }
+    if (!/\d/.test(newPass) || !/[A-Za-z]/.test(newPass)) { setError('La nueva necesita letras y números'); haptic.error(); return; }
     if (newPass !== confirm) { setError('Las contraseñas no coinciden'); haptic.error(); return; }
     setError('');
     setSaving(true);
@@ -89,9 +90,16 @@ export default function CambiarContrasenaScreen() {
       toast.success('Contraseña actualizada');
       guardado.current = true;
       router.back();
-    } catch {
+    } catch (err) {
       haptic.error();
-      setError('No se pudo cambiar. Revisá la contraseña actual.');
+      const res = (err as { response?: { status?: number; data?: { message?: string | string[] } } }).response;
+      const msg = Array.isArray(res?.data?.message) ? res?.data?.message[0] : res?.data?.message;
+      setError(
+        !res ? 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.'
+          : res.status === 403 ? 'La contraseña actual no es correcta.'
+          : res.status === 400 && msg ? msg
+          : 'No se pudo cambiar. Probá de nuevo.',
+      );
     } finally {
       setSaving(false);
     }
@@ -165,7 +173,7 @@ export default function CambiarContrasenaScreen() {
 
       <Section
         header="La nueva"
-        footer={error ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text> : 'Mínimo 6 caracteres.'}
+        footer={error ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text> : 'Mínimo 8 caracteres, con letras y números.'}
       >
         {campo(nuevaRef, newPass, setNewPass, 'Nueva contraseña', 'newPassword', () => confirmarRef.current?.focus())}
         {campo(confirmarRef, confirm, setConfirm, 'Repetir la nueva', 'newPassword', handleSave, true)}

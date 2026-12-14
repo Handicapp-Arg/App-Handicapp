@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, Share, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert, Share, Pressable, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Copy, Crown, Home, Mail, Plus, Share as ShareIcon, UserPlus, UserMinus, X, Users } from 'lucide-react-native';
@@ -318,10 +318,10 @@ function OrganizacionPantalla() {
   const { data: myOrgs, isLoading: loadingOrgs, isError: errorOrgs, refetch: refetchOrgs } = useMyOrganizations();
   const orgId = myOrgs?.[0]?.id ?? null;
   const { data: org, isLoading: loadingOrg, isError: errorOrg, refetch: refetchOrg } = useOrganization(orgId);
-  const { data: invitations } = useOrgInvitations(orgId);
+  const { data: invitations, refetch: refetchInvs } = useOrgInvitations(orgId);
   const cancelInv = useCancelInvitation(orgId ?? '');
   const removeMember = useRemoveMember(orgId ?? '');
-  const { data: joinRequests } = useJoinRequests(orgId);
+  const { data: joinRequests, refetch: refetchJoins } = useJoinRequests(orgId);
   const approveJoin = useApproveJoinRequest(orgId ?? '');
   const rejectJoin = useRejectJoinRequest(orgId ?? '');
   const [showInvite, setShowInvite] = useState(false);
@@ -333,6 +333,14 @@ function OrganizacionPantalla() {
   const pendingJoins = (joinRequests ?? []).filter((r) => r.status === 'pending');
 
   const abrirInvitar = () => { haptic.light(); setShowInvite(true); };
+
+  // Tirar para actualizar: miembros, invitaciones y pedidos de ingreso.
+  const [tirando, setTirando] = useState(false);
+  const alTirar = () => {
+    setTirando(true);
+    void Promise.allSettled([refetchOrgs(), refetchOrg(), refetchInvs(), refetchJoins()])
+      .finally(() => setTirando(false));
+  };
 
   const header = (
     <ScreenHeader
@@ -425,6 +433,7 @@ function OrganizacionPantalla() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={tirando} onRefresh={alTirar} tintColor={c.textMuted} />}
       >
         {header}
 

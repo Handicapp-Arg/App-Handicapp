@@ -11,7 +11,16 @@ function aFecha(iso: string | null | undefined): Date | null {
   if (!iso) return null;
   const soloFecha = /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const d = new Date(soloFecha ? `${iso}T12:00:00` : iso);
-  return isNaN(d.getTime()) ? null : d;
+  if (isNaN(d.getTime())) return null;
+  // Un timestamp 0 (o casi) es un "sin fecha" del servidor: nunca mostrar
+  // "31 dic 1969". Nada real de la app (eventos, turnos, vencimientos) es tan viejo.
+  if (d.getFullYear() < 1971) return null;
+  return d;
+}
+
+/** ¿El valor es una fecha real (no nula, válida, no época 0)? */
+export function esFechaReal(iso: string | null | undefined): boolean {
+  return aFecha(iso) != null;
 }
 
 /** "1 sep" (con año si no es el actual: "1 sep 2025"). */
@@ -20,6 +29,20 @@ export function diaCorto(iso: string | null | undefined): string {
   if (!d) return '';
   const mismoAnio = d.getFullYear() === new Date().getFullYear();
   return format(d, mismoAnio ? 'd MMM' : 'd MMM yyyy', { locale: es });
+}
+
+/** "Hoy", "Ayer" o "12 dic" (con año si no es el actual): fecha de las filas de actividad. */
+export function diaRelativo(iso: string | null | undefined): string {
+  const d = aFecha(iso);
+  if (!d) return '';
+  const hoy = new Date();
+  const ayer = new Date(hoy);
+  ayer.setDate(hoy.getDate() - 1);
+  const mismoDia = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (mismoDia(d, hoy)) return 'Hoy';
+  if (mismoDia(d, ayer)) return 'Ayer';
+  return diaCorto(iso);
 }
 
 /** "Lunes 31 ago 2026". */

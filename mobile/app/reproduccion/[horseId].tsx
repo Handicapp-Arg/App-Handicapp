@@ -1,4 +1,5 @@
 import { ScrollView, RefreshControl, Alert } from 'react-native';
+import { useRefrescoManual } from '../../components/hoy/useRefrescoManual';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -28,7 +29,8 @@ function Pantalla() {
   const { c } = useTheme();
   const toast = useToast();
   const pie = usePieConBarra();
-  const { data: ficha, refetch, isRefetching } = useFichaReproduccion(horseId);
+  const { data: ficha, refetch } = useFichaReproduccion(horseId);
+  const { refrescando, onRefresh } = useRefrescoManual(refetch);
   const quitar = useQuitarDelPlantel();
 
   const perfil = ficha?.perfil;
@@ -58,7 +60,7 @@ function Pantalla() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: pie }}
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={c.brand} />}
+      refreshControl={<RefreshControl refreshing={refrescando} onRefresh={onRefresh} tintColor={c.textMuted} />}
     >
       <ScreenHeader title={ficha?.horse.name ?? 'Reproducción'} subtitle={subtitulo || undefined} backTo={Routes.reproduccion} />
 

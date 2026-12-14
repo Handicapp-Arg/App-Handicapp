@@ -26,7 +26,7 @@ export function FotoCaballo({ uri, nombre, size, style }: { uri?: string | null;
   return (
     <View style={[{ width: size, height: size, borderRadius: Math.round(size * 0.28), overflow: 'hidden', backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, style]}>
       {uri
-        ? <AppImage source={{ uri }} style={StyleSheet.absoluteFill} accessibilityLabel={nombre ? `Foto de ${nombre}` : 'Foto del caballo'} />
+        ? <AppImage source={{ uri }} transition={150} style={StyleSheet.absoluteFill} accessibilityLabel={nombre ? `Foto de ${nombre}` : 'Foto del caballo'} />
         : <HorseGlyph size={size * 0.5} color={c.textFaint} />}
     </View>
   );

@@ -4,7 +4,6 @@ import Animated, {
   useAnimatedStyle, withRepeat, withTiming, interpolate, Easing,
   makeMutable, cancelAnimation,
 } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { radius } from '../styles/tokens';
 
@@ -35,7 +34,7 @@ function encenderShimmer() {
   if (vivos > 1) return; // ya está corriendo
   shimmerProgress.value = 0;
   shimmerProgress.value = withRepeat(
-    withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.ease) }),
+    withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.ease) }),
     -1,
     false,
   );
@@ -47,7 +46,7 @@ function apagarShimmer() {
   if (vivos === 0) cancelAnimation(shimmerProgress);
 }
 
-/** Bloque de carga con shimmer (un brillo que se desliza), estilo apps modernas. */
+/** Bloque de carga con una pulsación suave, estilo iOS. */
 export function Skeleton({ width = '100%', height = 16, borderRadius = radius.sm, style }: SkeletonProps) {
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -57,23 +56,14 @@ export function Skeleton({ width = '100%', height = 16, borderRadius = radius.sm
     return apagarShimmer;
   }, []);
 
-  const shimmer = useAnimatedStyle(() => ({
-    transform: [{ translateX: interpolate(shimmerProgress.value, [0, 1], [-180, 180]) }],
+  // Pulsación suave de opacidad (como iOS), en vez de un brillo que cruza:
+  // con el fondo gris translúcido no titila ni en claro ni en oscuro.
+  const pulso = useAnimatedStyle(() => ({
+    opacity: interpolate(shimmerProgress.value, [0, 0.5, 1], [1, 0.5, 1]),
   }));
 
-  const shimmerColor = c.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.55)';
-
   return (
-    <View style={[s.base, { width: width as any, height, borderRadius }, style]}>
-      <Animated.View style={[StyleSheet.absoluteFill, shimmer]}>
-        <LinearGradient
-          colors={['transparent', shimmerColor, 'transparent']}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-    </View>
+    <Animated.View style={[s.base, { width: width as any, height, borderRadius }, pulso, style]} />
   );
 }
 
@@ -93,6 +83,6 @@ export function ListRowSkeleton() {
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  base: { backgroundColor: c.borderStrong, overflow: 'hidden' },
+  base: { backgroundColor: c.surfaceAlt, overflow: 'hidden' },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: c.surface, marginBottom: 8, borderRadius: radius.lg },
 });

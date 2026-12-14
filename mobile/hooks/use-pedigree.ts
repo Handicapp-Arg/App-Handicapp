@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { Pedigree } from '../../packages/shared/src';
 
@@ -41,5 +41,8 @@ export function useSearchHorsesForPedigree(query: string) {
     queryKey: ['pedigree-search', query],
     queryFn: async () => (await api.get('/pedigree/search', { params: { q: query } })).data,
     enabled: query.length >= 2,
+    // Mientras se tipea, los resultados anteriores quedan en pantalla hasta
+    // que llegan los nuevos: la lista no parpadea vacía en cada letra.
+    placeholderData: keepPreviousData,
   });
 }

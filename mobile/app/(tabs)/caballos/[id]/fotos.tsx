@@ -12,6 +12,7 @@ import { useActivityPhotos, useUploadActivityPhoto, PHOTO_FILTERS, type Activity
 import { haptic } from '../../../../lib/haptics';
 import { useToast } from '../../../../components/Toast';
 import { fechaHumana, hora } from '../../../../lib/fechas';
+import { esFechaReal } from '../../../../components/caballo/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
 import { useAuth } from '../../../../lib/auth';
 import { photoScrim } from '../../../../styles/tokens';
@@ -110,7 +111,7 @@ export default function FotosScreen() {
     };
 
     fotosFiltradas.forEach((p) => {
-      const label = fechaHumana(p.taken_at) || 'Sin fecha';
+      const label = (esFechaReal(p.taken_at) && fechaHumana(p.taken_at)) || 'Sin fecha';
       if (label !== labelActual) {
         cerrarFila();
         labelActual = label;
@@ -242,7 +243,7 @@ export default function FotosScreen() {
             <View style={[s.grilla, !item.ultimaDelDia && s.grillaFila]}>
               {item.fotos.map((p) => {
                 const autor = p.photographer?.name;
-                const horaFoto = hora(p.taken_at);
+                const horaFoto = esFechaReal(p.taken_at) ? hora(p.taken_at) : '';
                 return (
                   <View key={p.id} style={s.celda}>
                     <PressableScale

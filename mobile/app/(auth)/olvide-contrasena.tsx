@@ -16,7 +16,12 @@ export default function OlvideContrasenaScreen() {
   const router = useRouter();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const volverAIngresar = () => { haptic.selection(); router.replace('/(auth)/login'); };
+  // Se llega desde Ingresar: volver es sacar esta pantalla, no apilar otro login encima.
+  const volverAIngresar = () => {
+    haptic.selection();
+    if (router.canGoBack()) router.back();
+    else router.replace('/(auth)/login');
+  };
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -69,7 +74,7 @@ export default function OlvideContrasenaScreen() {
           ) : (
             <View key="pedir" style={s.cuerpo}>
               <Animated.View entering={entra(0)}>
-                <TituloPunto style={s.titulo}>Recuperá tu clave</TituloPunto>
+                <TituloPunto style={s.titulo}>Recuperá tu contraseña</TituloPunto>
                 <Text style={s.bajada}>Te mandamos un enlace para crear una nueva.</Text>
               </Animated.View>
 
@@ -91,8 +96,8 @@ export default function OlvideContrasenaScreen() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="email-address"
-                  textContentType="emailAddress"
-                  autoComplete="email"
+                  textContentType="username"
+                  autoComplete="username"
                   returnKeyType="go"
                   onSubmitEditing={handleSubmit}
                 />

@@ -26,7 +26,7 @@ export default function NuevoRegistroSheet() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <View style={{ flex: 1, backgroundColor: c.isDark ? c.elevated : c.bg }}>
       <SheetHeader title="Agregar" onCancel={() => router.back()} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
         <Section style={{ marginTop: 8 }} separatorIndent={58}>
@@ -39,7 +39,7 @@ export default function NuevoRegistroSheet() {
         <Section header="Reproducción" separatorIndent={58}>
           <Row title="Servicio" subtitle="Monta, inseminación o transferencia" left={tile(HeartPulse, c.sys.blue)} chevron onPress={() => ir(Routes.servicioNuevo())} />
           <Row title="Control" subtitle="Ecografía de preñez" left={tile(Stethoscope, c.sys.orange)} chevron onPress={() => ir(Routes.controlNuevo())} />
-          <Row title="Parto" subtitle="Nacimiento o pérdida" left={tile(Baby, c.brand)} chevron onPress={() => ir(Routes.partoNuevo())} />
+          <Row title="Parto" subtitle="Nacimiento o pérdida" left={tile(Baby, c.sys.purple)} chevron onPress={() => ir(Routes.partoNuevo())} />
         </Section>
       </ScrollView>
     </View>

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react-native';
 import { useTheme, type ThemeColors } from '../lib/theme';
 import { haptic } from '../lib/haptics';
@@ -126,7 +127,13 @@ export function MonthCalendar({
         ))}
       </View>
 
-      <View style={s.grid}>
+      {/* Clave por mes/semana visible: al cambiar, la grilla nueva entra con un
+          fundido corto en vez de saltar de golpe. */}
+      <Animated.View
+        key={`${mode}-${cells.find(Boolean) ? ymd(cells.find(Boolean)!.d) : ''}`}
+        entering={FadeIn.duration(160)}
+        style={s.grid}
+      >
         {cells.map((cell, i) => {
           if (!cell) return <View key={i} style={s.cell} />;
           const { d, fuera } = cell;
@@ -157,7 +164,7 @@ export function MonthCalendar({
             </Pressable>
           );
         })}
-      </View>
+      </Animated.View>
     </View>
   );
 }

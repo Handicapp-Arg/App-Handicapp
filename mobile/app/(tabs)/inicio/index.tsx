@@ -12,7 +12,8 @@ import { usePieConBarra } from '../../../lib/barra';
 import { entradaFila } from '../../../styles/motion';
 import { Skeleton } from '../../../components/Skeleton';
 import { ErrorState } from '../../../components/ErrorState';
-import { HoyBarra } from '../../../components/hoy/piezas';
+import { HoyBarra, CarruselCaballosCargando } from '../../../components/hoy/piezas';
+import { useRefrescoManual } from '../../../components/hoy/useRefrescoManual';
 import { HoyPropietario } from '../../../components/hoy/HoyPropietario';
 import { HoyEstablecimiento } from '../../../components/hoy/HoyEstablecimiento';
 import { HoyEncargado } from '../../../components/hoy/HoyEncargado';
@@ -41,13 +42,23 @@ function Variante({ data }: { data: Hoy }) {
   return <HoyPropietario data={data} />;
 }
 
-/** Misma silueta que el contenido real: tarjeta de estado + título de sección + lista. */
-function HoySkeleton() {
+/**
+ * Misma silueta que el contenido real: tarjeta de estado + título de sección y,
+ * debajo, lo que trae cada rol (el propietario, el carrusel de caballos; el
+ * resto, una lista agrupada).
+ */
+function HoySkeleton({ carrusel }: { carrusel: boolean }) {
   return (
-    <View style={{ paddingHorizontal: 16, gap: 12 }}>
-      <Skeleton height={196} borderRadius={26} />
-      <Skeleton width={150} height={24} borderRadius={8} style={{ marginTop: 18, marginLeft: 4 }} />
-      <Skeleton height={198} borderRadius={26} />
+    <View>
+      <View style={{ paddingHorizontal: 16 }}>
+        <Skeleton height={196} borderRadius={26} />
+        <Skeleton width={150} height={24} borderRadius={8} style={{ marginTop: 30, marginBottom: 12, marginLeft: 4 }} />
+      </View>
+      {carrusel ? (
+        <CarruselCaballosCargando />
+      ) : (
+        <View style={{ paddingHorizontal: 16 }}><Skeleton height={198} borderRadius={26} /></View>
+      )}
     </View>
   );
 }
@@ -62,15 +73,17 @@ export default function HoyTab() {
   const scrollRef = useRef<ScrollView>(null);
   useScrollToTop(scrollRef);
 
-  // Tirar para refrescar trae Hoy y todo lo que las variantes suman encima.
-  const refrescar = useCallback(() => {
-    void hoy.refetch();
-    void qc.invalidateQueries({ queryKey: ['horses'] });
-    void qc.invalidateQueries({ queryKey: ['dashboard'], exact: true });
-    void qc.invalidateQueries({ queryKey: ['plan-status'] });
-    void qc.invalidateQueries({ queryKey: ['routines'] });
-    void qc.invalidateQueries({ queryKey: ['reproduccion'] });
-  }, [hoy.refetch, qc]);
+  // Tirar para refrescar trae Hoy y todo lo que las variantes suman encima
+  // (el spinner es solo del gesto: ver `useRefrescoManual`).
+  const refrescar = useCallback(() => Promise.all([
+    hoy.refetch(),
+    qc.invalidateQueries({ queryKey: ['horses'] }),
+    qc.invalidateQueries({ queryKey: ['dashboard'], exact: true }),
+    qc.invalidateQueries({ queryKey: ['plan-status'] }),
+    qc.invalidateQueries({ queryKey: ['routines'] }),
+    qc.invalidateQueries({ queryKey: ['reproduccion'] }),
+  ]), [hoy.refetch, qc]);
+  const { refrescando, onRefresh } = useRefrescoManual(refrescar);
 
   const data = hoy.data;
 
@@ -81,15 +94,15 @@ export default function HoyTab() {
         contentContainerStyle={{ paddingTop: insets.top, paddingBottom: pie }}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={hoy.isRefetching} onRefresh={refrescar} tintColor={c.brand} />
+          <RefreshControl refreshing={refrescando} onRefresh={onRefresh} tintColor={c.textMuted} />
         }
       >
         <HoyBarra nombre={user?.name} nombreCompleto={user?.role === 'establecimiento'} />
 
         {hoy.isLoading ? (
-          <HoySkeleton />
+          <HoySkeleton carrusel={!user?.role || user.role === 'propietario'} />
         ) : !data ? (
-          <ErrorState onRetry={refrescar} />
+          <ErrorState onRetry={onRefresh} />
         ) : (
           <Animated.View entering={entradaFila(0)}>
             <Variante data={data} />

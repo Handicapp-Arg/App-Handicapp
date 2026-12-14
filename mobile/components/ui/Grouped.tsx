@@ -135,7 +135,7 @@ export function Row({
   if (!onPress && !onLongPress) return <View style={base} accessibilityLabel={accessibilityLabel}>{content}</View>;
   return (
     <Pressable
-      onPress={() => { haptic.selection(); onPress?.(); }}
+      onPress={() => { onPress?.(); }}
       onLongPress={onLongPress}
       disabled={disabled}
       accessibilityRole="button"

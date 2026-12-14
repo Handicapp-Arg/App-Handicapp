@@ -85,7 +85,7 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
         key={`p-${p.id}`}
         title={yegua.name}
         titleStyle={{ fontWeight: '600' }}
-        subtitle={`Parto probable ${diaCorto(p.fecha_probable_parto)} · ${enDias(p.dias_para_parto)}`}
+        subtitle={[`Parto probable ${diaCorto(p.fecha_probable_parto)}`.trim(), enDias(p.dias_para_parto)].filter(Boolean).join(' · ')}
         subtitleStyle={p.dias_para_parto <= 30 ? { color: c.warning } : undefined}
         left={<FotoCaballo uri={yegua.image_url} nombre={yegua.name} />}
         chevron
@@ -103,7 +103,10 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
           key={`n-${n.id}`}
           title={foal.name}
           titleStyle={{ fontWeight: '600' }}
-          subtitle={`Nació ${fechaHumana(n.parto.foaling_date).toLowerCase()} · ${n.parto.sex === 'hembra' ? 'hija' : 'hijo'} de ${n.mare.name}`}
+          subtitle={[
+            fechaHumana(n.parto.foaling_date) ? `Nació ${fechaHumana(n.parto.foaling_date).toLowerCase()}` : 'Nació',
+            `${n.parto.sex === 'hembra' ? 'hija' : 'hijo'} de ${n.mare.name}`,
+          ].join(' · ')}
           subtitleStyle={{ color: c.success }}
           left={<FotoCaballo uri={null} nombre={foal.name} />}
           chevron

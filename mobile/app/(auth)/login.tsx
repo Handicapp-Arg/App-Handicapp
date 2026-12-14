@@ -140,9 +140,14 @@ export default function LoginScreen() {
       haptic.success();
       // La navegación al Home ya ocurrió por debajo: revelarla con calma.
       alEntrar();
-    } catch {
+    } catch (err) {
       ocultarCortina();
-      setError('Email o contraseña incorrectos.');
+      const status = (err as { response?: { status?: number } }).response?.status;
+      setError(
+        !status ? 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.'
+          : status === 429 ? 'Demasiados intentos. Esperá un minuto y probá de nuevo.'
+          : 'Email o contraseña incorrectos.',
+      );
       haptic.error();
     } finally {
       setLoading(false);
@@ -183,8 +188,10 @@ export default function LoginScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
+                // «username»: iOS ofrece la cuenta guardada del llavero y la
+                // asocia con la contraseña de abajo.
+                textContentType="username"
+                autoComplete="username"
                 returnKeyType="next"
                 onSubmitEditing={() => passwordRef.current?.focus()}
                 submitBehavior="submit"

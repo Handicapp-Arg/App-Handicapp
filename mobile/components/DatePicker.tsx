@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import RNDateTimePicker from '@react-native-community/datetimepicker';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useTheme } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { fechaHumana, diaISO, hora } from '../lib/fechas';
@@ -54,6 +55,7 @@ export function DatePicker({ label, value, onChange, placeholder = 'Elegir', max
       </View>
 
       {show && Platform.OS === 'ios' ? (
+        <Animated.View entering={FadeIn.duration(180)}>
         <RNDateTimePicker
           value={toDate(value)}
           mode="date"
@@ -66,6 +68,7 @@ export function DatePicker({ label, value, onChange, placeholder = 'Elegir', max
           onChange={(_, selected) => { if (selected) { haptic.selection(); onChange(diaISO(selected)); } }}
           style={s.inline}
         />
+        </Animated.View>
       ) : null}
 
       {show && Platform.OS !== 'ios' ? (
@@ -116,6 +119,7 @@ export function TimePicker({ label, value, onChange }: {
       </View>
 
       {show ? (
+        <Animated.View entering={Platform.OS === 'ios' ? FadeIn.duration(180) : undefined}>
         <RNDateTimePicker
           value={value}
           mode="time"
@@ -131,6 +135,7 @@ export function TimePicker({ label, value, onChange }: {
             if (selected && (Platform.OS === 'ios' || e.type === 'set')) onChange(selected);
           }}
         />
+        </Animated.View>
       ) : null}
     </View>
   );

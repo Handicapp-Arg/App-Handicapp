@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloParaRol } from '../components/SoloParaRol';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Alert } from 'react-native';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, ChevronDown, X } from 'lucide-react-native';
@@ -43,6 +45,8 @@ const MINIATURA = 64;
  */
 function NuevoEntrenamientoPantalla() {
   const router = useRouter();
+  const navigation = useNavigation();
+  const qc = useQueryClient();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const toast = useToast();
@@ -77,6 +81,17 @@ function NuevoEntrenamientoPantalla() {
 
   const saving = createEvent.isPending || upsert.isPending;
 
+  // Salir (Cancelar o deslizar la hoja) con algo cargado pregunta antes.
+  const guardado = useRef(false);
+  const sucio = !!discipline || !!note.trim() || !!duration || !!distance || intensity > 0 || !!response || photoUris.length > 0;
+  usePreventRemove(sucio, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar la monta?', 'Vas a perder lo que cargaste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
+
   // Cámara directa, de a una, hasta 5.
   const pickPhoto = async () => {
     if (photoUris.length >= 5) { toast.info('Ya cargaste 5 fotos'); return; }
@@ -104,6 +119,7 @@ function NuevoEntrenamientoPantalla() {
   const montaCreada = useRef<{ id: string; horseId: string } | null>(null);
 
   const save = async () => {
+    if (saving) return;
     if (!horseId) { haptic.error(); toast.error('Elegí un caballo'); return; }
     if (!discipline) { haptic.error(); toast.error('Elegí qué trabajo hizo'); return; }
     const ahora = new Date();
@@ -134,6 +150,11 @@ function NuevoEntrenamientoPantalla() {
       // y hora), para que la supervisión la cuente. Sin señal va a la cola.
       tildarEntrenamiento.mutate({ date: todayISO(), task: 'trained', done: true });
       haptic.success();
+      guardado.current = true;
+      // Inicio (actividad), la ficha y el historial del caballo, sin recargar.
+      for (const queryKey of [['dashboard'], ['training-history'], ['horse', horseId], ['activity-photos', horseId]]) {
+        void qc.invalidateQueries({ queryKey });
+      }
       toast.success(response === ALGO_RARO ? 'Monta registrada con «Algo raro»' : 'Monta registrada');
       router.back();
     } catch {

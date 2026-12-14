@@ -5,7 +5,7 @@ import { Check, ClipboardList } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-import { useHorse } from '../../../../hooks/use-horses';
+import { useCaballoFicha } from '../../../../components/caballo/useCaballoFicha';
 import {
   CATEGORIAS, useRutinaDelDia, useRutinaUltimosDias, useTildarTarea, hoyISO,
   type RutinaDelDia, type TareaDelDia,
@@ -67,7 +67,7 @@ export default function RutinaScreen() {
   const rol = user?.role ?? '';
   const esPeon = rol === 'peon';
 
-  const { data: horse, isLoading, isError, refetch } = useHorse(id);
+  const { horse, isLoading, isError, refetch } = useCaballoFicha(id);
 
   const { data: rutinaCruda, isLoading: cargandoRutina } = useRutinaDelDia(id, hoy);
   const { data: ultimosCrudos } = useRutinaUltimosDias(id);

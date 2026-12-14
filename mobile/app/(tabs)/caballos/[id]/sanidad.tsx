@@ -12,7 +12,7 @@ import {
   useMedicalRecords, useAnularMedicalRecord, usePermisosMedicos, useDownloadMedicalPdf, useDownloadHealthCertificate,
   MEDICAL_TYPE_LABELS, ETIQUETA_RESULTADO, resolverLibreta, healthStatusFromNextDue, type FilaLibreta,
 } from '../../../../hooks/use-medical';
-import { useHorse, useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
+import { useWeightRecords, useAddWeightRecord } from '../../../../hooks/use-horses';
 import { useLibretaFotoDisponible } from '../../../../hooks/use-libreta-foto';
 import { usePlanStatus, tieneFeature } from '../../../../hooks/use-plan';
 import { useAuth } from '../../../../lib/auth';
@@ -28,20 +28,33 @@ import { SwipeableRow } from '../../../../components/SwipeableRow';
 import { todayISO } from '../../../../hooks/use-routines';
 import { Routes, nav } from '../../../../lib/routes';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { useCaballoFicha } from '../../../../components/caballo/useCaballoFicha';
 import { DetalleRegistroMedico } from '../../../../components/caballo/DetalleRegistroMedico';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { diaCorto, fechaCorta } from '../../../../components/caballo/fechasFicha';
+import { esFechaReal } from '../../../../components/caballo/fechas';
 import { Button, Card, IconTile, Row, Section, SectionTitle, ios } from '../../../../components/ui';
 import { mensajeDelServidor } from '../../../../lib/errores';
 
 
+/** "Vence en 12 días" solo con una fecha real ('' ante null o época 0). */
+function venceSeguro(iso: string | null | undefined): string {
+  return esFechaReal(iso) ? vence(iso) : '';
+}
+
 /** Texto de estado de una fila de la libreta. */
 function estadoFila(f: FilaLibreta): string {
-  if (f.status === 'sin_datos') return 'Sin cargar';
-  if (!f.next_due) return 'Fecha ilegible';
-  if (f.status === 'rojo') return `Vencida el ${fechaCorta(f.next_due)}`;
-  if (f.status === 'amarillo') return vence(f.next_due);
-  return `Vence el ${fechaCorta(f.next_due)}`;
+  if (f.status === 'sin_datos') return 'Nunca se cargó';
+  // Un análisis positivo (AIE) es rojo siempre: no es un vencimiento.
+  if (f.last?.result === 'positivo') {
+    const cuando = fechaCorta(f.last.date as string);
+    return cuando ? `Positivo el ${cuando}` : 'Resultado positivo';
+  }
+  const fecha = fechaCorta(f.next_due);
+  if (!fecha) return f.status === 'rojo' ? 'Vencida · falta la fecha' : 'Falta la fecha de vencimiento';
+  if (f.status === 'rojo') return `Vencida el ${fecha}`;
+  if (f.status === 'amarillo') return venceSeguro(f.next_due) || `Vence el ${fecha}`;
+  return `Al día · vence el ${fecha}`;
 }
 
 /* ─── Curva de peso: área suave con el último punto marcado ─── */
@@ -79,7 +92,7 @@ export default function SanidadScreen() {
   const { c } = useTheme();
   const toast = useToast();
 
-  const { data: horse, isLoading, refetch, isRefetching } = useHorse(id);
+  const { horse, isLoading, refetch, isRefetching } = useCaballoFicha(id);
   const { data: medicalRecords, refetch: refetchMedical } = useMedicalRecords(id);
   const anularMedical = useAnularMedicalRecord(id);
   const [aAnular, setAAnular] = useState<{ id: string; name: string } | null>(null);
@@ -112,7 +125,8 @@ export default function SanidadScreen() {
   const libreta = useMemo(() => resolverLibreta(medicalRecords), [medicalRecords]);
   const conteo = useMemo(() => ({
     vencidas: libreta.filter((l) => l.status === 'rojo').length,
-    alDia: libreta.filter((l) => l.status === 'verde' || l.status === 'amarillo').length,
+    porVencer: libreta.filter((l) => l.status === 'amarillo').length,
+    alDia: libreta.filter((l) => l.status === 'verde').length,
     sinCargar: libreta.filter((l) => l.status === 'sin_datos').length,
   }), [libreta]);
 
@@ -140,7 +154,6 @@ export default function SanidadScreen() {
 
   // El registro médico es una pantalla empujada (./sanidad-nuevo.tsx).
   const irANuevoRegistro = (prefill?: { type: string; name: string }) => {
-    haptic.light();
     const base = Routes.caballoSanidadNuevo(id);
     nav.push(router, prefill
       ? `${base}?type=${encodeURIComponent(prefill.type)}&name=${encodeURIComponent(prefill.name)}`
@@ -148,7 +161,6 @@ export default function SanidadScreen() {
   };
 
   const descargarPdf = async () => {
-    haptic.light();
     try { await downloadPdf(); } catch { haptic.error(); toast.error('No se pudo descargar la libreta.'); }
   };
 
@@ -178,7 +190,6 @@ export default function SanidadScreen() {
     setTimeout(accion, 320);
   };
   const corregirRegistro = (rid: string) => {
-    haptic.light();
     nav.push(router, `${Routes.caballoSanidadNuevo(id)}?editar=${encodeURIComponent(rid)}`);
   };
   const algunoAnulable = (medicalRecords ?? []).some((r) => permisos.puedeModificar(r));
@@ -187,9 +198,12 @@ export default function SanidadScreen() {
   const primero = weightRecords && weightRecords.length > 1 ? weightRecords[Math.min(weightRecords.length, 7) - 1] : undefined;
   const delta = ultimo && primero ? Math.round(Number(ultimo.weight_kg) - Number(primero.weight_kg)) : null;
 
+  // Los cuatro estados de la libreta; "Por vencer" solo aparece si hay alguna.
+  // Un contador en 0 queda gris: el color se reserva para lo que pasa.
   const contadores = [
-    { n: conteo.vencidas, label: conteo.vencidas === 1 ? 'Vencida' : 'Vencidas', color: c.danger },
-    { n: conteo.alDia, label: 'Al día', color: c.success },
+    { n: conteo.vencidas, label: conteo.vencidas === 1 ? 'Vencida' : 'Vencidas', color: conteo.vencidas ? c.danger : c.textMuted },
+    ...(conteo.porVencer ? [{ n: conteo.porVencer, label: 'Por vencer', color: c.warning }] : []),
+    { n: conteo.alDia, label: 'Al día', color: conteo.alDia ? c.success : c.textMuted },
     { n: conteo.sinCargar, label: 'Sin cargar', color: c.textMuted },
   ];
 
@@ -260,7 +274,7 @@ export default function SanidadScreen() {
               tinted
               left={<IconTile color={c.sys.blue}><ScanText size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
               chevron
-              onPress={() => { haptic.light(); nav.push(router, Routes.caballoSanidadFoto(id)); }}
+              onPress={() => nav.push(router, Routes.caballoSanidadFoto(id))}
             />
           </Section>
         ) : null}
@@ -276,7 +290,7 @@ export default function SanidadScreen() {
               tinted={canCertify}
               left={(
                 <IconTile color={canCertify ? c.brand : c.sys.gray}>
-                  {canCertify ? <ShieldCheck size={17} color="#fff" strokeWidth={2.3} /> : <Lock size={16} color="#fff" strokeWidth={2.3} />}
+                  {canCertify ? <ShieldCheck size={17} color={c.onBrand} strokeWidth={2.3} /> : <Lock size={16} color="#fff" strokeWidth={2.3} />}
                 </IconTile>
               )}
               right={certLoading ? <ActivityIndicator color={c.brand} /> : undefined}
@@ -358,7 +372,7 @@ export default function SanidadScreen() {
           ) : (medicalRecords ?? []).map((rec) => {
             const anulado = !!rec.voided_at;
             const t = tipoMedico(rec.type, c);
-            const dueStatus = rec.next_due && !anulado ? healthStatusFromNextDue(rec.next_due) : null;
+            const dueStatus = esFechaReal(rec.next_due) && !anulado ? healthStatusFromNextDue(rec.next_due) : null;
             const sub = anulado
               ? `Anulado${rec.voider?.name ? ` por ${rec.voider.name}` : ''} el ${diaCorto(rec.voided_at as string)}${rec.void_reason ? `: ${rec.void_reason}` : ''}`
               : [
@@ -386,7 +400,7 @@ export default function SanidadScreen() {
                       subtitle={sub}
                       subtitleStyle={[ios.footnote, anulado ? { color: c.danger } : null]}
                       left={<IconTile color={anulado ? c.sys.gray : t.color}><t.Icon size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
-                      value={anulado ? 'Anulado' : resultado ? ETIQUETA_RESULTADO[resultado] : rec.next_due && dueStatus !== 'verde' ? vence(rec.next_due) : undefined}
+                      value={anulado ? 'Anulado' : resultado ? ETIQUETA_RESULTADO[resultado] : dueStatus && dueStatus !== 'verde' ? venceSeguro(rec.next_due) || undefined : undefined}
                       valueStyle={[ios.footnote, { color: colorValor }]}
                       chevron
                       onPress={() => setDetalleId(rec.id)}

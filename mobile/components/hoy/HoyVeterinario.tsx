@@ -10,6 +10,7 @@ import { useDashboard } from '../../hooks/use-dashboard';
 import { filasAtencion, AgendaVacia, FilaEvento, TarjetaEstado } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
 import { BloqueReproduccion } from './BloqueReproduccion';
+import { esFechaReal } from './formato';
 import type { Hoy } from '../../../packages/shared/src';
 
 const MAX_ACTIVIDAD = 5;
@@ -47,7 +48,7 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
       key={`${item.horse_id}-${item.name}-${item.next_due}`}
       title={item.horse_name}
       titleStyle={{ fontWeight: '600' }}
-      subtitle={`${item.name} · ${vence(item.next_due).toLowerCase()}`}
+      subtitle={esFechaReal(item.next_due) ? `${item.name} · ${vence(item.next_due).toLowerCase()}` : item.name}
       subtitleStyle={{ color: c.warning }}
       left={<FotoCaballo uri={item.photo_url} nombre={item.horse_name} size={44} />}
       chevron

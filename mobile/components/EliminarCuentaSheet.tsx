@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
 import { FormSheet } from './FormSheet';
+import { mostrarCortina, ocultarCortina } from './IngresoCurtain';
 import { useToast } from './Toast';
 import { Button, ios } from './ui';
 import api from '../lib/api';
@@ -9,12 +11,16 @@ import { haptic } from '../lib/haptics';
 import { useTheme, type ThemeColors } from '../lib/theme';
 
 /**
- * Borrar la cuenta (App Store 5.1.1(v)). Pide la contraseña y llama a
- * `DELETE /auth/me`; si sale bien cierra la sesión con el logout de siempre,
- * que ya limpia tokens y Face ID y vuelve al login.
+ * Borrar la cuenta (App Store 5.1.1(v)). Pide la contraseña (es la
+ * confirmación) y llama a `DELETE /auth/me`; si sale bien cierra la sesión con
+ * el logout de siempre (limpia tokens y Face ID) y termina en la Bienvenida,
+ * no en Ingresar: la cuenta ya no existe. Todo el cambio de pantallas pasa
+ * debajo de la cortina negra del acceso, sin flashes del Perfil vacío ni del
+ * login de paso.
  */
 export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { logout } = useAuth();
+  const router = useRouter();
   const toast = useToast();
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -36,18 +42,30 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
     setError('');
     try {
       await api.delete('/auth/me', { data: { password } });
-      haptic.success();
-      onClose();
-      toast.success('Tu cuenta se eliminó');
-      await logout();
     } catch (err) {
       haptic.error();
       const res = (err as { response?: { status?: number; data?: { message?: string | string[] } } }).response;
       const msg = Array.isArray(res?.data?.message) ? res?.data?.message[0] : res?.data?.message;
       if (res?.status === 401 || res?.status === 403) setError('La contraseña es incorrecta');
       else if (res?.status === 400 && msg) setError(msg);
-      else setError('No pudimos eliminar la cuenta. Probá de nuevo.');
+      else setError('No pudimos borrar la cuenta. Revisá tu conexión y probá de nuevo.');
       setEnviando(false);
+      return;
+    }
+    // Borrada. De acá en más nada puede dejar la cortina puesta.
+    haptic.success();
+    mostrarCortina();
+    onClose();
+    try {
+      // `logout` deja la app en Ingresar; la cuenta ya no existe, así que se
+      // sigue a la Bienvenida en el mismo tic (la cortina tapa el cambio).
+      await logout();
+      router.replace('/(auth)/bienvenida');
+    } finally {
+      setTimeout(() => {
+        ocultarCortina();
+        toast.success('Tu cuenta se borró');
+      }, 450);
     }
   };
 
@@ -58,7 +76,7 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
       title="Borrar cuenta"
       footer={(
         <Button
-          title="Eliminar mi cuenta"
+          title="Borrar mi cuenta"
           kind="destructive"
           onPress={() => { void eliminar(); }}
           disabled={!password}
@@ -68,7 +86,7 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
       )}
     >
       <Text style={s.explica}>
-        Se borran tus datos personales y los caballos a tu nombre. No se puede deshacer.
+        Se borran tus datos personales y los caballos a tu nombre, y se cierra la sesión en todos tus dispositivos. No se puede deshacer.{'\n\n'}Para confirmar, escribí tu contraseña.
       </Text>
       <View>
         <TextInput

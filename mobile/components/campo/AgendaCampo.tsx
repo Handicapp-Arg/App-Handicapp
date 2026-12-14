@@ -46,7 +46,13 @@ export function AgendaCampo() {
   const { data: horses, isLoading: cargandoCaballos, refetch: refetchCaballos } = useHorses();
   const ids = useMemo(() => (horses ?? []).map((h) => h.id), [horses]);
   const ent = useCampoEntrenamientos(esJinete ? ids : []);
-  const { data: turnos, isLoading: cargandoTurnos, isError, refetch, isRefetching } = useAgenda();
+  const { data: turnos, isLoading: cargandoTurnos, isError, refetch } = useAgenda();
+  // Spinner solo cuando se tiró para abajo (no en cada invalidación de fondo).
+  const [refrescando, setRefrescando] = useState(false);
+  const refrescar = () => {
+    setRefrescando(true);
+    Promise.allSettled([refetch(), refetchCaballos(), ent.refetch()]).finally(() => setRefrescando(false));
+  };
 
   const dias = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(semana, i)), [semana]);
   const isoSemana = dias.map(diaISO);
@@ -56,6 +62,8 @@ export function AgendaCampo() {
   const misTurnos = useMemo(() => {
     const set = new Set(ids);
     return (turnos ?? [])
+      // Sin fecha usable (nula o época 0) `diaISO` tiraría: afuera.
+      .filter((t) => !!t?.scheduled_at && new Date(t.scheduled_at).getTime() > 86_400_000)
       .filter((t) => !ids.length || set.has(t.horse_id))
       // El jinete solo ve los turnos de entrenamiento (ni veterinario ni herrero).
       .filter((t) => !esJinete || t.type === 'entrenamiento')
@@ -100,7 +108,7 @@ export function AgendaCampo() {
   const abrirCaballo = (id: string) => nav.push(router, (esJinete ? `/(tabs)/caballos/${id}/historial` : `/(tabs)/caballos/${id}/rutina`));
   const registrar = (id: string) => nav.push(router, `/nuevo-entrenamiento?horse_id=${id}`);
 
-  const irAHoy = () => { setSemana(startOfWeek(new Date(), { weekStartsOn: 1 })); setDia(hoy); };
+  const irAHoy = () => { haptic.selection(); setSemana(startOfWeek(new Date(), { weekStartsOn: 1 })); setDia(hoy); };
   const mover = (n: number) => { haptic.selection(); setSemana((s) => addWeeks(s, n)); };
 
   const sinCaballos = !!horses && horses.length === 0;
@@ -119,7 +127,7 @@ export function AgendaCampo() {
       contentInsetAdjustmentBehavior="never"
       contentContainerStyle={{ paddingBottom: pie }}
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); refetchCaballos(); ent.refetch(); }} tintColor={c.brand} />}
+      refreshControl={<RefreshControl refreshing={refrescando} onRefresh={refrescar} tintColor={c.brand} />}
     >
       <BarraCampo>
         <GlassButton onPress={irAHoy} accessibilityLabel="Ir a hoy">

@@ -14,7 +14,7 @@ import { useDashboard } from '../../hooks/use-dashboard';
 import { usePlanStatus, cobrosActivos } from '../../hooks/use-plan';
 import {
   filasAtencion, CarruselCaballos, Contador, Anillo, IconoMono, montoCompleto,
-  AgendaVacia, FilaEvento, TarjetaEstado,
+  AgendaVacia, FilaEvento, TarjetaEstado, CarruselCaballosCargando,
 } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
 import { BloqueReproduccion } from './BloqueReproduccion';
@@ -35,8 +35,8 @@ export function HoyPropietario({ data }: { data: Hoy }) {
   const router = useRouter();
   const { c } = useTheme();
   const { user, can } = useAuth();
-  const { data: horses } = useHorses();
-  const { data: dash } = useDashboard();
+  const { data: horses, isLoading: cargandoCaballos } = useHorses();
+  const { data: dash, isLoading: cargandoDash } = useDashboard();
   const { data: plan } = usePlanStatus();
 
   const atencion = data.atencion;
@@ -44,7 +44,8 @@ export function HoyPropietario({ data }: { data: Hoy }) {
   // La fila "Vacunas sin cargar" también es algo para atender: si se lista, cuenta.
   const paraAtender = atencion.filas.length + atencion.mas + (atencion.sin_cargar_caballos > 0 ? 1 : 0);
   const actividad = (dash?.recent_events ?? []).slice(0, MAX_ACTIVIDAD);
-  const verFinanzas = puedeVer(user?.role, 'facturacion') && dash?.monthly_spend != null;
+  // Mientras carga el gasto se reserva su contador (con "—"): así la agenda no salta cuando llega.
+  const verFinanzas = puedeVer(user?.role, 'facturacion') && (cargandoDash || dash?.monthly_spend != null);
 
   // Con los cobros apagados (v1) no hay tope ni plan: la cantidad ya va en la tarjeta de estado.
   const conPlanes = cobrosActivos(plan);
@@ -115,6 +116,12 @@ export function HoyPropietario({ data }: { data: Hoy }) {
           />
           <CarruselCaballos horses={horses} />
         </>
+      ) : cargandoCaballos ? (
+        // Misma silueta que el carrusel: las tarjetas no aparecen de golpe empujando lo de abajo.
+        <>
+          <SectionTitle title="Tus caballos" style={{ marginTop: 30, marginBottom: 12 }} />
+          <CarruselCaballosCargando />
+        </>
       ) : null}
 
       {/* ─── Reproducción: su yegua en servicio (solo si hay algo cerca) ─── */}
@@ -144,7 +151,7 @@ export function HoyPropietario({ data }: { data: Hoy }) {
             <Contador
               rotulo={`Gasto · ${mesCortoActual()}`}
               icono={<IconoMono><DollarSign size={18} color={c.text} strokeWidth={2.2} /></IconoMono>}
-              numero={montoCompleto(dash?.monthly_spend)}
+              numero={cargandoDash ? '—' : montoCompleto(dash?.monthly_spend)}
               onPress={() => nav.push(router, Routes.tabsFacturacion)}
             />
           ) : null}
@@ -153,7 +160,7 @@ export function HoyPropietario({ data }: { data: Hoy }) {
 
       {/* ─── Agenda de hoy ─── */}
       {turnos.length === 0 ? (
-        <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><AgendaVacia /></View>
+        <View style={{ paddingHorizontal: 16, paddingTop: limite != null || verFinanzas ? 12 : 16 }}><AgendaVacia /></View>
       ) : (
         <TurnosHoy turnos={turnos} titulo="Agenda de hoy" />
       )}

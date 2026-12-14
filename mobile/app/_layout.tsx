@@ -5,9 +5,9 @@ import { aplicarFuenteGlobal } from '../styles/fuente-global';
 aplicarFuenteGlobal();
 
 import * as Sentry from '@sentry/react-native';
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
 import { Platform } from 'react-native';
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 if (process.env.EXPO_PUBLIC_SENTRY_DSN) {
   Sentry.init({
@@ -99,8 +99,37 @@ const queryClient = new QueryClient({
   },
 });
 
+let splashOculto = false;
+function ocultarSplash() {
+  if (splashOculto) return;
+  splashOculto = true;
+  SplashScreen.hideAsync().catch(() => {});
+}
+
+/**
+ * Baja el splash recién cuando la sesión está resuelta Y la guardia ya llevó
+ * a la pantalla que corresponde (login o la barra del rol). Antes se bajaba
+ * con las fuentes cargadas: se veía un instante la entrada vacía ("/") y
+ * después el salto a la pantalla real. Vive aparte porque `useSegments`
+ * re-renderiza en cada navegación; se desmonta apenas cumple.
+ */
+function SplashHastaRuta({ onListo }: { onListo: () => void }) {
+  const { loading } = useAuth();
+  const segments = useSegments() as string[];
+  const enRuta = segments.length > 0;
+  useEffect(() => {
+    if (loading || !enRuta) return;
+    // Un cuadro para que la pantalla destino ya esté dibujada debajo.
+    const id = requestAnimationFrame(() => { ocultarSplash(); onListo(); });
+    return () => cancelAnimationFrame(id);
+  }, [loading, enRuta, onListo]);
+  return null;
+}
+
 function InnerLayout() {
   const { user } = useAuth();
+  const [splashListo, setSplashListo] = useState(splashOculto);
+  const listo = useCallback(() => setSplashListo(true), []);
   const { c } = useTheme();
   // Opciones estables: objetos nuevos en cada render obligan al stack a
   // reconfigurar todas las pantallas montadas.
@@ -115,6 +144,7 @@ function InnerLayout() {
   }, [user?.id]);
   return (
     <ToastProvider>
+      {splashListo ? null : <SplashHastaRuta onListo={listo} />}
       <NotificationsProvider userId={user?.id}>
         <Stack screenOptions={opciones}>
           {/* Grupos con navegación propia */}
@@ -180,8 +210,12 @@ export default function RootLayout() {
   // Tildes de rutina que quedaron sin mandar por falta de señal.
   useEffect(() => iniciarColaRutina(queryClient), []);
 
+  // Red de seguridad: si la sesión tarda (servidor caído, sin señal y sin
+  // usuario guardado), el splash no se queda para siempre.
   useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});
+    if (!fontsLoaded) return;
+    const t = setTimeout(ocultarSplash, 6000);
+    return () => clearTimeout(t);
   }, [fontsLoaded]);
 
   return (

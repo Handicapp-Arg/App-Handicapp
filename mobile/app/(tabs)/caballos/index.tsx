@@ -39,7 +39,7 @@ import {
   GlassButton, HorseGlyph, PhotoChip, Section, Row, IconTile, Segmented, Card, ios, ui,
 } from '../../../components/ui';
 import { chipSanitario } from '../../../components/caballo/CabeceraFicha';
-import { fechaDia } from '../../../components/caballo/fechas';
+import { fechaDia, esFechaReal } from '../../../components/caballo/fechas';
 
 /* ─────────────────────────── Semáforo ─────────────────────────── */
 
@@ -62,8 +62,12 @@ function estaAlDia(health: Horse['health']): boolean {
 }
 
 /** "N.º 214 · Hembra · 6 años · alazana". El número va primero: es por lo que se lo busca en el campo. */
+function edadReal(iso: string | null | undefined): string | null {
+  return esFechaReal(iso) ? textoEdad(iso) : null;
+}
+
 function datoCaballo(h: Horse): string {
-  const edad = textoEdad(h.birth_date);
+  const edad = edadReal(h.birth_date);
   return [
     etiquetaNumero(h),
     labelSexo(h.sex),
@@ -334,7 +338,7 @@ function PuntosLibreta({ horse, c }: { horse: Horse; c: ThemeColors }) {
 /** Fila del veterinario: nombre + dato chico, vencimiento y puntos de libreta. */
 function FilaVet({ horse, c, onPress }: { horse: Horse; c: ThemeColors; onPress: () => void }) {
   const linea = lineaSanitaria(horse, c, true);
-  const dato = [etiquetaNumero(horse), labelSexo(horse.sex), textoEdad(horse.birth_date) ?? horse.color?.toLowerCase()]
+  const dato = [etiquetaNumero(horse), labelSexo(horse.sex), edadReal(horse.birth_date) ??horse.color?.toLowerCase()]
     .filter(Boolean).join(' · ');
   return (
     <Pressable
@@ -685,14 +689,14 @@ function CaballosScreen() {
           <Row
             title="Agregar caballo"
             titleStyle={enLimite ? { color: c.textMuted } : undefined}
-            left={<IconTile color={enLimite ? c.sys.gray : c.brand}><Plus size={18} color="#fff" strokeWidth={2.6} /></IconTile>}
+            left={<IconTile color={enLimite ? c.sys.gray : c.brand}><Plus size={18} color={enLimite ? "#fff" : c.onBrand} strokeWidth={2.6} /></IconTile>}
             value={plan?.horse_limit != null ? `${plan.horse_count} de ${plan.horse_limit}` : undefined}
             disabled={enLimite}
             onPress={enLimite ? undefined : irANuevo}
           />
           <Row
             title={VENDE_PLANES ? 'Mejorar plan' : 'Mi plan'}
-            left={<IconTile color={c.brand}><Star size={16} color="#fff" strokeWidth={2.2} fill="#fff" /></IconTile>}
+            left={<IconTile color={c.brand}><Star size={16} color={c.onBrand} strokeWidth={2.2} fill={c.onBrand} /></IconTile>}
             chevron
             onPress={() => nav.push(router, Routes.miPlan)}
           />
@@ -710,7 +714,22 @@ function CaballosScreen() {
         </View>
         <View style={{ paddingHorizontal: ui.inset, gap: 12, marginTop: 20 }}>
           <Skeleton height={56} borderRadius={22} />
-          {[0, 1].map((i) => <Skeleton key={i} height={236} borderRadius={28} />)}
+          {/* La misma silueta que lo que llega: tarjetas de foto (propietario) o filas. */}
+          {esPropietario
+            ? [0, 1].map((i) => <Skeleton key={i} height={236} borderRadius={28} />)
+            : (
+              <View style={{ marginTop: 18, borderRadius: ui.groupRadius, overflow: 'hidden', backgroundColor: c.surface }}>
+                {[0, 1, 2, 3].map((i) => (
+                  <View key={i} style={st.fila}>
+                    <Skeleton width={64} height={64} borderRadius={18} />
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Skeleton height={17} width="55%" />
+                      <Skeleton height={13} width="75%" />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
         </View>
       </View>
     );

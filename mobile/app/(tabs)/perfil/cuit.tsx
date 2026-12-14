@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
 import { useTheme } from '../../../lib/theme';
@@ -17,6 +18,7 @@ export default function CuitScreen() {
   const { user, updateProfile } = useAuth();
   const { c } = useTheme();
   const toast = useToast();
+  const router = useRouter();
 
   const actual = user?.cuit ?? null;
   const [cuit, setCuit] = useState(actual ? formatearCuit(actual) : '');
@@ -38,6 +40,8 @@ export default function CuitScreen() {
       setCuit(nuevo ? formatearCuit(nuevo) : '');
       haptic.success();
       toast.success(nuevo ? 'CUIT guardado' : 'CUIT borrado');
+      // Como en Ajustes: guardado, se vuelve al Perfil.
+      if (router.canGoBack()) router.back();
     } catch (err) {
       haptic.error();
       setError(mensajeDelServidor(err, 'No se pudo guardar el CUIT. Intentá de nuevo.'));

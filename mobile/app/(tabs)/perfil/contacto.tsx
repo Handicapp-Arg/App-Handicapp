@@ -1,11 +1,13 @@
 import { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { useToast } from '../../../components/Toast';
 import { ScreenHeader, HeaderButton } from '../../../components/ScreenHeader';
 import { Section, ios, ui } from '../../../components/ui';
+import { mensajeDelServidor } from '../../../lib/errores';
 
 /** Teléfono de contacto — pantalla empujada, como Ajustes de iOS. */
 export default function ContactoScreen() {
@@ -13,6 +15,7 @@ export default function ContactoScreen() {
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
   const toast = useToast();
+  const router = useRouter();
 
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [savingPhone, setSavingPhone] = useState(false);
@@ -20,15 +23,17 @@ export default function ContactoScreen() {
   const phoneDirty = phone.trim() !== (user?.phone ?? '');
 
   const handleSavePhone = async () => {
-    if (savingPhone) return;
+    if (savingPhone || !phoneDirty) return;
     setSavingPhone(true);
     try {
       await updateProfile({ phone: phone.trim() || null });
       haptic.success();
-      toast.success('Teléfono guardado');
-    } catch {
+      toast.success(phone.trim() ? 'Teléfono guardado' : 'Teléfono borrado');
+      // Como en Ajustes: guardado, se vuelve al Perfil.
+      if (router.canGoBack()) router.back();
+    } catch (err) {
       haptic.error();
-      toast.error('No se pudo guardar el teléfono. Intentá de nuevo.');
+      toast.error(mensajeDelServidor(err, 'No se pudo guardar el teléfono. Intentá de nuevo.'));
     } finally {
       setSavingPhone(false);
     }

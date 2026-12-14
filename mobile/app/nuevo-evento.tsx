@@ -4,12 +4,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useNavigation, useLocalSearchParams } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useQueryClient } from '@tanstack/react-query';
 import { Camera, ChevronsUpDown, X } from 'lucide-react-native';
 
 import { SheetHeader, Section, Row, Segmented, ios, ui } from '../components/ui';
 import { AppImage } from '../components/AppImage';
+import { Skeleton } from '../components/Skeleton';
 import { SelectorCaballo, SinCaballos } from '../components/SelectorCaballo';
 import { PressableScale } from '../components/PressableScale';
 import { ActionSheet, type Accion } from '../components/ActionSheet';
@@ -93,6 +96,7 @@ export default function NuevoEventoSheet() {
   const anchoTipo = Math.floor((width - ui.inset * 2 - 20) / 3);
   const { data: horses } = useHorses();
   const createEvent = useCreateEvent();
+  const qc = useQueryClient();
   const toast = useToast();
 
   const paramHorse = typeof params.horse_id === 'string' ? params.horse_id : '';
@@ -151,27 +155,26 @@ export default function NuevoEventoSheet() {
   // "HH:MM", que es lo único que acepta el backend (`@Matches(/^\d{2}:\d{2}$/)`).
   const timeStr = hora(timeDate.toISOString());
 
-  const canSubmit = !!horseId && !!description.trim() && !createEvent.isPending;
+  const completo = !!horseId && !!description.trim();
   const isDirty = !!description.trim() || !!amount.trim() || photoUris.length > 0;
 
   // Tras guardar con éxito el back es programático: el guardia no debe frenarlo.
   const guardadoRef = useRef(false);
 
-  // Intercepta salir (Cancelar, gesto o botón físico) y confirma solo si hay
-  // formulario sucio.
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty || guardadoRef.current) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar cambios?', 'Vas a perder lo que escribiste.', [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty]);
+  // Intercepta salir (Cancelar, deslizar la hoja hacia abajo o botón físico) y
+  // confirma solo si hay formulario sucio. `usePreventRemove` (y no un
+  // `beforeRemove` suelto) es lo que frena también el gesto nativo de la hoja:
+  // la tarjeta rebota y aparece la pregunta.
+  usePreventRemove(isDirty, ({ data }) => {
+    if (guardadoRef.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar el evento?', 'Vas a perder lo que cargaste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const handleSubmit = async () => {
+    if (createEvent.isPending) return;
     if (!horseId) { setError('Elegí un caballo'); haptic.error(); return; }
     if (!description.trim()) { setError('Contá qué pasó'); haptic.error(); return; }
     if (type === 'gasto' && amount.trim() && !montoParaApi(amount)) { setError('Revisá el monto'); haptic.error(); return; }
@@ -187,6 +190,12 @@ export default function NuevoEventoSheet() {
       });
       haptic.success();
       guardadoRef.current = true;
+      // Que el evento aparezca al volver, sin tirar para recargar: Inicio
+      // (actividad), la ficha del caballo y sus fotos. `['events']` ya lo
+      // invalida el hook.
+      for (const queryKey of [['dashboard'], ['horses'], ['horse', horseId], ['activity-photos', horseId], ['training-history']]) {
+        qc.invalidateQueries({ queryKey });
+      }
       toast.success('Evento creado');
       router.back();
     } catch (err) {
@@ -220,7 +229,7 @@ export default function NuevoEventoSheet() {
         title="Nuevo evento"
         onCancel={() => router.back()}
         onDone={handleSubmit}
-        doneDisabled={!canSubmit}
+        doneDisabled={!completo}
         saving={createEvent.isPending}
       />
       <ScrollView
@@ -259,7 +268,14 @@ export default function NuevoEventoSheet() {
 
         {/* ─── Caballo ─── */}
         <Text style={[ios.subhead, st.rotulo, { color: c.text }]} accessibilityRole="header">Caballo</Text>
-        {horses && horses.length === 0
+        {!horses
+          // Mientras llegan los caballos, el lugar ya reservado: sin salto.
+          ? (
+            <View style={st.esqueletos}>
+              {[0, 1, 2, 3].map((i) => <Skeleton key={i} width={74} height={74} borderRadius={23} />)}
+            </View>
+          )
+          : horses.length === 0
           ? <SinCaballos />
           : <SelectorCaballo caballos={horses ?? []} elegido={horseId} onElegir={(id) => { setHorseId(id); if (error) setError(''); }} />}
 
@@ -397,4 +413,5 @@ const st = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   error: { paddingHorizontal: 36, paddingTop: 10 },
+  esqueletos: { flexDirection: 'row', gap: 22, paddingHorizontal: ui.inset + 5, paddingTop: 4, paddingBottom: 24 },
 });

@@ -65,7 +65,7 @@ function SecundarioTexto({ title, onPress }: { title: string; onPress: () => voi
 export default function InvitationScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   // El endpoint es público: mostramos la info aunque no haya sesión iniciada.
   const { data: invitation, isLoading, error } = useInvitationByToken(token);
   const accept = useAcceptInvitation();
@@ -120,12 +120,18 @@ export default function InvitationScreen() {
   const emailMatch = invitation.email.toLowerCase() === user.email.toLowerCase();
 
   if (!emailMatch) {
+    // Salir y volver a Ingresar con la invitación: al entrar con la cuenta
+    // correcta se abre esta misma pantalla para aceptarla.
+    const cambiarCuenta = async () => {
+      await logout();
+      router.replace(`${Routes.authLogin}?invitation=${encodeURIComponent(token)}` as never);
+    };
     return (
-      <Cascaron>
+      <Cascaron footer={<Button title="Entrar con otra cuenta" kind="gray" onPress={() => { void cambiarCuenta(); }} />}>
         {tarjeta}
         <Aviso
           titulo="El email no coincide"
-          mensaje={`La invitación es para ${invitation.email} y entraste como ${user.email}. Cerrá sesión y entrá con la cuenta correcta.`}
+          mensaje={`La invitación es para ${invitation.email} y entraste como ${user.email}. Entrá con la cuenta correcta para aceptarla.`}
         />
       </Cascaron>
     );

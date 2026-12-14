@@ -1,18 +1,14 @@
 import { format, isToday } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { fechaReal } from './fechas';
 
 /**
  * Fechas compactas de la ficha ("1 sep", "Septiembre"). Complementan
  * `lib/fechas` con los formatos cortos de las listas agrupadas por mes.
- * Ante una fecha inválida devuelven '' (nunca "Invalid Date").
+ * Ante una fecha inválida o de época 0 devuelven '' (nunca "Invalid Date"
+ * ni "31 dic 1969").
  */
-function aFecha(iso: string | null | undefined): Date | null {
-  if (!iso) return null;
-  const soloFecha = /^\d{4}-\d{2}-\d{2}$/.test(iso);
-  const soloMes = /^\d{4}-\d{2}$/.test(iso);
-  const d = new Date(soloFecha ? `${iso}T12:00:00` : soloMes ? `${iso}-01T12:00:00` : iso);
-  return isNaN(d.getTime()) ? null : d;
-}
+const aFecha = fechaReal;
 
 const mismoAnio = (d: Date) => d.getFullYear() === new Date().getFullYear();
 

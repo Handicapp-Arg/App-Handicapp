@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import {
   User, Phone, Crown, Users, Bell, Receipt, FilePen, ChartColumn, Shield, FileText,
   ClipboardCheck, Activity, Inbox, QrCode, KeyRound, BadgeCheck, Sprout,
-  ChevronLeft, IdCard, Wallet, type LucideIcon,
+  ChevronLeft, IdCard, Wallet, LogOut, Trash2, type LucideIcon,
 } from 'lucide-react-native';
 import { formatearCuit } from '../../../../packages/shared/src/cuit';
 import { etiquetaRol } from '../../../../packages/shared/src/rutina';
@@ -19,7 +19,7 @@ import { PressableScale } from '../../../components/PressableScale';
 import { tieneAtras, useVolver } from '../../../lib/volver';
 import { EliminarCuentaSheet } from '../../../components/EliminarCuentaSheet';
 import { VetVerifiedBadge, isVetVerified } from '../../../components/VerifiedBadge';
-import { Section, Row, TileNeutro, CountBadge, GlassButton, ios } from '../../../components/ui';
+import { Section, Row, TileNeutro, IconTile, CountBadge, GlassButton, ios } from '../../../components/ui';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { usePieConBarra } from '../../../lib/barra';
 import { usePlanStatus } from '../../../hooks/use-plan';
@@ -112,8 +112,8 @@ function FilaOrganizacion({ fila, onPress }: { fila: Fila; onPress: () => void }
  * las secciones en listas limpias, en el orden en que se usan: el día a día,
  * la matrícula (veterinario), la gestión y recién después los datos de la
  * cuenta. Qué ve cada rol lo decide `puedeVer`. Peón y jinete no tienen
- * secciones en `menu-rol`, así que les queda un perfil simple. La salida va
- * al pie, sin peso.
+ * secciones en `menu-rol`, así que les queda un perfil simple. Al pie, cerrar
+ * sesión y borrar la cuenta, cada uno en su propio grupo.
  */
 export default function PerfilScreen() {
   const { user, logout } = useAuth();
@@ -241,10 +241,10 @@ export default function PerfilScreen() {
             chevron
             onPress={() => irPerfil('matricula')}
           />
-          <Row title="Número" value={user.vet_license_number || 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} style={s.sinTile} />
-          <Row title="Provincia" value={user.vet_province || 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} style={s.sinTile} />
-          <Row title="Foto del carnet" value={user.vet_license_url ? 'Cargada' : 'Sin cargar'} chevron onPress={() => irPerfil('matricula')} style={s.sinTile} />
-          <Row title="CUIT" value={user.cuit ? formatearCuit(user.cuit) : 'Sin cargar'} chevron onPress={() => irPerfil('cuit')} style={s.sinTile} />
+          <Row title="Número" value={user.vet_license_number || 'Sin cargar'} valueStyle={user.vet_license_number ? undefined : s.sinCargar} chevron onPress={() => irPerfil('matricula')} style={s.sinTile} />
+          <Row title="Provincia" value={user.vet_province || 'Sin cargar'} valueStyle={user.vet_province ? undefined : s.sinCargar} chevron onPress={() => irPerfil('matricula')} style={s.sinTile} />
+          <Row title="Foto del carnet" value={user.vet_license_url ? 'Cargada' : 'Sin cargar'} valueStyle={user.vet_license_url ? undefined : s.sinCargar} chevron onPress={() => irPerfil('matricula')} style={s.sinTile} />
+          <Row title="CUIT" value={user.cuit ? formatearCuit(user.cuit) : 'Sin cargar'} valueStyle={user.cuit ? undefined : s.sinCargar} chevron onPress={() => irPerfil('cuit')} style={s.sinTile} />
         </Section>
       ) : null}
 
@@ -261,7 +261,8 @@ export default function PerfilScreen() {
         <Row
           title="Teléfono"
           left={<Tile Icon={Phone} />}
-          value={user.phone ?? 'Sin cargar'}
+          value={user.phone || 'Sin cargar'}
+          valueStyle={user.phone ? undefined : s.sinCargar}
           chevron
           onPress={() => irPerfil('contacto')}
         />
@@ -270,6 +271,7 @@ export default function PerfilScreen() {
             title="CUIT"
             left={<Tile Icon={IdCard} />}
             value={user.cuit ? formatearCuit(user.cuit) : 'Sin cargar'}
+            valueStyle={user.cuit ? undefined : s.sinCargar}
             chevron
             onPress={() => irPerfil('cuit')}
           />
@@ -285,34 +287,39 @@ export default function PerfilScreen() {
         <Row title="Términos" left={<Tile Icon={FileText} />} chevron onPress={() => ir('/legal?doc=terminos')} />
       </Section>
 
-      {/* Al pie y sin peso: borrar la cuenta tiene que existir (App Store
-          5.1.1), no es una acción que se invite a tocar. */}
-      <View style={s.salida}>
-        <Pressable
-          onPress={cerrarSesion}
-          style={({ pressed }) => [s.salidaBoton, pressed && { opacity: 0.5 }]}
-          accessibilityRole="button"
-        >
-          <Text style={[ios.body, { color: c.text, fontWeight: '600' }]}>Cerrar sesión</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => { haptic.medium(); setEliminarSheet(true); }}
-          style={({ pressed }) => [s.salidaBoton, pressed && { opacity: 0.5 }]}
-          accessibilityRole="button"
-        >
-          <Text style={[ios.footnote, { color: c.textMuted }]}>Borrar cuenta</Text>
-        </Pressable>
-        {APP_VERSION ? (
-          <Text style={[ios.caption, s.version, { color: c.textFaint }]}>HandicApp {APP_VERSION}</Text>
-        ) : null}
-      </View>
+      {/* Salir y borrar, cada uno en su grupo (como Ajustes de iOS): cerrar
+          sesión es neutro; borrar la cuenta (App Store 5.1.1) va aparte, en
+          rojo y con su explicación, para que nunca se confundan. */}
+      <Section separatorIndent={CON_TILE} style={s.grupoSalida}>
+        <Row title="Cerrar sesión" left={<Tile Icon={LogOut} />} onPress={cerrarSesion} />
+      </Section>
+
+      <Section
+        separatorIndent={CON_TILE}
+        footer="Se borran tus datos personales y los caballos a tu nombre. No se puede deshacer."
+      >
+        <Row
+          title="Borrar cuenta"
+          destructive
+          left={(
+            <IconTile color={c.dangerSoft}>
+              <Trash2 size={18} color={c.danger} strokeWidth={2.2} />
+            </IconTile>
+          )}
+          onPress={() => setEliminarSheet(true)}
+        />
+      </Section>
+
+      {APP_VERSION ? (
+        <Text style={[ios.caption, s.version, { color: c.textFaint }]}>HandicApp {APP_VERSION}</Text>
+      ) : null}
 
       <EliminarCuentaSheet visible={eliminarSheet} onClose={() => setEliminarSheet(false)} />
     </ScrollView>
   );
 }
 
-const makeStyles = (_c: ThemeColors) => StyleSheet.create({
+const makeStyles = (c: ThemeColors) => StyleSheet.create({
   barra: { height: 52, justifyContent: 'center', paddingHorizontal: 16 },
   identidad: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4 },
   identidadArriba: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
@@ -324,7 +331,7 @@ const makeStyles = (_c: ThemeColors) => StyleSheet.create({
   // Filas sin tile dentro de una lista con tiles: el texto se alinea con las demás.
   sinTile: { paddingLeft: CON_TILE },
   punto: { width: 8, height: 8, borderRadius: 4, marginLeft: 8 },
-  salida: { alignItems: 'center', marginTop: 28 },
-  salidaBoton: { minHeight: 44, minWidth: 160, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  version: { marginTop: 8, fontVariant: ['tabular-nums'] },
+  sinCargar: { color: c.textFaint },
+  grupoSalida: { marginTop: 32 },
+  version: { marginTop: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
 });

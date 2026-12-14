@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { Activity, Users } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { ScreenHeader } from '../components/ScreenHeader';
@@ -20,7 +20,8 @@ import { useTheme, type ThemeColors } from '../lib/theme';
 import { haptic } from '../lib/haptics';
 import { usePieConBarra } from '../lib/barra';
 import { Routes, nav } from '../lib/routes';
-import { diaLargo } from '../lib/fechas';
+import { diaLargo, hora as horaFecha } from '../lib/fechas';
+import { useRefrescoManual } from '../components/hoy/useRefrescoManual';
 import { SoloParaRol } from '../components/SoloParaRol';
 
 type Avance = Record<CategoriaTarea, { hecho: number; total: number }>;
@@ -43,10 +44,9 @@ function faltaPorCategoria(av: Avance): string {
   return textoFalta(partes, partes.length);
 }
 
+/** "09:05", como el resto de la app (Hoy, Agenda); undefined sin fecha. */
 function horaDe(iso: string | null | undefined): string | undefined {
-  if (!iso) return undefined;
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? undefined : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return horaFecha(iso) || undefined;
 }
 
 export default function SupervisionScreen() {
@@ -93,6 +93,7 @@ function SupervisionPantalla() {
   const ids = useMemo(() => lista.map((h) => h.horse_id), [lista]);
   const rutinas = useRutinasDelDia(ids);
   const personas = sup.data?.personas ?? [];
+  const { refrescando, onRefresh } = useRefrescoManual(() => Promise.all([refetch(), sup.refetch()]));
 
   const goHorse = (id: string) => { haptic.light(); nav.push(router, Routes.caballo(id)); };
   const goRutina = (id: string) => nav.push(router, `${Routes.caballo(id)}/rutina`);
@@ -106,6 +107,7 @@ function SupervisionPantalla() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: pie }}
       showsVerticalScrollIndicator={false}
+      refreshControl={<RefreshControl refreshing={refrescando} onRefresh={onRefresh} tintColor={c.textMuted} />}
     >
       <ScreenHeader title="Supervisión" backTo={Routes.perfil} />
 

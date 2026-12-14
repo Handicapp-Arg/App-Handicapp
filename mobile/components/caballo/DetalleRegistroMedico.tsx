@@ -36,7 +36,7 @@ export function DetalleRegistroMedico({
   const datos: [string, string | null | undefined][] = rec ? [
     ['Tipo', MEDICAL_TYPE_LABELS[rec.type] ?? rec.type],
     ['Fecha', fechaCorta(rec.date)],
-    ['Próxima dosis', rec.next_due && !anulado ? fechaCorta(rec.next_due) : null],
+    [rec.type === 'analisis' ? 'Vence' : 'Próxima dosis', rec.next_due && !anulado ? fechaCorta(rec.next_due) : null],
     ['Laboratorio', rec.laboratory],
     ['N.º de protocolo', rec.protocol_number],
     ['Marca', rec.brand],

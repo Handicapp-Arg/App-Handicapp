@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ActivityIndicator, Switch as RNSwitch, Platform,
   type StyleProp, type ViewStyle, type LayoutChangeEvent,
@@ -184,8 +184,18 @@ export function Segmented<T extends string>({
   const idx = Math.max(0, found);
   const segW = w > 0 ? (w - 4) / opts.length : 0;
   const x = useSharedValue(idx * segW);
+  // La primera medida (y un cambio de ancho, p. ej. al rotar) ubica la
+  // píldora sin animar: antes, al abrir la pantalla con la 2.ª o 3.ª opción
+  // elegida, la píldora "viajaba" desde la izquierda.
+  const segWPrevio = useRef(segW);
   useEffect(() => {
-    x.value = withTiming(idx * segW, { duration: duration.base, easing: easing.outQuart });
+    const destino = idx * segW;
+    if (segWPrevio.current !== segW) {
+      segWPrevio.current = segW;
+      x.value = destino;
+      return;
+    }
+    x.value = withTiming(destino, { duration: duration.base, easing: easing.outQuart });
   }, [idx, segW, x]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
@@ -195,7 +205,7 @@ export function Segmented<T extends string>({
       accessibilityRole="tablist"
     >
       {segW > 0 && found >= 0 ? (
-        <Animated.View style={[st.segThumb, { width: segW, height: height - 4, backgroundColor: c.isDark ? '#636366' : '#FFFFFF' }, thumb]} />
+        <Animated.View style={[st.segThumb, { width: segW, height: height - 4, backgroundColor: c.isDark ? '#636366' : c.surface }, thumb]} />
       ) : null}
       {opts.map((o) => {
         const sel = o.value === value;
@@ -226,7 +236,9 @@ export function Toggle({ value, onValueChange, disabled }: { value: boolean; onV
       value={value}
       disabled={disabled}
       onValueChange={(v) => { haptic.selection(); onValueChange(v); }}
-      trackColor={{ true: c.sel, false: c.surfaceAlt }}
+      // Verde del sistema, como Ajustes: el marrón queda para "dónde estás"
+      // y el acceso; un interruptor encendido no es una selección de marca.
+      trackColor={{ true: c.sys.green, false: c.surfaceAlt }}
       ios_backgroundColor={c.surfaceAlt}
     />
   );
@@ -312,7 +324,7 @@ export function SheetHeader({
       <View style={st.sheetSide}>
         <Pressable
           onPress={() => { haptic.selection(); onCancel(); }}
-          style={({ pressed }) => [st.cancelPill, { backgroundColor: c.isDark ? c.elevated : '#FFFFFF', opacity: pressed ? 0.6 : 1 }]}
+          style={({ pressed }) => [st.cancelPill, { backgroundColor: c.isDark ? c.elevated : c.surface, opacity: pressed ? 0.6 : 1 }]}
           accessibilityRole="button"
         >
           <Text style={[ios.body, { color: c.text }]}>Cancelar</Text>
@@ -331,7 +343,7 @@ export function SheetHeader({
         {onDone ? (
           <PressableScale
             scaleTo={0.9}
-            onPress={() => { if (!doneDisabled && !saving) onDone(); }}
+            onPress={() => { if (!doneDisabled && !saving) { haptic.light(); onDone(); } }}
             disabled={doneDisabled || saving}
             accessibilityRole="button"
             accessibilityLabel="Guardar"

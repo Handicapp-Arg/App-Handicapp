@@ -7,7 +7,7 @@ import {
 } from 'lucide-react-native';
 
 import {
-  useHorse, useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, useUpdateHorse,
+  useHorseDocuments, useHorseVets, useHorseAssignees, useRemoveVet, useRemoveMember, useUpdateHorse,
 } from '../../../../hooks/use-horses';
 import { useEstablecimientos } from '../../../../hooks/use-establecimientos';
 import { rolVe } from '../../../../lib/menu-rol';
@@ -27,6 +27,7 @@ import { consultarRenspaEnSenasa, origenMicrochip, avisoSinMicrochip } from '../
 import { useExportarLibreta } from '../../../../hooks/use-auditoria';
 import { ActionSheet, type Accion } from '../../../../components/ActionSheet';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
+import { useCaballoFicha } from '../../../../components/caballo/useCaballoFicha';
 import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { HojaAsignarVet, HojaAsignarGente, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
 import { fechaDia } from '../../../../components/caballo/fechas';
@@ -60,7 +61,7 @@ export default function HorseDetailScreen() {
   const toast = useToast();
   const pie = usePieConBarra();
 
-  const { data: horse, isLoading, refetch, isRefetching } = useHorse(id);
+  const { horse, isLoading, refetch, isRefetching } = useCaballoFicha(id);
   const { data: documents } = useHorseDocuments(id);
   const { data: horseVets } = useHorseVets(id);
   const { data: assignees } = useHorseAssignees(id);
@@ -406,7 +407,7 @@ export default function HorseDetailScreen() {
             value={exportando ? 'Preparando…' : undefined}
             left={<Tile Icon={ShareIcon} />}
             chevron
-            onPress={exportando ? undefined : () => { haptic.light(); setExportarAbierto(true); }}
+            onPress={exportando ? undefined : () => setExportarAbierto(true)}
           />
           )}
           {veAuditoria ? (
@@ -486,7 +487,7 @@ function DondeEsta({ horse }: { horse: Horse }) {
           valueStyle={{ color: c.brand }}
           chevron
           disabled={updateHorse.isPending}
-          onPress={() => { haptic.light(); setAbierta(true); }}
+          onPress={() => setAbierta(true)}
           accessibilityLabel={actual ? `Está en ${actual}. Cambiar` : 'Elegir dónde está'}
         />
       </Section>

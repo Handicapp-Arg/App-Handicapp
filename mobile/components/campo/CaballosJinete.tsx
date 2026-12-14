@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { useRefrescoManual } from '../hoy/useRefrescoManual';
 import { useRouter } from 'expo-router';
 import { nav } from '../../lib/routes';
 import { Check, ChevronRight, Search, TriangleAlert } from 'lucide-react-native';
@@ -38,11 +39,12 @@ export function CaballosJinete() {
   const router = useRouter();
   const pie = usePieConBarra();
   const hoy = hoyCampo();
-  const { data: horses, isLoading, isError, refetch, isRefetching } = useHorses();
+  const { data: horses, isLoading, isError, refetch } = useHorses();
   const ids = useMemo(() => (horses ?? []).map((h) => h.id), [horses]);
   const ent = useCampoEntrenamientos(ids);
   const [q, setQ] = useState('');
   const [elegirHistorial, setElegirHistorial] = useState(false);
+  const { refrescando, onRefresh } = useRefrescoManual(() => Promise.all([refetch(), ent.refetch()]));
 
   const lista = horses ?? [];
   const ultimaDeHoy = (id: string): TrainingHistoryItem | undefined => ent.delDia(id, hoy)[0];
@@ -82,7 +84,7 @@ export function CaballosJinete() {
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); ent.refetch(); }} tintColor={c.brand} />}
+      refreshControl={<RefreshControl refreshing={refrescando} onRefresh={onRefresh} tintColor={c.textMuted} />}
     >
       <BarraCampo><CampanaAvisos /></BarraCampo>
       <LargeTitle title="Caballos" subtitle={subtitulo} />

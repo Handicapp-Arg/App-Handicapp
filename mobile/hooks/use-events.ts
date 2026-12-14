@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { Event } from '../../packages/shared/src';
@@ -35,6 +35,7 @@ interface EventsPage {
 export function useAllEvents(params?: { type?: string; horse_id?: string }) {
   const [page, setPage] = useState(1);
   const [allItems, setAllItems] = useState<Event[]>([]);
+  const qc = useQueryClient();
 
   const buildUrl = (p: number) => {
     const qs = new URLSearchParams();
@@ -75,12 +76,18 @@ export function useAllEvents(params?: { type?: string; horse_id?: string }) {
     });
   }, [query.data, page]);
 
-  // Cambió el filtro: se vuelve a la primera página y se limpia lo acumulado,
-  // sin depender de que el componente se remonte.
+  // Cambió el filtro: se vuelve a la primera página, sin depender de que el
+  // componente se remonte. NO se vacía la lista acá: la página 1 del filtro
+  // nuevo la reemplaza al llegar (efecto de arriba). Vaciarla dejaba la
+  // pantalla en "Sin eventos" cuando el dato nuevo ya estaba en caché (mismo
+  // objeto → el efecto de arriba no vuelve a correr), y también al volver a
+  // la pantalla con datos guardados: este efecto corre al montar.
   const filtro = JSON.stringify(params ?? {});
+  const filtroPrevio = useRef(filtro);
   useEffect(() => {
+    if (filtroPrevio.current === filtro) return;
+    filtroPrevio.current = filtro;
     setPage(1);
-    setAllItems([]);
   }, [filtro]);
 
   const hasMore = query.data ? allItems.length < query.data.total : true;
@@ -96,13 +103,21 @@ export function useAllEvents(params?: { type?: string; horse_id?: string }) {
 
   return {
     events: allItems,
-    isLoading: query.isLoading && allItems.length === 0,
+    // Página 1 sin dato todavía = filtro nuevo cargando: esqueleto, no la lista
+    // del filtro anterior.
+    isLoading: query.isLoading && (allItems.length === 0 || page === 1),
     isError: query.isError,
     isFetchingMore: query.isFetching && allItems.length > 0,
     hasMore,
     loadMore,
     reset,
-    refetch: () => { reset(); query.refetch(); },
+    // Tirar para refrescar: vuelve a la página 1 y la pide de nuevo SIN vaciar
+    // la lista (antes se vaciaba y, si el servidor devolvía lo mismo, quedaba
+    // el estado vacío en pantalla). La página 1 reemplaza lo acumulado.
+    refetch: () => {
+      setPage(1);
+      void qc.invalidateQueries({ queryKey: ['events', 'all'] });
+    },
     total: query.data?.total ?? 0,
   };
 }
@@ -139,7 +154,13 @@ export function useCreateEvent() {
       const { data } = await api.post('/events', fields);
       return data as Event;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['events'] }),
+    onSuccess: () => {
+      // Un evento aparece en Eventos, en la actividad de Inicio y en la ficha.
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+      void qc.invalidateQueries({ queryKey: ['horse'] });
+      void qc.invalidateQueries({ queryKey: ['activity-photos'] });
+    },
   });
 }
 
@@ -147,6 +168,12 @@ export function useDeleteEvent() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/events/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['events'] }),
+    onSuccess: () => {
+      // Un evento aparece en Eventos, en la actividad de Inicio y en la ficha.
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      void qc.invalidateQueries({ queryKey: ['dashboard'] });
+      void qc.invalidateQueries({ queryKey: ['horse'] });
+      void qc.invalidateQueries({ queryKey: ['activity-photos'] });
+    },
   });
 }

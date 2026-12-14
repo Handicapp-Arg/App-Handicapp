@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, ActivityIndicator, Linking, Platform } from 'react-native';
+import { ScrollView, ActivityIndicator, Linking, Platform, AppState } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Bell, Users } from 'lucide-react-native';
 import * as SecureStore from '../../lib/secure-storage';
@@ -26,11 +26,16 @@ function usePushMaestro() {
   const toast = useToast();
 
   useEffect(() => {
-    (async () => {
+    const leer = async () => {
       const pref = await SecureStore.getItemAsync('push_enabled');
       const perm = await Notifications.getPermissionsAsync();
       setEnabled(pref !== 'off' && perm.status === 'granted');
-    })();
+    };
+    void leer();
+    // Al volver de Ajustes (donde se da o se quita el permiso) se relee: el
+    // interruptor no queda mostrando lo de antes.
+    const sub = AppState.addEventListener('change', (estado) => { if (estado === 'active') void leer(); });
+    return () => sub.remove();
   }, []);
 
   const toggle = async () => {
@@ -41,6 +46,7 @@ function usePushMaestro() {
         await api.post('/auth/push-token', { token: null });
         await SecureStore.setItemAsync('push_enabled', 'off');
         setEnabled(false);
+        haptic.selection();
       } else {
         const token = await registerForPushNotifications();
         if (token) {
@@ -55,7 +61,7 @@ function usePushMaestro() {
       }
     } catch {
       haptic.error();
-      toast.error(enabled ? 'No se pudo apagar Push. Intentá de nuevo.' : 'No se pudo prender Push. Intentá de nuevo.');
+      toast.error(enabled ? 'No se pudieron apagar las notificaciones. Probá de nuevo.' : 'No se pudieron prender las notificaciones. Probá de nuevo.');
     } finally {
       setBusy(false);
     }
@@ -99,11 +105,11 @@ export default function NotificacionesConfigScreen() {
         <Section
           header="Por dónde"
           separatorIndent={58}
-          footer="Aunque apagues Push, todo queda en Avisos."
+          footer="Aunque las apagues, todo queda en Avisos."
         >
           <Row
             left={<TileNeutro Icon={Bell} />}
-            title="Push"
+            title="Notificaciones push"
             subtitle={push.enabled === false ? 'No vas a recibir avisos acá' : dispositivo}
             right={push.enabled === null || push.busy
               ? <ActivityIndicator color={c.brand} />

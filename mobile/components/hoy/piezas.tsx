@@ -8,6 +8,7 @@ import { FileText, Syringe, Check, ArrowUpRight } from 'lucide-react-native';
 import { Row, Card, PhotoChip, IconTile, Button, HorseGlyph, ios, ui } from '../ui';
 import { AppImage } from '../AppImage';
 import { PressableScale } from '../PressableScale';
+import { Skeleton } from '../Skeleton';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
@@ -17,7 +18,7 @@ import { useRutinasDelDia, CATEGORIAS, type CategoriaTarea, type RutinaDelDia } 
 import { BarrasRutina } from '../gestion/BarrasRutina';
 import { CampanaAvisos, FotoCaballo } from '../campo/piezas';
 import { TileTipo, useRotuloTipo } from './tipos';
-import { diaCorto, hojaCalendario, mayuscula } from './formato';
+import { diaCorto, diaRelativo, esFechaReal, hojaCalendario, mayuscula } from './formato';
 import type { Horse, Event, HoyAtencion, HoyAtencionFila } from '../../../packages/shared/src';
 
 /* ───────────────────────── Barra propia + título ───────────────────────── */
@@ -187,9 +188,9 @@ export function FotoConAlerta({ uri, nombre, size = 44 }: { uri: string | null |
 export function textoVencimiento(fila: HoyAtencionFila): string {
   const prefijo = fila.horse_name ? `${fila.horse_name}, ` : '';
   const que = prefijo && fila.titulo.startsWith(prefijo) ? fila.titulo.slice(prefijo.length) : fila.titulo;
-  // Una fecha anterior a 2000 es un "sin fecha" del servidor (época 0), no un
-  // vencimiento real: no mostrar "desde el 31 dic 1969".
-  if (fila.next_due && new Date(fila.next_due).getFullYear() >= 2000) return `${que} desde el ${diaCorto(fila.next_due)}`;
+  // Una fecha época 0 es un "sin fecha" del servidor, no un vencimiento real:
+  // no mostrar "desde el 31 dic 1969" (`esFechaReal` la descarta).
+  if (esFechaReal(fila.next_due)) return `${que} desde el ${diaCorto(fila.next_due)}`;
   return [que, fila.detalle].filter(Boolean).join(' · ');
 }
 
@@ -300,7 +301,7 @@ function chipDeSalud(h: Horse): { label: string; tone: 'ok' | 'danger' | 'warn' 
 const SEXO_CORTO: Record<string, string> = { hembra: 'Yegua', macho: 'Macho', castrado: 'Castrado' };
 
 function datoCaballo(h: Horse): string {
-  const edad = textoEdad(h.birth_date);
+  const edad = esFechaReal(h.birth_date) ? textoEdad(h.birth_date) : null;
   const partes = [
     h.sex ? SEXO_CORTO[h.sex] : null,
     edad ?? h.color,
@@ -359,6 +360,17 @@ export function CarruselCaballos({ horses }: { horses: Horse[] }) {
         <TarjetaCaballo key={h.id} horse={h} onPress={() => nav.push(router, Routes.caballo(h.id))} />
       ))}
     </ScrollView>
+  );
+}
+
+/** Silueta del carrusel mientras cargan los caballos (mismo alto, sin saltos). */
+export function CarruselCaballosCargando() {
+  return (
+    <View style={[st.carrusel, { flexDirection: 'row', overflow: 'hidden' }]} accessibilityLabel="Cargando caballos">
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} width={ANCHO_TARJETA} height={ALTO_TARJETA} borderRadius={28} />
+      ))}
+    </View>
   );
 }
 
@@ -469,7 +481,7 @@ export function FilaEvento({ e, onPress, extra }: { e: Event; onPress: () => voi
   const { c } = useTheme();
   const rotulo = useRotuloTipo();
   const bajada = [rotulo(e.type), e.horse?.name, extra].filter(Boolean).join(' · ');
-  const fecha = diaCorto(e.date);
+  const fecha = diaRelativo(e.date);
   return (
     <Row
       title={e.description || rotulo(e.type)}
@@ -483,10 +495,10 @@ export function FilaEvento({ e, onPress, extra }: { e: Event; onPress: () => voi
           <Text style={[ios.footnote, { color: c.textMuted }]}>{fecha}</Text>
         </View>
       ) : (
-        <Text style={[ios.subhead, { color: c.textMuted, marginLeft: 8 }]}>{fecha}</Text>
+        <Text style={[ios.subhead, { color: c.textMuted, marginLeft: 8, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>{fecha}</Text>
       )}
       onPress={onPress}
-      accessibilityLabel={`${bajada}. ${e.description}. ${fecha}`}
+      accessibilityLabel={[e.description, bajada, fecha].filter(Boolean).join('. ')}
     />
   );
 }
