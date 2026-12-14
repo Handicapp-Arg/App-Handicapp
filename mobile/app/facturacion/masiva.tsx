@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, CircleCheck } from 'lucide-react-native';
 import {
@@ -127,17 +128,13 @@ function CobroAVariosPantalla() {
   const puede = !!concepto.trim() && montoOk && cantidad > 0 && !emitir.isPending;
   const sucio = !resultado && (!!concepto.trim() || !!monto.trim() || elegidos.size > 0 || !!notas.trim());
 
-  useEffect(() => {
-    const quitar = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!sucio) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar el cobro?', 'Vas a perder lo que cargaste.', [
-        { text: 'Seguir', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return quitar;
-  }, [navigation, sucio]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(sucio, ({ data }) => {
+    Alert.alert('¿Descartar el cobro?', 'Vas a perder lo que cargaste.', [
+      { text: 'Seguir', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const alternar = (id: string) => {
     setElegidos((prev) => {

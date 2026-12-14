@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Text, ScrollView, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { ScanText } from 'lucide-react-native';
 
 import {
@@ -77,17 +78,14 @@ export default function SanidadNuevoScreen() {
     : registroNuevoSucio(form, initialName);
   const canSubmit = !!form.name.trim() && !guardando && (!editarId || (!!original && isDirty));
 
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty || guardado.current) return;
-      e.preventDefault();
-      Alert.alert(original ? '¿Descartar la corrección?' : '¿Descartar el registro?', 'Vas a perder lo que escribiste.', [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(isDirty, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert(original ? '¿Descartar la corrección?' : '¿Descartar el registro?', 'Vas a perder lo que escribiste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const handleSubmit = async () => {
     if (!form.name.trim()) { setError('Escribí el nombre o producto.'); haptic.error(); return; }

@@ -9,6 +9,7 @@ import {
   ActivityIndicator, Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'lucide-react-native';
 
@@ -132,17 +133,14 @@ export default function EditarCaballoScreen() {
   );
   const canSubmit = !!name.trim() && isDirty && !updateHorse.isPending;
 
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty || guardado.current) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar cambios?', 'Vas a perder lo que editaste.', [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(isDirty, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar cambios?', 'Vas a perder lo que editaste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const handleSave = async () => {
     if (!horse) return;

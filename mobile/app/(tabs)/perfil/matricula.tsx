@@ -1,4 +1,6 @@
-import { View, Text, StyleSheet, ScrollView, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
+import { useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { SoloParaRol } from '../../../components/SoloParaRol';
 import { useState, useMemo, useRef } from 'react';
 import { BadgeCheck, Camera } from 'lucide-react-native';
@@ -25,12 +27,26 @@ function MatriculaScreenPantalla() {
   const { c } = useTheme();
   const s = useMemo(() => makeStyles(c), [c]);
   const toast = useToast();
+  const navigation = useNavigation();
 
   const [number, setNumber] = useState(user?.vet_license_number ?? '');
   const [province, setProvince] = useState(user?.vet_province ?? '');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const provinceRef = useRef<TextInput>(null);
+
+  const dirty = !!user && (
+    number.trim() !== (user.vet_license_number ?? '') ||
+    province.trim() !== (user.vet_province ?? '') ||
+    !!photoUri
+  );
+  // Salir con cambios sin guardar (atrás o gesto) pide confirmación.
+  usePreventRemove(dirty && !saving, ({ data }) => {
+    Alert.alert('¿Descartar cambios?', 'Vas a perder lo que escribiste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   if (!user) return null;
 

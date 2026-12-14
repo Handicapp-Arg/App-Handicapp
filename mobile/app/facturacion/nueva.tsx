@@ -1,6 +1,7 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Plus, Trash2 } from 'lucide-react-native';
 import { useCreateBill, CATEGORIAS, labelCategoria, type CategoriaFactura } from '../../hooks/use-billing';
@@ -151,17 +152,14 @@ function NuevaFacturaScreenPantalla() {
   const creada = useRef(false);
 
   // Confirma al salir (atrás, gesto o botón físico) solo si hay cambios.
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty || creada.current) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar cambios?', 'Vas a perder lo que cargaste.', [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(isDirty, ({ data }) => {
+    if (creada.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar cambios?', 'Vas a perder lo que cargaste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const crear = async (enviar: boolean) => {
     if (!canSubmit) return;

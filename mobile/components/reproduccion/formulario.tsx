@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { Section } from '../ui';
 import { ios } from '../ui/type';
 import { useTheme } from '../../lib/theme';
@@ -31,17 +32,14 @@ export function aDate(iso: string): Date {
 export function useGuardiaDescartar(sucio: boolean) {
   const navigation = useNavigation();
   const guardado = useRef(false);
-  useEffect(() => {
-    const off = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!sucio || guardado.current) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar?', 'Vas a perder lo que cargaste.', [
-        { text: 'Seguir', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return off;
-  }, [navigation, sucio]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(sucio, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar?', 'Vas a perder lo que cargaste.', [
+      { text: 'Seguir', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
   return guardado;
 }
 

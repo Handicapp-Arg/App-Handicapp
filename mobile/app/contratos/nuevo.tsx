@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { Check, X } from 'lucide-react-native';
 import { useCreateContract, useLookupUserByEmail } from '../../hooks/use-contracts';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -42,6 +43,8 @@ function NuevoContratoScreenPantalla() {
   const bodyRef = useRef<TextInput>(null);
 
   const isDirty = ownerEmail.trim().length > 0 || title.trim() !== 'Contrato de Pensión' || body !== DEFAULT_BODY;
+  // Tras crear con éxito el back es programático: el guardia no debe frenarlo.
+  const guardado = useRef(false);
 
   // Busca al propietario sola, con debounce de 600 ms, cuando el email tiene forma válida.
   useEffect(() => {
@@ -54,17 +57,14 @@ function NuevoContratoScreenPantalla() {
   const canSubmit = !!foundUser && !!title.trim() && !createContract.isPending;
 
   // Confirma al salir solo si hay texto tipeado.
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar cambios?', 'Vas a perder lo que escribiste.', [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(isDirty, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar cambios?', 'Vas a perder lo que escribiste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const submit = async () => {
     if (!foundUser) return;
@@ -73,6 +73,7 @@ function NuevoContratoScreenPantalla() {
       await createContract.mutateAsync({ owner_id: foundUser.id, title: title.trim(), body });
       haptic.success();
       toast.success('Contrato creado');
+      guardado.current = true;
       router.back();
     } catch {
       haptic.error();

@@ -1,6 +1,7 @@
-import { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useState, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
 import { useTheme } from '../../../lib/theme';
@@ -19,6 +20,7 @@ export default function CuitScreen() {
   const { c } = useTheme();
   const toast = useToast();
   const router = useRouter();
+  const navigation = useNavigation();
 
   const actual = user?.cuit ?? null;
   const [cuit, setCuit] = useState(actual ? formatearCuit(actual) : '');
@@ -26,6 +28,16 @@ export default function CuitScreen() {
   const [error, setError] = useState('');
 
   const dirty = (normalizarCuit(cuit) || null) !== actual;
+  // Tras guardar con éxito el back es programático: el guardia no debe frenarlo.
+  const guardado = useRef(false);
+  // Salir con cambios sin guardar (atrás o gesto) pide confirmación.
+  usePreventRemove(dirty, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar cambios?', 'Vas a perder lo que escribiste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const guardar = async () => {
     if (guardando || !dirty) return;
@@ -41,6 +53,7 @@ export default function CuitScreen() {
       haptic.success();
       toast.success(nuevo ? 'CUIT guardado' : 'CUIT borrado');
       // Como en Ajustes: guardado, se vuelve al Perfil.
+      guardado.current = true;
       if (router.canGoBack()) router.back();
     } catch (err) {
       haptic.error();

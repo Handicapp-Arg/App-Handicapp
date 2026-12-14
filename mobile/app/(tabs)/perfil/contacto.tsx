@@ -1,6 +1,7 @@
-import { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useState, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import { useAuth } from '../../../lib/auth';
 import { haptic } from '../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
@@ -16,11 +17,22 @@ export default function ContactoScreen() {
   const s = useMemo(() => makeStyles(c), [c]);
   const toast = useToast();
   const router = useRouter();
+  const navigation = useNavigation();
 
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [savingPhone, setSavingPhone] = useState(false);
 
   const phoneDirty = phone.trim() !== (user?.phone ?? '');
+  // Tras guardar con éxito el back es programático: el guardia no debe frenarlo.
+  const guardado = useRef(false);
+  // Salir con cambios sin guardar (atrás o gesto) pide confirmación.
+  usePreventRemove(phoneDirty, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar cambios?', 'Vas a perder lo que escribiste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const handleSavePhone = async () => {
     if (savingPhone || !phoneDirty) return;
@@ -30,6 +42,7 @@ export default function ContactoScreen() {
       haptic.success();
       toast.success(phone.trim() ? 'Teléfono guardado' : 'Teléfono borrado');
       // Como en Ajustes: guardado, se vuelve al Perfil.
+      guardado.current = true;
       if (router.canGoBack()) router.back();
     } catch (err) {
       haptic.error();

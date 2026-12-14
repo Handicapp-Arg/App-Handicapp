@@ -1,7 +1,7 @@
-import { useEffect, useState, useMemo, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
 import {
   View, Text, Modal, Pressable, StyleSheet, ScrollView,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, Keyboard, TextInput,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -53,6 +53,31 @@ export function FormSheet({
     return () => clearTimeout(t);
   }, [visible]);
 
+  // Con el teclado arriba la hoja se achica (KeyboardAvoidingView), pero el
+  // ScrollView no lleva solo el campo enfocado a la vista: un campo al pie de
+  // una hoja larga (el comentario del historial) quedaba tapado. Al terminar
+  // de subir el teclado, si el campo enfocado está en esta hoja y quedó por
+  // debajo de lo visible, se scrollea lo justo.
+  const scrollRef = useRef<ScrollView>(null);
+  const altoVisible = useRef(0);
+  const offsetY = useRef(0);
+  useEffect(() => {
+    if (!visible) return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      const input = TextInput.State.currentlyFocusedInput();
+      // `getInnerViewRef` existe en runtime (RN 0.81) aunque el .d.ts no lo declare.
+      const contenido = (scrollRef.current as unknown as { getInnerViewRef?: () => unknown } | null)?.getInnerViewRef?.();
+      if (!input || !contenido) return;
+      input.measureLayout(contenido as never, (_x, y, _w, h) => {
+        const pie = y + h + 16;
+        if (pie > offsetY.current + altoVisible.current) {
+          scrollRef.current?.scrollTo({ y: pie - altoVisible.current, animated: true });
+        }
+      }, () => {});
+    });
+    return () => sub.remove();
+  }, [visible]);
+
   if (!montado) return null;
 
   const cerrar = () => { haptic.light(); onClose(); };
@@ -101,6 +126,10 @@ export function FormSheet({
             </View>
 
             <ScrollView
+              ref={scrollRef}
+              onLayout={(e) => { altoVisible.current = e.nativeEvent.layout.height; }}
+              onScroll={(e) => { offsetY.current = e.nativeEvent.contentOffset.y; }}
+              scrollEventThrottle={32}
               contentContainerStyle={[
                 s.body,
                 !footer && { paddingBottom: insets.bottom + 20 },

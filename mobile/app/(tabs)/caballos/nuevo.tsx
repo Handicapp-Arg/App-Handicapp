@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import {
   errorMicrochip, errorRenspa, limpiarMicrochip, limpiarRenspa, microchipParaGuardar, renspaParaGuardar,
 } from '../../../lib/identificacion';
 import { mensajeDelServidor } from '../../../lib/errores';
 import { View, Text, StyleSheet, ScrollView, Alert, Platform, ActionSheetIOS, Pressable } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { Camera } from 'lucide-react-native';
 
@@ -114,17 +115,14 @@ export default function NuevoCaballoScreen() {
   const isBusy = createHorse.isPending || uploadImage.isPending;
 
   // Confirmar descarte solo si el formulario está sucio (y no acabamos de guardar).
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (!isDirty || guardado.current) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar el caballo?', 'Vas a perder lo que cargaste.', [
-        { text: 'Seguir editando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, isDirty]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(isDirty, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar el caballo?', 'Vas a perder lo que cargaste.', [
+      { text: 'Seguir editando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const actividadSel = (actividades ?? []).find((a) => a.id === activityId);
   const razaSel = (razas ?? []).find((a) => a.id === breedId);

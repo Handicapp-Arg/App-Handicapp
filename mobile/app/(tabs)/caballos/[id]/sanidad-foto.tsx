@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, Pressable } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { usePreventRemove } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import {
   Camera, ImageIcon, ScanText, AlertTriangle, ChevronsUpDown, RotateCcw,
@@ -85,17 +86,14 @@ export default function SanidadFotoScreen() {
   }, [sinPermiso, id, router]);
 
   // Con propuestas sin guardar, salir pide confirmación.
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
-      if (paso !== 'revision' || incluidos.length === 0 || guardado.current) return;
-      e.preventDefault();
-      Alert.alert('¿Descartar la lectura?', 'No se guardó ningún registro.', [
-        { text: 'Seguir revisando', style: 'cancel' },
-        { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(e.data.action) },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation, paso, incluidos.length]);
+  // `usePreventRemove` frena también el gesto nativo (deslizar la hoja).
+  usePreventRemove(paso === 'revision' && incluidos.length > 0, ({ data }) => {
+    if (guardado.current) { navigation.dispatch(data.action); return; }
+    Alert.alert('¿Descartar la lectura?', 'No se guardó ningún registro.', [
+      { text: 'Seguir revisando', style: 'cancel' },
+      { text: 'Descartar', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   const elegir = async (origen: 'camara' | 'galeria') => {
     setError('');
