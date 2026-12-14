@@ -79,7 +79,7 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
 
       {todas.length > 0 ? (
         <>
-          <SectionTitle title="Vencido o por vencer" style={{ marginTop: 30, marginBottom: 12 }} />
+          <SectionTitle title="Requiere atención" style={{ marginTop: 30, marginBottom: 12 }} />
           <Section separatorIndent={72} style={{ marginTop: 0 }}>{todas}</Section>
         </>
       ) : null}
@@ -88,7 +88,7 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
       <BloqueReproduccion />
 
       {data.agenda_hoy.length > 0 ? (
-        <TurnosHoy turnos={data.agenda_hoy} titulo="Turnos de hoy" accion="Agenda" esVeterinario />
+        <TurnosHoy turnos={data.agenda_hoy} titulo="Agenda de hoy" esVeterinario />
       ) : (
         <View style={{ paddingHorizontal: 16, paddingTop: 16 }}><AgendaVacia /></View>
       )}

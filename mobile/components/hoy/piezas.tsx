@@ -45,7 +45,7 @@ export function HoyBarra({ nombre, unread, subtitulo, nombreCompleto = false }: 
             onPress={() => nav.abrir(router, Routes.notificaciones)}
             accessibilityLabel={unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos'}
           >
-            <Bell size={21} color={c.text} strokeWidth={2.2} fill={c.text} />
+            <Bell size={20} color={c.text} strokeWidth={2} fill={c.text} />
           </GlassButton>
           <CountBadge count={unread} style={[st.badgeCampana, { borderColor: c.bg }]} />
         </View>

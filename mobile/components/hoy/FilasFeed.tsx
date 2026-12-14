@@ -172,7 +172,7 @@ function FotoCaballo({ uri }: { uri: string | null }) {
 function FilaCargando() {
   return (
     <View style={st.cargando}>
-      <Skeleton width={40} height={40} borderRadius={20} />
+      <Skeleton width={40} height={40} borderRadius={11} />
       <View style={{ flex: 1, gap: 8 }}>
         <Skeleton width="45%" height={14} borderRadius={6} />
         <Skeleton width="70%" height={12} borderRadius={6} />
@@ -298,7 +298,7 @@ const st = StyleSheet.create({
   cifra: { fontVariant: ['tabular-nums'] },
   seccion: { marginTop: 0 },
   nombre: { fontWeight: '600' },
-  foto: { width: 40, height: 40, borderRadius: 20 },
+  foto: { width: 40, height: 40, borderRadius: 11 },
   fotoVacia: { alignItems: 'center', justifyContent: 'center' },
   derecha: { marginLeft: 8 },
   hora: { marginLeft: 8, fontWeight: '600', fontVariant: ['tabular-nums'] },

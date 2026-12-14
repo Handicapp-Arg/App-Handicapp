@@ -120,15 +120,15 @@ export function HoyEncargado({ data }: { data: Hoy }) {
         </>
       ) : null}
 
-      {/* ─── Alertas sanitarias (solo si hay) ─── */}
+      {/* ─── Requiere atención: alertas sanitarias (solo si hay) ─── */}
       {filas.length > 0 ? (
         <>
-          <TituloConCifra titulo="Alertas sanitarias" cifra={alertas} alerta />
+          <TituloConCifra titulo="Requiere atención" cifra={alertas} alerta />
           <Section separatorIndent={72} style={{ marginTop: 0 }}>{filas}</Section>
         </>
       ) : null}
 
-      {turnos.length > 0 ? <TurnosHoy turnos={turnos} titulo="Turnos de hoy" /> : null}
+      {turnos.length > 0 ? <TurnosHoy turnos={turnos} titulo="Agenda de hoy" /> : null}
 
       {/* ─── Haras (si el encargado administra un haras) ─── */}
       <BloqueReproduccion />

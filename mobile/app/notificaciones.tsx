@@ -173,7 +173,7 @@ const FilaAviso = memo(function FilaAviso({
     <SwipeableRow acciones={swipe}>
       <Pressable
         onPress={() => { haptic.selection(); onPress(aviso); }}
-        style={({ pressed }) => [st.fila, { backgroundColor: pressed ? (c.isDark ? c.elevated : '#E5E5EA') : c.surface }]}
+        style={({ pressed }) => [st.fila, { backgroundColor: pressed ? (c.isDark ? c.elevated : c.surfaceAlt) : c.surface }]}
         accessibilityRole="button"
         accessibilityLabel={[aviso.sinLeer ? 'Sin leer' : '', titulo, texto, cuando]
           .filter(Boolean).map((t) => t!.replace(/\.+$/, '')).join('. ')}
@@ -392,7 +392,9 @@ export default function NotificacionesScreen() {
           title="Estás al día"
           message={user?.role === 'admin' || user?.role === 'superadmin'
             ? 'Las novedades de tu cuenta aparecen acá.'
-            : 'Vacunas, turnos y facturas de tus caballos aparecen acá.'}
+            : user?.role === 'peon' || user?.role === 'jinete'
+              ? 'Los avisos de tus caballos aparecen acá.'
+              : 'Vacunas, turnos y facturas de tus caballos aparecen acá.'}
         />
       ) : (
         <>

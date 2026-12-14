@@ -58,7 +58,7 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
   const restoControles = data.controles.length - MAX_CONTROLES;
   if (restoControles > 0) {
     filas.push(
-      <Row key="c-mas" title={`Y ${restoControles} ${restoControles === 1 ? 'control' : 'controles'} más`} titleStyle={{ color: c.textMuted }} chevron onPress={() => nav.push(router, Routes.reproduccion)} />,
+      <Row key="c-mas" title={`y ${restoControles} ${restoControles === 1 ? 'control' : 'controles'} más`} titleStyle={{ color: c.textMuted }} chevron onPress={() => nav.push(router, Routes.reproduccion)} />,
     );
   }
 
