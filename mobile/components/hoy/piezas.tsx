@@ -187,7 +187,9 @@ export function FotoConAlerta({ uri, nombre, size = 44 }: { uri: string | null |
 export function textoVencimiento(fila: HoyAtencionFila): string {
   const prefijo = fila.horse_name ? `${fila.horse_name}, ` : '';
   const que = prefijo && fila.titulo.startsWith(prefijo) ? fila.titulo.slice(prefijo.length) : fila.titulo;
-  if (fila.next_due) return `${que} desde el ${diaCorto(fila.next_due)}`;
+  // Una fecha anterior a 2000 es un "sin fecha" del servidor (época 0), no un
+  // vencimiento real: no mostrar "desde el 31 dic 1969".
+  if (fila.next_due && new Date(fila.next_due).getFullYear() >= 2000) return `${que} desde el ${diaCorto(fila.next_due)}`;
   return [que, fila.detalle].filter(Boolean).join(' · ');
 }
 
