@@ -101,7 +101,7 @@ export default function FinanzasScreen() {
       <CabeceraFicha horse={horse} seccion="finanzas" />
 
       {isJineteOrPeon ? (
-        <EmptyState icon={Lock} title="Solo para el propietario" message="Los gastos del caballo los ve su dueño." />
+        <EmptyState icon={Lock} title="Solo para el dueño y el establecimiento" message="Los gastos del caballo los ven su propietario y la caballeriza o haras donde está." />
       ) : cargandoGastos ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 16, gap: 12 }}>
           <Skeleton height={110} borderRadius={26} />
@@ -246,14 +246,14 @@ export default function FinanzasScreen() {
               />
               <Section style={{ marginTop: 0 }} separatorIndent={58}>
                 {financial.recent_expenses.map((exp) => {
-                  const meta = categoryMeta[exp.expense_category ?? ''] ?? { Icon: DollarSign, color: c.sys.blue, label: exp.expense_category ?? 'Gasto' };
+                  const meta = categoryMeta[exp.expense_category ?? ''] ?? { Icon: DollarSign, color: c.sys.gray, label: exp.expense_category ?? 'Gasto' };
                   return (
                     <Row
                       key={exp.id}
                       title={exp.description}
                       subtitle={[meta.label, diaCorto(exp.date)].filter(Boolean).join(' · ')}
                       subtitleStyle={ios.footnote}
-                      left={<IconTile color={c.sys.blue}><DollarSign size={17} color="#fff" strokeWidth={2.4} /></IconTile>}
+                      left={<IconTile color={meta.color}><meta.Icon size={17} color="#fff" strokeWidth={2.4} /></IconTile>}
                       value={formatMoney(exp.amount, exp.currency === 'USD' ? 'USD' : 'ARS')}
                       valueStyle={{ color: c.text, fontWeight: '600', fontVariant: ['tabular-nums'] }}
                     />

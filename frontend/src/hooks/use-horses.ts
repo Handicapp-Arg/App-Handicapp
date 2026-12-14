@@ -165,22 +165,44 @@ export function useRemoveHorseImage() {
   });
 }
 
-export function usePropietarios() {
+/** Listado completo de propietarios: solo para el admin (al resto el servidor le da 403). */
+export function usePropietarios(enabled = true) {
   return useQuery<{ id: string; name: string; email: string }[]>({
     queryKey: ['propietarios'],
     queryFn: async () => {
       const { data } = await api.get('/auth/users?role=propietario');
       return data;
     },
+    enabled,
   });
 }
 
-export function useVeterinarios() {
+/** Listado completo de veterinarios: solo para el admin (al resto el servidor le da 403). */
+export function useVeterinarios(enabled = true) {
   return useQuery<{ id: string; name: string }[]>({
     queryKey: ['veterinarios'],
     queryFn: async () => {
       const { data } = await api.get('/auth/users?role=veterinario');
       return data;
+    },
+    enabled,
+  });
+}
+
+export type PersonaEncontrada = { id: string; name: string };
+
+/**
+ * Busca a UNA persona por su email exacto y rol (`GET /auth/users/buscar`). El
+ * servidor devuelve solo `{ id, name }` o `null`: así no se expone la lista de
+ * usuarios. Es una mutación porque se dispara a pedido ("Buscar"), no al tipear.
+ */
+export function useBuscarUsuarioPorEmail(role: 'propietario' | 'veterinario') {
+  return useMutation({
+    mutationFn: async (email: string) => {
+      const { data } = await api.get<PersonaEncontrada | null>('/auth/users/buscar', {
+        params: { email: email.trim().toLowerCase(), role },
+      });
+      return data || null;
     },
   });
 }

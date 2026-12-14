@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { ActivityPhoto, ActivityPhotoType } from './activity-photo.entity';
 import { Horse } from '../horses/horse.entity';
 import { HorseUser } from '../horses/horse-user.entity';
@@ -10,6 +10,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationType } from '../notifications/notification.entity';
 import { assertAccesoCaballo } from '../common/acceso-caballo';
+import { esEquipoDeCampo } from '../common/permisos';
 
 const ACTIVITY_LABELS: Record<string, string> = {
   alimentacion: 'Alimentación',
@@ -37,8 +38,12 @@ export class ActivityPhotosService {
     const horse = await this.horseRepository.findOne({ where: { id: horseId } });
     if (!horse) throw new NotFoundException('Caballo no encontrado');
     await this.assertAccess(horse, user);
+    // Jinete y peón no ven lo sanitario: las fotos marcadas "veterinario" no
+    // les llegan (mismo criterio que los eventos de salud).
     return this.photoRepository.find({
-      where: { horse_id: horseId },
+      where: esEquipoDeCampo(user.role)
+        ? { horse_id: horseId, activity_type: Not(ActivityPhotoType.VET) }
+        : { horse_id: horseId },
       order: { taken_at: 'DESC' },
       take: 50,
     });

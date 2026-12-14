@@ -1,8 +1,8 @@
-import { View, StyleSheet } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { Section, SectionTitle, Row, Button, HorseGlyph } from '../ui';
-import { AppImage } from '../AppImage';
+import { Section, SectionTitle, Row, Button } from '../ui';
+import { FotoCaballo } from '../campo/piezas';
 import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { vence } from '../../lib/fechas';
@@ -49,9 +49,7 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
       titleStyle={{ fontWeight: '600' }}
       subtitle={`${item.name} · ${vence(item.next_due).toLowerCase()}`}
       subtitleStyle={{ color: c.warning }}
-      left={item.photo_url
-        ? <AppImage source={{ uri: item.photo_url }} style={st.foto} contentFit="cover" />
-        : <View style={[st.foto, { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }]}><HorseGlyph size={22} color={c.textFaint} /></View>}
+      left={<FotoCaballo uri={item.photo_url} nombre={item.horse_name} size={44} />}
       chevron
       onPress={() => nav.push(router, Routes.caballoSanidad(item.horse_id))}
     />
@@ -111,8 +109,4 @@ export function HoyVeterinario({ data }: { data: Hoy }) {
     </View>
   );
 }
-
-const st = StyleSheet.create({
-  foto: { width: 44, height: 44, borderRadius: 12 },
-});
 

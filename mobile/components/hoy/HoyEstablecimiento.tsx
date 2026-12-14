@@ -1,8 +1,10 @@
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Activity, CalendarDays, Check, TriangleAlert, Users } from 'lucide-react-native';
+import { Activity, CalendarDays, Check, Plus, TriangleAlert, Users } from 'lucide-react-native';
 
-import { Section, SectionTitle, Row, HorseGlyph } from '../ui';
+import { Card, Section, SectionTitle, Row, HorseGlyph } from '../ui';
+import { EmptyState } from '../EmptyState';
+import { HorseIcon } from '../icons/equine';
 import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { useAuth } from '../../lib/auth';
@@ -10,6 +12,7 @@ import { puedeVer } from '../../lib/menu-rol';
 import { hora } from '../../lib/fechas';
 import { useHorses } from '../../hooks/use-horses';
 import { useDashboard } from '../../hooks/use-dashboard';
+import { useMyOrganizations } from '../../hooks/use-organizations';
 import {
   filasAtencion, Contador, IconoMono, HojaCalendario, TileMono, TarjetaEstado,
   useResumenRutinas, TarjetaRutinas,
@@ -29,9 +32,11 @@ import type { Hoy } from '../../../packages/shared/src';
 export function HoyEstablecimiento({ data }: { data: Hoy }) {
   const router = useRouter();
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { data: horses } = useHorses();
   const { data: dash } = useDashboard();
+  // La fila del establecimiento se llama como la pantalla que abre (Caballeriza o Haras).
+  const { data: orgs } = useMyOrganizations();
   const resumen = useResumenRutinas(horses);
 
   const sup = data.bloque?.tipo === 'supervision' ? data.bloque : null;
@@ -46,19 +51,28 @@ export function HoyEstablecimiento({ data }: { data: Hoy }) {
 
   return (
     <View>
-      {/* ─── Estado del día: la rutina (o, sin caballos, las alertas) ─── */}
-      <View style={{ paddingHorizontal: 16 }}>
-        {hayCaballos ? (
-          <TarjetaRutinas resumen={resumen} onPress={verSupervision ? irSupervision : undefined} />
-        ) : (
-          <TarjetaEstado
-            rotulo="Hoy"
-            titulo={horses ? 'Sin caballos' : undefined}
-            numero={horses ? undefined : '—'}
-            onPress={horses ? () => nav.push(router, Routes.tabsCaballos) : undefined}
+      {/* ─── Estado del día: la rutina (o, sin caballos, el primer paso) ─── */}
+      {hayCaballos || !horses ? (
+        <View style={{ paddingHorizontal: 16 }}>
+          {hayCaballos ? (
+            <TarjetaRutinas resumen={resumen} onPress={verSupervision ? irSupervision : undefined} />
+          ) : (
+            <TarjetaEstado rotulo="Hoy" numero="—" />
+          )}
+        </View>
+      ) : (
+        // El mismo vacío que el propietario: sin caballos, la acción es sumar el primero.
+        <Card style={{ marginHorizontal: 16 }}>
+          <EmptyState
+            compact
+            icon={HorseIcon}
+            title="Sumá tu primer caballo"
+            actionLabel={can('horses', 'create') ? 'Agregar caballo' : undefined}
+            actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
+            onAction={() => nav.push(router, '/agregar-caballo')}
           />
-        )}
-      </View>
+        </Card>
+      )}
 
       {/* ─── Contadores ─── */}
       <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 12 }}>
@@ -130,7 +144,7 @@ export function HoyEstablecimiento({ data }: { data: Hoy }) {
         ) : null}
         {puedeVer(user?.role, 'organizacion') ? (
           <Row
-            title="Equipo"
+            title={orgs?.[0]?.org_type === 'haras' ? 'Haras' : 'Caballeriza'}
             left={<TileMono size={30}><Users size={18} color={c.text} strokeWidth={2.2} /></TileMono>}
             chevron
             onPress={() => nav.push(router, Routes.organizacion)}

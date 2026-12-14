@@ -383,6 +383,15 @@ export class AuthService {
     });
   }
 
+  /** Coincidencia exacta de email y rol: solo id y nombre (ni email ni rol de vuelta). */
+  async buscarPorEmailYRol(email: string, role: string): Promise<Pick<User, 'id' | 'name'> | null> {
+    const user = await this.userRepository.findOne({
+      where: { email: email.toLowerCase().trim(), role },
+      select: ['id', 'name'],
+    });
+    return user ? { id: user.id, name: user.name } : null;
+  }
+
   async savePushToken(userId: string, token: string | null): Promise<void> {
     await this.userRepository.update(userId, { push_token: token });
   }

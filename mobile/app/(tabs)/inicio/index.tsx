@@ -7,7 +7,6 @@ import Animated from 'react-native-reanimated';
 
 import { useAuth } from '../../../lib/auth';
 import { useHoy } from '../../../hooks/use-dashboard';
-import { useNotifications } from '../../../lib/notifications';
 import { useTheme } from '../../../lib/theme';
 import { usePieConBarra } from '../../../lib/barra';
 import { entradaFila } from '../../../styles/motion';
@@ -29,9 +28,9 @@ import type { Hoy } from '../../../../packages/shared/src';
  * "Nativo" pide con los hooks que la app ya tiene (caballos, plan, gasto del
  * mes, rutinas, actividad). Las variantes viven en `components/hoy/`.
  *
- * Barra propia (sin header nativo): la fecha chica, campana de vidrio con el
- * número de avisos y avatar → Perfil; debajo el saludo grande ("Hola, Alejo")
- * y la tarjeta de estado del rol. La ruta sigue
+ * Barra propia (sin header nativo): la fecha chica y la campana de vidrio con
+ * el número de avisos (Perfil está en las pestañas); debajo el saludo grande
+ * ("Hola, Alejo") y la tarjeta de estado del rol. La ruta sigue
  * llamándose `inicio` (renombrarla tocaría todo lo que navega ahí).
  */
 
@@ -58,7 +57,6 @@ export default function HoyTab() {
   const pie = usePieConBarra();
   const { c } = useTheme();
   const { user } = useAuth();
-  const { unread } = useNotifications();
   const hoy = useHoy();
   const qc = useQueryClient();
   const scrollRef = useRef<ScrollView>(null);
@@ -86,7 +84,7 @@ export default function HoyTab() {
           <RefreshControl refreshing={hoy.isRefetching} onRefresh={refrescar} tintColor={c.brand} />
         }
       >
-        <HoyBarra nombre={user?.name} unread={unread} nombreCompleto={user?.role === 'establecimiento'} />
+        <HoyBarra nombre={user?.name} nombreCompleto={user?.role === 'establecimiento'} />
 
         {hoy.isLoading ? (
           <HoySkeleton />

@@ -11,6 +11,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { Skeleton } from '../../../components/Skeleton';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { ActionSheet } from '../../../components/ActionSheet';
+import { useToast } from '../../../components/Toast';
 import { FilaTurno } from '../../../components/agenda/FilaTurno';
 import { Section, Segmented, Card, ios, ui } from '../../../components/ui';
 import { haptic } from '../../../lib/haptics';
@@ -68,6 +69,7 @@ function AgendaScreen() {
   const caballos = useHorses();
   const complete = useCompleteAppointment();
   const deleteAppt = useDeleteAppointment();
+  const toast = useToast();
   const listRef = useRef<FlatList<Grupo>>(null);
   useScrollToTop(listRef);
   const [turnoAbierto, setTurnoAbierto] = useState<ServiceAppointment | null>(null);
@@ -114,13 +116,27 @@ function AgendaScreen() {
     return m;
   }, [caballos.data]);
 
+  // Las dos acciones avisan si el servidor no las tomó (antes fallaban callando).
   const handleDelete = useCallback((id: string) => {
     Alert.alert('Eliminar turno', '¿Querés eliminar este turno?', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Eliminar', style: 'destructive', onPress: () => { haptic.medium(); deleteAppt.mutate(id); } },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: () => {
+          haptic.medium();
+          deleteAppt.mutate(id, {
+            onError: () => { haptic.error(); toast.error('No se pudo eliminar el turno. Probá de nuevo.'); },
+          });
+        },
+      },
     ]);
-  }, [deleteAppt.mutate]);
-  const handleComplete = useCallback((id: string) => { complete.mutate(id); }, [complete.mutate]);
+  }, [deleteAppt.mutate, toast]);
+  const handleComplete = useCallback((id: string) => {
+    complete.mutate(id, {
+      onError: () => { haptic.error(); toast.error('No se pudo marcar como hecho. Probá de nuevo.'); },
+    });
+  }, [complete.mutate, toast]);
   const abrirMenu = useCallback((appt: ServiceAppointment) => setTurnoAbierto(appt), []);
 
   const irANuevo = () => { haptic.medium(); nav.push(router, Routes.agendaNuevo); };
@@ -200,7 +216,11 @@ function AgendaScreen() {
               message={selectedDay === hoy ? 'No hay turnos para hoy.' : 'No hay turnos para este día.'}
               actionLabel="Agendar"
               actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
-              onAction={irANuevo}
+              onAction={() => {
+                // Trae el día elegido; uno pasado no se agenda, arranca sin día.
+                haptic.medium();
+                nav.push(router, selectedDay >= hoy ? `${Routes.agendaNuevo}?fecha=${selectedDay}` : Routes.agendaNuevo);
+              }}
             />
           </Card>
         </View>

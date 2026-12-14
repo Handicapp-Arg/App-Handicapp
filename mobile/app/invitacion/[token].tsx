@@ -101,7 +101,11 @@ export default function InvitationScreen() {
               title="Crear cuenta y unirme"
               onPress={() => nav.push(router, `${Routes.authRegistro}?invitation=${encodeURIComponent(token)}`)}
             />
-            <SecundarioTexto title="Ya tengo cuenta" onPress={() => nav.replace(router, Routes.authLogin)} />
+            {/* El token viaja al login: al entrar vuelve acá para aceptar. */}
+            <SecundarioTexto
+              title="Ya tengo cuenta"
+              onPress={() => nav.replace(router, `${Routes.authLogin}?invitation=${encodeURIComponent(token)}`)}
+            />
           </>
         }
       >

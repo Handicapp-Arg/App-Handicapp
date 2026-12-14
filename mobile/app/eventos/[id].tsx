@@ -23,14 +23,14 @@ import { Skeleton } from '../../components/Skeleton';
 import { AppImage } from '../../components/AppImage';
 import { Avatar } from '../../components/Avatar';
 import { useToast } from '../../components/Toast';
-import { Section, Row, Card, Segmented, Button, HorseGlyph, ios, ui } from '../../components/ui';
+import { Section, Row, Card, Button, ios, ui } from '../../components/ui';
+import { FotoCaballo } from '../../components/campo/piezas';
+import { DISCIPLINAS, EstrellasEsfuerzo, Opcion } from '../../components/entrenamiento/piezas';
 import { TileTipo } from '../../components/hoy/tipos';
 import { diaCompleto } from '../../components/hoy/formato';
 import type { Event } from '../../../packages/shared/src';
 
 type EventoDetalle = Event & { expense_category?: string | null };
-
-const INTENSIDAD = ['', 'Muy liviano', 'Liviano', 'Moderado', 'Intenso', 'Máximo'];
 
 /**
  * Busca el evento en lo que la app ya tiene en caché (listado de Eventos,
@@ -87,8 +87,12 @@ function MetricasEntrenamiento({ eventId, canEdit }: { eventId: string; canEdit:
   const [editando, setEditando] = useState(false);
   const [duracion, setDuracion] = useState('');
   const [distancia, setDistancia] = useState('');
-  const [intensidad, setIntensidad] = useState('0');
+  const [intensidad, setIntensidad] = useState(0);
   const [disciplina, setDisciplina] = useState('');
+
+  // Los trabajos fijos de la carga del jinete; uno viejo escrito a mano se conserva.
+  const trabajos: string[] = [...DISCIPLINAS];
+  if (disciplina && !trabajos.includes(disciplina)) trabajos.push(disciplina);
 
   const hay = !!m && (m.distance_km != null || m.duration_min != null || m.intensity != null || !!m.discipline);
   if (!hay && !canEdit) return null;
@@ -96,7 +100,7 @@ function MetricasEntrenamiento({ eventId, canEdit }: { eventId: string; canEdit:
   const abrir = () => {
     setDuracion(m?.duration_min != null ? String(m.duration_min) : '');
     setDistancia(m?.distance_km != null ? String(m.distance_km) : '');
-    setIntensidad(String(m?.intensity ?? 0));
+    setIntensidad(m?.intensity ?? 0);
     setDisciplina(m?.discipline ?? '');
     setEditando(true);
   };
@@ -107,7 +111,7 @@ function MetricasEntrenamiento({ eventId, canEdit }: { eventId: string; canEdit:
         eventId,
         distance_km: distancia ? parseFloat(distancia.replace(',', '.')) : undefined,
         duration_min: duracion ? parseInt(duracion, 10) : undefined,
-        intensity: Number(intensidad) > 0 ? Number(intensidad) : undefined,
+        intensity: intensidad > 0 ? intensidad : undefined,
         discipline: disciplina.trim() || undefined,
       });
       haptic.success();
@@ -138,17 +142,24 @@ function MetricasEntrenamiento({ eventId, canEdit }: { eventId: string; canEdit:
           <Text style={[ios.body, { color: c.text }]}>Distancia</Text>
           <TextInput style={campo} value={distancia} onChangeText={setDistancia} keyboardType="decimal-pad" placeholder="km" placeholderTextColor={c.textFaint} accessibilityLabel="Distancia en kilómetros" />
         </View>
-        <View style={[st.campo, { flexDirection: 'column', alignItems: 'stretch', gap: 8, paddingVertical: 12 }]}>
-          <Text style={[ios.body, { color: c.text }]}>Intensidad{Number(intensidad) > 0 ? ` · ${INTENSIDAD[Number(intensidad)]}` : ''}</Text>
-          <Segmented
-            options={['1', '2', '3', '4', '5'] as const}
-            value={intensidad}
-            onChange={(v) => setIntensidad(v)}
-          />
-        </View>
         <View style={st.campo}>
-          <Text style={[ios.body, { color: c.text }]}>Disciplina</Text>
-          <TextInput style={campo} value={disciplina} onChangeText={setDisciplina} placeholder="Ej: Turf" placeholderTextColor={c.textFaint} accessibilityLabel="Disciplina" />
+          <Text style={[ios.body, { color: c.text, flex: 1 }]}>Esfuerzo</Text>
+          <EstrellasEsfuerzo valor={intensidad} onChange={setIntensidad} size={24} />
+        </View>
+        <View style={[st.campo, st.campoColumna]}>
+          <Text style={[ios.body, { color: c.text }]}>Trabajo</Text>
+          <View style={st.trabajos} accessibilityRole="radiogroup">
+            {trabajos.map((d) => (
+              <Opcion
+                key={d}
+                label={d}
+                sel={disciplina === d}
+                compacta
+                style={st.trabajo}
+                onPress={() => { haptic.selection(); setDisciplina(disciplina === d ? '' : d); }}
+              />
+            ))}
+          </View>
         </View>
       </Section>
     );
@@ -157,15 +168,15 @@ function MetricasEntrenamiento({ eventId, canEdit }: { eventId: string; canEdit:
   const items: { rotulo: string; valor: string; unidad?: string; bajada?: string }[] = [];
   if (m?.duration_min != null) items.push({ rotulo: 'Duración', valor: String(m.duration_min), unidad: 'min' });
   if (m?.distance_km != null) items.push({ rotulo: 'Distancia', valor: String(m.distance_km), unidad: 'km' });
-  if (m?.intensity != null) items.push({ rotulo: 'Intensidad', valor: String(m.intensity), unidad: 'de 5', bajada: INTENSIDAD[m.intensity] });
-  if (m?.discipline) items.push({ rotulo: 'Disciplina', valor: m.discipline });
+  if (m?.discipline) items.push({ rotulo: 'Trabajo', valor: m.discipline });
+  if (m?.intensity != null) items.push({ rotulo: 'Esfuerzo', valor: String(m.intensity), unidad: 'de 5' });
   const pares = [];
   for (let i = 0; i < items.length; i += 2) pares.push(items.slice(i, i + 2));
 
   if (!hay) {
     return (
       <Section header="Métricas de entrenamiento">
-        <Row title="Cargar duración, distancia e intensidad" tinted onPress={abrir} />
+        <Row title="Cargar trabajo, duración, distancia y esfuerzo" tinted onPress={abrir} />
       </Section>
     );
   }
@@ -374,9 +385,7 @@ export default function EventoDetalleScreen() {
               title="Caballo"
               right={(
                 <View style={st.caballoValor}>
-                  {ev.horse.image_url
-                    ? <AppImage source={{ uri: ev.horse.image_url }} style={st.caballoFoto} />
-                    : <View style={[st.caballoFoto, { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }]}><HorseGlyph size={16} color={c.textFaint} /></View>}
+                  <FotoCaballo uri={ev.horse.image_url} nombre={ev.horse.name} size={30} />
                   <Text style={[ios.body, { color: c.textMuted }]} numberOfLines={1}>{ev.horse.name}</Text>
                 </View>
               )}
@@ -458,7 +467,6 @@ const st = StyleSheet.create({
   cabecera: { paddingHorizontal: 20, paddingTop: 4, gap: 10 },
   tipoFila: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   caballoValor: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 8, flexShrink: 1 },
-  caballoFoto: { width: 30, height: 30, borderRadius: 15 },
   headerRow: {
     flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
     paddingHorizontal: 36, marginTop: 20, marginBottom: 8,
@@ -468,6 +476,9 @@ const st = StyleSheet.create({
   metrica: { flex: 1, minHeight: 96, gap: 4, padding: 14 },
   campo: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingHorizontal: 16, gap: 12 },
   campoInput: { flex: 1, textAlign: 'right', paddingVertical: 0 },
+  campoColumna: { flexDirection: 'column', alignItems: 'stretch', gap: 10, paddingVertical: 12 },
+  trabajos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  trabajo: { flexBasis: '30%' },
   foto: { height: 210, borderRadius: ui.groupRadius },
   comentario: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
   comentarioHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 2 },

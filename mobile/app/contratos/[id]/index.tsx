@@ -2,19 +2,21 @@ import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Check, X, ShieldCheck } from 'lucide-react-native';
+import { Check, X, ShieldCheck, FileText } from 'lucide-react-native';
 import { useContracts, useRejectContract, useDeleteContract } from '../../../hooks/use-contracts';
 import { useAuth } from '../../../lib/auth';
 import { SoloParaRol } from '../../../components/SoloParaRol';
 import { ScreenHeader } from '../../../components/ScreenHeader';
 import { Routes, nav } from '../../../lib/routes';
 import { Skeleton } from '../../../components/Skeleton';
+import { EmptyState } from '../../../components/EmptyState';
+import { ErrorState } from '../../../components/ErrorState';
 import { FormSheet } from '../../../components/FormSheet';
 import { AppImage } from '../../../components/AppImage';
 import { haptic } from '../../../lib/haptics';
 import { fechaHumana } from '../../../lib/fechas';
 import { useTheme } from '../../../lib/theme';
-import { Section, Row, Card, Button, IconTile, ios, ui } from '../../../components/ui';
+import { Section, Row, Card, Button, IconTile, TileNeutro, ios, ui } from '../../../components/ui';
 
 function ContratoDetailScreenPantalla() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -24,7 +26,7 @@ function ContratoDetailScreenPantalla() {
   const { user } = useAuth();
   const { c } = useTheme();
   // No hay endpoint por id: el detalle sale de la lista ya cacheada.
-  const { data: contracts, isLoading } = useContracts();
+  const { data: contracts, isLoading, isError, refetch } = useContracts();
   const rejectContract = useRejectContract();
   const deleteContract = useDeleteContract();
 
@@ -36,7 +38,21 @@ function ContratoDetailScreenPantalla() {
   // La hoja queda montada: limpiamos el motivo cada vez que se abre.
   useEffect(() => { if (rejecting) setRejectReason(''); }, [rejecting]);
 
-  if (isLoading || !contract) {
+  if (!contract && !isLoading) {
+    // Sin la lista (error) o sin ese contrato (borrado, link viejo): nunca carga eterna.
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <ScreenHeader title="Contrato" />
+        {isError && !contracts ? (
+          <ErrorState onRetry={() => { void refetch(); }} />
+        ) : (
+          <EmptyState icon={FileText} title="No encontrado" message="Este contrato ya no existe o no tenés acceso." />
+        )}
+      </View>
+    );
+  }
+
+  if (!contract) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, paddingHorizontal: ui.inset, paddingTop: 16, gap: 20 }}>
         <ScreenHeader title="Contrato" />
@@ -116,7 +132,7 @@ function ContratoDetailScreenPantalla() {
             <Row
               title="Texto protegido"
               value="No se puede cambiar"
-              left={<IconTile color={c.brand}><ShieldCheck size={18} color="#FFFFFF" strokeWidth={2.4} /></IconTile>}
+              left={<TileNeutro Icon={ShieldCheck} />}
             />
           ) : null}
         </Section>

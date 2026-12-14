@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, memo } from 'react';
 import {
-  View, Text, StyleSheet, SectionList, RefreshControl, ScrollView, ActivityIndicator, Pressable, TextInput,
+  View, Text, StyleSheet, SectionList, RefreshControl, ScrollView, ActivityIndicator, Pressable, TextInput, Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { nav } from '../../lib/routes';
@@ -17,6 +17,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
+import { useToast } from '../../components/Toast';
 import { Row, Separator, ios, ui } from '../../components/ui';
 import { TileTipo } from '../../components/hoy/tipos';
 import { diaCorto, mesDe } from '../../components/hoy/formato';
@@ -65,7 +66,7 @@ const FilaEvento = memo(function FilaEvento({
     label: 'Eliminar',
     Icon: Trash2,
     color: c.sys.red,
-    onPress: () => { haptic.success(); onDelete(e.id); },
+    onPress: () => onDelete(e.id),
     accessibilityLabel: 'Eliminar evento',
   }], [c.sys.red, e.id, onDelete]);
 
@@ -139,6 +140,7 @@ export default function EventosScreen() {
   }, [horseId, tipo]);
   const { events, isLoading, isError, isFetchingMore, hasMore, loadMore, refetch, total } = useAllEvents(params);
   const deleteEvent = useDeleteEvent();
+  const toast = useToast();
   const listRef = useRef<SectionList<Event, Grupo>>(null);
   useScrollToTop(listRef as never);
 
@@ -162,7 +164,27 @@ export default function EventosScreen() {
   }, [router, horseId, tipo]);
 
   const abrir = useCallback((e: Event) => nav.push(router, `/eventos/${e.id}`), [router]);
-  const borrar = useCallback((id: string) => { deleteEvent.mutate(id); }, [deleteEvent.mutate]);
+  // Mismo diálogo que el detalle del evento: borrar no se deshace.
+  const borrar = useCallback((id: string) => {
+    haptic.medium();
+    Alert.alert('¿Eliminar este evento?', 'No se puede deshacer.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteEvent.mutateAsync(id);
+            haptic.success();
+            toast.success('Evento eliminado');
+          } catch {
+            haptic.error();
+            toast.error('No se pudo eliminar. Probá de nuevo.');
+          }
+        },
+      },
+    ]);
+  }, [deleteEvent.mutateAsync, toast]);
 
   const accionesCaballo: Accion[] = useMemo(() => [
     { label: 'Todos los caballos', onPress: () => setHorseId('') },
@@ -230,7 +252,7 @@ export default function EventosScreen() {
               {t ? <View style={[st.punto, { backgroundColor: activo ? c.onSel : (tipos[t]?.solid ?? c.sys.gray) }]} /> : null}
               <Text style={[ios.subhead, { color: activo ? c.onSel : c.text, fontWeight: '600' }]}>{label}</Text>
               {activo && total > 0 ? (
-                <Text style={[ios.subhead, { color: c.onBrand, opacity: 0.8 }]}>{total}</Text>
+                <Text style={[ios.subhead, { color: c.onSel, opacity: 0.7, fontVariant: ['tabular-nums'] }]}>{total}</Text>
               ) : null}
             </Pressable>
           );
@@ -260,7 +282,7 @@ export default function EventosScreen() {
         icon={Activity}
         title={texto.trim() && events.length > 0 ? `Nada coincide con “${texto.trim()}”` : horseId || tipo ? 'Sin eventos con este filtro' : 'Sin eventos registrados'}
         message={texto.trim() && events.length > 0
-          ? (hasMore ? 'Busca en lo cargado. Bajá para traer eventos más viejos.' : 'Probá con otra palabra.')
+          ? (hasMore ? 'Buscamos solo en lo cargado. Bajá para traer eventos más viejos.' : 'Probá con otra palabra.')
           : 'Los eventos de salud, entrenamiento y gastos aparecen acá.'}
         actionLabel={canCreate ? 'Agregar el primero' : undefined}
         onAction={irANuevo}

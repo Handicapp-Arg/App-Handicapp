@@ -1,9 +1,14 @@
 import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { Check, Plus } from 'lucide-react-native';
 
-import { HorseGlyph, ios, ui } from './ui';
+import { Card, HorseGlyph, ios, ui } from './ui';
 import { AppImage } from './AppImage';
+import { EmptyState } from './EmptyState';
+import { HorseIcon } from './icons/equine';
 import { useTheme } from '../lib/theme';
+import { useAuth } from '../lib/auth';
+import { nav } from '../lib/routes';
 import { haptic } from '../lib/haptics';
 
 type CaballoElegible = { id: string; name: string; image_url?: string | null };
@@ -72,7 +77,33 @@ export function SelectorCaballo({ caballos, elegido, onElegir, debajo, size = 64
   );
 }
 
+/**
+ * Aviso común de los formularios cuando no hay caballos para elegir (nuevo
+ * evento, entrenamiento, turno, certificar). El enlace a agregar caballo solo
+ * aparece si el rol puede crearlos.
+ */
+export function SinCaballos({ mensaje }: { mensaje?: string }) {
+  const { c } = useTheme();
+  const router = useRouter();
+  const { can } = useAuth();
+  const puedeCrear = can('horses', 'create');
+  return (
+    <Card style={st.vacio}>
+      <EmptyState
+        compact
+        icon={HorseIcon}
+        title="No tenés caballos"
+        message={mensaje ?? (puedeCrear ? 'Agregá uno para poder cargarle cosas.' : 'Cuando te asignen uno, aparece acá.')}
+        actionLabel={puedeCrear ? 'Agregar caballo' : undefined}
+        actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
+        onAction={() => { haptic.light(); nav.push(router, '/agregar-caballo'); }}
+      />
+    </Card>
+  );
+}
+
 const st = StyleSheet.create({
+  vacio: { marginHorizontal: ui.inset, marginTop: 4 },
   fila: { gap: 12, paddingHorizontal: ui.inset, paddingTop: 4 },
   item: { alignItems: 'center' },
   marco: { padding: 3, borderWidth: 2 },

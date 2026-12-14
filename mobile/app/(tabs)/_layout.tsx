@@ -6,6 +6,7 @@ import { useTheme } from '../../lib/theme';
 import { useNotifications } from '../../lib/notifications';
 import { CABALLO_TAB_PNG } from '../../components/ui/HorseGlyph';
 import { pestanasDelRol, recordarPestana, type Pestana } from '../../lib/pestanas';
+import { puedeVer } from '../../lib/menu-rol';
 
 /**
  * Barra de pestañas NATIVA de iOS (UITabBarController). En iOS 26 es el vidrio
@@ -15,7 +16,7 @@ import { pestanasDelRol, recordarPestana, type Pestana } from '../../lib/pestana
  * Las pestañas dependen del rol (SPEC "Barra de pestañas por perfil"):
  * - Propietario, establecimiento, encargado, veterinario: Hoy · Caballos · Agenda · Perfil + "+".
  * - Jinete: Caballos · Agenda · Perfil + "+" (cargar entrenamiento).
- * - Peón: Caballos · Agenda · Perfil, sin "+".
+ * - Peón: Caballos · Perfil, sin Agenda ni "+".
  * El superadmin no usa este grupo: tiene el suyo, `app/(admin)`.
  *
  * El "+" es la pestaña con `role="search"`: iOS 26 la dibuja como el botón
@@ -32,6 +33,8 @@ export default function TabsLayout() {
   const { c } = useTheme();
   const { unread } = useNotifications();
   const visibles = pestanasDelRol(user?.role);
+  // El contador va en Perfil solo si ahí está la fila Avisos (peón y jinete no la tienen).
+  const contadorEnPerfil = unread > 0 && puedeVer(user?.role, 'avisos');
 
   const ver = (p: Pestana) => !visibles.includes(p);
 
@@ -61,7 +64,7 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="perfil" hidden={ver('perfil')}>
         <Label>Perfil</Label>
         <Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} drawable="ic_menu_myplaces" />
-        {unread > 0 ? <Badge>{unread > 9 ? '9+' : String(unread)}</Badge> : <Badge hidden />}
+        {contadorEnPerfil ? <Badge>{unread > 9 ? '9+' : String(unread)}</Badge> : <Badge hidden />}
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="nuevo" hidden={ver('nuevo')} role="search">
         <Label>Agregar</Label>

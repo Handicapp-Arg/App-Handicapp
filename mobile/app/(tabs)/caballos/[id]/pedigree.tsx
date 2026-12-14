@@ -8,6 +8,7 @@ import { ScreenHeader } from '../../../../components/ScreenHeader';
 import { PedigreeTab, PedigreeTreeSkeleton } from '../../../../components/PedigreeTab';
 import { ios } from '../../../../components/ui';
 import { esDuenioOAdmin } from '../../../../components/caballo/permisos';
+import { FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 
 export default function PedigreeScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -15,10 +16,10 @@ export default function PedigreeScreen() {
   const { user } = useAuth();
   const { c } = useTheme();
 
-  const { data: horse, isLoading } = useHorse(id);
+  const { data: horse, isLoading, refetch } = useHorse(id);
 
   // Mientras carga: misma barra y misma silueta de árbol que después.
-  if (isLoading || !horse) {
+  if (isLoading) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
         <ScreenHeader title="Genealogía" />
@@ -26,6 +27,8 @@ export default function PedigreeScreen() {
       </ScrollView>
     );
   }
+  // No llegó (eliminado, sin acceso o sin conexión): no quedarse cargando para siempre.
+  if (!horse) return <FichaNoEncontrada onRetry={refetch} />;
 
   // El pedigrí lo edita solo el dueño del caballo (o el admin).
   const canEdit = esDuenioOAdmin(user, horse);

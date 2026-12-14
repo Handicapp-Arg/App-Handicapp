@@ -172,7 +172,7 @@ export function useInvitationByToken(token: string | null) {
 
 export const ROLE_LABELS: Record<OrgRole, string> = {
   admin: 'Administrador',
-  staff: 'Staff',
+  staff: 'Personal',
   owner_role: 'Propietario',
   vet: 'Veterinario',
   encargado: 'Encargado',

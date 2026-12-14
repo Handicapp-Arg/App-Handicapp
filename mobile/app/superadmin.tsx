@@ -8,6 +8,7 @@ import { ErrorState } from '../components/ErrorState';
 import { Skeleton } from '../components/Skeleton';
 import { Avatar } from '../components/Avatar';
 import { ActionSheet } from '../components/ActionSheet';
+import { EliminarCuentaSheet } from '../components/EliminarCuentaSheet';
 import { Anillos } from '../components/gestion/Anillos';
 import { FilaAlDia } from '../components/hoy/piezas';
 import { Card, Section, SectionTitle, Row, IconTile, ProgressBar, HorseGlyph, ios, ui } from '../components/ui';
@@ -58,6 +59,7 @@ export function SuperAdminScreenMovil() {
   const router = useRouter();
   const esAdmin = user?.role === 'admin';
   const [menuCuenta, setMenuCuenta] = useState(false);
+  const [borrarCuenta, setBorrarCuenta] = useState(false);
   const [licencia, setLicencia] = useState<PendingLicense | null>(null);
 
   const metrics = useSuperAdminMetrics(esAdmin);
@@ -286,8 +288,15 @@ export function SuperAdminScreenMovil() {
         visible={menuCuenta}
         onClose={() => setMenuCuenta(false)}
         title={user?.email}
-        acciones={[{ label: 'Cerrar sesión', destructiva: true, onPress: () => { void logout(); } }]}
+        acciones={[
+          // Lo legal y borrar la cuenta, como en el Perfil del resto (App Store 5.1.1).
+          { label: 'Privacidad', onPress: () => nav.push(router, '/legal?doc=privacidad') },
+          { label: 'Términos', onPress: () => nav.push(router, '/legal?doc=terminos') },
+          { label: 'Cerrar sesión', destructiva: true, onPress: () => { void logout(); } },
+          { label: 'Borrar cuenta', destructiva: true, onPress: () => setBorrarCuenta(true) },
+        ]}
       />
+      <EliminarCuentaSheet visible={borrarCuenta} onClose={() => setBorrarCuenta(false)} />
       <ActionSheet
         visible={!!licencia}
         onClose={() => setLicencia(null)}

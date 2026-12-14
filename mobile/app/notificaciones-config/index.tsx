@@ -10,23 +10,12 @@ import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
 import { useTheme } from '../../lib/theme';
-import { colors } from '../../lib/colors';
+import { ROLES_NOTIFICACION, nombreRolNotificacion } from '../../lib/notificaciones-roles';
 import { usePieConBarra } from '../../lib/barra';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { Section, Row, IconTile, Toggle } from '../../components/ui';
+import { useToast } from '../../components/Toast';
+import { Section, Row, TileNeutro, Toggle } from '../../components/ui';
 import { useNotificationSettings, useEventTypes } from '../../hooks/use-notification-settings';
-
-const ROLE_LABELS: Record<string, string> = {
-  admin:         'Administrador',
-  propietario:   'Propietario',
-  establecimiento: 'Establecimiento',
-  veterinario:   'Veterinario',
-  staff:         'Staff',
-  owner_role:    'Propietario en org',
-  vet:           'Veterinario en org',
-};
-
-const ROLE_NAMES = ['propietario', 'establecimiento', 'veterinario', 'admin', 'staff', 'owner_role', 'vet'];
 
 /* ─── Interruptor personal de push (visible para TODOS los usuarios) ───
  * Apagarlo borra el token en el servidor: se deja de recibir de verdad, no es
@@ -34,6 +23,7 @@ const ROLE_NAMES = ['propietario', 'establecimiento', 'veterinario', 'admin', 's
 function usePushMaestro() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     (async () => {
@@ -65,6 +55,7 @@ function usePushMaestro() {
       }
     } catch {
       haptic.error();
+      toast.error(enabled ? 'No se pudo apagar Push. Intentá de nuevo.' : 'No se pudo prender Push. Intentá de nuevo.');
     } finally {
       setBusy(false);
     }
@@ -86,7 +77,7 @@ export default function NotificacionesConfigScreen() {
   const isLoading = isAdmin && (loadingSettings || loadingTypes);
 
   const settingsByRole: Record<string, string[]> = {};
-  for (const role of ROLE_NAMES) settingsByRole[role] = [];
+  for (const role of ROLES_NOTIFICACION) settingsByRole[role] = [];
   if (settings) {
     for (const setting of settings) {
       if (!settingsByRole[setting.role]) settingsByRole[setting.role] = [];
@@ -98,7 +89,7 @@ export default function NotificacionesConfigScreen() {
 
   return (
     <>
-      <ScreenHeader showBack title="Notificaciones" backTo={Routes.mas} />
+      <ScreenHeader showBack title="Notificaciones" backTo={Routes.perfil} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentInsetAdjustmentBehavior="automatic"
@@ -111,7 +102,7 @@ export default function NotificacionesConfigScreen() {
           footer="Aunque apagues Push, todo queda en Avisos."
         >
           <Row
-            left={<IconTile color={c.sys.red}><Bell size={18} color={colors.white} strokeWidth={2.4} /></IconTile>}
+            left={<TileNeutro Icon={Bell} />}
             title="Push"
             subtitle={push.enabled === false ? 'No vas a recibir avisos acá' : dispositivo}
             right={push.enabled === null || push.busy
@@ -130,11 +121,11 @@ export default function NotificacionesConfigScreen() {
               separatorIndent={58}
               footer="Qué eventos le avisan a cada rol cuando se cargan."
             >
-              {ROLE_NAMES.map((role) => (
+              {ROLES_NOTIFICACION.map((role) => (
                 <Row
                   key={role}
-                  left={<IconTile color={c.sys.blue}><Users size={17} color={colors.white} strokeWidth={2.4} /></IconTile>}
-                  title={ROLE_LABELS[role] ?? role}
+                  left={<TileNeutro Icon={Users} />}
+                  title={nombreRolNotificacion(role)}
                   value={`${settingsByRole[role]?.length ?? 0} de ${eventTypes.length}`}
                   chevron
                   onPress={() => nav.push(router, Routes.notificacionesConfigRol(role))}

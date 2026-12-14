@@ -11,6 +11,7 @@ import {
 import { useAuth } from '@/lib/auth-context';
 import { useConfirm } from '@/lib/confirm-context';
 import { usePropietarios, useHorses } from '@/hooks/use-horses';
+import { BuscarPersonaPorEmail } from '@/components/buscar-persona-email';
 import { PageHeader, Button, EmptyState, ListSkeleton } from '@/components/ui';
 import { Sheet } from '@/components/nativo/sheet';
 import { FormGroup, FormRow, IconTile } from '@/components/nativo/list';
@@ -228,7 +229,10 @@ export default function ContratosPage() {
   const { user } = useAuth();
   const confirm = useConfirm();
   const { data: contracts, isLoading } = useContracts();
-  const { data: propietarios } = usePropietarios();
+  // Solo el admin ve el listado entero de propietarios; el establecimiento lo busca por email exacto.
+  const esAdmin = user?.role === 'admin';
+  const { data: propietarios } = usePropietarios(esAdmin);
+  const [ownerName, setOwnerName] = useState('');
   const { data: horses } = useHorses();
   const createContract = useCreateContract();
   const signContract = useSignContract();
@@ -253,6 +257,7 @@ export default function ContratosPage() {
 
   const resetForm = () => {
     setForm({ owner_id: '', horse_id: '', title: 'Contrato de Pensión', body: DEFAULT_BODY });
+    setOwnerName('');
   };
   const closeCreate = () => { setShowCreate(false); resetForm(); };
 
@@ -365,7 +370,9 @@ export default function ContratosPage() {
             if (!form.owner_id || !form.title) return;
             // Reemplazar tokens del template con los nombres reales antes de enviar.
             const establecimiento = user?.name ?? 'el establecimiento';
-            const propietario = (propietarios ?? []).find((p) => p.id === form.owner_id)?.name ?? 'el propietario';
+            const propietario = ownerName
+              || (propietarios ?? []).find((p) => p.id === form.owner_id)?.name
+              || 'el propietario';
             const body = form.body
               .replace(/\{establecimiento\}/g, establecimiento)
               .replace(/\{propietario\}/g, propietario);
@@ -373,14 +380,26 @@ export default function ContratosPage() {
             closeCreate();
           }}
         >
-          <FormGroup footer="El propietario recibe un aviso para firmarlo.">
-            <FormRow label="Propietario" htmlFor="ct-owner">
-              <select id="ct-owner" className="field-input" required value={form.owner_id}
-                onChange={(e) => setForm((p) => ({ ...p, owner_id: e.target.value }))}>
-                <option value="">Elegir</option>
-                {(propietarios ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </FormRow>
+          {!esAdmin && (
+            <FormGroup header="Propietario" footer="Escribí el email con el que el propietario se registró en HandicApp. Recibe un aviso para firmarlo.">
+              <BuscarPersonaPorEmail
+                id="ct-owner-email"
+                role="propietario"
+                value={form.owner_id ? { id: form.owner_id, name: ownerName } : null}
+                onChange={(p) => { setForm((f) => ({ ...f, owner_id: p?.id ?? '' })); setOwnerName(p?.name ?? ''); }}
+              />
+            </FormGroup>
+          )}
+          <FormGroup footer={esAdmin ? 'El propietario recibe un aviso para firmarlo.' : undefined}>
+            {esAdmin && (
+              <FormRow label="Propietario" htmlFor="ct-owner">
+                <select id="ct-owner" className="field-input" required value={form.owner_id}
+                  onChange={(e) => setForm((p) => ({ ...p, owner_id: e.target.value }))}>
+                  <option value="">Elegir</option>
+                  {(propietarios ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </FormRow>
+            )}
             <FormRow label="Caballo" htmlFor="ct-horse">
               <select id="ct-horse" className="field-input" value={form.horse_id}
                 onChange={(e) => setForm((p) => ({ ...p, horse_id: e.target.value }))}>

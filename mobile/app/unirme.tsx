@@ -10,15 +10,36 @@ import { useRequestJoin } from '../hooks/use-organizations';
 import { Section, Row, Button, ios, ui } from '../components/ui';
 import { haptic } from '../lib/haptics';
 import { useTheme } from '../lib/theme';
+import { useAuth } from '../lib/auth';
 
 /** El backend genera códigos de 8 caracteres (organizations/join-code.util.ts). */
 const LARGO_CODIGO = 8;
 
-const LO_QUE_PASA = [
-  'Tus caballos quedan en esa caballeriza',
-  'Ves las facturas que te emitan',
-  'Su gente puede cargar la rutina diaria',
-];
+/** Qué cambia al unirse, según quién pide entrar (propietario y veterinario son los que más lo usan). */
+const LO_QUE_PASA: Record<'propietario' | 'veterinario' | 'otro', { lineas: string[]; pie: string }> = {
+  propietario: {
+    lineas: [
+      'Tus caballos quedan en esa caballeriza',
+      'Ves las facturas que te emitan',
+      'Su gente puede cargar la rutina diaria',
+    ],
+    pie: 'Podés salir cuando quieras. Tus caballos y su historial siguen siendo tuyos.',
+  },
+  veterinario: {
+    lineas: [
+      'Ves los caballos que la caballeriza te asigne',
+      'Lo que cargues queda en el historial de cada caballo',
+    ],
+    pie: 'Podés salir cuando quieras.',
+  },
+  otro: {
+    lineas: [
+      'Ves los caballos que te asignen',
+      'Cargás el trabajo del día en su historial',
+    ],
+    pie: 'Podés salir cuando quieras.',
+  },
+};
 
 export default function UnirmeScreen() {
   const router = useRouter();
@@ -26,6 +47,8 @@ export default function UnirmeScreen() {
   const { c } = useTheme();
   const toast = useToast();
   const requestJoin = useRequestJoin();
+  const { user } = useAuth();
+  const loQuePasa = LO_QUE_PASA[user?.role === 'propietario' || user?.role === 'veterinario' ? user.role : 'otro'];
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const [foco, setFoco] = useState(false);
@@ -82,7 +105,7 @@ export default function UnirmeScreen() {
               key={i}
               style={[
                 s.celda,
-                { backgroundColor: c.surface, borderColor: foco && i === activa ? c.selText : 'transparent' },
+                { backgroundColor: c.surface, borderColor: foco && i === activa ? c.text : 'transparent' },
               ]}
             >
               <Text style={[ios.title2, { color: c.text, fontVariant: ['tabular-nums'] }]}>{ch}</Text>
@@ -116,8 +139,8 @@ export default function UnirmeScreen() {
           />
         </Section>
 
-        <Section header="Al unirte" footer="Podés salir cuando quieras. Tus caballos y su historial siguen siendo tuyos.">
-          {LO_QUE_PASA.map((linea) => (
+        <Section header="Al unirte" footer={loQuePasa.pie}>
+          {loQuePasa.lineas.map((linea) => (
             <Row key={linea} title={linea} numberOfLines={2} left={<Check size={20} color={c.brand} strokeWidth={2.6} />} />
           ))}
         </Section>

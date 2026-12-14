@@ -173,17 +173,42 @@ export class AuthController {
   }
 
   /**
-   * Directorio para elegir a quién asignar (establecimiento, dueño, veterinario).
-   * Solo esos roles: antes servía para listar a todos los admins, jinetes y
-   * peones de la plataforma.
+   * Directorio para elegir a quién asignar. Los establecimientos (caballerizas y
+   * haras) son un directorio público: el dueño elige "Dónde está" su caballo.
+   * Propietarios y veterinarios son personas: listarlos enteros solo lo hace el
+   * admin; el resto busca a una persona por su email exacto (`users/buscar`).
    */
   @Get('users')
   @UseGuards(AuthGuard('jwt'))
-  findUsersByRole(@Query('role') role: string) {
+  findUsersByRole(@Query('role') role: string, @GetUser() user: User) {
     if (!['establecimiento', 'propietario', 'veterinario'].includes(role)) {
       throw new BadRequestException('Rol no válido');
     }
+    if (role !== 'establecimiento' && user.role !== 'admin') {
+      throw new ForbiddenException('Buscá a la persona por su email');
+    }
     return this.authService.findByRole(role);
+  }
+
+  /**
+   * Una persona por su email EXACTO (y rol): devuelve solo `{ id, name }`, o
+   * `null` si no hay coincidencia. Sirve para transferir un caballo o asignar un
+   * veterinario sin exponer la lista de usuarios. Limitado para que no sirva
+   * para barrer emails.
+   */
+  @Get('users/buscar')
+  @UseGuards(AuthGuard('jwt'))
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  buscarPorEmail(@Query('email') email: string, @Query('role') role: string, @GetUser() user: User) {
+    if (!['propietario', 'veterinario', 'establecimiento'].includes(role)) {
+      throw new BadRequestException('Rol no válido');
+    }
+    // Solo quien transfiere caballos, asigna veterinarios o emite contratos.
+    if (!['propietario', 'establecimiento', 'admin'].includes(user.role)) {
+      throw new ForbiddenException('No tenés permiso para buscar personas');
+    }
+    if (typeof email !== 'string' || !email.trim()) return null;
+    return this.authService.buscarPorEmailYRol(email, role);
   }
 
   /**

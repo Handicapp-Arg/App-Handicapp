@@ -41,7 +41,7 @@ export function CampoElegir({ label, valor, placeholder, onPress, navega }: {
       onPress={() => { haptic.selection(); onPress(); }}
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${valor ?? placeholder ?? 'sin elegir'}`}
-      style={({ pressed }) => [st.row, pressed && { backgroundColor: c.isDark ? '#2C2C2E' : '#E5E5EA' }]}
+      style={({ pressed }) => [st.row, pressed && { backgroundColor: c.surfaceAlt }]}
     >
       <Text style={[ios.body, { color: c.text }]}>{label}</Text>
       <View style={st.valor}>
@@ -76,7 +76,7 @@ export function SegmentoOpcional<T extends string>({ opciones, valor, onChange }
             onPress={() => { if (!sel) { haptic.selection(); onChange(o.value); } }}
             accessibilityRole="tab"
             accessibilityState={{ selected: sel }}
-            style={[st.segItem, sel && [st.segSel, { backgroundColor: c.isDark ? '#636366' : '#FFFFFF' }]]}
+            style={[st.segItem, sel && [st.segSel, { backgroundColor: c.isDark ? c.borderStrong : c.surface }]]}
           >
             <Text style={{ fontSize: 14, color: c.text, fontWeight: sel ? '600' : '500' }} numberOfLines={1}>{o.label}</Text>
           </Pressable>

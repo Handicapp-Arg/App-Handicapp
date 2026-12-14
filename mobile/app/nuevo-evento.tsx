@@ -10,7 +10,7 @@ import { Camera, ChevronsUpDown, X } from 'lucide-react-native';
 
 import { SheetHeader, Section, Row, Segmented, ios, ui } from '../components/ui';
 import { AppImage } from '../components/AppImage';
-import { SelectorCaballo } from '../components/SelectorCaballo';
+import { SelectorCaballo, SinCaballos } from '../components/SelectorCaballo';
 import { PressableScale } from '../components/PressableScale';
 import { ActionSheet, type Accion } from '../components/ActionSheet';
 import { useToast } from '../components/Toast';
@@ -96,7 +96,9 @@ export default function NuevoEventoSheet() {
   const toast = useToast();
 
   const paramHorse = typeof params.horse_id === 'string' ? params.horse_id : '';
-  const [horseId, setHorseId] = useState(paramHorse || horses?.[0]?.id || '');
+  // Caballo: el que vino por parámetro (se entró desde un caballo) o, si hay
+  // uno solo, ese. Con varios no se elige ninguno: que lo elija quien carga.
+  const [horseId, setHorseId] = useState(paramHorse || (horses?.length === 1 ? horses[0].id : ''));
 
   // "salud" depende del caballo elegido: manda `puede_cargar_medico` del
   // servidor y, si no viene, la regla central (`puedeCargarMedico`).
@@ -129,10 +131,10 @@ export default function NuevoEventoSheet() {
   const [error, setError] = useState('');
   const [sheet, setSheet] = useState<'categoria' | null>(null);
 
-  // Si los caballos llegan después del primer render, preseleccionar el primero.
+  // Si los caballos llegan después del primer render y hay uno solo, queda elegido.
   useEffect(() => {
-    if (!horseId && horses?.[0]?.id) setHorseId(horses[0].id);
-  }, [horses]);
+    if (!horseId && horses?.length === 1) setHorseId(horses[0].id);
+  }, [horses, horseId]);
 
   const pickPhoto = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -257,7 +259,9 @@ export default function NuevoEventoSheet() {
 
         {/* ─── Caballo ─── */}
         <Text style={[ios.subhead, st.rotulo, { color: c.text }]} accessibilityRole="header">Caballo</Text>
-        <SelectorCaballo caballos={horses ?? []} elegido={horseId} onElegir={setHorseId} />
+        {horses && horses.length === 0
+          ? <SinCaballos />
+          : <SelectorCaballo caballos={horses ?? []} elegido={horseId} onElegir={(id) => { setHorseId(id); if (error) setError(''); }} />}
 
         {/* ─── Detalle ─── */}
         <Section header="Detalle">
@@ -339,7 +343,7 @@ export default function NuevoEventoSheet() {
                 <View key={uri} style={st.miniatura}>
                   <AppImage source={{ uri }} style={StyleSheet.absoluteFill} />
                   <Pressable
-                    style={st.quitar}
+                    style={[st.quitar, { backgroundColor: c.overlay }]}
                     onPress={() => { haptic.light(); setPhotoUris((p) => p.filter((_, idx) => idx !== i)); }}
                     hitSlop={8}
                     accessibilityRole="button"
@@ -390,7 +394,7 @@ const st = StyleSheet.create({
   miniatura: { width: 64, height: 64, borderRadius: 12, overflow: 'hidden' },
   quitar: {
     position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10,
-    backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center',
+    alignItems: 'center', justifyContent: 'center',
   },
   error: { paddingHorizontal: 36, paddingTop: 10 },
 });

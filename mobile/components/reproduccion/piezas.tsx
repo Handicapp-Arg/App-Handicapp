@@ -1,7 +1,7 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { BadgeCheck } from 'lucide-react-native';
-import { AppImage } from '../AppImage';
-import { HorseGlyph, ios } from '../ui';
+import { ios } from '../ui';
+import { FotoCaballo as FotoCaballoBase } from '../campo/piezas';
 import { useTheme, type ThemeColors } from '../../lib/theme';
 import { fechaHumana } from '../../lib/fechas';
 import { diaCorto } from '../hoy/formato';
@@ -65,15 +65,12 @@ export function SelloCertificado() {
   );
 }
 
-/** Foto del caballo en cuadrado redondeado (o el caballito gris si no tiene). */
-export function FotoCaballo({ uri, size = 44 }: { uri: string | null | undefined; size?: number }) {
-  const { c } = useTheme();
-  if (uri) return <AppImage source={{ uri }} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }} contentFit="cover" />;
-  return (
-    <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
-      <HorseGlyph size={size * 0.5} color={c.textFaint} />
-    </View>
-  );
+/**
+ * Foto del caballo: la de toda la app (`campo/piezas`), con 44 de lado por
+ * defecto para las filas del plantel, la ficha y el bloque de Hoy.
+ */
+export function FotoCaballo({ uri, nombre, size = 44 }: { uri: string | null | undefined; nombre?: string | null; size?: number }) {
+  return <FotoCaballoBase uri={uri} nombre={nombre} size={size} />;
 }
 
 /** "en 15 días", "hoy", "hace 3 días". */

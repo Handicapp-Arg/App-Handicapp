@@ -1,6 +1,7 @@
 /**
- * Piezas chicas del equipo Campo: foto circular del caballo, barra superior con
- * la campana, fila de tarea con tilde grande y segmentado que admite "nada".
+ * Piezas chicas del equipo Campo: foto del caballo (cuadrado redondeado, la única
+ * de la app), campana de avisos, barra superior, fila de tarea con tilde grande
+ * y segmentado que admite "nada".
  * Todo con el kit Nativo y los tokens del tema.
  */
 import { View, Text, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
@@ -13,20 +14,29 @@ import { CheckCircle, CountBadge, GlassButton, HorseGlyph, ios, ui } from '../ui
 import { useTheme } from '../../lib/theme';
 import { useNotifications } from '../../lib/notifications';
 import { haptic } from '../../lib/haptics';
+import { Routes, nav } from '../../lib/routes';
 
-/** Foto circular del caballo (o el caballo del sistema sobre gris si no hay foto). */
-export function FotoCaballo({ uri, nombre, size, style }: { uri?: string | null; nombre: string; size: number; style?: StyleProp<ViewStyle> }) {
+/**
+ * Foto del caballo en cuadrado redondeado (radio ≈ 0,28 × lado), o el caballo
+ * del sistema sobre gris si no hay foto. Es la única foto de caballo de la app:
+ * las personas van en círculo (`Avatar`), los caballos acá.
+ */
+export function FotoCaballo({ uri, nombre, size, style }: { uri?: string | null; nombre?: string | null; size: number; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   return (
     <View style={[{ width: size, height: size, borderRadius: Math.round(size * 0.28), overflow: 'hidden', backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }, style]}>
       {uri
-        ? <AppImage source={{ uri }} style={StyleSheet.absoluteFill} accessibilityLabel={`Foto de ${nombre}`} />
+        ? <AppImage source={{ uri }} style={StyleSheet.absoluteFill} accessibilityLabel={nombre ? `Foto de ${nombre}` : 'Foto del caballo'} />
         : <HorseGlyph size={size * 0.5} color={c.textFaint} />}
     </View>
   );
 }
 
-/** Campana de avisos de vidrio con el contador sin leer → /notificaciones. */
+/**
+ * Campana de avisos de vidrio con el contador sin leer → /notificaciones. La
+ * única de la app: la usan el inicio (`HoyBarra`) y las pantallas de campo.
+ * `navigate` (no `push`): un toque doble no apila Avisos dos veces.
+ */
 export function CampanaAvisos({ onPhoto }: { onPhoto?: boolean }) {
   const router = useRouter();
   const { c } = useTheme();
@@ -34,7 +44,7 @@ export function CampanaAvisos({ onPhoto }: { onPhoto?: boolean }) {
   return (
     <View>
       <GlassButton
-        onPress={() => router.navigate('/notificaciones' as never)}
+        onPress={() => nav.abrir(router, Routes.notificaciones)}
         accessibilityLabel={unread ? `Avisos, ${unread} sin leer` : 'Avisos'}
         onPhoto={onPhoto}
       >

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ActivityIndicator, Switch as RNSwitch, Platform,
   type StyleProp, type ViewStyle, type LayoutChangeEvent,
@@ -25,6 +25,25 @@ export function IconTile({ color, children, size = ui.tile, radius }: {
     }}>
       {children}
     </View>
+  );
+}
+
+/**
+ * Tile neutro de las listas (Perfil, Cuenta, Notificaciones, Facturación):
+ * gris del sistema con el ícono del color del texto. Un solo color en toda la
+ * app; nada de cuadraditos de colores con ícono blanco.
+ *
+ *   <Row title="Teléfono" left={<TileNeutro Icon={Phone} />} />
+ */
+export function TileNeutro({ Icon, size = ui.tile }: {
+  Icon: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
+  size?: number;
+}) {
+  const { c } = useTheme();
+  return (
+    <IconTile color={c.surfaceAlt} size={size}>
+      <Icon size={Math.round(size * 0.6)} color={c.text} strokeWidth={2.2} />
+    </IconTile>
   );
 }
 

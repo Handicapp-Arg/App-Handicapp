@@ -22,6 +22,7 @@ import { VetVerifiedBadge, isVetVerified } from '../../../../components/Verified
 import { HojaAsignarVet, HojaAsignarGente, HojaTransferir, ROL_EQUIPO } from '../../../../components/caballo/HojasEquipo';
 import { IconTile, Row, Section, ios, ui } from '../../../../components/ui';
 import { esDuenioOAdmin, gestionaEquipo } from '../../../../components/caballo/permisos';
+import { FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 
 export default function EquipoScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -54,14 +55,32 @@ export default function EquipoScreen() {
   const handleRemoveVet = (vetUserId: string, vetName: string) => {
     Alert.alert('Quitar veterinario', `¿Quitás a ${vetName} del acceso a ${horse?.name}?`, [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Quitar', style: 'destructive', onPress: () => { haptic.medium(); removeVet.mutate(vetUserId); } },
+      {
+        text: 'Quitar', style: 'destructive',
+        onPress: () => {
+          haptic.medium();
+          removeVet.mutate(vetUserId, {
+            onSuccess: () => haptic.success(),
+            onError: () => { haptic.error(); toast.error('No se pudo quitar. Probá de nuevo.'); },
+          });
+        },
+      },
     ]);
   };
 
   const handleRemoveMember = (memberUserId: string, memberName: string) => {
     Alert.alert('Quitar del equipo', `¿Quitás a ${memberName} del acceso a ${horse?.name}?`, [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Quitar', style: 'destructive', onPress: () => { haptic.medium(); removeMember.mutate(memberUserId); } },
+      {
+        text: 'Quitar', style: 'destructive',
+        onPress: () => {
+          haptic.medium();
+          removeMember.mutate(memberUserId, {
+            onSuccess: () => haptic.success(),
+            onError: () => { haptic.error(); toast.error('No se pudo quitar. Probá de nuevo.'); },
+          });
+        },
+      },
     ]);
   };
 
@@ -74,7 +93,7 @@ export default function EquipoScreen() {
     );
   }
 
-  if (isLoading || !horse) {
+  if (isLoading) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
         <ScreenHeader title={titulo} />
@@ -85,6 +104,8 @@ export default function EquipoScreen() {
       </ScrollView>
     );
   }
+  // No llegó (eliminado, sin acceso o sin conexión): no quedarse cargando para siempre.
+  if (!horse) return <FichaNoEncontrada onRetry={refetch} />;
 
   const esPropietario = user?.role === 'propietario' && horse.owner_id === user.id;
   const puedeVets = esDuenioOAdmin(user, horse);
@@ -197,7 +218,7 @@ export default function EquipoScreen() {
             <Row
               title={horse.establishment.name}
               subtitle="Establecimiento a cargo"
-              left={<IconTile color={c.sys.blue}><Home size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+              left={<IconTile color={c.surfaceAlt}><Home size={17} color={c.text} strokeWidth={2.2} /></IconTile>}
             />
           </Section>
         ) : null}

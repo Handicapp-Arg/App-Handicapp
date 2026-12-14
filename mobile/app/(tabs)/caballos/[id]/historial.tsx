@@ -86,7 +86,18 @@ function Comentarios({ eventId, currentUserId, c }: { eventId: string; currentUs
           valueStyle={ios.footnote}
           right={cm.user_id === currentUserId ? (
             <Pressable
-              onPress={() => { haptic.light(); del.mutate(cm.id); }}
+              onPress={() => {
+                haptic.light();
+                Alert.alert('Eliminar comentario', '¿Borrás este comentario? No se puede deshacer.', [
+                  { text: 'Cancelar', style: 'cancel' },
+                  {
+                    text: 'Eliminar', style: 'destructive',
+                    onPress: () => del.mutate(cm.id, {
+                      onError: () => { haptic.error(); toast.error('No se pudo eliminar el comentario. Probá de nuevo.'); },
+                    }),
+                  },
+                ]);
+              }}
               hitSlop={10}
               style={{ marginLeft: 8 }}
               accessibilityRole="button"
@@ -165,6 +176,8 @@ export default function HistorialScreen() {
   const esJinete = user?.role === 'jinete';
   // El filtro "Gastos" solo para quien ve finanzas (`puede_ver_finanzas` del servidor).
   const veGastos = veFinanzasDelCaballo(user?.role, horse);
+  // El peón (como el jinete) no ve lo sanitario: sin filtro "Salud".
+  const veSalud = user?.role !== 'peon';
   const puedeBorrar = can('events', 'delete');
   // Lo sanitario se borra solo si puede cargar en el historial médico (el
   // propietario con veterinario asignado lo tiene en lectura).
@@ -261,7 +274,7 @@ export default function HistorialScreen() {
             contentContainerStyle={st.chips}
             style={{ flexGrow: 0, marginTop: 16 }}
           >
-            {FILTROS.filter((f) => f.key !== 'gastos' || veGastos).map((f) => {
+            {FILTROS.filter((f) => (f.key !== 'gastos' || veGastos) && (f.key !== 'salud' || veSalud)).map((f) => {
               const activo = f.key === filtro;
               return (
                 <Pressable

@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, StyleSheet } from 'react-native';
 import { FormSheet } from './FormSheet';
-import { PressableScale } from './PressableScale';
 import { useToast } from './Toast';
+import { Button, ios } from './ui';
 import api from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { useCommonStyles } from '../styles/common';
-import { space, text } from '../styles/tokens';
 
 /**
  * Borrar la cuenta (App Store 5.1.1(v)). Pide la contraseña y llama a
@@ -19,11 +17,9 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
   const { logout } = useAuth();
   const toast = useToast();
   const { c } = useTheme();
-  const { input, button } = useCommonStyles();
   const s = useMemo(() => makeStyles(c), [c]);
 
   const [password, setPassword] = useState('');
-  const [focused, setFocused] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
 
@@ -61,17 +57,14 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
       onClose={onClose}
       title="Borrar cuenta"
       footer={(
-        <PressableScale
-          style={[button.danger, { flex: 1 }, (!password || enviando) && s.apagado]}
-          onPress={eliminar}
-          disabled={!password || enviando}
-          accessibilityRole="button"
-          accessibilityLabel="Eliminar mi cuenta"
-        >
-          {enviando
-            ? <ActivityIndicator color={c.danger} />
-            : <Text style={button.dangerText}>Eliminar mi cuenta</Text>}
-        </PressableScale>
+        <Button
+          title="Eliminar mi cuenta"
+          kind="destructive"
+          onPress={() => { void eliminar(); }}
+          disabled={!password}
+          loading={enviando}
+          style={{ flex: 1 }}
+        />
       )}
     >
       <Text style={s.explica}>
@@ -79,11 +72,9 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
       </Text>
       <View>
         <TextInput
-          style={[input.base, focused && input.focused]}
+          style={[ios.body, s.input, { color: c.text, backgroundColor: c.surfaceAlt }, error ? { borderColor: c.danger } : null]}
           value={password}
           onChangeText={(v) => { setPassword(v); if (error) setError(''); }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           secureTextEntry
           placeholder="Tu contraseña"
           placeholderTextColor={c.textFaint}
@@ -100,7 +91,7 @@ export function EliminarCuentaSheet({ visible, onClose }: { visible: boolean; on
 }
 
 const makeStyles = (c: ThemeColors) => StyleSheet.create({
-  explica: { fontSize: text.md, color: c.textMuted, letterSpacing: -0.2, marginBottom: space[2] },
-  error: { fontSize: text.sm, color: c.danger, marginTop: space[2] },
-  apagado: { opacity: 0.5 },
+  explica: { ...ios.subhead, color: c.textMuted, marginBottom: 8 },
+  input: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, minHeight: 50, borderWidth: 1, borderColor: 'transparent' },
+  error: { ...ios.footnote, color: c.danger, marginTop: 8 },
 });

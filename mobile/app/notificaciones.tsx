@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, memo, startTransitio
 import { View, Text, ScrollView, StyleSheet, RefreshControl, Pressable } from 'react-native';
 import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import {
-  FileText, Receipt, AlertCircle, CheckCircle2, XCircle, Home, Trophy,
-  Award, Lock, Bell, Stethoscope, UserPlus, CalendarDays, Camera, ListChecks,
-  Users, ArrowUp, Check, Activity, Trash2, Sprout, type LucideIcon, Inbox } from 'lucide-react-native';
+  FileText, Receipt, AlertCircle, CheckCircle2, XCircle,
+  Bell, Stethoscope, UserPlus, CalendarDays, Camera, ListChecks,
+  Users, Check, Activity, Trash2, Sprout, type LucideIcon, Inbox } from 'lucide-react-native';
 import { Skeleton } from '../components/Skeleton';
 import { useNotifications, limpiarTitulo, type Aviso, type NotificationItem } from '../lib/notifications';
 import { hora, rotuloDia } from '../lib/fechas';
@@ -21,6 +21,7 @@ import { useToast } from '../components/Toast';
 import { Section, Button, IconTile, ios, ui } from '../components/ui';
 import { useAcceptInvitation } from '../hooks/use-organizations';
 import { useAuth } from '../lib/auth';
+import { pestanasDelRol } from '../lib/pestanas';
 
 /** Tile del tipo de aviso: el mismo de las listas de Hoy y Eventos. */
 const TILE = 36;
@@ -40,7 +41,7 @@ const ANTIRREBOTE_MS = 700;
  * de evento: Salud rosa, Turno rojo, Actividad verde, Gasto azul, Rutina
  * naranja, Fotos índigo). Lo que salió mal (rechazos, disputas) va en rojo.
  */
-type ColorKey = 'pink' | 'red' | 'green' | 'blue' | 'orange' | 'indigo' | 'gray' | 'purple';
+type ColorKey = 'pink' | 'red' | 'green' | 'blue' | 'orange' | 'indigo' | 'gray';
 
 const TIPO: Record<string, { icon: LucideIcon; color: ColorKey }> = {
   event_created:       { icon: Activity,     color: 'green' },
@@ -54,21 +55,23 @@ const TIPO: Record<string, { icon: LucideIcon; color: ColorKey }> = {
   contract_rejected:   { icon: XCircle,      color: 'red' },
   invitation_received: { icon: UserPlus,     color: 'blue' },
   invitation_accepted: { icon: Users,        color: 'blue' },
-  boarding_request:    { icon: Home,         color: 'blue' },
-  boarding_accepted:   { icon: CheckCircle2, color: 'green' },
-  boarding_rejected:   { icon: XCircle,      color: 'red' },
   join_request:        { icon: UserPlus,     color: 'blue' },
   join_approved:       { icon: Users,        color: 'blue' },
   join_rejected:       { icon: XCircle,      color: 'red' },
   activity_photo:      { icon: Camera,       color: 'indigo' },
   routine_filled:      { icon: ListChecks,   color: 'orange' },
   reproduccion:        { icon: Sprout,       color: 'green' },
-  bid_placed:          { icon: Trophy,       color: 'purple' },
-  auction_won:         { icon: Award,        color: 'purple' },
-  auction_closed:      { icon: Lock,         color: 'gray' },
-  auction_outbid:      { icon: ArrowUp,      color: 'red' },
   default:             { icon: Bell,         color: 'gray' },
 };
+
+/**
+ * Avisos de funciones apagadas en la v1 (remates y pensión): pueden quedar
+ * avisos viejos en el servidor, pero no se muestran.
+ */
+const TIPOS_OCULTOS = new Set([
+  'bid_placed', 'auction_won', 'auction_closed', 'auction_outbid',
+  'boarding_request', 'boarding_accepted', 'boarding_rejected',
+]);
 
 /** Lo que un aviso puede pedir desde la fila. */
 type Accion = 'libreta' | 'agendar' | 'aceptar' | 'rechazar' | 'verSolicitud';
@@ -78,12 +81,13 @@ type Estilo = 'primary' | 'secondary' | 'gray';
  * Qué botones lleva la fila. Solo los avisos que piden algo y solo mientras
  * están sin leer: una vez resuelto, los botones sobran.
  */
-function accionesDe(n: NotificationItem): Array<{ accion: Accion; label: string; kind: Estilo }> {
+function accionesDe(n: NotificationItem, tieneAgenda: boolean): Array<{ accion: Accion; label: string; kind: Estilo }> {
   if (n.read) return [];
   if (n.type === 'health_reminder' && n.horse_id) {
+    // El peón no tiene Agenda: solo la libreta.
     return [
       { accion: 'libreta', label: 'Ver libreta', kind: 'secondary' },
-      { accion: 'agendar', label: 'Agendar turno', kind: 'gray' },
+      ...(tieneAgenda ? [{ accion: 'agendar' as const, label: 'Agendar turno', kind: 'gray' as const }] : []),
     ];
   }
   if (n.type === 'invitation_received' && n.ref_id) {
@@ -133,9 +137,10 @@ function TileAviso({ tipo, c }: { tipo: string; c: ThemeColors }) {
 
 /** Fila de aviso dentro de la lista agrupada. */
 const FilaAviso = memo(function FilaAviso({
-  aviso, onPress, onMarkRead, onRemove, onAccion, c,
+  aviso, onPress, onMarkRead, onRemove, onAccion, c, tieneAgenda,
 }: {
   aviso: Aviso;
+  tieneAgenda: boolean;
   onPress: (a: Aviso) => void;
   onMarkRead: (a: Aviso) => void;
   onRemove: (a: Aviso) => void;
@@ -161,7 +166,7 @@ const FilaAviso = memo(function FilaAviso({
     },
   ], [aviso, c.sys.blue, c.sys.red, onMarkRead, onRemove]);
 
-  const acciones = accionesDe(aviso.sinLeer ? { ...n, read: false } : n);
+  const acciones = accionesDe(aviso.sinLeer ? { ...n, read: false } : n, tieneAgenda);
   // Con caballo, el título es el caballo y el texto dice qué pasa
   // ("Malbec · AIE vencida desde el 30 jul."). Sin caballo, el título del aviso.
   const titulo = n.horse?.name ?? limpiarTitulo(n.title);
@@ -213,7 +218,7 @@ const FilaAviso = memo(function FilaAviso({
   // `agrupar` arma objetos nuevos en cada cambio de la lista: la fila solo se
   // vuelve a dibujar si cambió SU aviso (no las 50 al marcar una leída).
   a.aviso.item === b.aviso.item && a.aviso.sinLeer === b.aviso.sinLeer
-  && a.aviso.ids.length === b.aviso.ids.length && a.c === b.c
+  && a.aviso.ids.length === b.aviso.ids.length && a.c === b.c && a.tieneAgenda === b.tieneAgenda
   && a.onPress === b.onPress && a.onMarkRead === b.onMarkRead
   && a.onRemove === b.onRemove && a.onAccion === b.onAccion
 ));
@@ -224,7 +229,11 @@ export default function NotificacionesScreen() {
   const { user } = useAuth();
   const pie = usePieConBarra();
   const toast = useToast();
-  const { avisos, loading, isError, refresh, refreshIfStale, markAllRead, markRead, removeMany } = useNotifications();
+  const { avisos: todos, loading, isError, refresh, refreshIfStale, markAllRead, markRead, removeMany } = useNotifications();
+  // Sin los avisos de funciones apagadas (remates, pensión).
+  const avisos = useMemo(() => todos.filter((a) => !TIPOS_OCULTOS.has(a.item.type)), [todos]);
+  // El peón no tiene Agenda: ni "Agendar turno" ni el turno del aviso.
+  const tieneAgenda = pestanasDelRol(user?.role).includes('agenda');
   const { c } = useTheme();
   const navigation = useNavigation();
   const aceptarInvitacion = useAcceptInvitation();
@@ -269,14 +278,10 @@ export default function NotificacionesScreen() {
   const handlePress = useCallback((a: Aviso) => {
     const n = a.item;
     if (a.sinLeer) marcarAviso(a);
-    // Remates no está en la v1: esos avisos viejos no llevan a ninguna parte
-    // (se quedan marcados como leídos).
-    if (['bid_placed', 'auction_won', 'auction_closed', 'auction_outbid'].includes(n.type)) {
-      return;
-    } else if (n.type === 'reproduccion' && n.horse_id) {
+    if (n.type === 'reproduccion' && n.horse_id) {
       // Servicio, control, parto o recordatorio del ciclo: la ficha reproductiva de la yegua.
       ir(Routes.reproduccionCaballo(n.horse_id));
-    } else if (n.type === 'appointment_reminder' && n.ref_id) {
+    } else if (n.type === 'appointment_reminder' && n.ref_id && tieneAgenda) {
       ir(Routes.agendaEditar(n.ref_id));
     } else if (['join_request', 'join_approved', 'join_rejected', 'invitation_accepted'].includes(n.type)) {
       ir(Routes.organizacion);
@@ -287,14 +292,12 @@ export default function NotificacionesScreen() {
     } else if ((n.type === 'bill_created' || n.type === 'bill_disputed') && n.ref_id) {
       ir(Routes.factura(n.ref_id));
     } else if (n.horse_id) {
-      // Incluye las solicitudes de pensión (`boarding_request`): la pantalla de
-      // solicitudes no está en la v1, pero el aviso habla de un caballo y antes
-      // tocarlo no hacía nada.
+      // Sin pantalla propia (o un turno para quien no tiene Agenda): la ficha del caballo.
       ir(Routes.caballo(n.horse_id));
     } else if (n.event_id) {
       ir(Routes.tabsEventos);
     }
-  }, [marcarAviso, ir]);
+  }, [marcarAviso, ir, tieneAgenda]);
 
   const borrarAviso = useCallback((a: Aviso) => {
     haptic.medium();
@@ -311,7 +314,7 @@ export default function NotificacionesScreen() {
     const n = a.item;
     if (n.type === 'health_reminder' && n.horse_id) {
       marcarAviso(a);
-      ir(accion === 'libreta' ? Routes.caballoSanidad(n.horse_id) : Routes.agendaNuevoPara(n.horse_id));
+      ir(accion === 'agendar' && tieneAgenda ? Routes.agendaNuevoPara(n.horse_id) : Routes.caballoSanidad(n.horse_id));
       return;
     }
     if (accion === 'verSolicitud') {
@@ -334,7 +337,7 @@ export default function NotificacionesScreen() {
       haptic.error();
       toast.error('No se pudo resolver el aviso. Probá de nuevo.');
     }
-  }, [marcarAviso, ir, toast, aceptarInvitacion]);
+  }, [marcarAviso, ir, toast, aceptarInvitacion, tieneAgenda]);
 
   const marcarTodos = useCallback(() => { haptic.success(); void markAllRead(); }, [markAllRead]);
 
@@ -359,6 +362,7 @@ export default function NotificacionesScreen() {
       onRemove={borrarAviso}
       onAccion={ejecutar}
       c={c}
+      tieneAgenda={tieneAgenda}
     />
   ));
 

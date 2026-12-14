@@ -6,7 +6,7 @@ import { Check, Circle, ScanFace } from 'lucide-react-native';
 import { useAuth } from '../../../lib/auth';
 import { ScreenHeader, HeaderButton } from '../../../components/ScreenHeader';
 import { useToast } from '../../../components/Toast';
-import { Section, Row, IconTile, Toggle, ios, ui } from '../../../components/ui';
+import { Section, Row, TileNeutro, Toggle, ios, ui } from '../../../components/ui';
 import { haptic } from '../../../lib/haptics';
 import { biometriaDisponible, hayCredencialesGuardadas, borrarCredencialesBiometricas } from '../../../lib/biometria';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
@@ -198,7 +198,7 @@ export default function CambiarContrasenaScreen() {
         <Section footer={bioActiva ? 'Así no la escribís cada vez.' : 'Se activa cuando entrés con tu contraseña.'} separatorIndent={58}>
           <Row
             title="Entrar con Face ID"
-            left={<IconTile color={c.sys.green}><ScanFace size={18} color="#FFFFFF" strokeWidth={2.2} /></IconTile>}
+            left={<TileNeutro Icon={ScanFace} />}
             right={<Toggle value={bioActiva} onValueChange={handleBio} />}
           />
         </Section>

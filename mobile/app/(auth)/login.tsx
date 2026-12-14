@@ -6,7 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Eye, EyeOff, ScanFace } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
@@ -63,6 +63,20 @@ export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<TextInput>(null);
+  // Llegó desde un link de invitación con «Ya tengo cuenta»: al entrar se vuelve a ella para aceptarla.
+  const { invitation: invitationToken } = useLocalSearchParams<{ invitation?: string }>();
+
+  /**
+   * Después de entrar. La guardia de rutas (lib/auth) ya manda al inicio del rol
+   * apenas se publica el usuario; con invitación, una vez hecho eso, se abre la
+   * invitación encima (mismo momento en que se levanta la cortina).
+   */
+  const alEntrar = () => {
+    setTimeout(() => {
+      ocultarCortina();
+      if (invitationToken) router.push(`/invitacion/${encodeURIComponent(invitationToken)}` as never);
+    }, 250);
+  };
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -93,7 +107,7 @@ export default function LoginScreen() {
     try {
       await login(r.email, r.password);
       haptic.success();
-      setTimeout(() => ocultarCortina(), 250);
+      alEntrar();
     } catch {
       ocultarCortina();
       setError('No pudimos ingresar con Face ID. Probá con tu contraseña.');
@@ -125,7 +139,7 @@ export default function LoginScreen() {
       void guardarCredencialesBiometricas(email.trim().toLowerCase(), password);
       haptic.success();
       // La navegación al Home ya ocurrió por debajo: revelarla con calma.
-      setTimeout(() => ocultarCortina(), 250);
+      alEntrar();
     } catch {
       ocultarCortina();
       setError('Email o contraseña incorrectos.');

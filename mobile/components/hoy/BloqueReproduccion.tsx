@@ -49,7 +49,7 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
         titleStyle={{ fontWeight: '600' }}
         subtitle={`${x.control.titulo.split(' (')[0]} · ${cuando}`}
         subtitleStyle={x.cuando === 'vencido' ? { color: c.danger } : x.cuando === 'hoy' ? { color: c.warning } : undefined}
-        left={<FotoCaballo uri={yegua.image_url} />}
+        left={<FotoCaballo uri={yegua.image_url} nombre={yegua.name} />}
         chevron
         onPress={() => ficha(x.ciclo.mare.id)}
       />,
@@ -58,7 +58,7 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
   const restoControles = data.controles.length - MAX_CONTROLES;
   if (restoControles > 0) {
     filas.push(
-      <Row key="c-mas" title={`y ${restoControles} ${restoControles === 1 ? 'control' : 'controles'} más`} titleStyle={{ color: c.textMuted }} chevron onPress={() => nav.push(router, Routes.reproduccion)} />,
+      <Row key="c-mas" title={`y ${restoControles} ${restoControles === 1 ? 'control' : 'controles'} más`} tinted chevron onPress={() => nav.push(router, Routes.reproduccion)} />,
     );
   }
 
@@ -70,7 +70,7 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
           title={s.mare.name}
           titleStyle={{ fontWeight: '600' }}
           subtitle={`Servida hoy · ${s.stallion.name}`}
-          left={<FotoCaballo uri={s.mare.image_url} />}
+          left={<FotoCaballo uri={s.mare.image_url} nombre={s.mare.name} />}
           chevron
           onPress={() => ficha(s.mare.id)}
         />,
@@ -87,7 +87,7 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
         titleStyle={{ fontWeight: '600' }}
         subtitle={`Parto probable ${diaCorto(p.fecha_probable_parto)} · ${enDias(p.dias_para_parto)}`}
         subtitleStyle={p.dias_para_parto <= 30 ? { color: c.warning } : undefined}
-        left={<FotoCaballo uri={yegua.image_url} />}
+        left={<FotoCaballo uri={yegua.image_url} nombre={yegua.name} />}
         chevron
         onPress={() => ficha(p.mare.id)}
       />,
@@ -105,7 +105,7 @@ function useFilas(data: ResumenReproduccion, opts: { nacimientos: boolean; servi
           titleStyle={{ fontWeight: '600' }}
           subtitle={`Nació ${fechaHumana(n.parto.foaling_date).toLowerCase()} · ${n.parto.sex === 'hembra' ? 'hija' : 'hijo'} de ${n.mare.name}`}
           subtitleStyle={{ color: c.success }}
-          left={<FotoCaballo uri={null} />}
+          left={<FotoCaballo uri={null} nombre={foal.name} />}
           chevron
           onPress={() => nav.push(router, Routes.caballo(foal.id))}
         />,
@@ -132,7 +132,7 @@ function Completo({ data }: { data: ResumenReproduccion }) {
     <View>
       <SectionTitle
         title="Haras"
-        action="Plantel"
+        action="Ver todo"
         onAction={() => nav.push(router, Routes.reproduccion)}
         style={{ marginTop: 30, marginBottom: 12 }}
       />

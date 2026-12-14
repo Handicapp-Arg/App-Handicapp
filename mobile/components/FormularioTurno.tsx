@@ -14,25 +14,25 @@
  */
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert, Platform, Pressable,
+  View, Text, StyleSheet, ScrollView, TextInput, ActivityIndicator, Alert,
 } from 'react-native';
 import { useNavigation } from 'expo-router';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   Stethoscope, Hammer, Trophy, Bug, Syringe, Dumbbell, MoreHorizontal, Check, Search,
   type LucideIcon,
 } from 'lucide-react-native';
 import { APPOINTMENT_TYPES, AVISOS, AVISO_DEFAULT, type AppointmentInput } from '../hooks/use-agenda';
 import { useHorses } from '../hooks/use-horses';
-import { DatePicker } from './DatePicker';
+import { DatePicker, TimePicker } from './DatePicker';
 import { ScreenHeader, HeaderButton } from './ScreenHeader';
 import { AppImage } from './AppImage';
 import { BottomSheet } from './BottomSheet';
+import { SinCaballos } from './SelectorCaballo';
+import { colorDeTurno } from './agenda/colores';
 import { ActionSheet } from './ActionSheet';
 import { Section, Row, IconTile, HorseGlyph, ios, ui } from './ui';
 import { haptic } from '../lib/haptics';
 import { useTheme, type ThemeColors } from '../lib/theme';
-import { hora } from '../lib/fechas';
 
 /** Un ícono por tipo de turno. */
 const ICONO_TIPO: Record<string, LucideIcon> = {
@@ -45,15 +45,8 @@ const ICONO_TIPO: Record<string, LucideIcon> = {
   otro: MoreHorizontal,
 };
 
-/** Color del tile de cada tipo (colores del sistema, como las categorías de evento). */
-export const colorTileTurno = (tipo: string, c: ThemeColors): string => ({
-  veterinario: c.sys.pink,
-  vacuna: c.sys.pink,
-  desparasitacion: c.sys.teal,
-  herrador: c.sys.orange,
-  entrenamiento: c.sys.green,
-  competencia: c.sys.indigo,
-} as Record<string, string>)[tipo] ?? c.sys.gray;
+/** Color del tile de cada tipo: el común de los turnos (`agenda/colores`). */
+export const colorTileTurno = colorDeTurno;
 
 const TIPOS = Object.keys(APPOINTMENT_TYPES);
 
@@ -138,19 +131,19 @@ export function FormularioTurno({
   const [aviso, setAviso] = useState<number | null>(inicial.aviso);
   const [date, setDate] = useState(inicial.date);
   const [timeDate, setTimeDate] = useState(inicial.timeDate);
-  const [showTimePicker, setShowTimePicker] = useState(false);
   const [menu, setMenu] = useState<'tipo' | 'aviso' | null>(null);
   const [error, setError] = useState('');
 
-  const timeStr = hora(timeDate.toISOString());
   const etiquetaTipo = APPOINTMENT_TYPES[type]?.label ?? 'Turno';
   const etiquetaAviso = AVISOS.find((a) => a.horas === aviso)?.label
     ?? (aviso ? `${aviso} h antes` : 'No avisar');
 
-  // En el alta no hay caballo elegido: se toma el primero apenas llega la lista.
+  // En el alta sin caballo (no se entró desde uno): solo si hay uno solo queda
+  // elegido. Con varios, que lo elija quien agenda.
+  const unoSolo = horses?.length === 1 ? horses[0].id : null;
   useEffect(() => {
-    if (!horseId && horses?.[0]?.id) setHorseId(horses[0].id);
-  }, [horses]);
+    if (!horseId && unoSolo) setHorseId(unoSolo);
+  }, [unoSolo, horseId]);
 
   const fechaArmada = useMemo(() => armarFecha(date, timeDate), [date, timeDate]);
   const fechaInicial = useMemo(
@@ -158,10 +151,10 @@ export function FormularioTurno({
     [inicial],
   );
 
-  // Sucio = algo distinto de lo inicial. El caballo autoelegido del alta no
-  // cuenta: el usuario todavía no tocó nada.
+  // Sucio = algo distinto de lo inicial. El caballo autoelegido del alta (hay
+  // uno solo) no cuenta: el usuario todavía no tocó nada.
   const isDirty =
-    (inicial.horseId !== '' && horseId !== inicial.horseId) ||
+    (horseId !== inicial.horseId && !(inicial.horseId === '' && horseId === unoSolo)) ||
     type !== inicial.type ||
     title !== inicial.title ||
     professional !== inicial.professional ||
@@ -242,8 +235,11 @@ export function FormularioTurno({
         <ScreenHeader title={titulo} right={botonBarra} />
 
         {/* ─── Caballo y tipo ─────────────────────────────────────────────── */}
+        {horses && horses.length === 0 && !inicial.horseId ? (
+          <View style={{ marginTop: 12 }}><SinCaballos mensaje="Para agendar un turno primero tiene que haber un caballo." /></View>
+        ) : null}
         <Section separatorIndent={58} style={{ marginTop: 12 }}>
-          <Row
+          {horses && horses.length === 0 && !inicial.horseId ? null : <Row
             title="Caballo"
             value={caballoElegido?.name ?? nombreCaballoInicial ?? 'Elegir'}
             valueStyle={!caballoElegido && !nombreCaballoInicial ? { color: c.textFaint } : undefined}
@@ -255,7 +251,7 @@ export function FormularioTurno({
             chevron
             onPress={() => setPickerCaballo(true)}
             accessibilityLabel={`Caballo: ${caballoElegido?.name ?? 'sin elegir'}`}
-          />
+          />}
           <Row
             title="Tipo"
             value={etiquetaTipo}
@@ -288,38 +284,7 @@ export function FormularioTurno({
         {/* ─── Cuándo ─────────────────────────────────────────────────────── */}
         <Section>
           <DatePicker label="Día" value={date} onChange={setDate} />
-          <View>
-            <View style={st.campoFila}>
-              <Text style={[ios.body, { color: c.text, flex: 1 }]}>Hora</Text>
-              <Pressable
-                onPress={() => { haptic.selection(); setShowTimePicker((v) => !v); }}
-                hitSlop={6}
-                accessibilityRole="button"
-                accessibilityLabel={`Hora: ${timeStr}`}
-                accessibilityState={{ expanded: showTimePicker }}
-                style={[st.pill, { backgroundColor: c.surfaceAlt }]}
-              >
-                <Text style={[ios.body, { color: showTimePicker ? c.brand : c.text, fontVariant: ['tabular-nums'] }]}>{timeStr}</Text>
-              </Pressable>
-            </View>
-            {showTimePicker && (
-              <DateTimePicker
-                value={timeDate}
-                mode="time"
-                is24Hour
-                locale="es-AR"
-                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                textColor={c.text}
-                themeVariant={c.isDark ? 'dark' : 'light'}
-                onChange={(e, selected) => {
-                  // En Android el diálogo se cierra solo; en iOS el spinner
-                  // queda desplegado hasta que se toca de nuevo la píldora.
-                  if (Platform.OS !== 'ios') setShowTimePicker(false);
-                  if (selected && (Platform.OS === 'ios' || e.type === 'set')) setTimeDate(selected);
-                }}
-              />
-            )}
-          </View>
+          <TimePicker label="Hora" value={timeDate} onChange={setTimeDate} />
         </Section>
 
         {/* ─── Aviso ──────────────────────────────────────────────────────── */}
@@ -401,7 +366,7 @@ export function FormularioTurno({
                         <HorseGlyph size={20} color={c.textFaint} />
                       </View>
                     )}
-                    right={activo ? <Check size={20} color={c.brand} strokeWidth={2.6} /> : undefined}
+                    right={activo ? <Check size={20} color={c.text} strokeWidth={2.6} /> : undefined}
                     onPress={() => {
                       setHorseId(h.id);
                       setPickerCaballo(false);
@@ -456,7 +421,6 @@ const st = StyleSheet.create({
   fotoLista: { width: 36, height: 36, borderRadius: 10 },
   centro: { alignItems: 'center', justifyContent: 'center' },
   campoFila: { flexDirection: 'row', alignItems: 'center', minHeight: ui.rowMin, paddingVertical: 8, paddingHorizontal: 16, gap: 12 },
-  pill: { borderRadius: 8, paddingHorizontal: 11, paddingVertical: 6 },
   notas: { minHeight: 110, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 },
   buscador: {
     flexDirection: 'row', alignItems: 'center', gap: 8,

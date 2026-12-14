@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
-import { Check, ChevronRight, Search } from 'lucide-react-native';
+import { Check, ChevronRight, RotateCw, Search } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useHorses } from '../../hooks/use-horses';
 import { useRutinasDelDia, useTildarTarea, hoyISO } from '../../hooks/use-rutina';
@@ -54,6 +54,18 @@ export function CaballosPeon() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids, rutinas.map((r) => r.dataUpdatedAt).join(',')]);
 
+  // Rutinas que no cargaron: la tarjeta ofrece reintentar en vez de quedar en blanco.
+  const conError = useMemo(() => {
+    const m: Record<string, boolean> = {};
+    ids.forEach((id, i) => { m[id] = !!rutinas[i]?.isError && !rutinas[i]?.data; });
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids, rutinas.map((r) => `${r.isError}`).join(',')]);
+  const todasConError = ids.length > 0 && ids.every((id) => conError[id]);
+  const reintentarRutinas = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ['routines'] });
+  }, [qc]);
+
   const resumen = useMemo(() => {
     let hechas = 0; let total = 0;
     Object.values(porCaballo).forEach((r) => { if (r) { hechas += r.hechas; total += r.total; } });
@@ -103,19 +115,23 @@ export function CaballosPeon() {
           <>
             <AccesoRapido valor={q} onChange={setQ} style={{ marginTop: 14 }} />
 
-            <View style={st.resumen} accessibilityLabel={`${resumen.hechas} de ${resumen.total} tareas hechas hoy`}>
-              <View style={st.resumenTop}>
-                <Text style={[ios.headline, { color: c.text }]}>Hoy</Text>
-                <Text style={[ios.headline, { color: resumen.faltan === 0 && resumen.total > 0 ? c.success : c.textMuted }]}>
-                  {resumen.total === 0 ? '' : resumen.faltan === 0 ? 'Todo hecho' : `Faltan ${resumen.faltan}`}
-                </Text>
+            {todasConError ? (
+              <ErrorState compact titulo="No pudimos cargar las tareas de hoy" onRetry={reintentarRutinas} />
+            ) : (
+              <View style={st.resumen} accessibilityLabel={`${resumen.hechas} de ${resumen.total} tareas hechas hoy`}>
+                <View style={st.resumenTop}>
+                  <Text style={[ios.headline, { color: c.text }]}>Hoy</Text>
+                  <Text style={[ios.headline, { color: resumen.faltan === 0 && resumen.total > 0 ? c.success : c.textMuted }]}>
+                    {resumen.total === 0 ? '' : resumen.faltan === 0 ? 'Todo hecho' : `Faltan ${resumen.faltan}`}
+                  </Text>
+                </View>
+                <ProgressBar value={resumen.total ? resumen.hechas / resumen.total : 0} height={10} style={{ marginTop: 8 }} />
               </View>
-              <ProgressBar value={resumen.total ? resumen.hechas / resumen.total : 0} height={10} style={{ marginTop: 8 }} />
-            </View>
+            )}
 
             <View style={{ paddingHorizontal: ui.inset, gap: 12 }}>
               {visibles.map((h) => (
-                <TarjetaPeon key={h.id} horse={h} rutina={porCaballo[h.id]} hoy={hoy} onAbrir={abrir} />
+                <TarjetaPeon key={h.id} horse={h} rutina={porCaballo[h.id]} error={conError[h.id]} hoy={hoy} onAbrir={abrir} onReintentar={reintentarRutinas} />
               ))}
               {!visibles.length ? (
                 <EmptyState compact icon={Search} title="Sin resultados" message="Probá con otro nombre o número." />
@@ -134,8 +150,9 @@ export function CaballosPeon() {
  * Un caballo del peón: foto grande, nombre, número y avance (abre la carga) y,
  * debajo, un botón grande que tilda la tarea que sigue.
  */
-const TarjetaPeon = memo(function TarjetaPeon({ horse, rutina, hoy, onAbrir }: {
-  horse: Horse; rutina: RutinaPeon | undefined; hoy: string; onAbrir: (id: string) => void;
+const TarjetaPeon = memo(function TarjetaPeon({ horse, rutina, error, hoy, onAbrir, onReintentar }: {
+  horse: Horse; rutina: RutinaPeon | undefined; error?: boolean; hoy: string;
+  onAbrir: (id: string) => void; onReintentar: () => void;
 }) {
   const { c } = useTheme();
   const toast = useToast();
@@ -181,7 +198,19 @@ const TarjetaPeon = memo(function TarjetaPeon({ horse, rutina, hoy, onAbrir }: {
         <ChevronRight size={24} color={c.chevron} strokeWidth={2.6} />
       </PressableScale>
 
-      {todoHecho ? (
+      {error && !rutina ? (
+        // La rutina no cargó: en vez de un botón en blanco, reintentar.
+        <PressableScale
+          scaleTo={0.97}
+          onPress={() => { haptic.light(); onReintentar(); }}
+          accessibilityRole="button"
+          accessibilityLabel={`No cargaron las tareas de ${horse.name}. Reintentar`}
+          style={[st.rapido, { backgroundColor: c.surfaceAlt }]}
+        >
+          <RotateCw size={26} color={c.text} strokeWidth={2.4} />
+          <Text style={[st.rapidoTexto, { color: c.text }]} numberOfLines={1}>Reintentar</Text>
+        </PressableScale>
+      ) : todoHecho ? (
         <View style={[st.rapido, { backgroundColor: c.successSoft }]} accessibilityLabel="Todo hecho">
           <Check size={24} color={c.success} strokeWidth={3} />
           <Text style={[st.rapidoTexto, { color: c.success }]}>Todo hecho</Text>

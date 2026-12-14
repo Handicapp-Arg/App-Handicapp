@@ -24,6 +24,7 @@ import { useAuth } from '../lib/auth';
 import { useHorses } from '../hooks/use-horses';
 import { buscarPorNumero, etiquetaNumero } from '../components/campo/campo-util';
 import { pedirCarga } from '../components/campo/carga-pendiente';
+import { FotoCaballo } from '../components/campo/piezas';
 
 // El QR de cada caballo apunta a la web pública: https://app.handicapp.com.ar/caballo/{public_token}
 // Acá extraemos el token y navegamos a la ficha del caballo dentro de la app.
@@ -37,7 +38,7 @@ function extraerToken(data: string): string | null {
 /** El último caballo escaneado sobrevive al cierre de la app: volver a entrar
  *  al escáner casi siempre es para volver al mismo caballo. */
 const ULTIMO_KEY = 'escaner-ultimo-caballo';
-type Ultimo = { id: string; name: string };
+type Ultimo = { id: string; name: string; image_url?: string | null };
 
 const LADO = 248;        // lado del cuadro de mira
 const ESQUINA = 46;      // largo del brazo de cada esquina
@@ -123,8 +124,8 @@ export default function EscanearScreen() {
     }
   };
 
-  const recordar = (id: string, name: string) => {
-    void setItemAsync(ULTIMO_KEY, JSON.stringify({ id, name })).catch(() => {});
+  const recordar = (id: string, name: string, image_url?: string | null) => {
+    void setItemAsync(ULTIMO_KEY, JSON.stringify({ id, name, image_url: image_url ?? null })).catch(() => {});
   };
 
   const abrirNumero = () => {
@@ -143,10 +144,10 @@ export default function EscanearScreen() {
     procesadoRef.current = false;
   };
 
-  const elegirHallado = (h: { id: string; name: string }) => {
+  const elegirHallado = (h: { id: string; name: string; image_url?: string | null }) => {
     haptic.success();
     Keyboard.dismiss();
-    recordar(h.id, h.name);
+    recordar(h.id, h.name, h.image_url);
     abrirCaballo(h.id);
   };
 
@@ -180,7 +181,7 @@ export default function EscanearScreen() {
       const horse = data?.horse ?? data;
       const horseId = horse?.id;
       if (!horseId) throw new Error('sin id');
-      if (horse?.name) recordar(horseId, horse.name);
+      if (horse?.name) recordar(horseId, horse.name, horse.image_url);
       abrirCaballo(horseId);
     } catch {
       haptic.error();
@@ -382,9 +383,8 @@ export default function EscanearScreen() {
             accessibilityRole="button"
             accessibilityLabel={`Abrir la ficha de ${ultimo.name}`}
           >
-            <View style={s.ultimoInicial}>
-              <Text style={s.ultimoInicialTexto}>{ultimo.name.charAt(0).toUpperCase()}</Text>
-            </View>
+            {/* Foto de caballo en cuadrado redondeado, como en toda la app. */}
+            <FotoCaballo uri={ultimo.image_url} nombre={ultimo.name} size={46} style={{ flexShrink: 0 }} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={s.ultimoEtiqueta}>El último que escaneaste</Text>
               <Text style={s.ultimoNombre} numberOfLines={1}>{ultimo.name}</Text>
@@ -494,11 +494,6 @@ const s = StyleSheet.create({
     padding: space[3] + 2,
     overflow: 'hidden',
   },
-  ultimoInicial: {
-    width: 46, height: 46, borderRadius: 23, backgroundColor: VIDRIO,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-  ultimoInicialTexto: { ...ios.headline, color: AUTH_DARK.text },
   ultimoEtiqueta: { ...ios.footnote, color: AUTH_DARK.textMuted },
   ultimoNombre: { ...ios.headline, color: AUTH_DARK.text, marginTop: 1 },
 });

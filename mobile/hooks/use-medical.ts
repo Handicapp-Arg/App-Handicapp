@@ -182,12 +182,23 @@ export function useMedicalRecords(horseId: string) {
   });
 }
 
+/**
+ * Tras cargar, corregir o anular: el historial del caballo y todo lo que
+ * muestra el semáforo de la libreta (listado y ficha de caballos, Hoy). Sin
+ * esto el aviso de "vencida" quedaba hasta recargar.
+ */
+function invalidarSanidad(queryClient: ReturnType<typeof useQueryClient>, horseId: string) {
+  queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+  queryClient.invalidateQueries({ queryKey: ['horses'] });
+  queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+}
+
 export function useAddMedicalRecord(horseId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (dto: CreateMedicalRecordDto) =>
       (await api.post(`/horses/${horseId}/medical`, soloCamposDelTipo(dto))).data as MedicalRecord,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['medical', horseId] }),
+    onSuccess: () => invalidarSanidad(queryClient, horseId),
   });
 }
 
@@ -198,9 +209,8 @@ export function useAnularMedicalRecord(horseId: string) {
     mutationFn: async ({ id, motivo }: { id: string; motivo: string }) =>
       (await api.post(`/horses/${horseId}/medical/${id}/anular`, { motivo })).data as MedicalRecord,
     onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      invalidarSanidad(queryClient, horseId);
       queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, id] });
-      queryClient.invalidateQueries({ queryKey: ['horses'] });
     },
   });
 }
@@ -218,9 +228,8 @@ export function useCorregirMedicalRecord(horseId: string) {
       return (await api.patch(`/horses/${horseId}/medical/${original.id}`, parche)).data as MedicalRecord;
     },
     onSuccess: (_data, { original }) => {
-      queryClient.invalidateQueries({ queryKey: ['medical', horseId] });
+      invalidarSanidad(queryClient, horseId);
       queryClient.invalidateQueries({ queryKey: ['medical-auditoria', horseId, original.id] });
-      queryClient.invalidateQueries({ queryKey: ['horses'] });
     },
   });
 }

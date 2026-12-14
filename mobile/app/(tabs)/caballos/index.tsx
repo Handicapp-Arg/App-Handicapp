@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScrollToTop } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Search, Bell, Plus, ChevronRight, ChevronDown, Star, KeyRound, Check, CircleCheck } from 'lucide-react-native';
+  Search, Plus, ChevronRight, ChevronDown, Star, KeyRound, Check, CircleCheck } from 'lucide-react-native';
 import { useHorses, labelSexo } from '../../../hooks/use-horses';
 import { useDashboard } from '../../../hooks/use-dashboard';
 import { usePlanStatus, cobrosActivos } from '../../../hooks/use-plan';
@@ -21,7 +21,6 @@ import { ActionSheet } from '../../../components/ActionSheet';
 import { Avatar } from '../../../components/Avatar';
 import { AppImage } from '../../../components/AppImage';
 import { useAuth } from '../../../lib/auth';
-import { useNotifications } from '../../../lib/notifications';
 import { haptic } from '../../../lib/haptics';
 import { Routes, nav } from '../../../lib/routes';
 import { textoEdad } from '../../../lib/fechas';
@@ -34,9 +33,10 @@ import { esRolDeCampo } from '../../../lib/pestanas';
 import { CaballosCampo } from '../../../components/campo/CaballosCampo';
 import { AccesoRapido } from '../../../components/campo/AccesoRapido';
 import { coincideCaballo, etiquetaNumero } from '../../../components/campo/campo-util';
-import { HorseshoeH, HorseIcon } from '../../../components/icons/equine';
+import { HorseIcon } from '../../../components/icons/equine';
+import { FotoCaballo, CampanaAvisos } from '../../../components/campo/piezas';
 import {
-  GlassButton, CountBadge, PhotoChip, Section, Row, IconTile, Segmented, Card, ios, ui,
+  GlassButton, HorseGlyph, PhotoChip, Section, Row, IconTile, Segmented, Card, ios, ui,
 } from '../../../components/ui';
 import { chipSanitario } from '../../../components/caballo/CabeceraFicha';
 import { fechaDia } from '../../../components/caballo/fechas';
@@ -239,8 +239,9 @@ const HorseCard = memo(function HorseCard({ horse, gasto }: { horse: Horse; gast
       {horse.image_url ? (
         <AppImage source={{ uri: horse.image_url }} style={StyleSheet.absoluteFill} />
       ) : (
-        <View style={[StyleSheet.absoluteFill, st.cardSinFoto, { backgroundColor: c.brand }]}>
-          <HorseshoeH size={56} color="rgba(255,255,255,0.5)" />
+        // Sin foto: gris neutro con el caballito, igual que FotoCaballo.
+        <View style={[StyleSheet.absoluteFill, st.cardSinFoto, { backgroundColor: c.surfaceAlt }]}>
+          <HorseGlyph size={72} color={c.textFaint} />
         </View>
       )}
       <LinearGradient colors={[...photoScrim]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0.35 }} end={{ x: 0, y: 1 }} />
@@ -262,15 +263,9 @@ const HorseCard = memo(function HorseCard({ horse, gasto }: { horse: Horse; gast
   );
 });
 
-/** Miniatura cuadrada de las filas (establecimiento / veterinario). */
-function Miniatura({ horse, c }: { horse: Horse; c: ThemeColors }) {
-  return horse.image_url
-    ? <AppImage source={{ uri: horse.image_url }} style={[st.mini, { backgroundColor: c.surfaceAlt }]} />
-    : (
-      <View style={[st.mini, { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }]}>
-        <HorseshoeH size={28} color={c.textFaint} />
-      </View>
-    );
+/** Miniatura de las filas (establecimiento / veterinario): la foto de caballo de toda la app. */
+function Miniatura({ horse }: { horse: Horse }) {
+  return <FotoCaballo uri={horse.image_url} nombre={horse.name} size={64} />;
 }
 
 function IconoEstado({ tipo, color }: { tipo: 'check' | 'bang' | null; color: string }) {
@@ -292,9 +287,9 @@ function FilaCaballo({ horse, c, onPress }: { horse: Horse; c: ThemeColors; onPr
       onPress={() => { haptic.selection(); onPress(); }}
       accessibilityRole="button"
       accessibilityLabel={horse.name}
-      style={({ pressed }) => [st.fila, pressed && { backgroundColor: c.isDark ? '#2C2C2E' : '#E5E5EA' }]}
+      style={({ pressed }) => [st.fila, pressed && { backgroundColor: c.surfaceAlt }]}
     >
-      <Miniatura horse={horse} c={c} />
+      <Miniatura horse={horse} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[ios.headline, { color: c.text }]} numberOfLines={1}>{horse.name}</Text>
         <Text style={[ios.subhead, { color: c.textMuted }]} numberOfLines={1}>{datoCaballo(horse)}</Text>
@@ -346,9 +341,9 @@ function FilaVet({ horse, c, onPress }: { horse: Horse; c: ThemeColors; onPress:
       onPress={() => { haptic.selection(); onPress(); }}
       accessibilityRole="button"
       accessibilityLabel={horse.name}
-      style={({ pressed }) => [st.fila, pressed && { backgroundColor: c.isDark ? '#2C2C2E' : '#E5E5EA' }]}
+      style={({ pressed }) => [st.fila, pressed && { backgroundColor: c.surfaceAlt }]}
     >
-      <Miniatura horse={horse} c={c} />
+      <Miniatura horse={horse} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[ios.headline, { color: c.text }]} numberOfLines={1}>
           {horse.name}
@@ -400,7 +395,6 @@ const Cabeza = memo(function Cabeza({
 }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { unread } = useNotifications();
   const { cuenta, filtro, elegirFiltro } = filtros;
   // Yeguas / Padrillos: para quien trabaja el plantel (haras, encargado, veterinario).
   const conSexo = variante !== 'propietario';
@@ -410,15 +404,7 @@ const Cabeza = memo(function Cabeza({
       {/* Barra propia con botones de vidrio (como Hoy). */}
       <View style={st.barra}>
         {/* El QR ya no vive acá: es el botón grande de abajo (AccesoRapido). */}
-        <View>
-          <GlassButton
-            onPress={() => nav.abrir(router, Routes.notificaciones)}
-            accessibilityLabel={unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos'}
-          >
-            <Bell size={20} color={c.text} strokeWidth={2.2} fill={c.text} />
-          </GlassButton>
-          <CountBadge count={unread} style={st.badge} />
-        </View>
+        <CampanaAvisos />
         {/* Agregar caballo siempre a mano para quien puede (propietario y establecimiento). */}
         {(variante === 'propietario' || variante === 'establecimiento') && puedeCrear ? (
           <GlassButton onPress={onCrear} accessibilityLabel="Agregar caballo">
@@ -589,7 +575,7 @@ function CaballosScreen() {
       const hayVarios = filtros.opcionesPropietario.length > 1;
       return (
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
-          <Text style={[ios.subhead, sub]}>{total} en pensión{hayVarios ? ' · ' : ''}</Text>
+          <Text style={[ios.subhead, sub]}>{total} {total === 1 ? 'caballo' : 'caballos'}{hayVarios ? ' · ' : ''}</Text>
           {hayVarios ? (
             <Pressable
               onPress={() => { haptic.selection(); setMenuProp(true); }}
@@ -790,7 +776,6 @@ function CaballosScreen() {
 
 const st = StyleSheet.create({
   barra: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, paddingHorizontal: ui.inset, paddingTop: 6, height: 56 },
-  badge: { position: 'absolute', top: -4, right: -6 },
   titulo: { paddingHorizontal: 20, marginTop: 4 },
   chips: { gap: 8, paddingHorizontal: ui.inset, paddingTop: 14, paddingBottom: 2 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 14, borderRadius: 999 },
@@ -812,7 +797,6 @@ const st = StyleSheet.create({
 
   grupoCabeza: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 32, paddingRight: 36 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: ui.inset },
-  mini: { width: 64, height: 64, borderRadius: 14 },
   estadoRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
   estadoIcono: { width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   estadoBang: { color: '#fff', fontSize: 10, fontWeight: '800', lineHeight: 12 },

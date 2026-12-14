@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { Check } from 'lucide-react-native';
+import { Check, ClipboardList } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -18,7 +18,8 @@ import { usePieConBarra } from '../../../../lib/barra';
 import { useToast } from '../../../../components/Toast';
 import { ErrorState } from '../../../../components/ErrorState';
 import { Skeleton } from '../../../../components/Skeleton';
-import { HERO_ALTO } from '../../../../components/caballo/HorseHero';
+import { EmptyState } from '../../../../components/EmptyState';
+import { FichaCargando, FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
 import { CabeceraFicha } from '../../../../components/caballo/CabeceraFicha';
 import { puedeTildarRutina, tareasQueTildaEn } from '../../../../components/caballo/permisos';
 import { Card, ProgressBar, Row, Section, ios, ui } from '../../../../components/ui';
@@ -101,18 +102,12 @@ export default function RutinaScreen() {
     return <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center' }}><ErrorState onRetry={refetch} /></View>;
   }
 
-  if (isLoading || !horse) {
-    return (
-      <View style={{ flex: 1, backgroundColor: c.bg }}>
-        <Skeleton height={HERO_ALTO} borderRadius={0} />
-        <View style={{ padding: ui.inset, gap: 12 }}>
-          <Skeleton height={36} borderRadius={999} />
-          <Skeleton height={96} borderRadius={ui.groupRadius} />
-          <Skeleton height={220} borderRadius={ui.groupRadius} />
-        </View>
-      </View>
-    );
-  }
+  if (isLoading) return <FichaCargando />;
+  // No llegó (eliminado, sin acceso o sin conexión): no quedarse cargando para siempre.
+  if (!horse) return <FichaNoEncontrada onRetry={refetch} />;
+
+  // Sin tareas para hoy no hay "Todo hecho": es un estado vacío.
+  const sinTareas = !!rutina && rutina.total === 0;
 
   return (
     <ScrollView
@@ -159,6 +154,7 @@ export default function RutinaScreen() {
       </View>
 
       {/* ─── Avance ─── */}
+      {sinTareas ? null : (
       <Card style={st.avance}>
         <View style={st.avanceTop}>
           <Text accessibilityLabel={rutina ? `${rutina.hechas} de ${rutina.total} hechas` : undefined}>
@@ -173,10 +169,15 @@ export default function RutinaScreen() {
         </View>
         <ProgressBar value={rutina && rutina.total ? rutina.hechas / rutina.total : 0} height={10} style={{ marginTop: 12 }} />
       </Card>
+      )}
 
       {/* ─── Tareas por grupo ─── */}
       {cargandoRutina || !rutina ? (
         <View style={{ paddingHorizontal: ui.inset, marginTop: 20 }}><Skeleton height={220} borderRadius={ui.groupRadius} /></View>
+      ) : sinTareas ? (
+        <View style={{ paddingHorizontal: ui.inset, marginTop: 20 }}>
+          <EmptyState icon={ClipboardList} title="Sin tareas para hoy" message="Cuando haya tareas en la rutina de este caballo, aparecen acá." />
+        </View>
       ) : (
         CATEGORIAS
           .map((cat) => ({ cat, tareas: rutina.tareas.filter((t) => t.categoria === cat.key) }))
@@ -191,7 +192,9 @@ export default function RutinaScreen() {
               footer={ultimo
                 ? (directo ? 'Tocá para tildar. Cada tilde se guarda sola, con quién la hizo y la hora.'
                   : soloMira ? 'La rutina la tilda la caballeriza. Acá ves lo que se va haciendo.'
-                    : 'Cada tilde se guarda sola, con quién la hizo y la hora.')
+                    : tilda ? 'Cada tilde se guarda sola, con quién la hizo y la hora.'
+                      // Quien no tilda (el veterinario) solo mira: sin la ayuda de cómo tildar.
+                      : 'Acá ves lo que se va haciendo, con quién lo hizo y la hora.')
                 : undefined}
             >
               {tareas.map((t) => (

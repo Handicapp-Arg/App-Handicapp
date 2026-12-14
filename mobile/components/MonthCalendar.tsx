@@ -43,7 +43,8 @@ interface Props {
 /**
  * Calendario en tarjeta (Calendario de iOS): mes + chevron para expandir,
  * flechas de anterior/siguiente en tinte, iniciales de la semana (la de hoy en
- * tinte), día elegido en círculo verde y puntito gris en días con turnos.
+ * tinte), día elegido en círculo marrón ("dónde estás") y puntito gris
+ * neutro en días con turnos (el mismo de la agenda de campo).
  * En modo semana muestra solo la fila de la semana del cursor.
  */
 export function MonthCalendar({

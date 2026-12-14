@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Receipt } from 'lucide-react-native';
 import {
   useBills, useSendBill, useDisputeBill, usePayBill, useResolveBill, monthLabel, estadoFactura, colorEstado,
   conceptoDe, labelCategoria, noDisponible, ETIQUETA_ESTADO, AVISO_NO_DISPONIBLE,
@@ -14,6 +15,7 @@ import { useAuth } from '../../lib/auth';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { FormSheet } from '../../components/FormSheet';
 import { ErrorState } from '../../components/ErrorState';
+import { EmptyState } from '../../components/EmptyState';
 import { Skeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { haptic } from '../../lib/haptics';
@@ -149,7 +151,17 @@ function FacturaDetallePantalla() {
     );
   }
 
-  if (isLoading || !bill) {
+  if (!isLoading && !bill) {
+    // La lista llegó pero esa factura no está (borrada, link viejo): nunca carga eterna.
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg }}>
+        <ScreenHeader title="Factura" />
+        <EmptyState icon={Receipt} title="No encontrada" message="Esta factura ya no existe o no tenés acceso." />
+      </View>
+    );
+  }
+
+  if (!bill) {
     return (
       <View style={{ flex: 1, backgroundColor: c.bg, paddingHorizontal: ui.inset, paddingTop: 16, gap: 20 }}>
         <ScreenHeader title="Factura" />

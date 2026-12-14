@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -51,11 +51,16 @@ export default function BienvenidaScreen() {
         <Animated.View entering={entra(2)} style={s.botones}>
           <BotonAcceso title="Ingresar" onPress={() => router.push('/(auth)/login')} />
           <BotonAcceso title="Crear cuenta" contorno onPress={() => router.push('/(auth)/registro')} />
-          <Text style={s.legal}>
-            <Text onPress={() => abrirLegal('terminos')} accessibilityRole="link">Términos</Text>
-            {'  ·  '}
-            <Text onPress={() => abrirLegal('privacidad')} accessibilityRole="link">Privacidad</Text>
-          </Text>
+          {/* Texto chico pero toque de 44 pt: cada link es su propio botón. */}
+          <View style={s.legal}>
+            <Pressable onPress={() => abrirLegal('terminos')} hitSlop={{ top: 8, bottom: 8, left: 12, right: 6 }} style={s.legalLink} accessibilityRole="link">
+              <Text style={s.legalTexto}>Términos</Text>
+            </Pressable>
+            <Text style={s.legalTexto} accessibilityElementsHidden importantForAccessibility="no">·</Text>
+            <Pressable onPress={() => abrirLegal('privacidad')} hitSlop={{ top: 8, bottom: 8, left: 6, right: 12 }} style={s.legalLink} accessibilityRole="link">
+              <Text style={s.legalTexto}>Privacidad</Text>
+            </Pressable>
+          </View>
         </Animated.View>
       </View>
     </View>
@@ -67,5 +72,7 @@ const s = StyleSheet.create({
   marca: { position: 'absolute', left: 24, flexDirection: 'row', alignItems: 'center', gap: 9 },
   pie: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 24 },
   botones: { marginTop: 40, gap: 12 },
-  legal: { marginTop: 8, textAlign: 'center', fontSize: 12, lineHeight: 16, color: '#8E8E93' },
+  legal: { marginTop: 4, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4 },
+  legalLink: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 6 },
+  legalTexto: { fontSize: 13, lineHeight: 16, color: '#8E8E93' },
 });

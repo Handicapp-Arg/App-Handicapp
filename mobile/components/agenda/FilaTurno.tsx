@@ -2,19 +2,19 @@ import { memo, useCallback, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Check, Trash2 } from 'lucide-react-native';
-import { AppImage } from '../AppImage';
-import { HorseGlyph, ios } from '../ui';
+import { ios } from '../ui';
+import { FotoCaballo } from '../campo/piezas';
 import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { hora } from '../../lib/fechas';
 import { HoraTurno } from './HoraTurno';
 import { APPOINTMENT_TYPES, type ServiceAppointment } from '../../hooks/use-agenda';
-import { colorTileTurno } from '../FormularioTurno';
+import { colorDeTurno } from './colores';
 
 const ANCHO_ACCION = 84;
 
-/** Color de la barrita por tipo: el mismo del tile del formulario de turno. */
-export const colorDeTurno = colorTileTurno;
+/** Color de la barrita por tipo: el común de los turnos (también el del formulario). */
+export { colorDeTurno };
 
 /**
  * Fila de turno (lista agrupada): hora, barrita de color por tipo, título y
@@ -67,7 +67,7 @@ export const FilaTurno = memo(function FilaTurno({
       onPress={() => { haptic.selection(); onPress(appt); }}
       style={({ pressed }) => [
         st.fila,
-        { backgroundColor: pressed ? (c.isDark ? c.elevated : '#E5E5EA') : c.surface },
+        { backgroundColor: pressed ? (c.isDark ? c.elevated : c.border) : c.surface },
       ]}
       accessibilityRole="button"
       accessibilityLabel={`${hora(appt.scheduled_at)}, ${appt.title}${detalle ? `, ${detalle}` : ''}${appt.completed ? ', hecho' : ''}`}
@@ -83,11 +83,7 @@ export const FilaTurno = memo(function FilaTurno({
         </Text>
         {detalle ? (
           <View style={st.detalle}>
-            {appt.horse ? (
-              foto
-                ? <AppImage source={{ uri: foto }} style={st.mini} contentFit="cover" />
-                : <View style={[st.mini, st.miniVacia, { backgroundColor: c.surfaceAlt }]}><HorseGlyph size={11} color={c.textMuted} /></View>
-            ) : null}
+            {appt.horse ? <FotoCaballo uri={foto} nombre={appt.horse.name} size={18} /> : null}
             <Text style={[ios.footnote, { color: c.textMuted, flexShrink: 1 }]} numberOfLines={1}>{detalle}</Text>
           </View>
         ) : null}
@@ -119,8 +115,6 @@ const st = StyleSheet.create({
   cuerpo: { flex: 1, minWidth: 0 },
   tachado: { textDecorationLine: 'line-through' },
   detalle: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  mini: { width: 18, height: 18, borderRadius: 9 },
-  miniVacia: { alignItems: 'center', justifyContent: 'center' },
   accion: { width: ANCHO_ACCION, alignItems: 'center', justifyContent: 'center', gap: 4 },
   accionTexto: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
 });

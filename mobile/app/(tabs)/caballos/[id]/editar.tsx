@@ -16,7 +16,7 @@ import {
   useHorse, useUpdateHorse, useDeleteHorse, useUploadHorseImage,
   SEXOS, type Sexo,
 } from '../../../../hooks/use-horses';
-import { useActividades } from '../../../../hooks/use-catalog';
+import { useActividades, useCatalogItems } from '../../../../hooks/use-catalog';
 import { useEstablecimientos } from '../../../../hooks/use-establecimientos';
 import { useAuth } from '../../../../lib/auth';
 import { DatePicker } from '../../../../components/DatePicker';
@@ -32,13 +32,15 @@ import { ActionSheet, type Accion } from '../../../../components/ActionSheet';
 import { AppImage } from '../../../../components/AppImage';
 import { useToast } from '../../../../components/Toast';
 import { Skeleton } from '../../../../components/Skeleton';
+import { FichaNoEncontrada } from '../../../../components/caballo/EstadosFicha';
+import { Routes } from '../../../../lib/routes';
 import { haptic } from '../../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
 
 const FOTO = 112;
 
 /** Qué hoja de opciones está abierta (una sola a la vez). */
-type Hoja = 'disciplina' | 'donde' | null;
+type Hoja = 'actividad' | 'raza' | 'donde' | 'foto' | null;
 
 export default function EditarCaballoScreen() {
   const rawId = useLocalSearchParams<{ id: string }>().id;
@@ -51,13 +53,15 @@ export default function EditarCaballoScreen() {
   const s = useMemo(() => makeStyles(c), [c]);
   const toast = useToast();
 
-  const { data: horse, isLoading } = useHorse(id);
+  const { data: horse, isLoading, refetch } = useHorse(id);
   const updateHorse = useUpdateHorse();
   const deleteHorse = useDeleteHorse();
   const uploadImage = useUploadHorseImage();
 
   // Catálogos de las filas de selección. Solo se piden acá, donde se editan.
-  const { data: disciplinas } = useActividades();
+  // Mismos nombres que en Nuevo caballo: Raza y Actividad.
+  const { data: actividades } = useActividades();
+  const { data: razas } = useCatalogItems('breed');
   const { data: establecimientos } = useEstablecimientos();
 
   const [name, setName] = useState('');
@@ -65,6 +69,7 @@ export default function EditarCaballoScreen() {
   const [microchip, setMicrochip] = useState('');
   const [renspa, setRenspa] = useState('');
   const [activityId, setActivityId] = useState<string | null>(null);
+  const [breedId, setBreedId] = useState<string | null>(null);
   const [sex, setSex] = useState<Sexo | null>(null);
   const [color, setColor] = useState('');
   const [establishmentId, setEstablishmentId] = useState<string | null>(null);
@@ -86,6 +91,7 @@ export default function EditarCaballoScreen() {
     setMicrochip(horse.microchip ?? '');
     setRenspa(horse.renspa ?? '');
     setActivityId(horse.activity_id ?? null);
+    setBreedId(horse.breed_id ?? null);
     setSex(horse.sex ?? null);
     setColor(horse.color ?? '');
     setEstablishmentId(horse.establishment_id ?? null);
@@ -95,11 +101,15 @@ export default function EditarCaballoScreen() {
     setPrecargado(true);
   }, [horse, precargado]);
 
-  // El nombre de la disciplina puede venir en la relación (`horse.activity`)
-  // antes de que llegue el catálogo: así la fila nunca aparece vacía.
-  const disciplinaLabel =
-    disciplinas?.find((d) => d.id === activityId)?.name
+  // El nombre de la actividad y la raza puede venir en la relación
+  // (`horse.activity`, `horse.breed`) antes de que llegue el catálogo: así la
+  // fila nunca aparece vacía.
+  const actividadLabel =
+    actividades?.find((d) => d.id === activityId)?.name
     ?? (activityId && activityId === horse?.activity_id ? horse?.activity?.name : undefined);
+  const razaLabel =
+    razas?.find((r) => r.id === breedId)?.name
+    ?? (breedId && breedId === horse?.breed_id ? horse?.breed?.name : undefined);
   const dondeLabel =
     establecimientos?.find((e) => e.id === establishmentId)?.name
     ?? (establishmentId && establishmentId === horse?.establishment_id ? horse?.establishment?.name : undefined);
@@ -115,6 +125,7 @@ export default function EditarCaballoScreen() {
     microchip !== (horse.microchip ?? '') ||
     renspa !== (horse.renspa ?? '') ||
     activityId !== (horse.activity_id ?? null) ||
+    breedId !== (horse.breed_id ?? null) ||
     sex !== (horse.sex ?? null) ||
     color !== (horse.color ?? '') ||
     establishmentId !== (horse.establishment_id ?? null)
@@ -135,18 +146,24 @@ export default function EditarCaballoScreen() {
 
   const handleSave = async () => {
     if (!horse) return;
-    if (!name.trim()) { setError('El nombre es obligatorio'); haptic.error(); return; }
+    // El error se muestra arriba del formulario y en un aviso: al pie quedaba
+    // fuera de la vista con el formulario scrolleado.
+    const fallar = (msg: string) => { setError(msg); haptic.error(); toast.error(msg); };
+    if (!name.trim()) { fallar('El nombre es obligatorio'); return; }
     const errIdent = errorMicrochip(microchip) ?? errorRenspa(renspa);
-    if (errIdent) { setError(errIdent); haptic.error(); return; }
+    if (errIdent) { fallar(errIdent); return; }
     setError('');
     try {
-      await updateHorse.mutateAsync({
+      // El payload va en una variable: el tipo del `mutationFn` de
+      // `useUpdateHorse` no declara breed_id, pero `UpdateHorseDto` sí lo acepta.
+      const payload = {
         id: horse.id,
         name: name.trim(),
         birth_date: birthDate || null,
         microchip: microchipParaGuardar(microchip),
         renspa: renspaParaGuardar(renspa),
         activity_id: activityId,
+        breed_id: breedId,
         sex,
         color: color.trim() || null,
         // Mudar el caballo lo decide el dueño (o el admin): el resto no lo manda.
@@ -156,24 +173,31 @@ export default function EditarCaballoScreen() {
         ...(cambioNumero ? { internal_number: numero.trim() || null } : {}),
         ...(cambioCampo ? { field_name: campo.trim() || null } : {}),
         ...(cambioLote ? { lot_name: lote.trim() || null } : {}),
-      });
+      };
+      await updateHorse.mutateAsync(payload);
       haptic.success();
       toast.success('Cambios guardados');
       guardado.current = true;
       router.back();
     } catch (err) {
-      haptic.error();
       // El backend explica qué pasó (p. ej. microchip ya registrado en otro caballo).
-      setError(mensajeDelServidor(err, 'No se pudieron guardar los cambios. Intentá de nuevo.'));
+      fallar(mensajeDelServidor(err, 'No se pudieron guardar los cambios. Probá de nuevo.'));
     }
   };
 
-  const cambiarFoto = async () => {
+  /** Como en Nuevo caballo: sacar la foto con la cámara o elegirla de la galería. */
+  const cambiarFoto = async (origen: 'camara' | 'galeria') => {
     if (!horse) return;
-    haptic.light();
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') { toast.error('Necesitamos acceso a tu galería.'); return; }
-    const result = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible, mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [1, 1] });
+    let result: ImagePicker.ImagePickerResult;
+    if (origen === 'camara') {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') { toast.error('Necesitamos acceso a la cámara.'); return; }
+      result = await ImagePicker.launchCameraAsync({ quality: 0.9, allowsEditing: true, aspect: [1, 1] });
+    } else {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') { toast.error('Necesitamos acceso a tu galería.'); return; }
+      result = await ImagePicker.launchImageLibraryAsync({ preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible, mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [1, 1] });
+    }
     if (result.canceled || !result.assets[0]) return;
     try {
       await uploadImage.mutateAsync({ id: horse.id, uri: result.assets[0].uri });
@@ -201,7 +225,8 @@ export default function EditarCaballoScreen() {
               haptic.success();
               toast.success('Caballo eliminado');
               guardado.current = true;   // ya no hay nada que descartar
-              router.back();
+              // A la lista: volver atrás caería en la ficha del caballo borrado.
+              router.navigate(Routes.tabsCaballos as never);
             } catch {
               haptic.error();
               toast.error('No se pudo eliminar. Probá de nuevo.');
@@ -219,12 +244,12 @@ export default function EditarCaballoScreen() {
     />
   );
 
-  if (isLoading || !horse) {
+  if (isLoading) {
     return (
       <ScrollView style={s.root} contentInsetAdjustmentBehavior="automatic" scrollEnabled={false}>
         {header}
         <View style={{ alignItems: 'center', paddingTop: 16 }}>
-          <Skeleton width={FOTO} height={FOTO} borderRadius={FOTO / 2} />
+          <Skeleton width={FOTO} height={FOTO} borderRadius={Math.round(FOTO * 0.28)} />
         </View>
         <View style={{ paddingHorizontal: ui.inset, marginTop: 24, gap: 20 }}>
           <Skeleton height={ui.rowMin} borderRadius={ui.groupRadius} />
@@ -234,6 +259,10 @@ export default function EditarCaballoScreen() {
       </ScrollView>
     );
   }
+  // No llegó (lo eliminaron, sin acceso o sin conexión): no esperar para siempre.
+  if (!horse) return <FichaNoEncontrada onRetry={refetch} />;
+
+  const abrirFoto = () => { haptic.light(); setHoja('foto'); };
 
   const puedeEliminar = can('horses', 'delete');
   const puedeMudar = esDuenioOAdmin(user, horse);
@@ -250,12 +279,14 @@ export default function EditarCaballoScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
+        {error ? <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 4, marginBottom: 8 }]}>{error}</Text> : null}
+
         {/* ─── Foto ─── */}
         <View style={s.fotoWrap}>
           <PressableScale
             scaleTo={0.96}
             disabled={uploadImage.isPending}
-            onPress={cambiarFoto}
+            onPress={abrirFoto}
             accessibilityRole="button"
             accessibilityLabel="Cambiar la foto del caballo"
             style={s.foto}
@@ -267,7 +298,7 @@ export default function EditarCaballoScreen() {
               <View style={[StyleSheet.absoluteFill, s.fotoCargando]}><ActivityIndicator color="#fff" /></View>
             ) : null}
           </PressableScale>
-          <Text style={[ios.headline, { color: c.brand, marginTop: 10 }]} onPress={cambiarFoto} accessibilityRole="button">
+          <Text style={[ios.headline, { color: c.brand, marginTop: 10 }]} onPress={abrirFoto} accessibilityRole="button">
             Cambiar foto
           </Text>
         </View>
@@ -299,7 +330,8 @@ export default function EditarCaballoScreen() {
         <Section header="Datos">
           <DatePicker label="Nacimiento" value={birthDate} onChange={setBirthDate} placeholder="Opcional" maxDate={new Date()} />
           <CampoPelaje value={color} onChange={setColor} />
-          <Row title="Disciplina" value={disciplinaLabel ?? 'Sin definir'} chevron onPress={() => setHoja('disciplina')} />
+          <Row title="Raza" value={razaLabel ?? 'Sin raza'} chevron onPress={() => setHoja('raza')} />
+          <Row title="Actividad" value={actividadLabel ?? 'Sin definir'} chevron onPress={() => setHoja('actividad')} />
           {puedeMudar ? (
             <Row title="Dónde está" value={dondeLabel ?? 'Sin definir'} chevron onPress={() => setHoja('donde')} />
           ) : dondeLabel ? (
@@ -350,8 +382,6 @@ export default function EditarCaballoScreen() {
           </Section>
         ) : null}
 
-        {error ? <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]}>{error}</Text> : null}
-
         {puedeEliminar ? (
           <Section>
             <Row title="Eliminar caballo" destructive disabled={deleteHorse.isPending} onPress={eliminarCaballo} />
@@ -361,12 +391,30 @@ export default function EditarCaballoScreen() {
 
       {/* ─── Hojas de opciones ─── "Sin definir" primero: el dato se puede vaciar. */}
       <ActionSheet
-        visible={hoja === 'disciplina'}
+        visible={hoja === 'actividad'}
         onClose={() => setHoja(null)}
-        title="Disciplina"
+        title="Actividad"
         acciones={[
           { label: 'Sin definir', onPress: () => setActivityId(null) },
-          ...(disciplinas ?? []).map((d): Accion => ({ label: d.name, onPress: () => setActivityId(d.id) })),
+          ...(actividades ?? []).map((d): Accion => ({ label: d.name, onPress: () => setActivityId(d.id) })),
+        ]}
+      />
+      <ActionSheet
+        visible={hoja === 'raza'}
+        onClose={() => setHoja(null)}
+        title="Raza"
+        acciones={[
+          { label: 'Sin raza', onPress: () => setBreedId(null) },
+          ...(razas ?? []).map((r): Accion => ({ label: r.name, onPress: () => setBreedId(r.id) })),
+        ]}
+      />
+      <ActionSheet
+        visible={hoja === 'foto'}
+        onClose={() => setHoja(null)}
+        title="Foto del caballo"
+        acciones={[
+          { label: 'Sacar foto', onPress: () => cambiarFoto('camara') },
+          { label: 'Elegir de la galería', onPress: () => cambiarFoto('galeria') },
         ]}
       />
       <ActionSheet

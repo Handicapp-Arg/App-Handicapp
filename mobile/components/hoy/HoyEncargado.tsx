@@ -1,44 +1,25 @@
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CalendarDays, ClipboardCheck } from 'lucide-react-native';
 
-import { Section, Row, HorseGlyph, ios } from '../ui';
-import { AppImage } from '../AppImage';
+import { Card, Section, SectionTitle, Row, ios } from '../ui';
 import { Skeleton } from '../Skeleton';
+import { EmptyState } from '../EmptyState';
+import { HorseIcon } from '../icons/equine';
+import { FotoCaballo } from '../campo/piezas';
 import { EstadoRutina, textoFalta } from '../gestion/BarrasRutina';
 import { useTheme } from '../../lib/theme';
-import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
 import { useAuth } from '../../lib/auth';
 import { puedeVer } from '../../lib/menu-rol';
 import { useHorses } from '../../hooks/use-horses';
-import { filasAtencion, useResumenRutinas, TarjetaRutinas, TileMono } from './piezas';
+import { filasAtencion, useResumenRutinas, TarjetaRutinas, TileMono, AgendaVacia } from './piezas';
 import { TurnosHoy } from './TurnosHoy';
 import { BloqueReproduccion } from './BloqueReproduccion';
 import type { Hoy } from '../../../packages/shared/src';
 
 /** Caballos que se listan en "Falta hacer" (el resto, en "Ver todo"). */
 const MAX_CABALLOS = 5;
-
-/** Título 2 con una cifra al lado ("Falta hacer  11") y, si hace falta, "Ver todo". */
-function TituloConCifra({ titulo, cifra, alerta, onVerTodo }: {
-  titulo: string; cifra?: number; alerta?: boolean; onVerTodo?: () => void;
-}) {
-  const { c } = useTheme();
-  return (
-    <View style={st.titulo}>
-      <View style={st.tituloIzq}>
-        <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">{titulo}</Text>
-        {cifra ? <Text style={[ios.title3, st.cifra, { color: alerta ? c.danger : c.textFaint }]}>{cifra}</Text> : null}
-      </View>
-      {onVerTodo ? (
-        <Pressable onPress={() => { haptic.selection(); onVerTodo(); }} hitSlop={10} accessibilityRole="button">
-          <Text style={[ios.body, { color: c.brand }]}>Ver todo</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
 
 /**
  * Hoy del encargado (render `nativo-encargado-hoy`): arriba la rutina de hoy en
@@ -72,21 +53,31 @@ export function HoyEncargado({ data }: { data: Hoy }) {
         <View style={{ paddingHorizontal: 16 }}>
           <TarjetaRutinas resumen={resumen} onPress={verSupervision ? irSupervision : undefined} />
         </View>
+      ) : horses ? (
+        // Sin caballos: el mismo vacío que el resto de los roles (el encargado no los da de alta).
+        <Card style={{ marginHorizontal: 16 }}>
+          <EmptyState
+            compact
+            icon={HorseIcon}
+            title="Sin caballos"
+            message="Cuando la caballeriza sume caballos, vas a ver su rutina acá."
+          />
+        </Card>
       ) : null}
 
       {/* ─── Falta hacer ─── */}
       {porFalta.length > 0 ? (
         <>
-          <TituloConCifra
-            titulo={!resumen.cargando && faltan === 0 ? 'Rutina completa' : 'Falta hacer'}
+          <SectionTitle
+            title={!resumen.cargando && faltan === 0 ? 'Rutina completa' : 'Falta hacer'}
             cifra={resumen.cargando ? undefined : faltan}
-            onVerTodo={verSupervision && porFalta.length > MAX_CABALLOS ? irSupervision : undefined}
+            action={verSupervision && porFalta.length > MAX_CABALLOS ? 'Ver todo' : undefined}
+            onAction={irSupervision}
+            style={TITULO}
           />
           <Section separatorIndent={72} style={{ marginTop: 0 }}>
             {visibles.map(({ horse, rutina, pendientes }) => {
-              const foto = horse.image_url
-                ? <AppImage source={{ uri: horse.image_url }} style={st.foto} contentFit="cover" />
-                : <View style={[st.foto, { backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }]}><HorseGlyph size={22} color={c.textFaint} /></View>;
+              const foto = <FotoCaballo uri={horse.image_url} nombre={horse.name} size={44} />;
               if (!rutina) {
                 // Misma silueta que la fila cargada: no salta al llegar la rutina.
                 return (
@@ -123,12 +114,16 @@ export function HoyEncargado({ data }: { data: Hoy }) {
       {/* ─── Requiere atención: alertas sanitarias (solo si hay) ─── */}
       {filas.length > 0 ? (
         <>
-          <TituloConCifra titulo="Requiere atención" cifra={alertas} alerta />
+          <SectionTitle title="Requiere atención" cifra={alertas} alerta style={TITULO} />
           <Section separatorIndent={72} style={{ marginTop: 0 }}>{filas}</Section>
         </>
       ) : null}
 
-      {turnos.length > 0 ? <TurnosHoy turnos={turnos} titulo="Agenda de hoy" /> : null}
+      {turnos.length > 0 ? (
+        <TurnosHoy turnos={turnos} titulo="Agenda de hoy" />
+      ) : (
+        <View style={{ paddingHorizontal: 16, paddingTop: 16 }}><AgendaVacia /></View>
+      )}
 
       {/* ─── Haras (si el encargado administra un haras) ─── */}
       <BloqueReproduccion />
@@ -155,12 +150,5 @@ export function HoyEncargado({ data }: { data: Hoy }) {
   );
 }
 
-const st = StyleSheet.create({
-  titulo: {
-    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
-    paddingHorizontal: 20, marginTop: 30, marginBottom: 12,
-  },
-  tituloIzq: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  cifra: { fontVariant: ['tabular-nums'] },
-  foto: { width: 44, height: 44, borderRadius: 12 },
-});
+/** Mismo aire que los títulos de sección del resto de Hoy. */
+const TITULO = { marginTop: 30, marginBottom: 12 };

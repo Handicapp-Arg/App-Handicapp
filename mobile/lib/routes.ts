@@ -45,7 +45,10 @@ export const Routes = {
   notificaciones:      '/notificaciones',
   notificacionesConfig: '/notificaciones-config',
   notificacionesConfigRol: (rol: string) => `/notificaciones-config/${rol}`,
-  mas:                 '/mas',
+  /** Pestaña Perfil: adonde vuelven las pantallas que antes colgaban del menú "Más". */
+  perfil:              '/(tabs)/perfil',
+  /** @deprecated El menú "Más" ya no existe: usar `Routes.perfil`. Apunta a Perfil para no romper enlaces viejos. */
+  mas:                 '/(tabs)/perfil',
   miPlan:              '/mi-plan',
   reportes:            '/reportes',
   invitacion:          (token: string) => `/invitacion/${token}`,

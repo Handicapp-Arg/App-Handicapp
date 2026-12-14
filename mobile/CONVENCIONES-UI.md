@@ -182,7 +182,8 @@ Los formularios donde se tipea se rompen con el teclado dentro de las hojas.
 Regla única:
 
 - **Formulario con 3+ campos de texto o tipeo largo = PANTALLA EMPUJADA.**
-  Patrón canónico: `app/(tabs)/eventos/nuevo.tsx` y `app/(tabs)/agenda/nuevo.tsx`
+  Patrón canónico: `app/(tabs)/agenda/nuevo.tsx` (con `components/FormularioTurno.tsx`)
+  y `app/(tabs)/caballos/[id]/sanidad-nuevo.tsx` (con `components/sanidad/FormularioSanitario.tsx`)
   — `ScreenHeader showBack`, `ScrollView` con `automaticallyAdjustKeyboardInsets`
   + `keyboardShouldPersistTaps="handled"` + `keyboardDismissMode="interactive"`,
   placeholders en vez de labels, `ActionSheet` para selección,

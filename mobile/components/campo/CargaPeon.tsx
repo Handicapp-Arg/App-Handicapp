@@ -10,6 +10,7 @@ import { usePieConBarra } from '../../lib/barra';
 import { duration } from '../../styles/motion';
 import { PressableScale } from '../PressableScale';
 import { Skeleton } from '../Skeleton';
+import { ErrorState } from '../ErrorState';
 import { useToast } from '../Toast';
 import { ProgressBar, Section, ios, ui } from '../ui';
 import { AccionesPeon } from './AccionesPeon';
@@ -32,7 +33,7 @@ export function CargaPeon({ horse, onCerrar }: { horse: Horse; onCerrar: () => v
   const pie = usePieConBarra();
   const toast = useToast();
   const hoy = hoyISO();
-  const { data: completa, isLoading } = useRutinaDelDia(horse.id, hoy);
+  const { data: completa, isLoading, isError, refetch } = useRutinaDelDia(horse.id, hoy);
   const tildar = useTildarTarea(horse.id, hoy);
   const rutina = rutinaPeon(completa, horse);
   const numero = etiquetaNumero(horse);
@@ -101,7 +102,10 @@ export function CargaPeon({ horse, onCerrar }: { horse: Horse; onCerrar: () => v
           </Text>
         </View>
 
-        {isLoading || !rutina ? (
+        {isError && !rutina ? (
+          // Sin rutina por un error: no dejar la carga girando para siempre.
+          <ErrorState compact onRetry={() => { void refetch(); }} />
+        ) : isLoading || !rutina ? (
           <View style={{ paddingHorizontal: ui.inset, marginTop: 16 }}>
             <Skeleton height={72 * 7} borderRadius={ui.groupRadius} />
           </View>

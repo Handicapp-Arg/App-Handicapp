@@ -10,6 +10,7 @@ import { useTheme } from '../../lib/theme';
 import { useToast } from '../../components/Toast';
 import { Section, Row, Button, IconTile, ios, ui } from '../../components/ui';
 import { SoloParaRol } from '../../components/SoloParaRol';
+import { etiquetaRol } from '../../../packages/shared/src/rutina';
 
 const DEFAULT_BODY = `CONTRATO DE PENSIÓN EQUINA
 
@@ -118,7 +119,7 @@ function NuevoContratoScreenPantalla() {
             foundUser ? (
               <Row
                 title={foundUser.name}
-                subtitle={foundUser.role ? foundUser.role.charAt(0).toUpperCase() + foundUser.role.slice(1) : undefined}
+                subtitle={etiquetaRol(foundUser.role) ?? undefined}
                 left={<IconTile color={c.sys.green}><Check size={18} color="#FFFFFF" strokeWidth={2.8} /></IconTile>}
               />
             ) : (

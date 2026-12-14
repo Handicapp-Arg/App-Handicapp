@@ -61,14 +61,21 @@ export function Separator({ indent = 16 }: { indent?: number }) {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.border, marginLeft: indent }} />;
 }
 
-/** Encabezado de sección suelto (fuera de una lista). Título 2 + acción. */
-export function SectionTitle({ title, action, onAction, style }: {
+/**
+ * Encabezado de sección suelto (fuera de una lista). Título 2 + acción.
+ * `cifra` va al lado del título, más chica ("Falta hacer  11"); con `alerta`, en rojo.
+ */
+export function SectionTitle({ title, action, onAction, style, cifra, alerta }: {
   title: string; action?: string; onAction?: () => void; style?: StyleProp<ViewStyle>;
+  cifra?: number; alerta?: boolean;
 }) {
   const { c } = useTheme();
   return (
     <View style={[st.sectionTitle, style]}>
-      <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">{title}</Text>
+      <View style={st.sectionTitleIzq}>
+        <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">{title}</Text>
+        {cifra ? <Text style={[ios.title3, st.cifra, { color: alerta ? c.danger : c.textFaint }]}>{cifra}</Text> : null}
+      </View>
       {action ? (
         <Pressable onPress={() => { haptic.selection(); onAction?.(); }} hitSlop={10} accessibilityRole="button">
           <Text style={[ios.body, { color: c.brand }]}>{action}</Text>
@@ -147,6 +154,8 @@ const st = StyleSheet.create({
   footer: { paddingHorizontal: 20, marginTop: 8 },
   footerWrap: { paddingHorizontal: 20, marginTop: 8 },
   sectionTitle: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 20, marginTop: 28, marginBottom: 10 },
+  sectionTitleIzq: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexShrink: 1 },
+  cifra: { fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 11, paddingHorizontal: 16 },
   left: { marginRight: 12 },
   body: { flex: 1, minWidth: 0 },

@@ -7,12 +7,13 @@ import { useTheme } from '../../lib/theme';
 import { Routes, nav } from '../../lib/routes';
 import { hora } from '../../lib/fechas';
 import { HoraTurno } from '../agenda/HoraTurno';
+import { colorDeTurno } from '../agenda/colores';
 import { APPOINTMENT_TYPES } from '../../hooks/use-agenda';
 import type { HoyTurno } from '../../../packages/shared/src';
 
 /**
- * Turnos de hoy como lista agrupada: hora en negrita, barrita de acento (el
- * marrón de la marca; gris si ya se hizo), título y "caballo · profesional" (con la caballeriza para el
+ * Turnos de hoy como lista agrupada: hora en negrita, barrita del color del
+ * tipo (el mismo de la Agenda; gris si ya se hizo), título y "caballo · profesional" (con la caballeriza para el
  * veterinario, que atiende en varias). Cada fila abre su turno, también los
  * completados, igual que desde la pestaña Agenda.
  */
@@ -48,7 +49,7 @@ export function TurnosHoy({ turnos, titulo, accion = 'Ver agenda', esVeterinario
               left={(
                 <View style={st.izq}>
                   <HoraTurno iso={t.scheduled_at} apagada={t.completed} />
-                  <View style={[st.barra, { backgroundColor: t.completed ? c.border : c.sel }]} />
+                  <View style={[st.barra, { backgroundColor: t.completed ? c.border : colorDeTurno(t.type, c) }]} />
                 </View>
               )}
               right={t.completed ? <Check size={20} color={c.success} strokeWidth={2.6} /> : undefined}

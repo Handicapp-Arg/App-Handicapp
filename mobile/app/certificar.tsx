@@ -2,17 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloParaRol } from '../components/SoloParaRol';
 import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { ChevronsUpDown, ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, ScanText, type LucideIcon } from 'lucide-react-native';
+import { ScanText } from 'lucide-react-native';
 
-import { SheetHeader, Section, Row, IconTile, HorseGlyph, ios, ui } from '../components/ui';
-import { CampoFila } from '../components/gestion/Campos';
-import { SelectorCaballo } from '../components/SelectorCaballo';
-import { AppImage } from '../components/AppImage';
-import { ActionSheet } from '../components/ActionSheet';
-import { DatePicker } from '../components/DatePicker';
+import { SheetHeader, Section, Row, IconTile, ios } from '../components/ui';
+import { SelectorCaballo, SinCaballos } from '../components/SelectorCaballo';
+import { FotoCaballo } from '../components/campo/piezas';
+import { FormularioSanitario, registroNuevoSucio } from '../components/sanidad/FormularioSanitario';
+import { tipoMedicoDeParam } from '../components/sanidad/tipos';
 import { Avatar } from '../components/Avatar';
 import { useToast } from '../components/Toast';
-import { useAddMedicalRecord, MEDICAL_TYPE_LABELS, type CreateMedicalRecordDto } from '../hooks/use-medical';
+import { useAddMedicalRecord, usePermisosMedicos, MEDICAL_TYPE_LABELS, type CreateMedicalRecordDto } from '../hooks/use-medical';
+import { mensajeDelServidor } from '../lib/errores';
 import { useHorses } from '../hooks/use-horses';
 import { useLibretaFotoDisponible } from '../hooks/use-libreta-foto';
 import { Routes } from '../lib/routes';
@@ -20,34 +20,19 @@ import { cerrarHojaYAbrir } from '../lib/hojas';
 import { todayISO } from '../hooks/use-routines';
 import { useAuth } from '../lib/auth';
 import { haptic } from '../lib/haptics';
-import { useTheme, type ThemeColors } from '../lib/theme';
+import { useTheme } from '../lib/theme';
 
 /**
- * Hoja "Certificar / cargar evento sanitario" del veterinario (el "+" de su
- * barra). Misma lógica y endpoint que `caballos/[id]/sanidad-nuevo`
- * (`POST /horses/:id/medical` vía `useAddMedicalRecord`), con un paso previo:
- * elegir el caballo de una fila de fotos. Acepta `horse_id` para venir con
- * el caballo ya elegido.
+ * Hoja "Certificar" del veterinario (el "+" de su barra). Mismo formulario
+ * (`FormularioSanitario`), endpoint (`POST /horses/:id/medical` vía
+ * `useAddMedicalRecord`) y permisos (`usePermisosMedicos`) que
+ * `caballos/[id]/sanidad-nuevo`; solo agrega el paso previo de elegir el
+ * caballo y la firma. Acepta `horse_id` para venir con el caballo ya elegido.
  */
-const MEDICAL_TYPES = ['vacuna', 'desparasitacion', 'analisis', 'tratamiento', 'sanidad'] as const;
-
-/** Tile por tipo, con los mismos colores que el historial médico. */
-const tileTipo = (t: string, c: ThemeColors): { color: string; Icon: LucideIcon } => {
-  switch (t) {
-    case 'vacuna': return { color: c.sys.pink, Icon: Syringe };
-    case 'desparasitacion': return { color: c.sys.orange, Icon: Pill };
-    case 'analisis': return { color: c.sys.indigo, Icon: FlaskConical };
-    case 'tratamiento': return { color: c.sys.red, Icon: Stethoscope };
-    default: return { color: c.sys.green, Icon: ShieldCheck };
-  }
-};
-
 function CertificarPantalla() {
   const params = useLocalSearchParams<{ horse_id?: string; type?: string; name?: string }>();
   const horseParam = Array.isArray(params.horse_id) ? params.horse_id[0] : params.horse_id;
-  const initialType = (MEDICAL_TYPES as readonly string[]).includes(params.type ?? '')
-    ? (params.type as CreateMedicalRecordDto['type'])
-    : 'vacuna';
+  const initialType = tipoMedicoDeParam(params.type);
   const initialName = typeof params.name === 'string' ? params.name : '';
 
   const router = useRouter();
@@ -62,7 +47,6 @@ function CertificarPantalla() {
   const addMedical = useAddMedicalRecord(horseId);
   const [form, setForm] = useState<CreateMedicalRecordDto>({ type: initialType, name: initialName, date: todayISO() });
   const [error, setError] = useState('');
-  const [menuTipo, setMenuTipo] = useState(false);
   const guardado = useRef(false);
 
   // Si no vino caballo y hay uno solo, queda elegido.
@@ -71,8 +55,11 @@ function CertificarPantalla() {
   }, [horses, horseId]);
 
   const horse = useMemo(() => horses?.find((h) => h.id === horseId), [horses, horseId]);
-  const isDirty = form.name !== initialName || !!form.brand || !!form.notes || !!form.next_due;
-  const canSubmit = !!horseId && !!form.name.trim() && !addMedical.isPending;
+  // Permiso por caballo: la misma regla que la ficha (manda el servidor si la trae).
+  const permisos = usePermisosMedicos(user, horse);
+  const sinPermiso = !!horse && permisos.listo && !permisos.puedeCargar;
+  const isDirty = registroNuevoSucio(form, initialName);
+  const canSubmit = !!horseId && !sinPermiso && !!form.name.trim() && !addMedical.isPending;
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove' as never, (e: any) => {
@@ -88,6 +75,7 @@ function CertificarPantalla() {
 
   const handleSubmit = async () => {
     if (!horseId) { setError('Elegí el caballo.'); haptic.error(); return; }
+    if (sinPermiso) { setError(`No podés cargar en la libreta de ${horse?.name ?? 'este caballo'}.`); haptic.error(); return; }
     if (!form.name.trim()) { setError('Escribí el nombre o producto.'); haptic.error(); return; }
     setError('');
     try {
@@ -96,13 +84,11 @@ function CertificarPantalla() {
       toast.success(horse ? `Cargado en la libreta de ${horse.name}` : 'Registro agregado');
       guardado.current = true;
       router.back();
-    } catch {
+    } catch (err) {
       haptic.error();
-      setError('No se pudo guardar el registro. Probá de nuevo.');
+      setError(mensajeDelServidor(err, 'No se pudo guardar el registro. Probá de nuevo.'));
     }
   };
-
-  const tile = tileTipo(form.type, c);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -122,9 +108,7 @@ function CertificarPantalla() {
       >
         {/* Caballo elegido */}
         <View style={s.caballo}>
-          {horse?.image_url
-            ? <AppImage source={{ uri: horse.image_url }} style={[s.foto, { backgroundColor: c.surfaceAlt }]} />
-            : <View style={[s.foto, s.fotoVacia, { backgroundColor: c.surfaceAlt }]}><HorseGlyph size={26} color={c.textMuted} /></View>}
+          <FotoCaballo uri={horse?.image_url} nombre={horse?.name} size={52} />
           <View style={{ flex: 1 }}>
             <Text style={[ios.title2, { color: c.text }]} numberOfLines={1}>
               {horse ? `${MEDICAL_TYPE_LABELS[form.type]} de ${horse.name}` : 'Elegí el caballo'}
@@ -140,7 +124,7 @@ function CertificarPantalla() {
           cargandoCaballos ? (
             <Text style={[ios.subhead, s.aviso, { color: c.textMuted }]}>Cargando caballos…</Text>
           ) : (horses ?? []).length === 0 ? (
-            <Text style={[ios.subhead, s.aviso, { color: c.textMuted }]}>No tenés caballos asignados.</Text>
+            <View style={s.fotos}><SinCaballos /></View>
           ) : (
             <View style={s.fotos}>
               <SelectorCaballo caballos={horses ?? []} elegido={horseId} onElegir={(id) => { setHorseId(id); setError(''); }} size={56} />
@@ -166,60 +150,18 @@ function CertificarPantalla() {
           </Section>
         ) : null}
 
-        <Section header="Registro">
-          <Row
-            title="Tipo"
-            left={<IconTile color={tile.color}><tile.Icon size={17} color="#FFFFFF" strokeWidth={2.4} /></IconTile>}
-            right={
-              <View style={s.tipoValor}>
-                <Text style={[ios.body, { color: c.textMuted }]}>{MEDICAL_TYPE_LABELS[form.type]}</Text>
-                <ChevronsUpDown size={16} color={c.textMuted} strokeWidth={2.2} />
-              </View>
-            }
-            onPress={() => setMenuTipo(true)}
-            accessibilityLabel={`Tipo: ${MEDICAL_TYPE_LABELS[form.type]}`}
-          />
-          <CampoFila
-            label="Nombre"
-            value={form.name}
-            onChangeText={(v) => setForm((p) => ({ ...p, name: v }))}
-            placeholder="Ej: Influenza equina"
-            alignRight
-            returnKeyType="next"
-          />
-          <DatePicker label="Fecha" value={form.date} onChange={(v) => setForm((p) => ({ ...p, date: v }))} maxDate={new Date()} />
-          <DatePicker
-            label="Vence"
-            placeholder="Opcional"
-            value={form.next_due ?? ''}
-            onChange={(v) => setForm((p) => ({ ...p, next_due: v || undefined }))}
-          />
-        </Section>
-
-        <Section>
-          <CampoFila
-            label="Laboratorio"
-            labelWidth={116}
-            value={form.brand ?? ''}
-            onChangeText={(v) => setForm((p) => ({ ...p, brand: v || undefined }))}
-            placeholder="Marca o laboratorio"
-            alignRight
-          />
-          <CampoFila
-            label="Notas"
-            value={form.notes ?? ''}
-            onChangeText={(v) => setForm((p) => ({ ...p, notes: v || undefined }))}
-            placeholder="Ej: resultado negativo"
-            alignRight
-            multiline
-          />
-        </Section>
+        <FormularioSanitario
+          form={form}
+          setForm={setForm}
+          pieNotas={!user && error ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text> : undefined}
+        />
 
         {user ? (
           <Section
             header="Firma"
             footer={error
               ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text>
+              : sinPermiso ? `No podés cargar en la libreta de ${horse?.name}.`
               : horse ? `Queda en la libreta sanitaria de ${horse.name}.` : undefined}
           >
             <Row
@@ -228,32 +170,17 @@ function CertificarPantalla() {
               left={<Avatar name={user.name} avatarColor={(user as { avatar_color?: string | null }).avatar_color} size={36} />}
             />
           </Section>
-        ) : error ? (
-          <Text style={[ios.footnote, { color: c.danger, paddingHorizontal: 36, marginTop: 12 }]}>{error}</Text>
         ) : null}
       </ScrollView>
 
-      <ActionSheet
-        visible={menuTipo}
-        onClose={() => setMenuTipo(false)}
-        title="Tipo de registro"
-        acciones={MEDICAL_TYPES.map((t) => ({
-          label: MEDICAL_TYPE_LABELS[t],
-          Icon: tileTipo(t, c).Icon,
-          onPress: () => setForm((p) => ({ ...p, type: t })),
-        }))}
-      />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   caballo: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 4 },
-  foto: { width: 52, height: 52, borderRadius: 15 },
-  fotoVacia: { alignItems: 'center', justifyContent: 'center' },
   fotos: { paddingTop: 12 },
   aviso: { paddingHorizontal: 20, paddingTop: 16 },
-  tipoValor: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });
 
 /** Solo para el veterinario: por un enlace, otro rol vuelve a su pestaña inicial. */

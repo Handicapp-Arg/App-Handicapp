@@ -273,7 +273,8 @@ export default function CaballosPage() {
   const { data: planStatus } = usePlanStatus();
   // Plan, límite y "Mejorar" solo con cobros activos (COBROS_ACTIVOS del backend).
   const plan = planStatus?.cobros_activos ? planStatus : undefined;
-  const { data: propietarios } = usePropietarios();
+  // El listado de propietarios es solo del admin (al resto el servidor le da 403).
+  const { data: propietarios } = usePropietarios(user?.role === 'admin');
 
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState('');

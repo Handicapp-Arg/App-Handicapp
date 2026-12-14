@@ -18,7 +18,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { SoloParaRol } from '../../components/SoloParaRol';
 import { DatePicker } from '../../components/DatePicker';
 import { ActionSheet, type Accion } from '../../components/ActionSheet';
-import { Avatar } from '../../components/Avatar';
+import { FotoCaballo } from '../../components/campo/piezas';
 import { EmptyState } from '../../components/EmptyState';
 import { CampoFila } from '../../components/caballo/CampoFila';
 import { useToast } from '../../components/Toast';
@@ -28,16 +28,16 @@ const MONEDAS: Record<'ARS' | 'USD', string> = { ARS: 'Pesos ($)', USD: 'Dólare
 
 type Alcance = 'todos' | 'elegir';
 
-/** Tilde de selección: marrón claro cuando está elegido, aro gris si no. */
+/** Tilde de selección neutra (como `SelectorCaballo`): relleno del color del texto si está elegido, aro gris si no. */
 function Tilde({ on }: { on: boolean }) {
   const { c } = useTheme();
   return (
     <View
-      style={[st.tilde, on ? { backgroundColor: c.sel, borderColor: c.sel } : { borderColor: c.borderStrong }]}
+      style={[st.tilde, on ? { backgroundColor: c.text, borderColor: c.text } : { borderColor: c.borderStrong }]}
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
-      {on ? <Check size={15} color={c.onSel} strokeWidth={3} /> : null}
+      {on ? <Check size={15} color={c.bg} strokeWidth={3} /> : null}
     </View>
   );
 }
@@ -257,7 +257,7 @@ function CobroAVariosPantalla() {
                       key={h.id}
                       title={h.name}
                       subtitle={h.owner?.name ?? undefined}
-                      left={<Avatar name={h.name} avatarUrl={h.image_url} size={40} />}
+                      left={<FotoCaballo uri={h.image_url} nombre={h.name} size={40} />}
                       right={<Tilde on={on} />}
                       onPress={() => alternar(h.id)}
                       accessibilityLabel={`${h.name}${on ? ', elegido' : ''}`}

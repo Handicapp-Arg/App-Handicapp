@@ -3,8 +3,7 @@ import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator, Pressable
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
-  Camera, ImageIcon, ScanText, AlertTriangle, ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope,
-  ChevronsUpDown, RotateCcw, type LucideIcon,
+  Camera, ImageIcon, ScanText, AlertTriangle, ChevronsUpDown, RotateCcw,
 } from 'lucide-react-native';
 
 import {
@@ -28,6 +27,7 @@ import { haptic } from '../../../../lib/haptics';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
 import { Button, IconTile, Row, Section, ios, ui } from '../../../../components/ui';
 import { mensajeDelServidor } from '../../../../lib/errores';
+import { MEDICAL_TYPES, tipoMedico } from '../../../../components/sanidad/tipos';
 
 /**
  * Libreta por foto (docs/IA-LIBRETA-FOTO.md): la persona saca una foto a la
@@ -35,18 +35,6 @@ import { mensajeDelServidor } from '../../../../lib/errores';
  * registros y acá se revisan, se corrigen o se descartan uno por uno. Nada se
  * guarda hasta tocar "Guardar".
  */
-
-const TIPOS = ['vacuna', 'desparasitacion', 'analisis', 'tratamiento', 'sanidad'] as const;
-
-const tileTipo = (t: string, c: ThemeColors): { color: string; Icon: LucideIcon } => {
-  switch (t) {
-    case 'vacuna': return { color: c.sys.pink, Icon: Syringe };
-    case 'desparasitacion': return { color: c.sys.orange, Icon: Pill };
-    case 'analisis': return { color: c.sys.indigo, Icon: FlaskConical };
-    case 'tratamiento': return { color: c.sys.red, Icon: Stethoscope };
-    default: return { color: c.sys.green, Icon: ShieldCheck };
-  }
-};
 
 const colorConfianza = (n: NivelConfianza, c: ThemeColors) =>
   n === 'alta' ? c.success : n === 'media' ? c.warning : c.danger;
@@ -282,7 +270,7 @@ export default function SanidadFotoScreen() {
               />
             ) : items.map((it, n) => {
               const nivel = nivelConfianza(it.confianza);
-              const tile = tileTipo(it.registro.type, c);
+              const tile = tipoMedico(it.registro.type, c);
               const cabecera = (
                 <View style={st.cabecera}>
                   <Text style={[ios.subhead, { color: c.text, fontWeight: '600' }]}>Registro {n + 1}</Text>
@@ -415,9 +403,9 @@ export default function SanidadFotoScreen() {
         visible={!!menuTipo}
         onClose={() => setMenuTipo(null)}
         title="Tipo de registro"
-        acciones={TIPOS.map((t) => ({
+        acciones={MEDICAL_TYPES.map((t) => ({
           label: MEDICAL_TYPE_LABELS[t],
-          Icon: tileTipo(t, c).Icon,
+          Icon: tipoMedico(t, c).Icon,
           onPress: () => { if (itemTipo) cambiar(itemTipo.clave, { type: t }); },
         }))}
       />

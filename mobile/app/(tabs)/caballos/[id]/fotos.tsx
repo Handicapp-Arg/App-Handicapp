@@ -13,6 +13,7 @@ import { haptic } from '../../../../lib/haptics';
 import { useToast } from '../../../../components/Toast';
 import { fechaHumana, hora } from '../../../../lib/fechas';
 import { useTheme, type ThemeColors } from '../../../../lib/theme';
+import { useAuth } from '../../../../lib/auth';
 import { photoScrim } from '../../../../styles/tokens';
 import { usePieConBarra } from '../../../../lib/barra';
 import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
@@ -45,6 +46,7 @@ export default function FotosScreen() {
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const pie = usePieConBarra();
   const { c } = useTheme();
+  const { user } = useAuth();
   const toast = useToast();
   const s = useMemo(() => makeStyles(c), [c]);
 
@@ -53,6 +55,10 @@ export default function FotosScreen() {
   const { data: eventos } = useEventsByHorse(id);
   const uploadActivityPhoto = useUploadActivityPhoto(id);
   const [elegirOrigen, setElegirOrigen] = useState(false);
+  // Jinete y peón no ven lo sanitario: ni el filtro "Salud" ni las fotos de
+  // eventos de salud (el servidor ya no se las manda; esto cubre uno anterior).
+  const deCampo = user?.role === 'jinete' || user?.role === 'peon';
+  const filtros = useMemo(() => PHOTO_FILTERS.filter((f) => !deCampo || f.key !== 'salud'), [deCampo]);
 
   /**
    * El álbum junta TODAS las fotos del caballo: las sacadas o subidas acá, las
@@ -61,7 +67,9 @@ export default function FotosScreen() {
    * o la foto del alta no las encontraba en ningún lado.
    */
   const activityPhotos = useMemo<ActivityPhoto[]>(() => {
-    const deEventos: ActivityPhoto[] = (eventos ?? []).flatMap((ev) => (ev.photos ?? [])
+    const deEventos: ActivityPhoto[] = (eventos ?? [])
+      .filter((ev) => !deCampo || ev.type !== 'salud')
+      .flatMap((ev) => (ev.photos ?? [])
       .filter((f) => f.file_type === 'image')
       .map((f) => ({
         id: `ev-${f.id}`,
@@ -74,17 +82,18 @@ export default function FotosScreen() {
     const perfil: ActivityPhoto[] = horse?.image_url
       ? [{ id: 'perfil', url: horse.image_url, activity_type: 'otro', caption: 'Foto de perfil', taken_at: horse.created_at }]
       : [];
-    return [...(fotosSueltas ?? []), ...deEventos, ...perfil]
+    const sueltas = (fotosSueltas ?? []).filter((f) => !deCampo || f.activity_type !== 'veterinario');
+    return [...sueltas, ...deEventos, ...perfil]
       .sort((a, b) => (b.taken_at ?? '').localeCompare(a.taken_at ?? ''));
-  }, [fotosSueltas, eventos, horse?.image_url, horse?.created_at]);
+  }, [fotosSueltas, eventos, horse?.image_url, horse?.created_at, deCampo]);
   // El filtro guarda la CLAVE del chip (todas/trabajo/salud/potrero), que
   // agrupa varios tipos guardados; no es un `activity_type` del backend.
   const [filtro, setFiltro] = useState('todas');
 
   const fotosFiltradas = useMemo(() => {
-    const tipos = PHOTO_FILTERS.find((f) => f.key === filtro)?.tipos ?? null;
+    const tipos = filtros.find((f) => f.key === filtro)?.tipos ?? null;
     return (activityPhotos ?? []).filter((p) => !tipos || tipos.includes(p.activity_type));
-  }, [activityPhotos, filtro]);
+  }, [activityPhotos, filtro, filtros]);
 
   /** Las fotos se agrupan por día ("Hoy", "Ayer", "vie 5 sep"): así se lee un
    *  diario. El grupo se aplana en rótulo + filas de a dos para que la lista
@@ -215,7 +224,7 @@ export default function FotosScreen() {
         ListHeaderComponent={
           <View style={{ paddingHorizontal: ui.inset, paddingTop: 8, paddingBottom: 4 }}>
             <Segmented
-              options={PHOTO_FILTERS.map((f) => ({ value: f.key, label: f.label }))}
+              options={filtros.map((f) => ({ value: f.key, label: f.label }))}
               value={filtro}
               onChange={setFiltro}
             />

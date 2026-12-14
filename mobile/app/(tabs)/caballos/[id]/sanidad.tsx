@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, RefreshControl, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Shield, ShieldAlert, ShieldCheck, Lock, Syringe, FlaskConical, Pill, Stethoscope, FileText, Ban, ScanText,
-  type LucideIcon,
+  Shield, ShieldAlert, ShieldCheck, Lock, Syringe, Ban, ScanText,
 } from 'lucide-react-native';
+import { tipoMedico } from '../../../../components/sanidad/tipos';
 import { EmptyState } from '../../../../components/EmptyState';
 import Svg, { Path, Circle } from 'react-native-svg';
 
@@ -34,16 +34,6 @@ import { diaCorto, fechaCorta } from '../../../../components/caballo/fechasFicha
 import { Button, Card, IconTile, Row, Section, SectionTitle, ios } from '../../../../components/ui';
 import { mensajeDelServidor } from '../../../../lib/errores';
 
-/** Tile e ícono por tipo de registro médico (colores del sistema). */
-const tipoMedico = (type: string, c: ThemeColors): { color: string; Icon: LucideIcon } => {
-  switch (type) {
-    case 'vacuna': return { color: c.sys.pink, Icon: Syringe };
-    case 'analisis': return { color: c.sys.indigo, Icon: FlaskConical };
-    case 'desparasitacion': return { color: c.sys.orange, Icon: Pill };
-    case 'tratamiento': return { color: c.sys.red, Icon: Stethoscope };
-    default: return { color: c.sys.gray, Icon: FileText };
-  }
-};
 
 /** Texto de estado de una fila de la libreta. */
 function estadoFila(f: FilaLibreta): string {
@@ -143,6 +133,8 @@ export default function SanidadScreen() {
 
   // Historial médico y libreta: Agregar, Certificar y Cargar desde foto.
   const puedeEditar = permisos.puedeCargar;
+  // Certificar es del veterinario; el resto (propietario, caballeriza) carga.
+  const verboCarga = user?.role === 'veterinario' ? 'Certificar' : 'Cargar';
   // El peso es operativo, pero el encargado no carga nada en Sanidad.
   const puedePesar = can('horses', 'update') && user?.role !== 'encargado';
 
@@ -247,10 +239,10 @@ export default function SanidadScreen() {
                 right={pide ? (
                   <Button
                     small
-                    title="Certificar"
+                    title={verboCarga}
                     kind={f.status === 'rojo' ? 'primary' : 'secondary'}
                     onPress={abrir}
-                    accessibilityLabel={`Certificar ${f.name}`}
+                    accessibilityLabel={`${verboCarga} ${f.name}`}
                   />
                 ) : undefined}
                 chevron={!pide && puedeEditar}

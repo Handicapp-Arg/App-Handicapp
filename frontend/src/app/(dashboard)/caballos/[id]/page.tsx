@@ -3,6 +3,7 @@
 import { use, useState, useRef } from 'react';
 import { FilasIdentificacion } from '@/components/identificacion';
 import { HojaAuditoriaCaballo } from '@/components/auditoria-caballo';
+import { BuscarPersonaPorEmail } from '@/components/buscar-persona-email';
 import { useExportarLibreta } from '@/hooks/use-auditoria';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -1100,9 +1101,11 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const { data: events } = useEventsByHorse(id);
   // Solo propietario, establecimiento y admin ven la plata: el resto ni la pide (daría 403).
   const { data: financial } = useFinancialSummary(id, rolVeFinanzas(user?.role ?? ''));
-  const { data: propietarios } = usePropietarios();
+  // Solo el admin ve el listado entero de personas; el resto busca por email exacto.
+  const esAdmin = user?.role === 'admin';
+  const { data: propietarios } = usePropietarios(esAdmin);
   const { data: vets } = useHorseVets(id);
-  const { data: veterinarios } = useVeterinarios();
+  const { data: veterinarios } = useVeterinarios(esAdmin);
   const assignVet = useAssignVet(id);
   const removeVet = useRemoveVet(id);
   const { data: assignees } = useHorseAssignees(id);
@@ -1137,9 +1140,13 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
   const [showTransfer, setShowTransfer] = useState(false);
   const [transferOwnerId, setTransferOwnerId] = useState('');
+  const [transferOwnerName, setTransferOwnerName] = useState('');
   const [transferError, setTransferError] = useState('');
   const [showAssignVet, setShowAssignVet] = useState(false);
   const [selectedVetId, setSelectedVetId] = useState('');
+  const [selectedVetName, setSelectedVetName] = useState('');
+  const cerrarTransfer = () => { setShowTransfer(false); setTransferOwnerId(''); setTransferOwnerName(''); setTransferError(''); };
+  const cerrarAssignVet = () => { setShowAssignVet(false); setSelectedVetId(''); setSelectedVetName(''); assignVet.reset(); };
   const [showAssignTeam, setShowAssignTeam] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const docInputRef = useRef<HTMLInputElement>(null);
@@ -1214,8 +1221,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
     setTransferError('');
     try {
       await transferHorse.mutateAsync({ id, new_owner_id: transferOwnerId });
-      setShowTransfer(false);
-      setTransferOwnerId('');
+      cerrarTransfer();
     } catch {
       setTransferError('No se pudo transferir el caballo. Verificá que el propietario exista.');
     }
@@ -1372,7 +1378,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
       {/* ─── Asignar veterinario ─── */}
       <Sheet
         open={showAssignVet}
-        onClose={() => setShowAssignVet(false)}
+        onClose={cerrarAssignVet}
         title="Asignar veterinario"
         description={`Va a poder ver y cargar los registros de ${horse.name}.`}
         size="sm"
@@ -1381,12 +1387,23 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
         onConfirm={async () => {
           if (!selectedVetId) return;
           await assignVet.mutateAsync(selectedVetId);
-          setShowAssignVet(false);
-          setSelectedVetId('');
+          cerrarAssignVet();
         }}
         bodyClassName="px-4 pb-6 pt-2"
       >
-        {!veterinarios?.length ? (
+        {!esAdmin ? (
+          <FormGroup footer={assignVet.isError
+            ? <span className="text-sys-red-text">No se pudo asignar el veterinario.</span>
+            : 'Escribí el email con el que el veterinario se registró en HandicApp.'}>
+            <BuscarPersonaPorEmail
+              id="vet-email"
+              role="veterinario"
+              value={selectedVetId ? { id: selectedVetId, name: selectedVetName } : null}
+              onChange={(p) => { setSelectedVetId(p?.id ?? ''); setSelectedVetName(p?.name ?? ''); }}
+              descartar={(p) => (vets?.some((a) => a.user_id === p.id) ? 'Ya está asignado a este caballo.' : null)}
+            />
+          </FormGroup>
+        ) : !veterinarios?.length ? (
           <p className="px-4 py-6 text-center text-[15px] text-label-2">No hay veterinarios registrados.</p>
         ) : (
           <FormGroup footer={assignVet.isError ? <span className="text-sys-red-text">No se pudo asignar el veterinario.</span> : undefined}>
@@ -1440,7 +1457,7 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
       {/* ─── Transferir ─── */}
       <Sheet
         open={showTransfer}
-        onClose={() => setShowTransfer(false)}
+        onClose={cerrarTransfer}
         title={`Transferir a ${horse.name}`}
         description="No se puede deshacer y queda en el historial."
         size="sm"
@@ -1449,15 +1466,27 @@ export default function HorseDetailPage({ params }: { params: Promise<{ id: stri
         onConfirm={handleTransfer}
         bodyClassName="px-4 pb-6 pt-2"
       >
-        <FormGroup footer={transferError ? <span className="text-sys-red-text">{transferError}</span> : undefined}>
-          <FormRow label="Nuevo dueño" htmlFor="transfer-sel">
-            <select id="transfer-sel" value={transferOwnerId} onChange={(e) => setTransferOwnerId(e.target.value)} className="field-input text-right">
-              <option value="">Elegir</option>
-              {propietarios?.filter((p) => p.id !== horse?.owner_id).map((p) => (
-                <option key={p.id} value={p.id}>{p.name} · {p.email}</option>
-              ))}
-            </select>
-          </FormRow>
+        <FormGroup footer={transferError
+          ? <span className="text-sys-red-text">{transferError}</span>
+          : !esAdmin ? 'Escribí el email con el que el nuevo dueño se registró en HandicApp.' : undefined}>
+          {esAdmin ? (
+            <FormRow label="Nuevo dueño" htmlFor="transfer-sel">
+              <select id="transfer-sel" value={transferOwnerId} onChange={(e) => setTransferOwnerId(e.target.value)} className="field-input text-right">
+                <option value="">Elegir</option>
+                {propietarios?.filter((p) => p.id !== horse?.owner_id).map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} · {p.email}</option>
+                ))}
+              </select>
+            </FormRow>
+          ) : (
+            <BuscarPersonaPorEmail
+              id="transfer-email"
+              role="propietario"
+              value={transferOwnerId ? { id: transferOwnerId, name: transferOwnerName } : null}
+              onChange={(p) => { setTransferOwnerId(p?.id ?? ''); setTransferOwnerName(p?.name ?? ''); setTransferError(''); }}
+              descartar={(p) => (p.id === horse.owner_id ? 'Ese email es el del dueño actual.' : null)}
+            />
+          )}
         </FormGroup>
       </Sheet>
 

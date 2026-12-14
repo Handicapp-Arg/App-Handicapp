@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SoloParaRol } from '../components/SoloParaRol';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, ChevronDown, Star, X } from 'lucide-react-native';
+import { Camera, ChevronDown, X } from 'lucide-react-native';
 
 import { useHorses } from '../hooks/use-horses';
 import { useCreateEvent } from '../hooks/use-events';
@@ -17,12 +17,12 @@ import { useToast } from '../components/Toast';
 import { AppImage } from '../components/AppImage';
 import { Skeleton } from '../components/Skeleton';
 import { Row, Section, SheetHeader, ios, ui } from '../components/ui';
-import { SelectorCaballo } from '../components/SelectorCaballo';
+import { SelectorCaballo, SinCaballos } from '../components/SelectorCaballo';
+import { DISCIPLINAS, EstrellasEsfuerzo, Opcion } from '../components/entrenamiento/piezas';
 import { PressableScale } from '../components/PressableScale';
 import { FotoCaballo } from '../components/campo/piezas';
 import { etiquetaNumero, horaCorta } from '../components/campo/campo-util';
 
-const DISCIPLINES = ['Paso', 'Trote', 'Galope', 'Salto', 'Doma'] as const;
 /** Cómo quedó el caballo. Va en la descripción de la monta ("Respondió: …"). */
 const RESPONSES = ['Bien', 'Cansado', 'Algo raro'] as const;
 /** La respuesta que pide atención: se anota aparte y lo que se vio va como "Notó: …". */
@@ -100,14 +100,20 @@ function NuevoEntrenamientoPantalla() {
   };
 
   const tildarEntrenamiento = useSetRoutineTask(horseId ?? '');
+  /** La monta ya creada en un intento anterior (para no duplicarla al reintentar). */
+  const montaCreada = useRef<{ id: string; horseId: string } | null>(null);
 
   const save = async () => {
     if (!horseId) { haptic.error(); toast.error('Elegí un caballo'); return; }
     if (!discipline) { haptic.error(); toast.error('Elegí qué trabajo hizo'); return; }
     const ahora = new Date();
     const hhmm = `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+    // Se guarda en dos pasos (monta y después sus métricas). Si la monta ya se
+    // creó y fallaron las métricas, reintentar manda solo las métricas: crearla
+    // de nuevo la duplicaría.
+    const previa = montaCreada.current?.horseId === horseId ? montaCreada.current.id : null;
     try {
-      const event = await createEvent.mutateAsync({
+      const eventId = previa ?? (await createEvent.mutateAsync({
         type: 'entrenamiento',
         description: buildDescription(),
         date: todayISO(),
@@ -115,9 +121,10 @@ function NuevoEntrenamientoPantalla() {
         event_time: hhmm,
         horse_id: horseId,
         photoUris: photoUris.length > 0 ? photoUris : undefined,
-      });
+      })).id;
+      montaCreada.current = { id: eventId, horseId };
       await upsert.mutateAsync({
-        eventId: event.id,
+        eventId,
         distance_km: distance ? parseFloat(distance.replace(',', '.')) : undefined,
         duration_min: duration ? parseInt(duration, 10) : undefined,
         intensity: intensity > 0 ? intensity : undefined,
@@ -131,7 +138,9 @@ function NuevoEntrenamientoPantalla() {
       router.back();
     } catch {
       haptic.error();
-      toast.error('No se pudo guardar. Probá de nuevo.');
+      toast.error(montaCreada.current
+        ? 'La monta quedó guardada, pero faltaron los datos. Tocá Guardar de nuevo.'
+        : 'No se pudo guardar. Probá de nuevo.');
     }
   };
 
@@ -191,6 +200,8 @@ function NuevoEntrenamientoPantalla() {
           <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: ui.inset, marginTop: 12 }}>
             {[1, 2, 3].map((i) => <Skeleton key={i} width={FOTO} height={FOTO} borderRadius={Math.round(FOTO * 0.28)} />)}
           </View>
+        ) : !horses?.length ? (
+          <SinCaballos />
         ) : (
           <SelectorCaballo
             caballos={horses ?? []}
@@ -209,7 +220,7 @@ function NuevoEntrenamientoPantalla() {
         {/* ─── Qué trabajo ─── */}
         <Text style={[ios.headline, st.etiqueta, { color: c.text }]} accessibilityRole="header">Trabajo</Text>
         <View style={st.grilla} accessibilityRole="radiogroup">
-          {DISCIPLINES.map((d) => (
+          {DISCIPLINAS.map((d) => (
             <Opcion key={d} label={d} sel={discipline === d} onPress={() => { haptic.selection(); setDiscipline(d); }} style={st.tercio} />
           ))}
         </View>
@@ -275,29 +286,7 @@ function NuevoEntrenamientoPantalla() {
         {mas ? (
           <Section style={{ marginTop: 16 }} separatorIndent={16}>
             <Row title="Distancia" right={campoNumero(distance, setDistance, 'km', 'Distancia en kilómetros', true)} />
-            <Row
-              title="Esfuerzo"
-              right={(
-                <View style={st.estrellas}>
-                  {[1, 2, 3, 4, 5].map((n) => {
-                    const lleno = n <= intensity;
-                    return (
-                      <Pressable
-                        key={n}
-                        onPress={() => { haptic.selection(); setIntensity(intensity === n ? 0 : n); }}
-                        hitSlop={6}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Esfuerzo ${n} de 5`}
-                        accessibilityState={{ selected: lleno }}
-                        style={st.estrella}
-                      >
-                        <Star size={28} color={lleno ? c.text : c.borderStrong} fill={lleno ? c.text : 'transparent'} strokeWidth={2} />
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-            />
+            <Row title="Esfuerzo" right={<EstrellasEsfuerzo valor={intensity} onChange={setIntensity} />} />
             {photoUris.length > 0 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.fotos}>
                 {photoUris.map((uri, i) => (
@@ -354,33 +343,12 @@ function NuevoEntrenamientoPantalla() {
   );
 }
 
-/** Opción como botón grande (64 de alto): la elegida con borde y texto fuerte, sin marrón. */
-function Opcion({ label, sel, onPress, accesible, style }: {
-  label: string; sel: boolean; onPress: () => void; accesible?: string; style?: StyleProp<ViewStyle>;
-}) {
-  const { c } = useTheme();
-  return (
-    <PressableScale
-      scaleTo={0.96}
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: sel }}
-      accessibilityLabel={accesible ?? label}
-      style={[st.opcion, { backgroundColor: c.surface, borderColor: sel ? c.text : 'transparent' }, style]}
-    >
-      <Text style={[st.opcionTexto, { color: c.text, fontWeight: sel ? '700' : '600' }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
-    </PressableScale>
-  );
-}
-
 const st = StyleSheet.create({
   cabeza: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, marginTop: 8 },
   etiqueta: { paddingHorizontal: 20, marginTop: 22, marginBottom: 10 },
   grilla: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: ui.inset },
   tercio: { flexBasis: '30%' },
   fila: { flexDirection: 'row', gap: 10, paddingHorizontal: ui.inset },
-  opcion: { flex: 1, flexGrow: 1, height: 64, borderRadius: 18, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  opcionTexto: { fontSize: 19, lineHeight: 24, fontWeight: '600', letterSpacing: -0.4 },
   otra: {
     flexDirection: 'row', alignItems: 'center', gap: 10, height: 64, borderRadius: 18,
     marginHorizontal: ui.inset, marginTop: 10, paddingHorizontal: 18,
@@ -391,8 +359,6 @@ const st = StyleSheet.create({
   mas: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 56, marginTop: 8 },
   campo: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   numero: { minWidth: 64, textAlign: 'right', fontWeight: '600', paddingVertical: 4 },
-  estrellas: { flexDirection: 'row', gap: 4 },
-  estrella: { padding: 3 },
   fotos: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   miniatura: { width: MINIATURA, height: MINIATURA, borderRadius: 12, overflow: 'hidden' },
   quitar: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

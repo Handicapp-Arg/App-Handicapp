@@ -10,7 +10,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../../lib/auth';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
-import { AuthBackBar, BotonAcceso, CampoLinea, PieLegal, TituloPunto, MARRON } from '../../components/auth-dark';
+import { AuthBackBar, BotonAcceso, CampoLinea, PieLegal, TituloPunto } from '../../components/auth-dark';
 import { HorseGlyph, Toggle, ios } from '../../components/ui';
 import { useInvitationByToken, ROLE_LABELS } from '../../hooks/use-organizations';
 import api from '../../lib/api';
@@ -19,9 +19,14 @@ import api from '../../lib/api';
  *  persona, no del nombre técnico del rol. */
 const ROLE_INFO: Record<string, { label: string; titulo: string; desc: string }> = {
   propietario:     { label: 'Propietario',     titulo: 'Tengo caballos',          desc: 'Propietario' },
-  establecimiento: { label: 'Establecimiento', titulo: 'Tengo una caballeriza',   desc: 'Haras, club o pensión' },
-  veterinario:     { label: 'Veterinario',     titulo: 'Trabajo con caballos',    desc: 'Veterinario, herrero, jinete' },
+  establecimiento: { label: 'Establecimiento', titulo: 'Tengo una caballeriza',   desc: 'Haras, club o stud' },
+  // Solo veterinario: quien elige esto queda con Matrícula y Certificar.
+  // Jinete, peón y encargado entran con la invitación de su caballeriza.
+  veterinario:     { label: 'Veterinario',     titulo: 'Soy veterinario',         desc: 'Atiendo caballos' },
 };
+
+/** Respaldo si la lista de roles no llega: las mismas tres opciones, en el mismo orden. */
+const ROLES_FIJOS = Object.keys(ROLE_INFO).map((name) => ({ id: name, name }));
 
 function IconoRol({ rol, color }: { rol: string; color: string }) {
   if (rol === 'establecimiento') return <Home size={22} color={color} strokeWidth={2.2} />;
@@ -68,9 +73,10 @@ export default function RegistroScreen() {
   useEffect(() => {
     if (invitationToken) return;
     api.get('/roles').then(({ data }) => {
-      const visible = data.filter((r: { name: string }) => r.name !== 'admin');
-      setRoles(visible);
-    }).catch(() => {}).finally(() => setRolesListos(true));
+      const visible = (data as { id: string; name: string }[]).filter((r) => ROLE_INFO[r.name]);
+      // Sin opciones conocidas, las fijas: el paso 2 nunca queda vacío.
+      setRoles(visible.length > 0 ? visible : ROLES_FIJOS);
+    }).catch(() => setRoles(ROLES_FIJOS)).finally(() => setRolesListos(true));
   }, [invitationToken]);
 
   // Prefijar el email de la invitación (debe coincidir en el backend).
@@ -261,14 +267,15 @@ export default function RegistroScreen() {
                           accessibilityState={{ selected: activo }}
                           accessibilityLabel={`${info.titulo}, ${info.desc}`}
                         >
-                          <View style={[s.rolIcono, activo ? { backgroundColor: c.selSoft } : null]}>
-                            <IconoRol rol={r.name} color={activo ? MARRON : '#FFFFFF'} />
+                          <View style={s.rolIcono}>
+                            <IconoRol rol={r.name} color="#FFFFFF" />
                           </View>
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={[ios.headline, { color: '#FFFFFF' }]} numberOfLines={1}>{info.titulo}</Text>
                             <Text style={[ios.subhead, { color: GRIS }]} numberOfLines={1}>{info.desc}</Text>
                           </View>
-                          <View style={[s.radio, activo ? { backgroundColor: MARRON, borderColor: MARRON } : null]}>
+                          {/* Elegir es neutro (blanco sobre negro); el marrón queda para el CTA. */}
+                          <View style={[s.radio, activo ? { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' } : null]}>
                             {activo ? <Check size={14} color="#000000" strokeWidth={3.2} /> : null}
                           </View>
                         </Pressable>
@@ -284,6 +291,11 @@ export default function RegistroScreen() {
                     </View>
                     <Toggle value={esHaras} onValueChange={setEsHaras} />
                   </Animated.View>
+                ) : null}
+                {rolesVisibles.length > 0 ? (
+                  <Text style={[ios.footnote, s.otrosRoles]}>
+                    ¿Sos jinete o peón? Entrá con la invitación de tu caballeriza.
+                  </Text>
                 ) : null}
               </Animated.View>
             ) : null}
@@ -308,7 +320,14 @@ export default function RegistroScreen() {
               )}
               {paso === 1 ? (
               <Pressable
-                onPress={() => { haptic.selection(); router.canGoBack() ? router.back() : router.replace('/(auth)/login'); }}
+                onPress={() => {
+                  haptic.selection();
+                  if (router.canGoBack()) { router.back(); return; }
+                  // Sin pantalla atrás: al login, sin perder la invitación si la hay.
+                  router.replace((invitationToken
+                    ? `/(auth)/login?invitation=${encodeURIComponent(invitationToken)}`
+                    : '/(auth)/login') as never);
+                }}
                 style={s.yaTengo}
                 hitSlop={8}
                 accessibilityRole="link"
@@ -351,6 +370,7 @@ const s = StyleSheet.create({
     width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#545458',
     alignItems: 'center', justifyContent: 'center',
   },
+  otrosRoles: { color: GRIS, marginTop: 14 },
   haras: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: ALTO_ROL },
   // marginTop auto: con poco contenido (invitación) el botón queda abajo.
   acciones: { marginTop: 'auto', paddingTop: 32, gap: 14 },

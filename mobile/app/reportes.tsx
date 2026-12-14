@@ -16,7 +16,7 @@ import { useHorses } from '../hooks/use-horses';
 import { Skeleton } from '../components/Skeleton';
 import { ErrorState } from '../components/ErrorState';
 import { EmptyState } from '../components/EmptyState';
-import { Avatar } from '../components/Avatar';
+import { FotoCaballo } from '../components/campo/piezas';
 import { formatMoney } from '../lib/currency';
 import { fechaHumana, hora, vence } from '../lib/fechas';
 import { Section, Row, Card, IconTile, SectionTitle, ProgressBar, Button, ios, ui } from '../components/ui';
@@ -168,7 +168,7 @@ function PorCaballo({ c }: { c: ThemeColors }) {
       <Section style={{ marginTop: 0 }} separatorIndent={64}>
         {filas.map((f) => (
           <View key={f.horse_id} style={st.filaBarra}>
-            <Avatar name={f.horse_name} avatarUrl={foto(f.horse_id)} size={36} />
+            <FotoCaballo uri={foto(f.horse_id)} nombre={f.horse_name} size={36} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={st.filaBarraHead}>
                 <Text style={[ios.body, { color: c.text, flex: 1 }]} numberOfLines={1}>{f.horse_name}</Text>

@@ -13,7 +13,9 @@ import { BottomSheet } from '../BottomSheet';
 import { PressableScale } from '../PressableScale';
 import { Button, ios, ui } from '../ui';
 
-const RAZONES = ['Está rengo', 'Tiene una herida', 'No comió', 'Otra cosa'];
+const RAZONES = ['Está rengo', 'Tiene una herida', 'No comió'];
+/** La última opción no se manda tal cual: abre la hoja para escribir qué pasó. */
+const OTRA_COSA = 'Otra cosa';
 
 /**
  * Acciones del peón en la rutina (las que tenía el Modo Peón): avisar "algo
@@ -31,6 +33,8 @@ export function AccionesPeon({ horseId, nota }: { horseId: string; nota: string 
   const [raroAbierto, setRaroAbierto] = useState(false);
   const [notaAbierta, setNotaAbierta] = useState(false);
   const [texto, setTexto] = useState('');
+  const [otraAbierta, setOtraAbierta] = useState(false);
+  const [otraTexto, setOtraTexto] = useState('');
 
   const avisar = (razon: string) => {
     haptic.medium();
@@ -41,6 +45,15 @@ export function AccionesPeon({ horseId, nota }: { horseId: string; nota: string 
         onError: () => { haptic.error(); toast.error('No se pudo avisar. Probá de nuevo.'); },
       },
     );
+  };
+
+  const abrirOtra = () => { setOtraTexto(''); setOtraAbierta(true); };
+
+  const avisarOtra = () => {
+    const t = otraTexto.trim();
+    if (!t) return;
+    setOtraAbierta(false);
+    avisar(t);
   };
 
   const abrirNota = () => { setTexto(nota ?? ''); setNotaAbierta(true); };
@@ -105,8 +118,28 @@ export function AccionesPeon({ horseId, nota }: { horseId: string; nota: string 
         visible={raroAbierto}
         onClose={() => setRaroAbierto(false)}
         title="¿Qué pasó?"
-        acciones={RAZONES.map((r) => ({ label: r, onPress: () => avisar(r) }))}
+        acciones={[
+          ...RAZONES.map((r) => ({ label: r, onPress: () => avisar(r) })),
+          { label: OTRA_COSA, onPress: abrirOtra },
+        ]}
       />
+
+      <BottomSheet visible={otraAbierta} onClose={() => setOtraAbierta(false)} title="¿Qué pasó?" avoidKeyboard>
+        <View style={{ gap: 12 }}>
+          <TextInput
+            style={[ios.body, st.input, { backgroundColor: c.surfaceAlt, color: c.text }]}
+            value={otraTexto}
+            onChangeText={setOtraTexto}
+            placeholder="Contale al encargado qué viste…"
+            placeholderTextColor={c.textFaint}
+            multiline
+            autoFocus
+            textAlignVertical="top"
+            accessibilityLabel="Qué pasó"
+          />
+          <Button title="Avisar" onPress={avisarOtra} disabled={!otraTexto.trim()} loading={createEvent.isPending} />
+        </View>
+      </BottomSheet>
 
       <BottomSheet visible={notaAbierta} onClose={() => setNotaAbierta(false)} title="Nota del día" avoidKeyboard>
         <View style={{ gap: 12 }}>

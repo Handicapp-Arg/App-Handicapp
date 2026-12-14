@@ -25,12 +25,12 @@ import { useListaProgresiva, recortarGrupos } from '../../lib/lista-progresiva';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
-import { Avatar } from '../../components/Avatar';
+import { FotoCaballo } from '../../components/campo/piezas';
 import { SwipeableRow } from '../../components/SwipeableRow';
 import { haptic } from '../../lib/haptics';
 import { useTheme } from '../../lib/theme';
 import { usePieConBarra } from '../../lib/barra';
-import { Section, Row, Card, Segmented, IconTile, ios, ui } from '../../components/ui';
+import { Section, Row, Card, Segmented, TileNeutro, ios, ui } from '../../components/ui';
 import { SoloParaRol } from '../../components/SoloParaRol';
 
 /**
@@ -53,10 +53,8 @@ const PERIODO = (b: Bill) => b.year * 100 + b.month;
 /** El dueño de la factura: `owner_id` llega en el JSON aunque el tipo del hook no lo declare. */
 const duenioDe = (b: Bill): string | undefined => b.owner_id;
 
-/** Foto mini del caballo (40, redonda). La factura no la trae: se cruza con /horses. */
-function FotoCaballo({ nombre, foto }: { nombre?: string; foto?: string | null }) {
-  return <Avatar name={nombre ?? 'Caballo'} avatarUrl={foto ?? null} size={40} />;
-}
+/* La foto del caballo es la de toda la app (`FotoCaballo`, cuadrado redondeado).
+   La factura no la trae: se cruza con /horses. */
 
 function FilaFactura({
   bill, foto, conDetalle, onPress, onEnviar,
@@ -73,7 +71,7 @@ function FilaFactura({
     <Row
       title={bill.horse?.name ?? 'Factura'}
       subtitle={sub}
-      left={<FotoCaballo nombre={bill.horse?.name} foto={foto} />}
+      left={<FotoCaballo uri={foto} nombre={bill.horse?.name} size={40} />}
       onPress={() => onPress(bill.id)}
       chevron
       accessibilityLabel={`Factura de ${bill.horse?.name ?? 'caballo'}, ${monthLabel(bill.month, bill.year)}${rotulo ? `, ${rotulo.toLowerCase()}` : ''}`}
@@ -210,7 +208,7 @@ function FacturacionScreenPantalla() {
           key="cuenta"
           title="Cuenta corriente"
           subtitle={isEst || user?.role === 'admin' ? (propietarioId ? 'Saldo y pagos' : 'Lo que debe cada propietario') : 'Tu saldo y tus pagos'}
-          left={<IconTile color={c.sys.gray}><Wallet size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+          left={<TileNeutro Icon={Wallet} />}
           chevron
           onPress={verCuenta}
         />,
@@ -219,7 +217,7 @@ function FacturacionScreenPantalla() {
             key="varios"
             title="Cobro a varios"
             subtitle="Pensión o gastos comunes, a todos juntos"
-            left={<IconTile color={c.sys.gray}><Users size={17} color="#fff" strokeWidth={2.2} /></IconTile>}
+            left={<TileNeutro Icon={Users} />}
             chevron
             onPress={cobroAVarios}
           />,

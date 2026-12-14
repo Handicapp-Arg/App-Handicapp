@@ -9,31 +9,22 @@ import { useHorses } from '../../hooks/use-horses';
 import { useAgenda, APPOINTMENT_TYPES, type ServiceAppointment } from '../../hooks/use-agenda';
 import { useCampoEntrenamientos } from '../../hooks/use-campo-entrenamientos';
 import { useAuth } from '../../lib/auth';
-import { useTheme, type ThemeColors } from '../../lib/theme';
+import { useTheme } from '../../lib/theme';
 import { haptic } from '../../lib/haptics';
 import { usePieConBarra } from '../../lib/barra';
 import { diaISO } from '../../lib/fechas';
 import { HoraTurno } from '../agenda/HoraTurno';
+import { colorDeTurno } from '../agenda/colores';
 import { ErrorState } from '../ErrorState';
 import { EmptyState } from '../EmptyState';
 import { Skeleton } from '../Skeleton';
 import { Button, Card, GlassButton, IconTile, LargeTitle, Row, Section, SectionTitle, ios, ui } from '../ui';
 import { BarraCampo } from './piezas';
+import { SinCaballos } from '../SelectorCaballo';
 import { capitalizar, horaCorta, km, respuestaDe, resumenMonta } from './campo-util';
 import type { Horse } from '../../../packages/shared/src';
 
 const INICIALES = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-
-/** Color de la barrita de cada tipo de turno (sistema iOS). */
-function colorTurno(tipo: string, c: ThemeColors): string {
-  switch (tipo) {
-    case 'herrador': return c.sys.orange;
-    case 'veterinario': case 'vacuna': case 'desparasitacion': return c.sys.pink;
-    case 'competencia': return c.sys.purple;
-    case 'entrenamiento': return c.sys.green;
-    default: return c.sys.gray;
-  }
-}
 
 /**
  * Agenda de los roles de campo (render nativo-jinete-agenda). Semana con
@@ -112,7 +103,10 @@ export function AgendaCampo() {
   const irAHoy = () => { setSemana(startOfWeek(new Date(), { weekStartsOn: 1 })); setDia(hoy); };
   const mover = (n: number) => { haptic.selection(); setSemana((s) => addWeeks(s, n)); };
 
-  const subtitulo = esJinete
+  const sinCaballos = !!horses && horses.length === 0;
+  const subtitulo = sinCaballos
+    ? 'Todavía no tenés caballos asignados'
+    : esJinete
     ? (pendientesHoy === 0 ? 'Entrenaste a todos hoy' : `${pendientesHoy} ${pendientesHoy === 1 ? 'entrenamiento pendiente' : 'entrenamientos pendientes'} hoy`)
     : 'Turnos de tus caballos';
 
@@ -171,7 +165,7 @@ export function AgendaCampo() {
                 </View>
                 <View style={st.puntos}>
                   {esJinete && diasConMonta.has(iso) ? <View style={[st.punto, { backgroundColor: c.sys.green }]} /> : null}
-                  {diasConTurno.has(iso) ? <View style={[st.punto, { backgroundColor: c.sys.red }]} /> : null}
+                  {diasConTurno.has(iso) ? <View style={[st.punto, { backgroundColor: c.textFaint }]} /> : null}
                 </View>
               </Pressable>
             );
@@ -181,7 +175,7 @@ export function AgendaCampo() {
           {esJinete ? (
             <View style={st.leyendaItem}><View style={[st.punto, { backgroundColor: c.sys.green }]} /><Text style={[ios.caption, { color: c.textMuted }]}>Entrenamientos</Text></View>
           ) : null}
-          <View style={st.leyendaItem}><View style={[st.punto, { backgroundColor: c.sys.red }]} /><Text style={[ios.caption, { color: c.textMuted }]}>Turnos</Text></View>
+          <View style={st.leyendaItem}><View style={[st.punto, { backgroundColor: c.textFaint }]} /><Text style={[ios.caption, { color: c.textMuted }]}>Turnos</Text></View>
         </View>
       </Card>
 
@@ -193,6 +187,7 @@ export function AgendaCampo() {
       ) : (
         <>
           {/* ─── Entrenamientos del día (jinete) ─── */}
+          {esJinete && sinCaballos ? <View style={{ marginTop: 20 }}><SinCaballos /></View> : null}
           {esJinete && filasDia.length ? (
             <Section
               header={dia === hoy ? 'Hoy' : capitalizar(format(new Date(`${dia}T12:00:00`), "EEEE d 'de' MMMM", { locale: es }))}
@@ -258,7 +253,7 @@ export function AgendaCampo() {
                       left={(
                         <View style={st.horaCol}>
                           <HoraTurno iso={t.scheduled_at} apagada={t.completed} />
-                          <View style={[st.barrita, { backgroundColor: colorTurno(t.type, c) }]} />
+                          <View style={[st.barrita, { backgroundColor: colorDeTurno(t.type, c), opacity: t.completed ? 0.4 : 1 }]} />
                         </View>
                       )}
                       title={t.title || tipo}

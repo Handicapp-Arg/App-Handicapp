@@ -3,9 +3,9 @@ import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
-import { Bell, FileText, Syringe, Check, ArrowUpRight } from 'lucide-react-native';
+import { FileText, Syringe, Check, ArrowUpRight } from 'lucide-react-native';
 
-import { Row, Card, GlassButton, CountBadge, PhotoChip, IconTile, Button, HorseGlyph, ios, ui } from '../ui';
+import { Row, Card, PhotoChip, IconTile, Button, HorseGlyph, ios, ui } from '../ui';
 import { AppImage } from '../AppImage';
 import { PressableScale } from '../PressableScale';
 import { useTheme, type ThemeColors } from '../../lib/theme';
@@ -15,6 +15,7 @@ import { diaLargo, textoEdad } from '../../lib/fechas';
 import { formatMoney } from '../../lib/currency';
 import { useRutinasDelDia, CATEGORIAS, type CategoriaTarea, type RutinaDelDia } from '../../hooks/use-rutina';
 import { BarrasRutina } from '../gestion/BarrasRutina';
+import { CampanaAvisos, FotoCaballo } from '../campo/piezas';
 import { TileTipo, useRotuloTipo } from './tipos';
 import { diaCorto, hojaCalendario, mayuscula } from './formato';
 import type { Horse, Event, HoyAtencion, HoyAtencionFila } from '../../../packages/shared/src';
@@ -22,39 +23,26 @@ import type { Horse, Event, HoyAtencion, HoyAtencionFila } from '../../../packag
 /* ───────────────────────── Barra propia + título ───────────────────────── */
 
 /**
- * Barra de Hoy (sin header nativo): solo la campana de vidrio con el número de
- * avisos (Perfil ya está en las pestañas). A la izquierda la fecha, chica,
- * y debajo el saludo en Archivo grande ("Hola, Alejo").
+ * Barra de Hoy (sin header nativo): solo la campana de avisos (la misma
+ * `CampanaAvisos` de las pantallas de campo; Perfil ya está en las pestañas).
+ * A la izquierda la fecha, chica, y debajo el saludo en Archivo grande ("Hola, Alejo").
  */
-export function HoyBarra({ nombre, unread, subtitulo, nombreCompleto = false }: {
+export function HoyBarra({ nombre, nombreCompleto = false }: {
   nombre?: string | null;
-  unread: number;
-  subtitulo?: string;
   /** Saludar con el nombre entero (un establecimiento no tiene "primer nombre"). */
   nombreCompleto?: boolean;
 }) {
-  const router = useRouter();
   const { c } = useTheme();
   const fecha = mayuscula(diaLargo(new Date().toISOString()));
   const saludo = textoSaludo(nombre, nombreCompleto);
   return (
     <View>
       <View style={st.barra}>
-        <View>
-          <GlassButton
-            onPress={() => nav.abrir(router, Routes.notificaciones)}
-            accessibilityLabel={unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos'}
-          >
-            <Bell size={20} color={c.text} strokeWidth={2} fill={c.text} />
-          </GlassButton>
-          <CountBadge count={unread} style={[st.badgeCampana, { borderColor: c.bg }]} />
-        </View>
+        <CampanaAvisos />
       </View>
-      {/* La fecha, chica, a la altura de los botones de la barra. */}
+      {/* La fecha, chica, a la altura de la campana. */}
       <View style={st.fecha} pointerEvents="none">
-        <Text style={[ios.footnote, st.fechaTexto, { color: c.textMuted }]} numberOfLines={1}>
-          {subtitulo ? `${fecha} · ${subtitulo}` : fecha}
-        </Text>
+        <Text style={[ios.footnote, st.fechaTexto, { color: c.textMuted }]} numberOfLines={1}>{fecha}</Text>
       </View>
       <View style={st.titulo}>
         <Text
@@ -183,17 +171,11 @@ export function TileMono({ children, size = 44, radius }: { children: ReactNode;
 /* ───────────────────────── Atención ───────────────────────── */
 
 /** Foto del caballo (cuadrado redondeado, como en toda la app) con el badge rojo "!" abajo a la derecha. */
-export function FotoConAlerta({ uri, size = 44 }: { uri: string | null | undefined; size?: number }) {
+export function FotoConAlerta({ uri, nombre, size = 44 }: { uri: string | null | undefined; nombre?: string | null; size?: number }) {
   const { c } = useTheme();
   return (
     <View style={{ width: size, height: size }}>
-      {uri ? (
-        <AppImage source={{ uri }} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }} contentFit="cover" />
-      ) : (
-        <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
-          <HorseGlyph size={size * 0.5} color={c.textFaint} />
-        </View>
-      )}
+      <FotoCaballo uri={uri} nombre={nombre} size={size} />
       <View style={[st.bang, { backgroundColor: c.sys.red, borderColor: c.surface }]}>
         <Text style={st.bangText}>!</Text>
       </View>
@@ -249,7 +231,7 @@ export function filasAtencion({
         titleStyle={{ fontWeight: '600' }}
         subtitleStyle={esVacuna ? { color: c.danger } : undefined}
         left={esVacuna
-          ? <FotoConAlerta uri={fila.photo_url} />
+          ? <FotoConAlerta uri={fila.photo_url} nombre={fila.horse_name} />
           : <TileMono><FileText size={22} color={c.text} strokeWidth={2.2} /></TileMono>}
         right={accion}
         chevron={!accion}
@@ -570,8 +552,7 @@ export function TarjetaRutinas({ resumen, onPress }: { resumen: ResumenRutinas; 
 
 const st = StyleSheet.create({
   barra: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: ui.inset },
-  badgeCampana: { position: 'absolute', top: 2, right: 1, borderWidth: 2, minWidth: 20, height: 20, borderRadius: 10 },
-  // La fecha comparte renglón con la campana y el avatar (2 × 44 + separación + margen).
+  // La fecha comparte renglón con la campana (44 + margen).
   fecha: { position: 'absolute', left: 20, right: 80, top: 0, height: 52, justifyContent: 'center' },
   fechaTexto: { fontWeight: '600' },
   titulo: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 16 },

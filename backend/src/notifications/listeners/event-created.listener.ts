@@ -10,6 +10,8 @@ import { NotificationType } from '../notification.entity';
 import { HorseUser } from '../../horses/horse-user.entity';
 import { EVENT_TYPE_LABEL_MAP } from '../../events/event-type.constants';
 import { EmailService } from '../../email/email.service';
+import { puedeVerFinanzas } from '../../common/acceso-caballo';
+import { esEquipoDeCampo } from '../../common/permisos';
 
 @Injectable()
 export class EventCreatedListener {
@@ -35,7 +37,11 @@ export class EventCreatedListener {
     // Filter: exclude the creator, and check notification settings by role
     const recipients = horseUsers
       .filter((hu) => hu.user_id !== creator.id)
-      .filter((hu) => this.settingsService.shouldNotify(hu.user.role, event.type));
+      .filter((hu) => this.settingsService.shouldNotify(hu.user.role, event.type))
+      // Mismo criterio que events.service: no avisar lo que el rol no puede ver
+      // (el aviso lleva la descripción del evento).
+      .filter((hu) => !(event.type === 'gasto' && !puedeVerFinanzas(hu.user)))
+      .filter((hu) => !(event.type === 'salud' && esEquipoDeCampo(hu.user.role)));
 
     if (!recipients.length) return;
 

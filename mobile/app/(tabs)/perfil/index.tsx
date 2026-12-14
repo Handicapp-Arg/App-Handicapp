@@ -19,11 +19,12 @@ import { PressableScale } from '../../../components/PressableScale';
 import { tieneAtras, useVolver } from '../../../lib/volver';
 import { EliminarCuentaSheet } from '../../../components/EliminarCuentaSheet';
 import { VetVerifiedBadge, isVetVerified } from '../../../components/VerifiedBadge';
-import { Section, Row, IconTile, CountBadge, GlassButton, ios } from '../../../components/ui';
+import { Section, Row, TileNeutro, CountBadge, GlassButton, ios } from '../../../components/ui';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { usePieConBarra } from '../../../lib/barra';
 import { usePlanStatus } from '../../../hooks/use-plan';
 import { useContracts } from '../../../hooks/use-contracts';
+import { useMyOrganizations } from '../../../hooks/use-organizations';
 import { useNotifications } from '../../../lib/notifications';
 import { puedeVer, type Seccion } from '../../../lib/menu-rol';
 import { useAccesoReproduccion } from '../../../hooks/use-reproduccion';
@@ -69,20 +70,14 @@ const GESTION: Fila[] = [
   { seccion: 'facturacion', label: 'Facturación', Icon: Receipt, path: Routes.tabsFacturacion },
   { seccion: 'cuentaCorriente', label: 'Cuenta corriente', Icon: Wallet, path: Routes.cuentaCorriente() },
   { seccion: 'contratos', label: 'Contratos', Icon: FilePen, path: Routes.contratos },
-  { seccion: 'organizacion', label: 'Equipo', Icon: Users, path: Routes.organizacion },
+  // El rótulo real ("Caballeriza" o "Haras") lo pone `FilaOrganizacion`.
+  { seccion: 'organizacion', label: 'Caballeriza', Icon: Users, path: Routes.organizacion },
   { seccion: 'reportes', label: 'Reportes', Icon: ChartColumn, path: Routes.reportes },
   { seccion: 'unirme', label: 'Unirme a una caballeriza', Icon: KeyRound, path: Routes.unirme },
 ];
 
-/** Tile neutro: gris del sistema e ícono del color del texto. Un solo color en todo el Perfil. */
-function Tile({ Icon }: { Icon: LucideIcon }) {
-  const { c } = useTheme();
-  return (
-    <IconTile color={c.surfaceAlt}>
-      <Icon size={18} color={c.text} strokeWidth={2.2} />
-    </IconTile>
-  );
-}
+/** Tile neutro del kit (gris del sistema, ícono del color del texto). Un solo color en todo el Perfil. */
+const Tile = TileNeutro;
 
 /**
  * Fila de Contratos con "N pendientes" a la derecha. Vive aparte para que la
@@ -100,6 +95,16 @@ function FilaContratos({ fila, onPress }: { fila: Fila; onPress: () => void }) {
       onPress={onPress}
     />
   );
+}
+
+/**
+ * Fila del establecimiento: se llama como la pantalla que abre ("Caballeriza"
+ * o "Haras"). Aparte para que la consulta solo se haga si el rol la ve.
+ */
+function FilaOrganizacion({ fila, onPress }: { fila: Fila; onPress: () => void }) {
+  const { data } = useMyOrganizations();
+  const titulo = data?.[0]?.org_type === 'haras' ? 'Haras' : 'Caballeriza';
+  return <Row title={titulo} left={<Tile Icon={fila.Icon} />} chevron onPress={onPress} />;
 }
 
 /**
@@ -146,6 +151,7 @@ export default function PerfilScreen() {
 
   const filaDe = (f: Fila): ReactNode => {
     if (f.seccion === 'contratos') return <FilaContratos key={f.seccion} fila={f} onPress={() => ir(f.path)} />;
+    if (f.seccion === 'organizacion') return <FilaOrganizacion key={f.seccion} fila={f} onPress={() => ir(f.path)} />;
     return (
       <Row
         key={f.seccion}

@@ -9,7 +9,7 @@ import { Avatar } from '../../../components/Avatar';
 import { useTheme, type ThemeColors } from '../../../lib/theme';
 import { useToast } from '../../../components/Toast';
 import { ScreenHeader } from '../../../components/ScreenHeader';
-import { Section, Row, IconTile, ios, ui } from '../../../components/ui';
+import { Section, Row, TileNeutro, ios, ui } from '../../../components/ui';
 import { Routes, nav } from '../../../lib/routes';
 
 /* Editar datos y cambiar contraseña son pantallas empujadas
@@ -45,7 +45,7 @@ function AvatarColorSection({ user, c, s }: {
   };
 
   return (
-    <Section header="Cómo te ven" footer="Se usa cuando no tenés foto.">
+    <Section header="Cómo te ven">
       <View style={s.colorCelda}>
         <Avatar name={user.name} avatarColor={current} size={64} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.colorScroll}>
@@ -106,13 +106,13 @@ export default function CuentaScreen() {
         <Row
           title="Nombre y correo"
           value={user.name}
-          left={<IconTile color={c.sys.gray}><User size={18} color="#FFFFFF" strokeWidth={2.2} /></IconTile>}
+          left={<TileNeutro Icon={User} />}
           chevron
           onPress={() => nav.push(router, Routes.perfilEditar)}
         />
         <Row
           title="Contraseña"
-          left={<IconTile color={c.sys.gray}><Lock size={17} color="#FFFFFF" strokeWidth={2.2} /></IconTile>}
+          left={<TileNeutro Icon={Lock} />}
           chevron
           onPress={() => nav.push(router, Routes.perfilContrasena)}
         />

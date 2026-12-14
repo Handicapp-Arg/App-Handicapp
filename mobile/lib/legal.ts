@@ -1,4 +1,4 @@
-import { Linking } from 'react-native';
+import { router } from 'expo-router';
 
 /**
  * Base pública de la app web. La misma variable que usa el QR del caballo
@@ -11,7 +11,10 @@ export const LEGAL_URL = {
   privacidad: `${APP_URL}/privacidad`,
 } as const;
 
-/** Abre términos o privacidad en el navegador del sistema. */
+/**
+ * Abre términos o privacidad en la pantalla de la app (`/legal`), la misma que
+ * se usa desde Perfil: un solo texto, con o sin sesión.
+ */
 export function abrirLegal(doc: keyof typeof LEGAL_URL) {
-  Linking.openURL(LEGAL_URL[doc]).catch(() => {});
+  router.push(`/legal?doc=${doc}` as never);
 }

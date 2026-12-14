@@ -85,7 +85,7 @@ export function CaballosJinete() {
       refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { refetch(); ent.refetch(); }} tintColor={c.brand} />}
     >
       <BarraCampo><CampanaAvisos /></BarraCampo>
-      <LargeTitle title="Hoy" subtitle={subtitulo} />
+      <LargeTitle title="Caballos" subtitle={subtitulo} />
 
       {isLoading ? (
         <View style={{ paddingHorizontal: ui.inset, gap: 10, marginTop: 14 }}>

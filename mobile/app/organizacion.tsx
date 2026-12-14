@@ -41,11 +41,25 @@ import { SoloParaRol } from '../components/SoloParaRol';
 function TipoSection({ orgId, tipo, editable }: { orgId: string; tipo: 'caballeriza' | 'haras'; editable: boolean }) {
   const toast = useToast();
   const update = useUpdateOrganization(orgId);
-  const cambiar = (v: 'caballeriza' | 'haras') => {
+  const aplicar = (v: 'caballeriza' | 'haras') => {
     update.mutate({ org_type: v }, {
       onSuccess: () => { haptic.success(); toast.success(v === 'haras' ? 'Ahora es un haras' : 'Ahora es una caballeriza'); },
       onError: (err) => { haptic.error(); toast.error(mensajeDelServidor(err, 'No se pudo cambiar el tipo.')); },
     });
+  };
+  // Cambia lo que ve todo el equipo (suma o saca Reproducción): se confirma antes.
+  const cambiar = (v: 'caballeriza' | 'haras') => {
+    if (v === tipo) return;
+    Alert.alert(
+      v === 'haras' ? '¿Pasar a haras?' : '¿Pasar a caballeriza?',
+      v === 'haras'
+        ? 'Se suma Reproducción para todo el equipo. No se borra nada.'
+        : 'Reproducción deja de verse para todo el equipo. No se borra nada: si volvés a haras, está todo.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: v === 'haras' ? 'Pasar a haras' : 'Pasar a caballeriza', onPress: () => aplicar(v) },
+      ],
+    );
   };
   if (!editable) {
     return (
@@ -143,8 +157,9 @@ function RenspaSection({ orgId, renspa, editable }: { orgId: string; renspa: str
 }
 
 // Descripciones de rol unificadas con la web (fuente de verdad: ROLE_OPTIONS de organizacion/page.tsx).
+// Sin «staff»: es el rol viejo (entra como establecimiento propio); para el
+// personal está Encargado. El backend lo sigue aceptando para los miembros que ya lo tienen.
 const ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
-  { value: 'staff',      label: 'Staff',          desc: 'Personal de la caballeriza: caballos y eventos' },
   { value: 'owner_role', label: 'Propietario',    desc: 'Solo ve los caballos de su propiedad' },
   { value: 'vet',        label: 'Veterinario',    desc: 'Solo ve los caballos que tenga asignados' },
   { value: 'encargado',  label: 'Encargado',      desc: 'Caballos, eventos y agenda (sin facturación ni plan)' },
@@ -153,8 +168,18 @@ const ROLE_OPTIONS: { value: OrgRole; label: string; desc: string }[] = [
   { value: 'admin',      label: 'Administrador',  desc: 'Control total sobre la caballeriza' },
 ];
 
-// Roles habilitados al aprobar una solicitud de ingreso (solo roles operativos, sin admin/propietario/staff).
-const JOIN_ROLE_OPTIONS = ROLE_OPTIONS.filter((r) => ['jinete', 'peon', 'encargado', 'vet'].includes(r.value));
+// Roles al aprobar una solicitud de ingreso: los operativos más propietario y
+// veterinario, que también piden entrar con el código (sin admin).
+const JOIN_ROLE_OPTIONS = ROLE_OPTIONS.filter((r) => ['owner_role', 'vet', 'encargado', 'jinete', 'peon'].includes(r.value));
+
+/** Rol en la caballeriza que corresponde a la cuenta de quien pide entrar, si tiene uno propio. */
+const ROL_SUGERIDO: Record<string, OrgRole> = {
+  propietario: 'owner_role',
+  veterinario: 'vet',
+  encargado: 'encargado',
+  jinete: 'jinete',
+  peon: 'peon',
+};
 
 function getInviteUrl(token: string): string {
   const base = (process.env.EXPO_PUBLIC_WEB_URL ?? process.env.EXPO_PUBLIC_APP_URL ?? 'https://app.handicapp.com.ar').replace(/\/$/, '');
@@ -165,17 +190,18 @@ function InviteModal({ visible, orgId, onClose }: { visible: boolean; orgId: str
   const create = useCreateInvitation(orgId);
   const toast = useToast();
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<OrgRole>('staff');
+  // Sin rol marcado de entrada: quien invita lo elige.
+  const [role, setRole] = useState<OrgRole | null>(null);
 
   // La hoja no se destruye al cerrarse, así que el formulario se limpia al abrir.
   useEffect(() => {
     if (!visible) return;
     setEmail('');
-    setRole('staff');
+    setRole(null);
   }, [visible]);
 
   const handleSubmit = async () => {
-    if (!email.trim()) return;
+    if (!email.trim() || !role) return;
     let inv;
     try {
       inv = await create.mutateAsync({ email: email.trim().toLowerCase(), role_in_org: role });
@@ -200,7 +226,7 @@ function InviteModal({ visible, orgId, onClose }: { visible: boolean; orgId: str
     }
   };
 
-  const puedeEnviar = email.trim().length > 0 && !create.isPending;
+  const puedeEnviar = email.trim().length > 0 && !!role && !create.isPending;
 
   return (
     <FormSheet
@@ -228,7 +254,7 @@ function InviteModal({ visible, orgId, onClose }: { visible: boolean; orgId: str
 }
 
 function RolPicker({ opciones, value, onChange }: {
-  opciones: { value: OrgRole; label: string; desc: string }[]; value: OrgRole; onChange: (r: OrgRole) => void;
+  opciones: { value: OrgRole; label: string; desc: string }[]; value: OrgRole | null; onChange: (r: OrgRole) => void;
 }) {
   const { c } = useTheme();
   return (
@@ -250,14 +276,15 @@ function ApproveJoinModal({
   visible, request, onClose, onConfirm, pending,
 }: { visible: boolean; request: JoinRequest | null; onClose: () => void; onConfirm: (role: OrgRole) => void; pending: boolean }) {
   const { c } = useTheme();
-  const [role, setRole] = useState<OrgRole>('jinete');
+  // Nada marcado salvo que la cuenta ya tenga un rol propio (propietario, veterinario…).
+  const [role, setRole] = useState<OrgRole | null>(null);
   // La hoja no se destruye al cerrarse: durante la animación de salida seguimos
   // mostrando la última solicitud (evita que el texto desaparezca de golpe).
   const [displayRequest, setDisplayRequest] = useState<JoinRequest | null>(request);
 
   useEffect(() => {
     if (!visible) return;
-    setRole('jinete');
+    setRole(request ? ROL_SUGERIDO[request.requester.role] ?? null : null);
     setDisplayRequest(request);
   }, [visible, request]);
 
@@ -266,7 +293,7 @@ function ApproveJoinModal({
       visible={visible}
       onClose={onClose}
       title="Aprobar ingreso"
-      footer={<Button title="Aprobar" onPress={() => onConfirm(role)} loading={pending} style={{ flex: 1 }} />}
+      footer={<Button title="Aprobar" onPress={() => { if (role) onConfirm(role); }} disabled={!role} loading={pending} style={{ flex: 1 }} />}
     >
       <Text style={[ios.subhead, { color: c.textMuted, paddingHorizontal: 4 }]}>
         Elegí el rol de <Text style={{ fontWeight: '600', color: c.text }}>{displayRequest?.requester.name}</Text>
@@ -414,7 +441,7 @@ function OrganizacionPantalla() {
               <Row
                 title="Plan"
                 value={PLAN_LABELS[org.plan] ?? org.plan}
-                left={<IconTile color={c.brand}><Crown size={17} color={c.onBrand} strokeWidth={2.4} /></IconTile>}
+                left={<IconTile color={c.surfaceAlt}><Crown size={17} color={c.text} strokeWidth={2.2} /></IconTile>}
                 chevron
                 onPress={() => nav.push(router, Routes.miPlan)}
               />
@@ -423,7 +450,7 @@ function OrganizacionPantalla() {
           ) : null}
           <View style={s.cupo}>
             <View style={s.cupoTop}>
-              <IconTile color={c.sys.purple}><HorseGlyph size={18} color="#FFFFFF" /></IconTile>
+              <IconTile color={c.surfaceAlt}><HorseGlyph size={18} color={c.text} /></IconTile>
               <Text style={[ios.body, { color: c.text, flex: 1, marginLeft: 12 }]}>Caballos</Text>
               <Text style={[ios.body, { color: pct >= 1 ? c.danger : c.textMuted }]}>
                 {horseLimit ? `${org.horse_count} de ${horseLimit}` : String(org.horse_count)}

@@ -1,36 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { AlertCircle } from 'lucide-react-native';
-import { ICONO_TIPO } from '../../components/hoy/tipos';
+import { TileTipo } from '../../components/hoy/tipos';
+import { nombreRolNotificacion } from '../../lib/notificaciones-roles';
 import { haptic } from '../../lib/haptics';
-import { makeEventTypeColors, colors } from '../../lib/colors';
 import { useTheme } from '../../lib/theme';
 import { usePieConBarra } from '../../lib/barra';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { Section, Row, IconTile, Toggle } from '../../components/ui';
+import { Section, Row, Toggle } from '../../components/ui';
 import {
   useNotificationSettings, useUpdateNotificationSettings, useEventTypes,
 } from '../../hooks/use-notification-settings';
 import { SoloParaRol } from '../../components/SoloParaRol';
-
-const ROLE_LABELS: Record<string, string> = {
-  admin:         'Administrador',
-  propietario:   'Propietario',
-  establecimiento: 'Establecimiento',
-  veterinario:   'Veterinario',
-  staff:         'Staff',
-  owner_role:    'Propietario en org',
-  vet:           'Veterinario en org',
-};
-
 
 function RolNotificacionesScreenPantalla() {
   const rawRole = useLocalSearchParams<{ rol: string }>().rol;
   const role = Array.isArray(rawRole) ? rawRole[0] : rawRole;
   const pie = usePieConBarra();
   const { c } = useTheme();
-  const tipos = useMemo(() => makeEventTypeColors(c), [c]);
 
   const { data: settings, isLoading: loadingSettings } = useNotificationSettings();
   const { data: eventTypes = [], isLoading: loadingTypes } = useEventTypes();
@@ -72,11 +59,9 @@ function RolNotificacionesScreenPantalla() {
     }
   };
 
-  const color = (v: string) => (tipos[v] ?? tipos.nota)?.solid ?? c.sys.gray;
-
   return (
     <>
-      <ScreenHeader showBack title={ROLE_LABELS[role ?? ''] ?? role ?? ''} />
+      <ScreenHeader showBack title={nombreRolNotificacion(role)} />
       <ScrollView
         style={{ flex: 1, backgroundColor: c.bg }}
         contentInsetAdjustmentBehavior="automatic"
@@ -91,17 +76,14 @@ function RolNotificacionesScreenPantalla() {
             separatorIndent={58}
             footer="Este rol recibe un aviso cuando se carga un evento de los tipos prendidos."
           >
-            {eventTypes.map((et) => {
-              const Icon = ICONO_TIPO[et.value] ?? AlertCircle;
-              return (
-                <Row
-                  key={et.value}
-                  left={<IconTile color={color(et.value)}><Icon size={17} color={colors.white} strokeWidth={2.4} /></IconTile>}
-                  title={et.label}
-                  right={<Toggle value={enabled.has(et.value)} onValueChange={() => { void toggle(et.value); }} />}
-                />
-              );
-            })}
+            {eventTypes.map((et) => (
+              <Row
+                key={et.value}
+                left={<TileTipo tipo={et.value} size={30} mono />}
+                title={et.label}
+                right={<Toggle value={enabled.has(et.value)} onValueChange={() => { void toggle(et.value); }} />}
+              />
+            ))}
           </Section>
         )}
       </ScrollView>

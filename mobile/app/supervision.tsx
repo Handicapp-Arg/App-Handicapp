@@ -6,11 +6,11 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { ErrorState } from '../components/ErrorState';
 import { EmptyState } from '../components/EmptyState';
 import { Skeleton } from '../components/Skeleton';
-import { AppImage } from '../components/AppImage';
+import { FotoCaballo } from '../components/campo/piezas';
 import { Avatar } from '../components/Avatar';
 import { FilaSupervision, FILA_SUPERVISION_SANGRIA } from '../components/FilaSupervision';
 import { BarrasRutina, EstadoRutina, textoFalta } from '../components/gestion/BarrasRutina';
-import { Section, SectionTitle, Row, Card, Separator, HorseGlyph, ios, ui } from '../components/ui';
+import { Section, SectionTitle, Row, Card, Separator, ios, ui } from '../components/ui';
 import { useEncargadoDashboard, useHoy, type EncargadoDashboard } from '../hooks/use-dashboard';
 import { useRoutineSupervision } from '../hooks/use-routines';
 import { CATEGORIAS, useRutinasDelDia, type CategoriaTarea } from '../hooks/use-rutina';
@@ -107,7 +107,7 @@ function SupervisionPantalla() {
       contentContainerStyle={{ paddingBottom: pie }}
       showsVerticalScrollIndicator={false}
     >
-      <ScreenHeader title="Supervisión" backTo={Routes.mas} />
+      <ScreenHeader title="Supervisión" backTo={Routes.perfil} />
 
       {isLoading ? (
         <View style={{ paddingHorizontal: ui.inset, paddingTop: 12, gap: 16 }}>
@@ -181,9 +181,7 @@ function SupervisionPantalla() {
                         subtitle={sub}
                         subtitleStyle={ios.footnote}
                         minHeight={66}
-                        left={h.photo_url
-                          ? <AppImage source={{ uri: h.photo_url }} style={[s.foto, { backgroundColor: c.surfaceAlt }]} />
-                          : <View style={[s.foto, s.fotoVacia, { backgroundColor: c.surfaceAlt }]}><HorseGlyph size={22} color={c.textMuted} /></View>}
+                        left={<FotoCaballo uri={h.photo_url} nombre={h.horse_name} size={44} />}
                         right={<EstadoRutina faltan={faltan} style={{ marginLeft: 8 }} />}
                         chevron
                         onPress={() => goRutina(h.horse_id)}
@@ -265,7 +263,5 @@ const s = StyleSheet.create({
   stat: { flex: 1, alignItems: 'center' },
   statDiv: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
   grupo: { marginHorizontal: ui.inset, borderRadius: ui.groupRadius, overflow: 'hidden' },
-  foto: { width: 44, height: 44, borderRadius: 12 },
-  fotoVacia: { alignItems: 'center', justifyContent: 'center' },
   filaPad: { paddingHorizontal: 16 },
 });

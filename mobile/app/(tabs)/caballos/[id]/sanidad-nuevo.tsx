@@ -1,40 +1,26 @@
 import { useState, useEffect, useRef } from 'react';
-import { Text, View, StyleSheet, ScrollView, TextInput, Alert } from 'react-native';
+import { Text, ScrollView, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
-import { ShieldCheck, Syringe, Pill, FlaskConical, Stethoscope, Check, ScanText, type LucideIcon } from 'lucide-react-native';
+import { ScanText } from 'lucide-react-native';
 
 import {
   useAddMedicalRecord, useCorregirMedicalRecord, useMedicalRecords, formDesdeRegistro,
-  MEDICAL_TYPE_LABELS, RESULTADOS_ANALISIS, ETIQUETA_RESULTADO, usePermisosMedicos, type CreateMedicalRecordDto,
+  usePermisosMedicos, type CreateMedicalRecordDto,
 } from '../../../../hooks/use-medical';
 import { useAuth } from '../../../../lib/auth';
 import { parcheDeCorreccion, soloCamposDelTipo } from '../../../../../packages/shared/src/auditoria-medica';
-import { SegmentoOpcional } from '../../../../components/caballo/Campos';
-import { conVencimientoAutomatico } from '../../../../../packages/shared/src/sanidad';
 import { useHorse } from '../../../../hooks/use-horses';
 import { useLibretaFotoDisponible } from '../../../../hooks/use-libreta-foto';
 import { Routes, nav } from '../../../../lib/routes';
 import { todayISO } from '../../../../hooks/use-routines';
-import { DatePicker } from '../../../../components/DatePicker';
+import { FormularioSanitario, registroNuevoSucio } from '../../../../components/sanidad/FormularioSanitario';
+import { tipoMedicoDeParam } from '../../../../components/sanidad/tipos';
 import { ScreenHeader, HeaderButton } from '../../../../components/ScreenHeader';
 import { useToast } from '../../../../components/Toast';
 import { haptic } from '../../../../lib/haptics';
-import { useTheme, type ThemeColors } from '../../../../lib/theme';
+import { useTheme } from '../../../../lib/theme';
 import { IconTile, Row, Section, ios } from '../../../../components/ui';
 import { mensajeDelServidor } from '../../../../lib/errores';
-
-const MEDICAL_TYPES = ['vacuna', 'desparasitacion', 'analisis', 'tratamiento', 'sanidad'] as const;
-
-/** Tile por tipo, con los mismos colores que el historial médico. */
-const tileTipo = (t: string, c: ThemeColors): { color: string; Icon: LucideIcon } => {
-  switch (t) {
-    case 'vacuna': return { color: c.sys.pink, Icon: Syringe };
-    case 'desparasitacion': return { color: c.sys.orange, Icon: Pill };
-    case 'analisis': return { color: c.sys.indigo, Icon: FlaskConical };
-    case 'tratamiento': return { color: c.sys.red, Icon: Stethoscope };
-    default: return { color: c.sys.green, Icon: ShieldCheck };
-  }
-};
 
 export default function SanidadNuevoScreen() {
   const params = useLocalSearchParams<{ id: string; type?: string; name?: string; editar?: string }>();
@@ -42,9 +28,7 @@ export default function SanidadNuevoScreen() {
   // Corregir: ?editar=<id del registro> abre esta misma pantalla ya completada.
   const editarId = typeof params.editar === 'string' && params.editar ? params.editar : null;
   // Prefill opcional ("Certificar" desde la libreta pasa type=sanidad&name=...).
-  const initialType = (MEDICAL_TYPES as readonly string[]).includes(params.type ?? '')
-    ? (params.type as CreateMedicalRecordDto['type'])
-    : 'vacuna';
+  const initialType = tipoMedicoDeParam(params.type);
   const initialName = typeof params.name === 'string' ? params.name : '';
 
   const router = useRouter();
@@ -90,8 +74,7 @@ export default function SanidadNuevoScreen() {
 
   const isDirty = original
     ? Object.keys(parcheDeCorreccion(original, soloCamposDelTipo({ ...form }))).length > 0
-    : form.name !== initialName || !!form.brand || !!form.batch || !!form.notes || !!form.next_due
-      || !!form.laboratory || !!form.protocol_number || !!form.result;
+    : registroNuevoSucio(form, initialName);
   const canSubmit = !!form.name.trim() && !guardando && (!editarId || (!!original && isDirty));
 
   useEffect(() => {
@@ -122,18 +105,6 @@ export default function SanidadNuevoScreen() {
     }
   };
 
-  const campo = (value: string, onChange: (v: string) => void, placeholder: string, multiline = false) => (
-    <TextInput
-      style={[ios.body, multiline ? st.multilinea : st.campo, { color: c.text }]}
-      value={value}
-      onChangeText={onChange}
-      placeholder={placeholder}
-      placeholderTextColor={c.textFaint}
-      multiline={multiline}
-      returnKeyType={multiline ? 'default' : 'next'}
-    />
-  );
-
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.bg }}
@@ -162,75 +133,14 @@ export default function SanidadNuevoScreen() {
         </Section>
       ) : null}
 
-      <Section header="Qué le hiciste" separatorIndent={58}>
-        {MEDICAL_TYPES.map((t) => {
-          const tile = tileTipo(t, c);
-          const activo = form.type === t;
-          return (
-            <Row
-              key={t}
-              title={MEDICAL_TYPE_LABELS[t]}
-              left={<IconTile color={tile.color}><tile.Icon size={17} color="#fff" strokeWidth={2.3} /></IconTile>}
-              right={activo ? <Check size={20} color={c.brand} strokeWidth={2.8} /> : undefined}
-              onPress={() => setForm((p) => conVencimientoAutomatico(p, { type: t }))}
-              accessibilityLabel={`${MEDICAL_TYPE_LABELS[t]}${activo ? ', elegido' : ''}`}
-            />
-          );
-        })}
-      </Section>
-
-      <Section header="Qué se aplicó">
-        {campo(form.name, (v) => setForm((p) => conVencimientoAutomatico(p, { name: v })), 'Ej: Influenza equina')}
-        {form.type === 'analisis' ? (
-          <>
-            {campo(form.laboratory ?? '', (v) => setForm((p) => ({ ...p, laboratory: v || undefined })), 'Laboratorio (opcional)')}
-            {campo(form.protocol_number ?? '', (v) => setForm((p) => ({ ...p, protocol_number: v || undefined })), 'N.º de protocolo (opcional)')}
-          </>
-        ) : (
-          <>
-            {campo(form.brand ?? '', (v) => setForm((p) => ({ ...p, brand: v || undefined })), 'Marca (opcional)')}
-            {campo(form.batch ?? '', (v) => setForm((p) => ({ ...p, batch: v || undefined })), 'Lote (opcional)')}
-          </>
-        )}
-      </Section>
-
-      {form.type === 'analisis' ? (
-        <Section header="Resultado">
-          <View style={st.segmento}>
-            <SegmentoOpcional
-              opciones={RESULTADOS_ANALISIS.map((r) => ({ value: r, label: ETIQUETA_RESULTADO[r] }))}
-              valor={form.result ?? ''}
-              onChange={(v) => setForm((p) => ({ ...p, result: v }))}
-            />
-          </View>
-        </Section>
-      ) : null}
-
-      <Section header="Fechas">
-        <DatePicker label="Cuándo" value={form.date} onChange={(v) => setForm((p) => conVencimientoAutomatico(p, { date: v }))} maxDate={new Date()} />
-        <DatePicker
-          label="Vuelve a vencer"
-          placeholder="Opcional"
-          value={form.next_due ?? ''}
-          onChange={(v) => setForm((p) => ({ ...p, next_due: v || undefined }))}
-        />
-      </Section>
-
-      <Section
-        header="Notas"
-        footer={error
+      <FormularioSanitario
+        form={form}
+        setForm={setForm}
+        pieNotas={error
           ? <Text style={[ios.footnote, { color: c.danger }]}>{error}</Text>
           : original ? 'La corrección queda en el historial.' : undefined}
-      >
-        {campo(form.notes ?? '', (v) => setForm((p) => ({ ...p, notes: v || undefined })), 'Observaciones', true)}
-      </Section>
+      />
 
     </ScrollView>
   );
 }
-
-const st = StyleSheet.create({
-  segmento: { padding: 12 },
-  campo: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 14 },
-  multilinea: { minHeight: 110, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14, textAlignVertical: 'top' },
-});

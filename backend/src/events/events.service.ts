@@ -29,7 +29,16 @@ import {
   puedeModificarRegistroMedico,
   puedeVerFinanzas,
 } from '../common/acceso-caballo';
-import { rolCargaGastos } from '../common/permisos';
+import { esEquipoDeCampo, rolCargaGastos } from '../common/permisos';
+
+/**
+ * Jinete y peón trabajan con el caballo sin su parte sanitaria: los eventos de
+ * salud (con su descripción y sus fotos) no les llegan, igual que los gastos a
+ * quien no ve plata. Mismo criterio que la ficha del móvil (`deCampo`).
+ */
+function veSalud(user: Pick<User, 'role'>): boolean {
+  return !esEquipoDeCampo(user.role);
+}
 
 @Injectable()
 export class EventsService {
@@ -285,6 +294,7 @@ export class EventsService {
     qb.where(acceso.sql, acceso.params);
 
     if (!puedeVerFinanzas(user)) qb.andWhere("event.type != 'gasto'");
+    if (!veSalud(user)) qb.andWhere("event.type != 'salud'");
 
     if (type) qb.andWhere('event.type = :type', { type });
     if (date_from) qb.andWhere('event.date >= :date_from', { date_from });
@@ -323,6 +333,10 @@ export class EventsService {
     if (!puedeVerFinanzas(user)) {
       qb.andWhere("event.type != 'gasto'");
     }
+    // Jinete y peón: tampoco los de salud (el álbum de fotos sale de acá).
+    if (!veSalud(user)) {
+      qb.andWhere("event.type != 'salud'");
+    }
 
     return this.sinMontos(await qb.getMany(), user);
   }
@@ -339,6 +353,9 @@ export class EventsService {
 
     await this.assertAccess(event.horse, user);
     if (event.type === 'gasto' && !puedeVerFinanzas(user)) {
+      throw new NotFoundException('Evento no encontrado');
+    }
+    if (event.type === 'salud' && !veSalud(user)) {
       throw new NotFoundException('Evento no encontrado');
     }
 
@@ -370,6 +387,9 @@ export class EventsService {
     if (!event) throw new NotFoundException('Evento no encontrado');
     await this.assertAccess(event.horse, user);
     if (event.type === 'gasto' && !puedeVerFinanzas(user)) {
+      throw new NotFoundException('Evento no encontrado');
+    }
+    if (event.type === 'salud' && !veSalud(user)) {
       throw new NotFoundException('Evento no encontrado');
     }
     return event;

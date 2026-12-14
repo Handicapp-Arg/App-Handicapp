@@ -1,14 +1,13 @@
 import { useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Activity, CalendarCheck, Camera, Check, ListChecks, type LucideIcon } from 'lucide-react-native';
 
-import { Section, Row, HorseGlyph, ios } from '../ui';
-import { AppImage } from '../AppImage';
+import { Section, SectionTitle, Row, ios } from '../ui';
+import { FotoCaballo } from '../campo/piezas';
 import { Skeleton } from '../Skeleton';
 import { EstadoRutina, textoFalta } from '../gestion/BarrasRutina';
 import { useTheme } from '../../lib/theme';
-import { haptic } from '../../lib/haptics';
 import { Routes, nav } from '../../lib/routes';
 import { hora } from '../../lib/fechas';
 import { TileMono, type ResumenRutinas } from './piezas';
@@ -143,31 +142,6 @@ const ICONO_HECHO: Record<HoyHechoItem['kind'], LucideIcon> = {
   turno: CalendarCheck,
 };
 
-/** Título de bloque: "Pendiente  12" y, si hay más filas que las visibles, "Ver todo". */
-function TituloBloque({ titulo, cifra, onVerTodo }: { titulo: string; cifra?: number; onVerTodo?: () => void }) {
-  const { c } = useTheme();
-  return (
-    <View style={st.titulo}>
-      <View style={st.tituloIzq}>
-        <Text style={[ios.title2, { color: c.text }]} accessibilityRole="header">{titulo}</Text>
-        {cifra ? <Text style={[ios.title3, st.cifra, { color: c.textFaint }]}>{cifra}</Text> : null}
-      </View>
-      {onVerTodo ? (
-        <Pressable onPress={() => { haptic.selection(); onVerTodo(); }} hitSlop={10} accessibilityRole="button">
-          <Text style={[ios.body, { color: c.brand }]}>Ver todo</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
-function FotoCaballo({ uri }: { uri: string | null }) {
-  const { c } = useTheme();
-  return uri
-    ? <AppImage source={{ uri }} style={[st.foto, { backgroundColor: c.surfaceAlt }]} contentFit="cover" />
-    : <View style={[st.foto, st.fotoVacia, { backgroundColor: c.surfaceAlt }]}><HorseGlyph size={20} color={c.textFaint} /></View>;
-}
-
 /** Fila de carga con la misma silueta que una fila real (foto + dos renglones). */
 function FilaCargando() {
   return (
@@ -225,7 +199,7 @@ export function BloquesHoy({ sup, resumen, turnos, verTodo }: {
         subtitle={p.title}
         subtitleStyle={[ios.footnote, p.kind === 'aviso' ? { color: c.danger } : null]}
         minHeight={62}
-        left={<FotoCaballo uri={p.photo_url} />}
+        left={<FotoCaballo uri={p.photo_url} nombre={p.horse_name} size={40} />}
         right={p.kind === 'rutina'
           ? <EstadoRutina faltan={p.tareas_faltan.length} style={st.derecha} />
           : cuando ? <Text style={[ios.subhead, st.hora, { color: p.kind === 'turno' ? c.text : c.textMuted }]}>{cuando}</Text> : undefined}
@@ -239,10 +213,12 @@ export function BloquesHoy({ sup, resumen, turnos, verTodo }: {
 
   return (
     <View>
-      <TituloBloque
-        titulo="Pendiente"
+      <SectionTitle
+        title="Pendiente"
         cifra={cargandoRutinas ? undefined : pendiente.length}
-        onVerTodo={verTodo && pendiente.length > MAX_FILAS ? verTodo : undefined}
+        action={verTodo && pendiente.length > MAX_FILAS ? 'Ver todo' : undefined}
+        onAction={verTodo}
+        style={st.titulo}
       />
       <Section separatorIndent={68} style={st.seccion}>
         {filasPendiente}
@@ -257,10 +233,12 @@ export function BloquesHoy({ sup, resumen, turnos, verTodo }: {
         ) : null}
       </Section>
 
-      <TituloBloque
-        titulo="Hecho"
+      <SectionTitle
+        title="Hecho"
         cifra={hechoTotal}
-        onVerTodo={verTodo && hechoTotal > MAX_FILAS ? verTodo : undefined}
+        action={verTodo && hechoTotal > MAX_FILAS ? 'Ver todo' : undefined}
+        onAction={verTodo}
+        style={st.titulo}
       />
       <Section separatorIndent={68} style={st.seccion}>
         {hecho.slice(0, MAX_FILAS).map((h) => {
@@ -290,16 +268,9 @@ export function BloquesHoy({ sup, resumen, turnos, verTodo }: {
 }
 
 const st = StyleSheet.create({
-  titulo: {
-    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between',
-    paddingHorizontal: 20, marginTop: 30, marginBottom: 12,
-  },
-  tituloIzq: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  cifra: { fontVariant: ['tabular-nums'] },
+  titulo: { marginTop: 30, marginBottom: 12 },
   seccion: { marginTop: 0 },
   nombre: { fontWeight: '600' },
-  foto: { width: 40, height: 40, borderRadius: 11 },
-  fotoVacia: { alignItems: 'center', justifyContent: 'center' },
   derecha: { marginLeft: 8 },
   hora: { marginLeft: 8, fontWeight: '600', fontVariant: ['tabular-nums'] },
   cargando: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 62 },

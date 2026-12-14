@@ -59,14 +59,26 @@ export function HoyPropietario({ data }: { data: Hoy }) {
       {/* ─── Estado del día (o, sin caballos, el primer paso) ─── */}
       {sinCaballos ? (
         <Card style={{ marginHorizontal: 16 }}>
-          <EmptyState
-            compact
-            icon={HorseIcon}
-            title="Sumá tu primer caballo"
-            actionLabel={can('horses', 'create') ? 'Agregar caballo' : undefined}
-            actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
-            onAction={() => nav.push(router, '/agregar-caballo')}
-          />
+          {can('horses', 'create') ? (
+            <EmptyState
+              compact
+              icon={HorseIcon}
+              title="Sumá tu primer caballo"
+              actionLabel="Agregar caballo"
+              actionIcon={<Plus size={16} color={c.brand} strokeWidth={2.6} />}
+              onAction={() => nav.push(router, '/agregar-caballo')}
+            />
+          ) : (
+            // Sin permiso de alta: la salida es sumarse a la caballeriza que los tiene.
+            <EmptyState
+              compact
+              icon={HorseIcon}
+              title="Sin caballos"
+              message="Cuando te compartan un caballo, lo vas a ver acá."
+              actionLabel={puedeVer(user?.role, 'unirme') ? 'Unirme a una caballeriza' : undefined}
+              onAction={() => nav.push(router, Routes.unirme)}
+            />
+          )}
         </Card>
       ) : (
         <View style={{ paddingHorizontal: 16 }}>
